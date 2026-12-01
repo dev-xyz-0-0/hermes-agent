@@ -5288,17 +5288,20 @@ class AIAgent:
             closer.join(timeout=remaining)
 
         self._touch_activity("waiting for provider response (streaming)")
+        session_id = getattr(self, "session_id", None)
+        compressor = getattr(self, "context_compressor", None)
+
         def log_timing(outcome, now, timeout_reason=None):
             gap = max_gap if last_progress is None else max(max_gap, now - last_progress)
             logger.info(
                 "model_stream session=%s model=%s attempt=%s input_tokens_est=%s "
                 "first_meaningful_event_ms=%s first_token_ms=%s max_inter_event_gap_ms=%s "
                 "compression_outcome=%s retry_used=%s outcome=%s timeout_reason=%s",
-                self.session_id, self.model, attempt, getattr(self, "_model_input_estimate", None),
+                session_id, self.model, attempt, getattr(self, "_model_input_estimate", None),
                 round((first_progress - started) * 1000) if first_progress is not None else None,
                 round((first_text - started) * 1000) if first_text is not None else None,
                 round(gap * 1000) if last_progress is not None else None,
-                getattr(self.context_compressor, "last_compaction_outcome", None),
+                getattr(compressor, "last_compaction_outcome", None),
                 attempt > 1, outcome, timeout_reason,
             )
 
@@ -5330,7 +5333,7 @@ class AIAgent:
                 )
                 logger.warning(
                     "Model stream timed out: session=%s model=%s attempt=%s reason=%s request_id=%s",
-                    self.session_id, self.model, attempt, reason, model_wait.get("request_id"),
+                    session_id, self.model, attempt, reason, model_wait.get("request_id"),
                 )
                 log_timing("timeout", now, reason)
                 _abort("stream_timeout")
