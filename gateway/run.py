@@ -2107,6 +2107,15 @@ class GatewayRunner:
                 running_agent = self._running_agents.get(_quick_key)
                 if running_agent and running_agent is not _AGENT_PENDING_SENTINEL:
                     running_agent.interrupt("Stop requested")
+                if running_agent is not _AGENT_PENDING_SENTINEL and isinstance(
+                    getattr(running_agent, "_model_wait", None), dict,
+                ):
+                    self._record_task_runtime(
+                        _quick_key, state="stopping", phase="Stopped",
+                        action="Stopped by request", event="Task stopped by user",
+                    )
+                    self._pending_messages.pop(_quick_key, None)
+                    return "⚡ Stop requested. Waiting for the model attempt to close."
                 # Force-clean: remove the session lock regardless of agent state
                 adapter = self.adapters.get(source.platform)
                 if adapter and hasattr(adapter, 'get_pending_message'):
@@ -2491,10 +2500,11 @@ class GatewayRunner:
         # same session — corrupting the transcript.
         self._running_agents[_quick_key] = _AGENT_PENDING_SENTINEL
         self._running_agents_ts[_quick_key] = time.time()
-        self._record_task_runtime(
+        turn_snapshot = self._record_task_runtime(
             _quick_key, state="starting", phase="Starting",
             action="Preparing the agent", event="Task received", reset=True,
         )
+        turn_snapshot["title"] = self._status_text(event.text, 120)
 
         try:
             result = await self._handle_message_with_agent(event, source, _quick_key)
@@ -2503,28 +2513,30 @@ class GatewayRunner:
                 .get(_quick_key, {})
                 .get("state")
             )
-            if terminal_state not in {"stopping", "failed"}:
+            if self._task_runtime.get(_quick_key) is turn_snapshot and terminal_state not in {"stopping", "failed"}:
                 self._record_task_runtime(
                     _quick_key, state="idle", phase="Complete",
                     action="Response delivered", event="Task completed",
                 )
             return result
         except Exception as exc:
-            self._record_task_runtime(
-                _quick_key, state="failed", phase="Stopped",
-                action="The task did not complete",
-                blocker=f"{type(exc).__name__}; see gateway logs for details",
-                event="Task failed",
-            )
+            if self._task_runtime.get(_quick_key) is turn_snapshot:
+                self._record_task_runtime(
+                    _quick_key, state="failed", phase="Stopped",
+                    action="The task did not complete",
+                    blocker=f"{type(exc).__name__}; see gateway logs for details",
+                    event="Task failed",
+                )
             raise
         finally:
             # If _run_agent replaced the sentinel with a real agent and
             # then cleaned it up, this is a no-op.  If we exited early
             # (exception, command fallthrough, etc.) the sentinel must
             # not linger or the session would be permanently locked out.
-            if self._running_agents.get(_quick_key) is _AGENT_PENDING_SENTINEL:
-                del self._running_agents[_quick_key]
-            self._running_agents_ts.pop(_quick_key, None)
+            if self._task_runtime.get(_quick_key) is turn_snapshot:
+                if self._running_agents.get(_quick_key) is _AGENT_PENDING_SENTINEL:
+                    del self._running_agents[_quick_key]
+                self._running_agents_ts.pop(_quick_key, None)
 
     async def _handle_message_with_agent(self, event, source, _quick_key: str):
         """Inner handler that runs under the _running_agents sentinel guard."""
@@ -3698,6 +3710,8 @@ class GatewayRunner:
         desc = str(activity.get("last_activity_desc") or "").lower()
         if tool:
             return "Using tools", f"Running {str(tool).replace('_', ' ')}"
+        if "retrying model" in desc:
+            return "Retrying", "Retrying after model timeout"
         if "receiving stream" in desc:
             return "Thinking", "Receiving the model response"
         if "waiting for provider" in desc or "starting api call" in desc:
@@ -3759,8 +3773,17 @@ class GatewayRunner:
         else:
             state, icon, phase, action = "Idle", "⚪", None, None
 
-        task = self._status_text(title or "Current session task", 120)
+        task = self._status_text((snapshot or {}).get("title") or title or "Current session task", 120)
         lines = ["📊 **Hermes Gateway Status**", "", f"{icon} **{state}**", f"**Task:** {task}"]
+        model_wait = activity.get("model_wait")
+        if isinstance(model_wait, dict):
+            seconds = max(0, round(model_wait["deadline"] - time.monotonic()))
+            lines.append(f"**Model attempt:** {model_wait.get('attempt', 1)}")
+            lines.append(f"**Model deadline:** {seconds}s remaining")
+            if full and model_wait.get("request_id"):
+                lines.append(f"**Provider request ID:** {self._status_text(model_wait['request_id'])}")
+        if full and isinstance(activity.get("model_input_estimate"), int):
+            lines.append(f"**Estimated current input:** {activity['model_input_estimate']:,} tokens")
         if phase:
             lines.append(f"**Phase:** {self._status_text(phase, 80)}")
         if action:
@@ -3797,10 +3820,10 @@ class GatewayRunner:
                 "",
                 f"**Created:** {session_entry.created_at.strftime('%Y-%m-%d %H:%M')}",
                 f"**Last Activity:** {session_entry.updated_at.strftime('%Y-%m-%d %H:%M')}",
-                f"**Tokens:** {session_entry.total_tokens:,}",
+                f"**Tokens:** {session_entry.total_tokens:,} (session total)",
             ])
         else:
-            lines.append(f"**Tokens:** {session_entry.total_tokens:,}")
+            lines.append(f"**Tokens:** {session_entry.total_tokens:,} (session total)")
         lines.append(f"**Connected:** {', '.join(connected_platforms)}")
         if is_running:
             lines.extend(["", "More: `/status full` · Stop: `/stop`"])
@@ -8022,7 +8045,7 @@ class GatewayRunner:
             # Wait for agent to be created
             while agent_holder[0] is None:
                 await asyncio.sleep(0.05)
-            if session_key:
+            if session_key and (self.__dict__.get("_task_runtime") or {}).get(session_key) is turn_snapshot:
                 self._running_agents[session_key] = agent_holder[0]
                 self._record_task_runtime(
                     session_key, state="working", phase="Thinking",
@@ -8054,40 +8077,104 @@ class GatewayRunner:
         
         interrupt_monitor = asyncio.create_task(monitor_for_interrupt())
 
-        # Periodic "still working" notifications for long-running tasks.
-        # Fires every 10 minutes so the user knows the agent hasn't died.
-        _NOTIFY_INTERVAL = 600  # 10 minutes
-        _notify_start = time.time()
+        turn_snapshot = (self.__dict__.get("_task_runtime") or {}).get(session_key)
+        status_message_id = None
+        status_adapter = self.adapters.get(source.platform)
+        status_text = None
+        stop_confirmation = None
+
+        async def _task_control(query, action):
+            nonlocal stop_confirmation
+            agent = agent_holder[0]
+            if agent is None or self._running_agents.get(session_key) is not agent or (
+                (self.__dict__.get("_task_runtime") or {}).get(session_key) is not turn_snapshot
+            ):
+                await query.answer(text="This task has ended.")
+                return
+            activity = agent.get_activity_summary()
+            wait = activity.get("model_wait")
+            if action == "stop":
+                caller = str(query.from_user.id)
+                now = time.monotonic()
+                if not stop_confirmation or stop_confirmation[0] != caller or now > stop_confirmation[1]:
+                    stop_confirmation = (caller, now + 15)
+                    await query.answer(text="Press Stop task again within 15 seconds to confirm.")
+                    return
+                agent.interrupt("Stop requested")
+                self._record_task_runtime(
+                    session_key, state="stopping", phase="Stopped",
+                    action="Stopped by request", event="Task stopped by user",
+                )
+                await query.answer(text="Stopping task.")
+                return
+            phase, detail = self._friendly_activity(activity)
+            if wait:
+                seconds = max(0, round(wait["deadline"] - time.monotonic()))
+                detail += f" · attempt {wait['attempt']} · deadline in {seconds}s"
+            if action == "details":
+                tokens = activity.get("model_input_estimate")
+                if tokens is not None:
+                    detail += f" · ~{tokens:,} input tokens"
+                recent = (turn_snapshot or {}).get("events") or []
+                if recent:
+                    latest = recent[-1]
+                    age = max(0, round(time.time() - latest["at"]))
+                    detail += f" · {latest['message']} ({age}s ago)"
+                else:
+                    detail += f" · last activity {activity['seconds_since_activity']:.0f}s ago"
+                if wait and wait.get("request_id"):
+                    detail += f" · request {wait['request_id']}"
+                await query.answer(text=detail[:200], show_alert=True)
+            else:
+                await query.answer(text=detail[:200])
+                if status_message_id:
+                    await status_adapter.edit_message(
+                        source.chat_id, status_message_id,
+                        f"{self._status_text(message, 120)}\n{phase} · {detail}",
+                    )
+                    if self._running_agents.get(session_key) is agent:
+                        await status_adapter.show_task_controls(source.chat_id, status_message_id, _task_control)
 
         async def _notify_long_running():
-            _notify_adapter = self.adapters.get(source.platform)
-            if not _notify_adapter:
+            nonlocal status_message_id, status_text
+            if source.platform != Platform.TELEGRAM or not status_adapter:
                 return
             while True:
-                await asyncio.sleep(_NOTIFY_INTERVAL)
-                _elapsed_mins = int((time.time() - _notify_start) // 60)
-                # Include agent activity context if available.
-                _agent_ref = agent_holder[0]
-                _status_detail = ""
-                if _agent_ref and hasattr(_agent_ref, "get_activity_summary"):
-                    try:
-                        _a = _agent_ref.get_activity_summary()
-                        _parts = [f"iteration {_a['api_call_count']}/{_a['max_iterations']}"]
-                        if _a.get("current_tool"):
-                            _parts.append(f"running: {_a['current_tool']}")
-                        else:
-                            _parts.append(_a.get("last_activity_desc", ""))
-                        _status_detail = " — " + ", ".join(_parts)
-                    except Exception:
-                        pass
+                await asyncio.sleep(1)
+                agent = agent_holder[0]
+                if not agent:
+                    continue
+                activity = agent.get_activity_summary()
+                wait = activity.get("model_wait")
+                delayed = wait and time.monotonic() - (wait.get("last_progress") or wait["started_at"]) >= 60
+                if not status_message_id and not delayed:
+                    continue
+                phase, action = self._friendly_activity(activity)
+                if wait:
+                    if delayed:
+                        action = "Model response delayed"
+                    action += f" · attempt {wait['attempt']}"
+                content = f"{self._status_text(message, 120)}\n{phase} · {action}\n/status full for details · /stop to stop"
+                if content == status_text:
+                    continue
+                status_text = content
                 try:
-                    await _notify_adapter.send(
-                        source.chat_id,
-                        f"⏳ Still working... ({_elapsed_mins} min elapsed{_status_detail})",
-                        metadata=_status_thread_metadata,
-                    )
-                except Exception as _ne:
-                    logger.debug("Long-running notification error: %s", _ne)
+                    if status_message_id:
+                        edited = await status_adapter.edit_message(source.chat_id, status_message_id, content)
+                        if not edited.success:
+                            return
+                    else:
+                        sent = await status_adapter.send(
+                            source.chat_id, content, metadata=_status_thread_metadata,
+                        )
+                        status_message_id = sent.message_id
+                        if not status_message_id:
+                            return
+                    if self._running_agents.get(session_key) is agent:
+                        await status_adapter.show_task_controls(source.chat_id, status_message_id, _task_control)
+                except Exception:
+                    logger.debug("Could not update Telegram task status", exc_info=True)
+                    return
 
         _notify_task = asyncio.create_task(_notify_long_running())
 
@@ -8308,7 +8395,7 @@ class GatewayRunner:
                     _sc = stream_consumer_holder[0]
                     _already_streamed = _sc and getattr(_sc, "already_sent", False)
                     first_response = result.get("final_response", "")
-                    if first_response and not _already_streamed:
+                    if first_response and (not _already_streamed or result.get("terminal_error")):
                         try:
                             await adapter.send(source.chat_id, first_response,
                                                metadata=getattr(event, "metadata", None))
@@ -8330,7 +8417,7 @@ class GatewayRunner:
                     _interrupt_depth=_interrupt_depth + 1,
                 )
         finally:
-            if session_key:
+            if session_key and (self.__dict__.get("_task_runtime") or {}).get(session_key) is turn_snapshot:
                 try:
                     from tools.clarify_gateway import clear_session as _clear_gateway_clarify
                     _clear_gateway_clarify(session_key)
@@ -8353,13 +8440,36 @@ class GatewayRunner:
                     except asyncio.CancelledError:
                         pass
             
-            # Clean up tracking
+            # The old turn must not release a newer turn's session ownership.
             tracking_task.cancel()
-            if session_key and session_key in self._running_agents:
-                del self._running_agents[session_key]
-            if session_key:
-                self._running_agents_ts.pop(session_key, None)
-            
+            agent = agent_holder[0]
+            result = result_holder[0] or {}
+            final = result.get("final_response") or ""
+            terminal_error = result.get("terminal_error")
+            if terminal_error and (
+                turn_snapshot is not None
+                and (self.__dict__.get("_task_runtime") or {}).get(session_key) is turn_snapshot
+                and turn_snapshot.get("state") != "stopping"
+            ):
+                self._record_task_runtime(
+                    session_key, state="failed", phase="Stopped", action=final, event="Task failed",
+                )
+            if status_message_id:
+                status_adapter.forget_task_controls(source.chat_id, status_message_id)
+                state = (turn_snapshot or {}).get("state")
+                outcome = (
+                    "Stopped" if state == "stopping" else
+                    final if terminal_error else
+                    "Finished" if final else "Ended"
+                )
+                try:
+                    await asyncio.wait_for(status_adapter.edit_message(
+                        source.chat_id, status_message_id,
+                        f"{self._status_text(message, 120)}\n{outcome}",
+                    ), timeout=2)
+                except Exception:
+                    logger.debug("Could not finalize Telegram task status", exc_info=True)
+
             # Wait for cancelled tasks
             for task in [progress_task, interrupt_monitor, tracking_task, _notify_task]:
                 if task:
@@ -8367,11 +8477,23 @@ class GatewayRunner:
                         await task
                     except asyncio.CancelledError:
                         pass
+                    except Exception:
+                        logger.debug("Gateway turn monitor failed", exc_info=True)
+
+            if (
+                session_key and agent is not None and self._running_agents.get(session_key) is agent
+                and (self.__dict__.get("_task_runtime") or {}).get(session_key) is turn_snapshot
+            ):
+                self._running_agents.pop(session_key, None)
+                self._running_agents_ts.pop(session_key, None)
 
         # If streaming already delivered the response, mark it so the
         # caller's send() is skipped (avoiding duplicate messages).
         _sc = stream_consumer_holder[0]
-        if _sc and _sc.already_sent and isinstance(response, dict):
+        if (
+            _sc and _sc.already_sent and isinstance(response, dict)
+            and not (result_holder[0] or {}).get("terminal_error")
+        ):
             response["already_sent"] = True
         
         return response

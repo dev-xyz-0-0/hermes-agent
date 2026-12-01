@@ -628,6 +628,30 @@ REQUIRED_ENV_VARS = {}
 
 # Optional environment variables that enhance functionality
 OPTIONAL_ENV_VARS = {
+    "HERMES_STREAM_FIRST_TIMEOUT": {
+        "description": "Seconds to the first meaningful model stream event (default 120)",
+        "prompt": "Model first-response deadline in seconds",
+        "password": False,
+        "category": "setting",
+    },
+    "HERMES_STREAM_STALE_TIMEOUT": {
+        "description": "Seconds between meaningful model stream events (default 90)",
+        "prompt": "Model stream idle deadline in seconds",
+        "password": False,
+        "category": "setting",
+    },
+    "HERMES_STREAM_TOTAL_TIMEOUT": {
+        "description": "Total seconds per model stream attempt (default 300)",
+        "prompt": "Model attempt deadline in seconds",
+        "password": False,
+        "category": "setting",
+    },
+    "HERMES_GROK_CONTEXT_CAP": {
+        "description": "Estimated input tokens that trigger preflight compaction on Grok (default 120000)",
+        "prompt": "Grok context compaction threshold",
+        "password": False,
+        "category": "setting",
+    },
     # ── Provider (handled in provider selection, not shown in checklists) ──
     "NOUS_BASE_URL": {
         "description": "Nous Portal base URL override",

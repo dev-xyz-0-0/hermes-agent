@@ -845,3 +845,26 @@ class TestTelegramApprovalCallback:
         query.answer.assert_called_once()
         query.edit_message_text.assert_called_once()
         assert (tmp_path / ".update_response").read_text() == "n"
+
+
+@pytest.mark.asyncio
+async def test_task_status_button_is_scoped_to_its_message(monkeypatch):
+    adapter = _make_adapter()
+    monkeypatch.setattr(adapter, "_is_callback_user_authorized", lambda user_id: user_id == "7")
+    action = AsyncMock()
+    await adapter.show_task_controls("123", "42", action)
+    query = MagicMock()
+    query.data = "task_status:stop"
+    query.from_user.id = 7
+    query.message.chat_id = 123
+    query.message.message_id = 42
+    query.answer = AsyncMock()
+    update = MagicMock(callback_query=query)
+
+    await adapter._handle_callback_query(update, None)
+    action.assert_awaited_once_with(query, "stop")
+
+    adapter.forget_task_controls("123", "42")
+    await adapter._handle_callback_query(update, None)
+    query.answer.assert_awaited_once_with(text="This task has ended.")
+    assert action.await_count == 1

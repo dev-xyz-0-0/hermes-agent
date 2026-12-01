@@ -490,6 +490,12 @@ def _strip_budget_warnings_from_history(messages: list) -> None:
 # =========================================================================
 
 
+class ModelStreamTimeout(TimeoutError):
+    def __init__(self, reason: str, partial: bool):
+        super().__init__(reason)
+        self.partial = partial
+
+
 class AIAgent:
     """
     AI Agent with tool calling capabilities.
@@ -2702,6 +2708,8 @@ class AIAgent:
         return {
             "last_activity_ts": self._last_activity_ts,
             "last_activity_desc": self._last_activity_desc,
+            "model_input_estimate": getattr(self, "_model_input_estimate", None),
+            "model_wait": getattr(self, "_model_wait", None),
             "seconds_since_activity": round(elapsed, 1),
             "current_tool": self._current_tool,
             "api_call_count": self._api_call_count,
@@ -4128,7 +4136,8 @@ class AIAgent:
 
         return response
 
-    def _run_codex_stream(self, api_kwargs: dict, client: Any = None, on_first_delta: callable = None):
+    def _run_codex_stream(self, api_kwargs: dict, client: Any = None, on_first_delta: callable = None,
+                          *, cancelled=None, progress=None, on_text=None):
         """Execute one streaming Responses API request and return the final response."""
         import httpx as _httpx
 
@@ -4140,24 +4149,35 @@ class AIAgent:
 
         # Accumulate streamed text so we can recover if the SDK/backend returns
         # output=None or output=[] at the end of the stream.
-        self._codex_streamed_text_parts: list = []
+        streamed_text_parts: list = []
+        self._codex_streamed_text_parts = streamed_text_parts
 
+        fallback_control = {"cancelled": cancelled, "progress": progress} if cancelled is not None else {}
         for attempt in range(max_stream_retries + 1):
             collected_output_items: list = []
 
             try:
                 with active_client.responses.stream(**api_kwargs) as stream:
                     for event in stream:
+                        if cancelled is not None and cancelled.is_set():
+                            return None
                         if self._interrupt_requested:
                             break
 
                         event_type = getattr(event, "type", "")
+                        meaningful = (
+                            (event_type.endswith(".delta") and getattr(event, "delta", None))
+                            or "function_call" in event_type
+                            or getattr(getattr(event, "item", None), "type", None) == "function_call"
+                        )
+                        if meaningful and progress and not progress():
+                            return None
 
                         # Fire callbacks on text content deltas.
                         if "output_text.delta" in event_type or event_type == "response.output_text.delta":
                             delta_text = getattr(event, "delta", "")
                             if delta_text:
-                                self._codex_streamed_text_parts.append(delta_text)
+                                streamed_text_parts.append(delta_text)
 
                             if delta_text and not has_tool_calls:
                                 if not first_delta_fired:
@@ -4167,7 +4187,7 @@ class AIAgent:
                                             on_first_delta()
                                         except Exception:
                                             pass
-                                self._fire_stream_delta(delta_text)
+                                (on_text or self._fire_stream_delta)(delta_text)
 
                         # Track tool calls to avoid synthesizing final text from
                         # text deltas that may be commentary around a tool call.
@@ -4198,10 +4218,12 @@ class AIAgent:
                                 event_type,
                                 status,
                                 incomplete_details,
-                                sum(len(p) for p in self._codex_streamed_text_parts),
+                                sum(len(p) for p in streamed_text_parts),
                                 self._client_log_context(),
                             )
 
+                    if cancelled is not None and cancelled.is_set():
+                        return None
                     try:
                         final_response = stream.get_final_response()
                     except TypeError as exc:
@@ -4215,17 +4237,17 @@ class AIAgent:
                                 "attempting local stream backfill. collected_items=%d "
                                 "streamed_chars=%d %s",
                                 len(collected_output_items),
-                                sum(len(p) for p in self._codex_streamed_text_parts),
+                                sum(len(p) for p in streamed_text_parts),
                                 self._client_log_context(),
                             )
 
                             if collected_output_items or (
-                                self._codex_streamed_text_parts and not has_tool_calls
+                                streamed_text_parts and not has_tool_calls
                             ):
                                 final_response = SimpleNamespace(
                                     status="completed",
                                     output=[],
-                                    output_text="".join(self._codex_streamed_text_parts),
+                                    output_text="".join(streamed_text_parts),
                                 )
                             else:
                                 logger.warning(
@@ -4236,6 +4258,7 @@ class AIAgent:
                                 return self._run_codex_create_stream_fallback(
                                     api_kwargs,
                                     client=active_client,
+                                    **fallback_control,
                                 )
                         else:
                             raise
@@ -4243,13 +4266,15 @@ class AIAgent:
                     final_response = self._backfill_codex_stream_response(
                         final_response,
                         collected_output_items,
-                        self._codex_streamed_text_parts,
+                        streamed_text_parts,
                         has_tool_calls=has_tool_calls,
                         source="responses.stream",
                     )
                     return final_response
 
             except TypeError as exc:
+                if cancelled is not None and cancelled.is_set():
+                    return None
                 # Important: the SDK can raise the same output=None parser crash
                 # during `for event in stream`, before get_final_response() runs.
                 if self._is_codex_none_output_parser_error(exc):
@@ -4258,23 +4283,23 @@ class AIAgent:
                         "attempting local stream backfill. collected_items=%d "
                         "streamed_chars=%d %s",
                         len(collected_output_items),
-                        sum(len(p) for p in self._codex_streamed_text_parts),
+                        sum(len(p) for p in streamed_text_parts),
                         self._client_log_context(),
                     )
 
                     if collected_output_items or (
-                        self._codex_streamed_text_parts and not has_tool_calls
+                        streamed_text_parts and not has_tool_calls
                     ):
                         final_response = SimpleNamespace(
                             status="completed",
                             output=[],
-                            output_text="".join(self._codex_streamed_text_parts),
+                            output_text="".join(streamed_text_parts),
                         )
 
                         return self._backfill_codex_stream_response(
                             final_response,
                             collected_output_items,
-                            self._codex_streamed_text_parts,
+                            streamed_text_parts,
                             has_tool_calls=has_tool_calls,
                             source="responses.stream.iteration",
                         )
@@ -4287,6 +4312,7 @@ class AIAgent:
                     return self._run_codex_create_stream_fallback(
                         api_kwargs,
                         client=active_client,
+                        **fallback_control,
                     )
 
                 raise
@@ -4297,6 +4323,8 @@ class AIAgent:
                 _httpx.ConnectError,
                 ConnectionError,
             ) as exc:
+                if cancelled is not None and cancelled.is_set():
+                    return None
                 if attempt < max_stream_retries:
                     logger.debug(
                         "Codex Responses stream transport failed (attempt %s/%s); retrying. %s error=%s",
@@ -4312,9 +4340,13 @@ class AIAgent:
                     self._client_log_context(),
                     exc,
                 )
-                return self._run_codex_create_stream_fallback(api_kwargs, client=active_client)
+                return self._run_codex_create_stream_fallback(
+                    api_kwargs, client=active_client, **fallback_control,
+                )
 
             except RuntimeError as exc:
+                if cancelled is not None and cancelled.is_set():
+                    return None
                 err_text = str(exc)
                 missing_completed = "response.completed" in err_text
 
@@ -4332,12 +4364,18 @@ class AIAgent:
                         "Responses stream did not emit response.completed; falling back to create(stream=True). %s",
                         self._client_log_context(),
                     )
-                    return self._run_codex_create_stream_fallback(api_kwargs, client=active_client)
+                    return self._run_codex_create_stream_fallback(
+                        api_kwargs, client=active_client, **fallback_control,
+                    )
 
                 raise
 
-    def _run_codex_create_stream_fallback(self, api_kwargs: dict, client: Any = None):
+    def _run_codex_create_stream_fallback(
+        self, api_kwargs: dict, client: Any = None, *, cancelled=None, progress=None,
+    ):
         """Fallback path for stream completion edge cases on Codex-style Responses backends."""
+        if cancelled is not None and cancelled.is_set():
+            return None
         active_client = client or self._ensure_primary_openai_client(reason="codex_create_stream_fallback")
         fallback_kwargs = dict(api_kwargs)
         fallback_kwargs["stream"] = True
@@ -4356,6 +4394,8 @@ class AIAgent:
         has_tool_calls = False
         try:
             for event in stream_or_response:
+                if cancelled is not None and cancelled.is_set():
+                    return None
                 event_type = getattr(event, "type", None)
                 if not event_type and isinstance(event, dict):
                     event_type = event.get("type")
@@ -4372,8 +4412,12 @@ class AIAgent:
                     if not delta and isinstance(event, dict):
                         delta = event.get("delta", "")
                     if delta:
+                        if progress and not progress():
+                            return None
                         collected_text_deltas.append(delta)
                 elif event_type and "function_call" in event_type:
+                    if progress and not progress():
+                        return None
                     has_tool_calls = True
 
                 if event_type not in {"response.completed", "response.incomplete", "response.failed"}:
@@ -4615,19 +4659,17 @@ class AIAgent:
         close that worker-local client, so retries and other requests never
         inherit a closed transport.
         """
+        if self.api_mode == "codex_responses":
+            return self._run_stream_attempt(
+                api_kwargs, **getattr(self, "_codex_stream_options", {}),
+            )
+
         result = {"response": None, "error": None}
         request_client_holder = {"client": None}
 
         def _call():
             try:
-                if self.api_mode == "codex_responses":
-                    request_client_holder["client"] = self._create_request_openai_client(reason="codex_stream_request")
-                    result["response"] = self._run_codex_stream(
-                        api_kwargs,
-                        client=request_client_holder["client"],
-                        on_first_delta=getattr(self, "_codex_on_first_delta", None),
-                    )
-                elif self.api_mode == "anthropic_messages":
+                if self.api_mode == "anthropic_messages":
                     result["response"] = self._anthropic_messages_create(api_kwargs)
                 else:
                     request_client_holder["client"] = self._create_request_openai_client(reason="chat_completion_request")
@@ -4718,7 +4760,8 @@ class AIAgent:
         )
 
     def _interruptible_streaming_api_call(
-        self, api_kwargs: dict, *, on_first_delta: callable = None
+        self, api_kwargs: dict, *, on_first_delta: callable = None,
+        recovery_deadline=None, attempt=1,
     ):
         """Streaming variant of _interruptible_api_call for real-time token delivery.
 
@@ -4736,27 +4779,60 @@ class AIAgent:
         streaming is not supported.
         """
         if self.api_mode == "codex_responses":
-            # Codex streams internally via _run_codex_stream. The main dispatch
-            # in _interruptible_api_call already calls it; we just need to
-            # ensure on_first_delta reaches it. Store it on the instance
-            # temporarily so _run_codex_stream can pick it up.
-            self._codex_on_first_delta = on_first_delta
+            self._codex_stream_options = {
+                "on_first_delta": on_first_delta,
+                "recovery_deadline": recovery_deadline,
+                "attempt": attempt,
+            }
             try:
                 return self._interruptible_api_call(api_kwargs)
             finally:
-                self._codex_on_first_delta = None
+                self._codex_stream_options = {}
 
+        return self._run_stream_attempt(
+            api_kwargs, on_first_delta=on_first_delta,
+            recovery_deadline=recovery_deadline, attempt=attempt,
+        )
+
+    def _run_stream_attempt(
+        self, api_kwargs: dict, *, on_first_delta=None, recovery_deadline=None, attempt=1,
+    ):
         result = {"response": None, "error": None}
-        request_client_holder = {"client": None}
+        request_client_holder = {"client": None, "stream": None}
         first_delta_fired = {"done": False}
         deltas_were_sent = {"yes": False}  # Track if any deltas were fired (for fallback)
-        # Wall-clock timestamp of the last real streaming chunk.  The outer
-        # poll loop uses this to detect stale connections that keep receiving
-        # SSE keep-alive pings but no actual data.
-        last_chunk_time = {"t": time.time()}
+        cancelled = threading.Event()
+        started = time.monotonic()
+        first_timeout = float(os.getenv("HERMES_STREAM_FIRST_TIMEOUT", "120"))
+        idle_timeout = float(os.getenv("HERMES_STREAM_STALE_TIMEOUT", "90"))
+        total_deadline = started + float(os.getenv("HERMES_STREAM_TOTAL_TIMEOUT", "300"))
+        if recovery_deadline is not None:
+            total_deadline = min(total_deadline, recovery_deadline)
+        last_progress = None
+        model_wait = self._model_wait = {
+            "started_at": started,
+            "attempt": attempt,
+            "last_progress": None,
+            "deadline": min(total_deadline, started + first_timeout),
+        }
+
+        def _progress_deadline():
+            previous = last_progress
+            return started + first_timeout if previous is None else previous + idle_timeout
+
+        def _progress():
+            nonlocal last_progress
+            now = time.monotonic()
+            if cancelled.is_set() or now >= min(total_deadline, _progress_deadline()):
+                return False
+            last_progress = now
+            model_wait["last_progress"] = now
+            model_wait["deadline"] = min(total_deadline, now + idle_timeout)
+            self._touch_activity("receiving stream response")
+            return True
 
         def _fire_first_delta():
-            if not first_delta_fired["done"] and on_first_delta:
+            if not cancelled.is_set() and not first_delta_fired["done"] and on_first_delta:
                 first_delta_fired["done"] = True
                 try:
                     on_first_delta()
@@ -4782,11 +4858,13 @@ class AIAgent:
             request_client_holder["client"] = self._create_request_openai_client(
                 reason="chat_completion_stream_request"
             )
-            # Reset stale-stream timer so the detector measures from this
-            # attempt's start, not a previous attempt's last chunk.
-            last_chunk_time["t"] = time.time()
-            self._touch_activity("waiting for provider response (streaming)")
+            if cancelled.is_set():
+                return None
             stream = request_client_holder["client"].chat.completions.create(**stream_kwargs)
+
+            headers = getattr(getattr(stream, "response", None), "headers", None)
+            if headers:
+                model_wait["request_id"] = headers.get("x-request-id")
 
             content_parts: list = []
             tool_calls_acc: dict = {}
@@ -4806,15 +4884,9 @@ class AIAgent:
             # knows whether reasoning was already displayed during streaming.
             self._reasoning_deltas_fired = False
 
-            _first_chunk_seen = False
             for chunk in stream:
-                last_chunk_time["t"] = time.time()
-                if not _first_chunk_seen:
-                    _first_chunk_seen = True
-                    self._touch_activity("receiving stream response")
-
-                if self._interrupt_requested:
-                    break
+                if cancelled.is_set() or self._interrupt_requested:
+                    return None
 
                 if not chunk.choices:
                     if hasattr(chunk, "model") and chunk.model:
@@ -4830,6 +4902,9 @@ class AIAgent:
 
                 # Accumulate reasoning content
                 reasoning_text = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
+                meaningful = reasoning_text or getattr(delta, "content", None) or getattr(delta, "tool_calls", None)
+                if meaningful and not _progress():
+                    return None
                 if reasoning_text:
                     reasoning_parts.append(reasoning_text)
                     _fire_first_delta()
@@ -4840,8 +4915,7 @@ class AIAgent:
                     content_parts.append(delta.content)
                     if not tool_calls_acc:
                         _fire_first_delta()
-                        self._fire_stream_delta(delta.content)
-                        deltas_were_sent["yes"] = True
+                        _deliver_text(delta.content)
                     else:
                         # Tool calls suppress regular content streaming (avoids
                         # displaying chatty "I'll use the tool..." text alongside
@@ -4964,19 +5038,20 @@ class AIAgent:
             has_tool_use = False
             self._reasoning_deltas_fired = False
 
-            # Reset stale-stream timer for this attempt
-            last_chunk_time["t"] = time.time()
             # Use the Anthropic SDK's streaming context manager
             with self._anthropic_client.messages.stream(**api_kwargs) as stream:
+                request_client_holder["stream"] = stream
                 for event in stream:
-                    if self._interrupt_requested:
-                        break
+                    if cancelled.is_set() or self._interrupt_requested:
+                        return None
 
                     event_type = getattr(event, "type", None)
 
                     if event_type == "content_block_start":
                         block = getattr(event, "content_block", None)
                         if block and getattr(block, "type", None) == "tool_use":
+                            if not _progress():
+                                return None
                             has_tool_use = True
                             tool_name = getattr(block, "name", None)
                             if tool_name:
@@ -4987,11 +5062,16 @@ class AIAgent:
                         delta = getattr(event, "delta", None)
                         if delta:
                             delta_type = getattr(delta, "type", None)
+                            meaningful = any(
+                                getattr(delta, field, None) for field in ("text", "thinking", "partial_json")
+                            )
+                            if meaningful and not _progress():
+                                return None
                             if delta_type == "text_delta":
                                 text = getattr(delta, "text", "")
                                 if text and not has_tool_use:
                                     _fire_first_delta()
-                                    self._fire_stream_delta(text)
+                                    _deliver_text(text)
                             elif delta_type == "thinking_delta":
                                 thinking_text = getattr(delta, "thinking", "")
                                 if thinking_text:
@@ -5001,13 +5081,32 @@ class AIAgent:
                 # Return the native Anthropic Message for downstream processing
                 return stream.get_final_message()
 
+        def _deliver_text(text):
+            if not cancelled.is_set():
+                deltas_were_sent["yes"] = deltas_were_sent["yes"] or self._has_stream_consumers()
+                self._fire_stream_delta(text)
+
         def _call():
             import httpx as _httpx
 
             _max_stream_retries = int(os.getenv("HERMES_STREAM_RETRIES", 2))
 
             try:
+                if self.api_mode == "codex_responses":
+                    try:
+                        client = self._create_request_openai_client(reason="codex_stream_request")
+                        request_client_holder["client"] = client
+                        if not cancelled.is_set():
+                            result["response"] = self._run_codex_stream(
+                                api_kwargs, client=client, on_first_delta=_fire_first_delta,
+                                cancelled=cancelled, progress=_progress, on_text=_deliver_text,
+                            )
+                    except Exception as error:
+                        result["error"] = error
+                    return
                 for _stream_attempt in range(_max_stream_retries + 1):
+                    if cancelled.is_set():
+                        return
                     try:
                         if self.api_mode == "anthropic_messages":
                             self._try_refresh_anthropic_client_credentials()
@@ -5016,6 +5115,8 @@ class AIAgent:
                             result["response"] = _call_chat_completions()
                         return  # success
                     except Exception as e:
+                        if cancelled.is_set():
+                            return
                         if deltas_were_sent["yes"]:
                             # Streaming failed AFTER some tokens were already
                             # delivered.  Don't retry or fall back — partial
@@ -5127,10 +5228,8 @@ class AIAgent:
                             )
 
                         try:
-                            # Reset stale timer — the non-streaming fallback
-                            # uses its own client; prevent the stale detector
-                            # from firing on stale timestamps from failed streams.
-                            last_chunk_time["t"] = time.time()
+                            if cancelled.is_set():
+                                return
                             result["response"] = self._interruptible_api_call(api_kwargs)
                         except Exception as fallback_err:
                             result["error"] = fallback_err
@@ -5140,83 +5239,64 @@ class AIAgent:
                 if request_client is not None:
                     self._close_request_openai_client(request_client, reason="stream_request_complete")
 
-        _stream_stale_timeout_base = float(
-            os.getenv("HERMES_STREAM_STALE_TIMEOUT", str(self._api_timeout_seconds()))
-        )
-       # Scale the stale timeout for large contexts: slow models (like Opus)
-        # can legitimately think for minutes before producing the first token
-        # when the context is large.  Without this, the stale detector kills
-        # healthy connections during the model's thinking phase, producing
-        # spurious RemoteProtocolError ("peer closed connection").
-        _est_tokens = sum(len(str(v)) for v in api_kwargs.get("messages", [])) // 4
-        if _est_tokens > 100_000:
-            _stream_stale_timeout = max(_stream_stale_timeout_base, 300.0)
-        elif _est_tokens > 50_000:
-            _stream_stale_timeout = max(_stream_stale_timeout_base, 240.0)
-        else:
-            _stream_stale_timeout = _stream_stale_timeout_base
-            
-        # Keep stale-stream detection below the cron/gateway watchdog.
-        # If the user wants longer, they can explicitly set HERMES_STREAM_STALE_TIMEOUT.
-        if "HERMES_STREAM_STALE_TIMEOUT" not in os.environ:
-            _stream_stale_timeout = min(_stream_stale_timeout, self._api_timeout_seconds())
+        def _abort(reason):
+            cancelled.set()
+            client = request_client_holder.get("client")
+            stream = request_client_holder.get("stream")
+            if client is None and stream is None:
+                return
 
-        t = threading.Thread(target=_call, daemon=True)
-        t.start()
-        while t.is_alive():
-            t.join(timeout=0.3)
-
-            # Detect stale streams: connections kept alive by SSE pings
-            # but delivering no real chunks.  Kill the client so the
-            # inner retry loop can start a fresh connection.
-            _stale_elapsed = time.time() - last_chunk_time["t"]
-            if _stale_elapsed > _stream_stale_timeout:
-                _est_ctx = sum(len(str(v)) for v in api_kwargs.get("messages", [])) // 4
-                logger.warning(
-                    "Stream stale for %.0fs (threshold %.0fs) — no chunks received. "
-                    "model=%s context=~%s tokens. Killing connection.",
-                    _stale_elapsed, _stream_stale_timeout,
-                    api_kwargs.get("model", "unknown"), f"{_est_ctx:,}",
-                )
-                self._emit_status(
-                    f"⚠️ No response from provider for {int(_stale_elapsed)}s "
-                    f"(model: {api_kwargs.get('model', 'unknown')}, "
-                    f"context: ~{_est_ctx:,} tokens). "
-                    f"Reconnecting..."
-                )
+            def close():
                 try:
-                    rc = request_client_holder.get("client")
-                    if rc is not None:
-                        self._close_request_openai_client(rc, reason="stale_stream_kill")
+                    if client is not None:
+                        self._close_request_openai_client(client, reason=reason)
+                    elif stream is not None:
+                        stream.close()
                 except Exception:
-                    pass
-                # Rebuild the primary client too — its connection pool
-                # may hold dead sockets from the same provider outage.
-                try:
-                    self._replace_primary_openai_client(reason="stale_stream_pool_cleanup")
-                except Exception:
-                    pass
-                # Reset the timer so we don't kill repeatedly while
-                # the inner thread processes the closure.
-                last_chunk_time["t"] = time.time()
+                    logger.debug("Could not close cancelled model stream", exc_info=True)
 
+            closer = threading.Thread(target=close, daemon=True)
+            closer.start()
+            remaining = 2.0 if recovery_deadline is None else max(
+                0.0, min(2.0, recovery_deadline - time.monotonic())
+            )
+            closer.join(timeout=remaining)
+
+        self._touch_activity("waiting for provider response (streaming)")
+        finished_at = None
+
+        def _run_worker():
+            nonlocal finished_at
+            try:
+                _call()
+            finally:
+                finished_at = time.monotonic()
+
+        worker = threading.Thread(target=_run_worker, daemon=True)
+        worker.start()
+        while True:
             if self._interrupt_requested:
-                try:
-                    if self.api_mode == "anthropic_messages":
-                        from agent.anthropic_adapter import build_anthropic_client
-
-                        self._anthropic_client.close()
-                        self._anthropic_client = build_anthropic_client(
-                            self._anthropic_api_key,
-                            getattr(self, "_anthropic_base_url", None),
-                        )
-                    else:
-                        request_client = request_client_holder.get("client")
-                        if request_client is not None:
-                            self._close_request_openai_client(request_client, reason="stream_interrupt_abort")
-                except Exception:
-                    pass
+                _abort("stream_interrupt")
                 raise InterruptedError("Agent interrupted during streaming API call")
+
+            finished = finished_at
+            now = time.monotonic() if finished is None else finished
+            progress_deadline = _progress_deadline()
+            deadline = min(total_deadline, progress_deadline)
+            if now >= deadline:
+                reason = (
+                    "attempt deadline" if total_deadline <= progress_deadline else
+                    "first response deadline" if last_progress is None else "stream idle deadline"
+                )
+                logger.warning(
+                    "Model stream timed out: session=%s model=%s attempt=%s reason=%s request_id=%s",
+                    self.session_id, self.model, attempt, reason, model_wait.get("request_id"),
+                )
+                _abort("stream_timeout")
+                raise ModelStreamTimeout(reason, deltas_were_sent["yes"])
+            if finished is not None:
+                break
+            worker.join(timeout=min(0.1, deadline - now))
         if result["error"] is not None:
             if deltas_were_sent["yes"]:
                 # Streaming failed AFTER some tokens were already delivered to
@@ -6323,6 +6403,7 @@ class AIAgent:
     def _compress_context(
         self, messages: list, system_message: str, *, approx_tokens: int = None,
         task_id: str = "default", manual: bool = False,
+        continuation: list | None = None,
     ) -> tuple:
         """Compress conversation context and split the session in SQLite.
 
@@ -6354,6 +6435,18 @@ class AIAgent:
             attempt_control=getattr(self, "_compression_control", None),
             stall_timeout=get_compression_stall_timeout(),
         )
+
+        if (
+            compressed is messages and continuation is not None
+            and self.session_id == _attempt_session_id and not self._interrupt_requested
+            and self.context_compressor.last_compaction_outcome in {"summary_failed", "summary_cooldown"}
+        ):
+            self._persist_session(messages)
+            logger.warning(
+                "Continuing session %s with %d recent messages after summary failure",
+                _attempt_session_id, len(continuation),
+            )
+            compressed = continuation
 
         # Summary failure, cooldown, reset, or a superseding attempt: preserve
         # the exact transcript, prompt, session identity, and usage anchor.
@@ -7634,6 +7727,7 @@ class AIAgent:
         # Main conversation loop
         api_call_count = 0
         final_response = None
+        terminal_error = None
         interrupted = False
         codex_ack_continuations = 0
         length_continue_retries = 0
@@ -7671,6 +7765,7 @@ class AIAgent:
                 "turn": self._user_turn_count,
             }
 
+        context_preflight_compacted = False
         while api_call_count < self.max_iterations and self.iteration_budget.remaining > 0:
             # Reset per-turn checkpoint dedup so each iteration can take one snapshot
             self._checkpoint_mgr.new_turn()
@@ -7820,6 +7915,56 @@ class AIAgent:
             total_chars = sum(len(str(msg)) for msg in api_messages)
             approx_tokens = total_chars // 4  # Rough estimate: 4 chars per token
             
+            input_tokens = estimate_request_tokens_rough(api_messages, tools=self.tools)
+            self._model_input_estimate = input_tokens
+            compressor = self.context_compressor
+            if self.compression_enabled and compressor and "grok" in self.model.lower():
+                cap = min(
+                    compressor.threshold_tokens,
+                    int(os.getenv("HERMES_GROK_CONTEXT_CAP", "120000")),
+                )
+                if cap > 0 and input_tokens >= cap:
+                    if context_preflight_compacted:
+                        terminal_error = "context_recovery"
+                        final_response = "Context recovery could not fit this request within the model input budget."
+                        break
+                    context_preflight_compacted = True
+                    # Preserve the full active turn including completed tool pairs.
+                    # A new conversation starts at a user-message boundary.
+                    turn_start = next(
+                        (idx for idx, item in enumerate(messages) if item is user_msg), None
+                    )
+                    continuation = None
+                    if turn_start is not None and turn_start > 0:
+                        todo_snapshot = self._todo_store.format_for_injection()
+                        boundaries = [
+                            idx for idx, item in enumerate(messages[:turn_start + 1])
+                            if item.get("role") == "user"
+                        ]
+                        for boundary in reversed(boundaries):
+                            tail = messages[boundary:]
+                            if estimate_request_tokens_rough(
+                                tail,
+                                system_prompt=effective_system + (todo_snapshot or ""),
+                                tools=self.tools,
+                            ) >= cap:
+                                break
+                            continuation = tail
+                    new_messages, new_prompt = self._compress_context(
+                        messages, system_message, approx_tokens=input_tokens,
+                        task_id=effective_task_id, continuation=continuation,
+                    )
+                    if new_messages is messages:
+                        terminal_error = "context_recovery"
+                        final_response = "Context recovery failed. Start a fresh session with the task checkpoint."
+                        break
+                    messages, active_system_prompt = new_messages, new_prompt
+                    conversation_history = None
+                    api_call_count -= 1
+                    self.iteration_budget.refund()
+                    continue
+            context_preflight_compacted = False
+
             # Thinking spinner for quiet mode (animated during API call)
             thinking_spinner = None
             
@@ -7850,6 +7995,8 @@ class AIAgent:
             
             api_start_time = time.time()
             retry_count = 0
+            stream_timeout_retried = False
+            stream_recovery_deadline = time.monotonic() + 600
             max_retries = 3
             primary_recovery_attempted = False
             max_compression_attempts = 3
@@ -7925,8 +8072,11 @@ class AIAgent:
 
                     if _use_streaming:
                         response = self._interruptible_streaming_api_call(
-                            api_kwargs, on_first_delta=_stop_spinner
+                            api_kwargs, on_first_delta=_stop_spinner,
+                            recovery_deadline=stream_recovery_deadline,
+                            attempt=2 if stream_timeout_retried else 1,
                         )
+                        self._model_wait = None
                     else:
                         response = self._interruptible_api_call(api_kwargs)
                     
@@ -8357,7 +8507,32 @@ class AIAgent:
                     self._touch_activity(f"API call #{api_call_count} completed")
                     break  # Success, exit retry loop
 
+                except ModelStreamTimeout as error:
+                    self._model_wait = None
+                    if thinking_spinner:
+                        thinking_spinner.stop("")
+                        thinking_spinner = None
+                    if self.thinking_callback:
+                        self.thinking_callback("")
+                    if (
+                        not error.partial and not stream_timeout_retried
+                        and not self._interrupt_requested
+                        and time.monotonic() < stream_recovery_deadline
+                    ):
+                        stream_timeout_retried = True
+                        self._touch_activity("retrying model after timeout")
+                        logger.warning("Retrying model request after %s", error)
+                        continue
+                    response = None
+                    terminal_error = "model_timeout"
+                    final_response = f"Model timed out ({error})."
+                    if error.partial:
+                        final_response += " The streamed response is incomplete."
+                    self._touch_activity("model timed out")
+                    break
+
                 except InterruptedError:
+                    self._model_wait = None
                     if thinking_spinner:
                         thinking_spinner.stop("")
                         thinking_spinner = None
@@ -8371,6 +8546,7 @@ class AIAgent:
                     break
 
                 except Exception as api_error:
+                    self._model_wait = None
                     from agent.error_classifier import classify_api_error
 
                     # Stop spinner before printing error messages
@@ -9724,7 +9900,7 @@ class AIAgent:
             final_response = self._handle_max_iterations(messages, api_call_count)
         
         # Determine if conversation completed successfully
-        completed = final_response is not None and api_call_count < self.max_iterations
+        completed = final_response is not None and api_call_count < self.max_iterations and terminal_error is None
 
         # Save trajectory if enabled
         self._save_trajectory(messages, user_message, completed)
@@ -9788,6 +9964,8 @@ class AIAgent:
             "cost_status": self.session_cost_status,
             "cost_source": self.session_cost_source,
         }
+        if terminal_error:
+            result["terminal_error"] = terminal_error
         self._response_was_previewed = False
         
         # Include interrupt message if one triggered the interrupt

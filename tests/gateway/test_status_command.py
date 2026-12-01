@@ -304,3 +304,35 @@ async def test_status_command_bypasses_active_session_guard():
     assert "Working" in sent[0]
     assert not interrupt_event.is_set(), "/status incorrectly triggered an agent interrupt"
     assert session_key not in adapter._pending_messages, "/status was incorrectly queued"
+
+
+@pytest.mark.asyncio
+async def test_full_status_uses_turn_title_and_model_attempt(monkeypatch):
+    from gateway import run
+
+    session_entry = SessionEntry(
+        session_key=build_session_key(_make_source()),
+        session_id="sess-1",
+        created_at=datetime.now(),
+        updated_at=datetime.now(),
+        platform=Platform.TELEGRAM,
+        chat_type="dm",
+    )
+    runner = _make_runner(session_entry)
+    runner._session_db.get_session_title.return_value = "Old session title"
+    runner._record_task_runtime(session_entry.session_key)["title"] = "Current request"
+    runner._running_agents[session_entry.session_key] = SimpleNamespace(
+        get_activity_summary=lambda: {
+            "last_activity_desc": "waiting for provider response (streaming)",
+            "model_wait": {"deadline": 120, "attempt": 2, "request_id": "request-42"},
+            "model_input_estimate": 176_000,
+        },
+    )
+    monkeypatch.setattr(run.time, "monotonic", lambda: 100)
+    status = await runner._handle_status_command(_make_event("/status full"))
+
+    assert "**Task:** Current request" in status
+    assert "**Model attempt:** 2" in status
+    assert "**Model deadline:** 20s remaining" in status
+    assert "**Provider request ID:** request-42" in status
+    assert "**Estimated current input:** 176,000 tokens" in status

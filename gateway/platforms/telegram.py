@@ -952,6 +952,29 @@ class TelegramAdapter(BasePlatformAdapter):
             is_timeout = (_to and isinstance(e, _to)) or "timed out" in err_str
             return SendResult(success=False, error=str(e), retryable=not is_timeout)
 
+    async def show_task_controls(self, chat_id, message_id, callback):
+        key = (str(chat_id), str(message_id))
+        handlers = self.__dict__.setdefault("_task_status_handlers", {})
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton(label, callback_data=f"task_status:{action}")
+            for label, action in (
+                ("Refresh", "refresh"), ("Details", "details"), ("Stop task", "stop"),
+            )
+        ]])
+        handlers[key] = callback
+        try:
+            await self._bot.edit_message_reply_markup(
+                chat_id=int(chat_id), message_id=int(message_id), reply_markup=keyboard,
+            )
+        except Exception:
+            handlers.pop(key, None)
+            raise
+
+    def forget_task_controls(self, chat_id, message_id):
+        self.__dict__.get("_task_status_handlers", {}).pop(
+            (str(chat_id), str(message_id)), None,
+        )
+
     async def edit_message(
         self,
         chat_id: str,
@@ -1550,6 +1573,21 @@ class TelegramAdapter(BasePlatformAdapter):
         if not query or not query.data:
             return
         data = query.data
+
+        if data.startswith("task_status:"):
+            caller_id = str(getattr(query.from_user, "id", ""))
+            if not self._is_callback_user_authorized(caller_id):
+                await query.answer(text="You are not authorized to control this task.")
+                return
+            message = query.message
+            key = (str(getattr(message, "chat_id", "")), str(getattr(message, "message_id", "")))
+            handler = self.__dict__.get("_task_status_handlers", {}).get(key)
+            if handler is None:
+                await query.answer(text="This task has ended.")
+                return
+            action = data.split(":", 1)[1]
+            await handler(query, action)
+            return
 
         # --- Clarify callbacks (cl:request_id:index|o) ---
         if data.startswith("cl:"):

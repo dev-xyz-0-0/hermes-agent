@@ -811,3 +811,163 @@ class TestCodexStreamCallbacks:
 
         assert response is fallback_response
         mock_fallback.assert_called_once_with({}, client=mock_client)
+
+
+@pytest.mark.parametrize(
+    ("initial_chunk", "expected_reason", "partial", "timeout_env"),
+    [
+        (_make_empty_chunk(), "first response deadline", False, "HERMES_STREAM_FIRST_TIMEOUT"),
+        (_make_stream_chunk(content="partial"), "stream idle deadline", True, "HERMES_STREAM_STALE_TIMEOUT"),
+        (_make_stream_chunk(reasoning_content="thinking"), "attempt deadline", False, "HERMES_STREAM_TOTAL_TIMEOUT"),
+    ],
+)
+def test_stream_deadline_fences_late_output(
+    monkeypatch, initial_chunk, expected_reason, partial, timeout_env,
+):
+    import threading
+
+    from run_agent import AIAgent, ModelStreamTimeout
+
+    release = threading.Event()
+    closed = threading.Event()
+    callbacks = []
+    agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
+    agent.api_mode = "chat_completions"
+    agent.stream_delta_callback = callbacks.append
+    monkeypatch.setenv(timeout_env, "0.1")
+
+    def stream():
+        yield initial_chunk
+        release.wait(timeout=5)
+        yield _make_stream_chunk(content="late")
+
+    client = SimpleNamespace(chat=SimpleNamespace(
+        completions=SimpleNamespace(create=lambda **kwargs: stream()),
+    ))
+    monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
+    monkeypatch.setattr(agent, "_close_request_openai_client", lambda *args, **kwargs: closed.set())
+    try:
+        with pytest.raises(ModelStreamTimeout, match=expected_reason) as exception:
+            agent._interruptible_streaming_api_call({})
+        assert exception.value.partial is partial
+    finally:
+        closed.clear()
+        release.set()
+        assert closed.wait(2), "stream worker did not exit"
+    assert callbacks == (["partial"] if partial else [])
+
+
+def test_timeout_retry_reuses_completed_tool_result(monkeypatch):
+    import threading
+
+    from run_agent import AIAgent
+
+    release = threading.Event()
+    requests = []
+    tool_calls = []
+    agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
+    agent.api_mode = "chat_completions"
+    monkeypatch.setenv("HERMES_STREAM_FIRST_TIMEOUT", "0.2")
+
+    def stalled():
+        release.wait(5)
+        yield _make_stream_chunk(content="stale")
+
+    def create(**kwargs):
+        requests.append(list(kwargs["messages"]))
+        if len(requests) == 1:
+            return iter([
+                _make_stream_chunk(tool_calls=[
+                    _make_tool_call_delta(index=0, tc_id="read1", name="read_file", arguments="{}")
+                ]),
+                _make_stream_chunk(finish_reason="tool_calls"),
+            ])
+        if len(requests) == 2:
+            return stalled()
+        return iter([_make_stream_chunk(content="Done.", finish_reason="stop")])
+
+    def execute(assistant_message, messages, *args, **kwargs):
+        tool_calls.append(assistant_message.tool_calls[0].id)
+        messages.append({
+            "role": "tool", "tool_call_id": "read1", "content": "Saved tool result",
+        })
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
+    monkeypatch.setattr(agent, "_close_request_openai_client", lambda *args, **kwargs: None)
+    monkeypatch.setattr(agent, "_execute_tool_calls", execute)
+    try:
+        result = agent.run_conversation("Read the file.")
+    finally:
+        release.set()
+
+    assert result["final_response"] == "Done."
+    assert tool_calls == ["read1"]
+    assert len(requests) == 3
+    assert requests[1][-1] == requests[2][-1]
+    assert requests[2][-1]["content"] == "Saved tool result"
+
+
+def test_grok_preflight_recovers_current_turn_after_summary_failure(monkeypatch):
+    from run_agent import AIAgent
+
+    agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
+    agent.api_mode = "chat_completions"
+    agent.model = "grok-test"
+    agent.compression_enabled = True
+    monkeypatch.setenv("HERMES_GROK_CONTEXT_CAP", "40000")
+    monkeypatch.setattr(agent, "flush_memories", lambda *args, **kwargs: None)
+
+    def fail_summary(messages, **kwargs):
+        agent.context_compressor.last_compaction_outcome = "summary_failed"
+        return messages
+
+    def request(payload, **kwargs):
+        assert payload["messages"][-1]["content"] == "Current request"
+        assert not any("oversized-history" in str(msg) for msg in payload["messages"])
+        return SimpleNamespace(
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="Done.", tool_calls=None), finish_reason="stop",
+            )],
+            usage=None,
+        )
+
+    monkeypatch.setattr(agent.context_compressor, "compress", fail_summary)
+    monkeypatch.setattr(agent, "_interruptible_streaming_api_call", request)
+    result = agent.run_conversation(
+        "Current request",
+        conversation_history=[
+            {"role": "user", "content": "oversized-history " * 12000},
+            {"role": "assistant", "content": "Previous answer"},
+        ],
+    )
+    assert result["final_response"] == "Done."
+
+
+def test_exhausted_model_timeout_leaves_agent_ready_for_next_turn(monkeypatch):
+    from run_agent import AIAgent, ModelStreamTimeout
+
+    agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
+    agent.api_mode = "chat_completions"
+    attempts = []
+
+    def request(payload, *, attempt, **kwargs):
+        attempts.append(attempt)
+        if len(attempts) <= 2:
+            raise ModelStreamTimeout("first response deadline", partial=False)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="Ready.", tool_calls=None), finish_reason="stop",
+            )],
+            usage=None,
+        )
+
+    monkeypatch.setattr(agent, "_interruptible_streaming_api_call", request)
+    failed = agent.run_conversation("First request")
+    assert failed["terminal_error"] == "model_timeout"
+    assert not failed["completed"]
+    assert attempts == [1, 2]
+
+    next_turn = agent.run_conversation("Second request")
+    assert next_turn["final_response"] == "Ready."
+    assert attempts == [1, 2, 1]
