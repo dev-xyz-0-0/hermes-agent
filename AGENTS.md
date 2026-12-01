@@ -450,6 +450,12 @@ automatically scope to the active profile.
 
 ## Known Pitfalls
 
+### Optional metadata in shared request paths
+
+Streaming, retry, and client cleanup helpers can run with a minimal agent before session setup. Keep logging and metrics independent of the request outcome. Read optional fields such as `session_id` and `context_compressor` with `getattr(..., None)`, and guard nested lookups such as the compression outcome. Check success, timeout, and error paths so telemetry preserves the response or the original error.
+
+When changing these helpers, run `tests/run_agent/test_openai_client_lifecycle.py` alongside the streaming tests. Keep the minimal-agent fixture minimal so it exercises the same missing-metadata case.
+
 ### DO NOT hardcode `~/.hermes` paths
 Use `get_hermes_home()` from `hermes_constants` for code paths. Use `display_hermes_home()`
 for user-facing print/log messages. Hardcoding `~/.hermes` breaks profiles — each profile
