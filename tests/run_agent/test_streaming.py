@@ -857,7 +857,8 @@ def test_stream_deadline_fences_late_output(
     assert callbacks == (["partial"] if partial else [])
 
 
-def test_timeout_retry_reuses_completed_tool_result(monkeypatch):
+@pytest.mark.parametrize("recovery_fails", [False, True])
+def test_timeout_retry_reuses_completed_tool_result(monkeypatch, caplog, recovery_fails):
     import threading
 
     from run_agent import AIAgent
@@ -865,6 +866,9 @@ def test_timeout_retry_reuses_completed_tool_result(monkeypatch):
     release = threading.Event()
     requests = []
     tool_calls = []
+    statuses = []
+    caplog.set_level("INFO", logger="run_agent")
+    tx_hash = "0x" + "ab" * 32
     agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
     agent.api_mode = "chat_completions"
     monkeypatch.setenv("HERMES_STREAM_FIRST_TIMEOUT", "0.2")
@@ -884,36 +888,49 @@ def test_timeout_retry_reuses_completed_tool_result(monkeypatch):
             ])
         if len(requests) == 2:
             return stalled()
+        if recovery_fails:
+            raise ConnectionError("recovery transport failed")
         return iter([_make_stream_chunk(content="Done.", finish_reason="stop")])
 
     def execute(assistant_message, messages, *args, **kwargs):
         tool_calls.append(assistant_message.tool_calls[0].id)
         messages.append({
-            "role": "tool", "tool_call_id": "read1", "content": "Saved tool result",
+            "role": "tool", "tool_call_id": "read1", "content": f"transaction_hash: {tx_hash}",
         })
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
     monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
     monkeypatch.setattr(agent, "_close_request_openai_client", lambda *args, **kwargs: None)
     monkeypatch.setattr(agent, "_execute_tool_calls", execute)
+    monkeypatch.setattr(agent, "_emit_status", statuses.append)
     try:
         result = agent.run_conversation("Read the file.")
     finally:
         release.set()
 
-    assert result["final_response"] == "Done."
+    if recovery_fails:
+        assert result["terminal_error"] == "model_timeout"
+        assert "recovery attempt failed" in result["final_response"]
+    else:
+        assert result["final_response"] == "Done."
+    assert any(tx_hash in status and "on-chain" in status for status in statuses)
+    timing = [record.getMessage() for record in caplog.records if record.getMessage().startswith("model_stream ")]
+    assert any("attempt=1" in line and "timeout_reason=first response deadline" in line for line in timing)
+    assert any("attempt=2" in line and "retry_used=True" in line for line in timing)
     assert tool_calls == ["read1"]
     assert len(requests) == 3
     assert requests[1][-1] == requests[2][-1]
-    assert requests[2][-1]["content"] == "Saved tool result"
+    assert requests[2][-1]["content"] == f"transaction_hash: {tx_hash}"
 
 
-def test_grok_preflight_recovers_current_turn_after_summary_failure(monkeypatch):
+@pytest.mark.parametrize("platform", [None, "telegram"])
+def test_grok_preflight_handles_summary_failure(monkeypatch, platform):
     from run_agent import AIAgent
 
     agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
     agent.api_mode = "chat_completions"
     agent.model = "grok-test"
+    agent.platform = platform
     agent.compression_enabled = True
     monkeypatch.setenv("HERMES_GROK_CONTEXT_CAP", "40000")
     monkeypatch.setattr(agent, "flush_memories", lambda *args, **kwargs: None)
@@ -923,6 +940,7 @@ def test_grok_preflight_recovers_current_turn_after_summary_failure(monkeypatch)
         return messages
 
     def request(payload, **kwargs):
+        assert platform != "telegram"
         assert payload["messages"][-1]["content"] == "Current request"
         assert not any("oversized-history" in str(msg) for msg in payload["messages"])
         return SimpleNamespace(
@@ -941,10 +959,14 @@ def test_grok_preflight_recovers_current_turn_after_summary_failure(monkeypatch)
             {"role": "assistant", "content": "Previous answer"},
         ],
     )
-    assert result["final_response"] == "Done."
+    if platform == "telegram":
+        assert result["terminal_error"] == "context_recovery"
+        assert "short checkpoint" in result["final_response"]
+    else:
+        assert result["final_response"] == "Done."
 
 
-def test_exhausted_model_timeout_leaves_agent_ready_for_next_turn(monkeypatch):
+def test_initial_model_timeout_skips_retry_and_leaves_agent_ready_for_next_turn(monkeypatch):
     from run_agent import AIAgent, ModelStreamTimeout
 
     agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
@@ -953,7 +975,7 @@ def test_exhausted_model_timeout_leaves_agent_ready_for_next_turn(monkeypatch):
 
     def request(payload, *, attempt, **kwargs):
         attempts.append(attempt)
-        if len(attempts) <= 2:
+        if len(attempts) == 1:
             raise ModelStreamTimeout("first response deadline", partial=False)
         return SimpleNamespace(
             choices=[SimpleNamespace(
@@ -966,8 +988,8 @@ def test_exhausted_model_timeout_leaves_agent_ready_for_next_turn(monkeypatch):
     failed = agent.run_conversation("First request")
     assert failed["terminal_error"] == "model_timeout"
     assert not failed["completed"]
-    assert attempts == [1, 2]
+    assert attempts == [1]
 
     next_turn = agent.run_conversation("Second request")
     assert next_turn["final_response"] == "Ready."
-    assert attempts == [1, 2, 1]
+    assert attempts == [1, 1]

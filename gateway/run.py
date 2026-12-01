@@ -3715,6 +3715,9 @@ class GatewayRunner:
         if "receiving stream" in desc:
             return "Thinking", "Receiving the model response"
         if "waiting for provider" in desc or "starting api call" in desc:
+            model_wait = activity.get("model_wait")
+            if isinstance(model_wait, dict) and model_wait.get("attempt") == 2:
+                return "Retrying", "Retrying after model timeout"
             return "Thinking", "Waiting for the model response"
         if "api call" in desc and "completed" in desc:
             return "Preparing response", "Preparing the response"
@@ -8486,6 +8489,8 @@ class GatewayRunner:
             ):
                 self._running_agents.pop(session_key, None)
                 self._running_agents_ts.pop(session_key, None)
+                if terminal_error == "model_timeout" and isinstance(response, dict):
+                    response["final_response"] = final + " Session ready for a new message."
 
         # If streaming already delivered the response, mark it so the
         # caller's send() is skipped (avoiding duplicate messages).
