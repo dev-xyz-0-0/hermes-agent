@@ -165,6 +165,8 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "glm-4.5-flash",
     ],
     "xai": [
+        "grok-4.5", 
+        "grok-4.6",
         "grok-4.20",
         "grok-4.20-reasoning",
         "grok-4.20-0309-reasoning",
@@ -183,6 +185,8 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "grok-3-mini",
     ],
     "xai-oauth": [
+        "grok-4.5", 
+        "grok-4.6",
         "grok-4.20",
         "grok-4.20-reasoning",
         "grok-4.20-non-reasoning",
