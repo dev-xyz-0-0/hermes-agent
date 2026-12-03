@@ -402,6 +402,8 @@ uv run pytest tests/plugins/memory/test_holographic_profiles.py -q
 uv run pytest tests/agent/test_auxiliary_client.py -q
 uv run pytest tests/gateway/test_telegram_clarify_buttons.py -q
 uv run pytest tests/gateway/test_telegram_approval_buttons.py -q
+uv run pytest tests/tools/test_local_env_blocklist.py -q
+uv run pytest tests/hermes_cli/test_api_key_providers.py -q
 
  
 

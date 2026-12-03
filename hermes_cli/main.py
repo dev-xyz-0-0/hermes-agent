@@ -868,6 +868,34 @@ def cmd_model(args):
     select_provider_and_model(args=args)
 
 
+_MODEL_TOP_PROVIDERS = [
+    ("nous", "Nous Portal (Nous Research subscription)"),
+    ("openrouter", "OpenRouter (100+ models, pay-per-use)"),
+    ("anthropic", "Anthropic (Claude models — API key or Claude Code)"),
+    ("openai-codex", "OpenAI Codex"),
+    ("xai-oauth", "xAI OAuth"),
+    ("copilot", "GitHub Copilot (uses GITHUB_TOKEN or gh auth token)"),
+    ("huggingface", "Hugging Face Inference Providers (20+ open models)"),
+]
+
+_MODEL_EXTENDED_PROVIDERS = [
+    ("copilot-acp", "GitHub Copilot ACP (spawns `copilot --acp --stdio`)"),
+    ("gemini", "Google AI Studio (Gemini models — OpenAI-compatible endpoint)"),
+    ("xai", "xAI (Grok models — direct API)"),
+    ("openai-api", "OpenAI API (OpenAI models — direct API)"),
+    ("zai", "Z.AI / GLM (Zhipu AI direct API)"),
+    ("kimi-coding", "Kimi / Moonshot (Moonshot AI direct API)"),
+    ("minimax", "MiniMax (global direct API)"),
+    ("minimax-cn", "MiniMax China (domestic direct API)"),
+    ("kilocode", "Kilo Code (Kilo Gateway API)"),
+    ("opencode-zen", "OpenCode Zen (35+ curated models, pay-as-you-go)"),
+    ("opencode-go", "OpenCode Go (open models, $10/month subscription)"),
+    ("ai-gateway", "AI Gateway (Vercel — 200+ models, pay-per-use)"),
+    ("alibaba", "Alibaba Cloud / DashScope Coding (Qwen + multi-provider)"),
+    ("nvidia", "NVIDIA NIM (hosted API)"),
+]
+
+
 def select_provider_and_model(args=None):
     """Core provider selection + model picking logic.
 
@@ -932,6 +960,7 @@ def select_provider_and_model(args=None):
         "kilocode": "Kilo Code",
         "alibaba": "Alibaba Cloud (DashScope)",
         "huggingface": "Hugging Face",
+        "nvidia": "NVIDIA NIM",
         "xai": "xAI",
         "openai-api": "OpenAI API",
         "custom": "Custom endpoint",
@@ -944,31 +973,8 @@ def select_provider_and_model(args=None):
     print()
 
     # Step 1: Provider selection — top providers shown first, rest behind "More..."
-    top_providers = [
-        ("nous", "Nous Portal (Nous Research subscription)"),
-        ("openrouter", "OpenRouter (100+ models, pay-per-use)"),
-        ("anthropic", "Anthropic (Claude models — API key or Claude Code)"),
-        ("openai-codex", "OpenAI Codex"),
-        ("xai-oauth", "xAI OAuth"),
-        ("copilot", "GitHub Copilot (uses GITHUB_TOKEN or gh auth token)"),
-        ("huggingface", "Hugging Face Inference Providers (20+ open models)"),
-    ]
-
-    extended_providers = [
-        ("copilot-acp", "GitHub Copilot ACP (spawns `copilot --acp --stdio`)"),
-        ("gemini", "Google AI Studio (Gemini models — OpenAI-compatible endpoint)"),
-        ("xai", "xAI (Grok models — direct API)"),
-        ("openai-api", "OpenAI API (OpenAI models — direct API)"),
-        ("zai", "Z.AI / GLM (Zhipu AI direct API)"),
-        ("kimi-coding", "Kimi / Moonshot (Moonshot AI direct API)"),
-        ("minimax", "MiniMax (global direct API)"),
-        ("minimax-cn", "MiniMax China (domestic direct API)"),
-        ("kilocode", "Kilo Code (Kilo Gateway API)"),
-        ("opencode-zen", "OpenCode Zen (35+ curated models, pay-as-you-go)"),
-        ("opencode-go", "OpenCode Go (open models, $10/month subscription)"),
-        ("ai-gateway", "AI Gateway (Vercel — 200+ models, pay-per-use)"),
-        ("alibaba", "Alibaba Cloud / DashScope Coding (Qwen + multi-provider)"),
-    ]
+    top_providers = list(_MODEL_TOP_PROVIDERS)
+    extended_providers = list(_MODEL_EXTENDED_PROVIDERS)
 
     # Add user-defined custom providers from config.yaml
     custom_providers_cfg = config.get("custom_providers") or []
@@ -1064,7 +1070,7 @@ def select_provider_and_model(args=None):
         _model_flow_anthropic(config, current_model)
     elif selected_provider == "kimi-coding":
         _model_flow_kimi(config, current_model)
-    elif selected_provider in ("openai-api","gemini","xai","zai", "minimax", "minimax-cn", "kilocode", "opencode-zen", "opencode-go", "ai-gateway", "alibaba", "huggingface"):
+    elif selected_provider in ("openai-api","gemini","xai","zai", "minimax", "minimax-cn", "kilocode", "opencode-zen", "opencode-go", "ai-gateway", "alibaba", "huggingface", "nvidia"):
         _model_flow_api_key_provider(config, selected_provider, current_model)
 
 
@@ -4402,7 +4408,7 @@ For more help on a command:
     )
     chat_parser.add_argument(
         "--provider",
-        choices=["auto", "openrouter", "nous", "openai-codex", "copilot-acp", "copilot", "anthropic", "gemini","xai", "huggingface", "zai", "kimi-coding", "minimax", "minimax-cn", "kilocode"],
+        choices=["auto", "openrouter", "nous", "openai-codex", "copilot-acp", "copilot", "anthropic", "gemini","xai", "huggingface", "zai", "kimi-coding", "minimax", "minimax-cn", "kilocode", "nvidia"],
         default=None,
         help="Inference provider (default: auto)"
     )

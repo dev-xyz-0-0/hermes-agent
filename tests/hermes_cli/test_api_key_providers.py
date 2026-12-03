@@ -40,6 +40,7 @@ class TestProviderRegistry:
         ("huggingface", "Hugging Face", "api_key"),
         ("zai", "Z.AI / GLM", "api_key"),
         ("xai", "xAI", "api_key"),
+        ("nvidia", "NVIDIA NIM", "api_key"),
         ("kimi-coding", "Kimi / Moonshot", "api_key"),
         ("minimax", "MiniMax", "api_key"),
         ("minimax-cn", "MiniMax (China)", "api_key"),
@@ -68,6 +69,12 @@ class TestProviderRegistry:
         pconfig = PROVIDER_REGISTRY["copilot"]
         assert pconfig.api_key_env_vars == ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")
         assert pconfig.base_url_env_var == ""
+
+    def test_nvidia_env_vars(self):
+        pconfig = PROVIDER_REGISTRY["nvidia"]
+        assert pconfig.api_key_env_vars == ("NVIDIA_API_KEY",)
+        assert pconfig.base_url_env_var == "NVIDIA_BASE_URL"
+        assert pconfig.inference_base_url == "https://integrate.api.nvidia.com/v1"
 
     def test_kimi_env_vars(self):
         pconfig = PROVIDER_REGISTRY["kimi-coding"]
@@ -168,6 +175,13 @@ class TestResolveProvider:
 
     def test_explicit_ai_gateway(self):
         assert resolve_provider("ai-gateway") == "ai-gateway"
+
+    def test_explicit_nvidia(self):
+        assert resolve_provider("nvidia") == "nvidia"
+
+    @pytest.mark.parametrize("alias", ["nim", "nvidia-nim", "build-nvidia", "nemotron"])
+    def test_nvidia_aliases(self, alias):
+        assert resolve_provider(alias) == "nvidia"
 
     def test_alias_glm(self):
         assert resolve_provider("glm") == "zai"
@@ -272,6 +286,10 @@ class TestResolveProvider:
         monkeypatch.setenv("HF_TOKEN", "hf_test_token")
         assert resolve_provider("auto") == "huggingface"
 
+    def test_auto_detects_nvidia_key(self, monkeypatch):
+        monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-test-key")
+        assert resolve_provider("auto") == "nvidia"
+
     def test_openrouter_takes_priority_over_glm(self, monkeypatch):
         """OpenRouter API key should win over GLM in auto-detection."""
         monkeypatch.setenv("OPENROUTER_API_KEY", "or-key")
@@ -361,6 +379,18 @@ class TestApiKeyProviderStatus:
 # =============================================================================
 
 class TestResolveApiKeyProviderCredentials:
+
+    def test_resolve_nvidia_with_key(self, monkeypatch):
+        monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-secret-key")
+
+        creds = resolve_api_key_provider_credentials("nvidia")
+
+        assert creds == {
+            "provider": "nvidia",
+            "api_key": "nvapi-secret-key",
+            "base_url": "https://integrate.api.nvidia.com/v1",
+            "source": "NVIDIA_API_KEY",
+        }
 
     def test_resolve_zai_with_key(self, monkeypatch):
         monkeypatch.setenv("GLM_API_KEY", "glm-secret-key")

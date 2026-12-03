@@ -7,7 +7,8 @@ from hermes_cli.models import (
     filter_nous_free_models, _NOUS_ALLOWED_FREE_MODELS,
     is_nous_free_tier, partition_nous_models_by_tier,
     check_nous_free_tier, clear_nous_free_tier_cache,
-    _FREE_TIER_CACHE_TTL,
+    _FREE_TIER_CACHE_TTL, _PROVIDER_MODELS,
+    list_available_providers, parse_model_input,
 )
 import hermes_cli.models as _models_mod
 
@@ -63,6 +64,35 @@ class TestOpenRouterModels:
     def test_at_least_5_models(self):
         """Sanity check that the models list hasn't been accidentally truncated."""
         assert len(OPENROUTER_MODELS) >= 5
+
+
+class TestNvidiaModels:
+    def test_curated_catalog_uses_documented_nvidia_ids(self):
+        assert _PROVIDER_MODELS["nvidia"] == [
+            "nvidia/nemotron-3-super-120b-a12b",
+            "nvidia/nemotron-3-nano-30b-a3b",
+            "nvidia/llama-3.3-nemotron-super-49b-v1.5",
+            "minimaxai/minimax-m2.5",
+            "openai/gpt-oss-120b",
+        ]
+
+    def test_available_providers_includes_nvidia_and_aliases(self):
+        provider = next(p for p in list_available_providers() if p["id"] == "nvidia")
+
+        assert provider["label"] == "NVIDIA NIM"
+        assert set(provider["aliases"]) == {
+            "nim", "nvidia-nim", "build-nvidia", "nemotron",
+        }
+
+    def test_parse_nvidia_provider_model(self):
+        model = "nvidia/nemotron-3-super-120b-a12b"
+
+        assert parse_model_input(f"nvidia:{model}", "openrouter") == ("nvidia", model)
+
+    def test_parse_nvidia_alias_model(self):
+        model = "nvidia/nemotron-3-super-120b-a12b"
+
+        assert parse_model_input(f"nim:{model}", "openrouter") == ("nvidia", model)
 
 
 class TestFindOpenrouterSlug:

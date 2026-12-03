@@ -1,6 +1,20 @@
 from hermes_cli import runtime_provider as rp
 
 
+def test_resolve_runtime_provider_nvidia(monkeypatch):
+    monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-test-key")
+    monkeypatch.setattr(rp, "load_pool", lambda provider: None)
+    monkeypatch.setattr(rp, "_get_model_config", lambda: {})
+
+    resolved = rp.resolve_runtime_provider(requested="nvidia")
+
+    assert resolved["provider"] == "nvidia"
+    assert resolved["api_mode"] == "chat_completions"
+    assert resolved["base_url"] == "https://integrate.api.nvidia.com/v1"
+    assert resolved["api_key"] == "nvapi-test-key"
+    assert resolved["requested_provider"] == "nvidia"
+
+
 def test_resolve_runtime_provider_uses_credential_pool(monkeypatch):
     class _Entry:
         access_token = "pool-token"

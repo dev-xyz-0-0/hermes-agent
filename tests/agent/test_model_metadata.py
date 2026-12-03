@@ -149,6 +149,11 @@ class TestDefaultContextLengths:
                 f"{key} should be {value}, got {DEFAULT_CONTEXT_LENGTHS[key]}"
             )
 
+    def test_nemotron_3_models_have_one_million_token_context(self):
+        assert DEFAULT_CONTEXT_LENGTHS["nemotron-3-super-120b-a12b"] == 1048576
+        assert DEFAULT_CONTEXT_LENGTHS["nemotron-3-nano-30b-a3b"] == 1048576
+        assert DEFAULT_CONTEXT_LENGTHS["nemotron"] == 131072
+
     def test_grok_substring_matching(self):
         # Longest-first substring matching must resolve the real xAI model
         # IDs to the correct fallback entries without 128k probe-down.

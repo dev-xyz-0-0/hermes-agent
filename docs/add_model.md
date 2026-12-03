@@ -178,6 +178,20 @@ Keep broad aliases stable. For example, `grok` should continue resolving to
 the canonical xAI API-key provider unless you intentionally want to change that
 behavior for existing users.
 
+Hermes currently has multiple provider-facing registries for different entry
+points. Until those registries are consolidated, an alias intended to work
+everywhere must be added and tested in all three places:
+
+```text
+hermes_cli/auth.py       resolve_provider() and runtime/config resolution
+hermes_cli/providers.py  merged provider metadata and model switching
+hermes_cli/models.py     provider:model parsing and provider discovery UI
+```
+
+Adding an alias only to `providers.py` does not make it valid in persisted
+`model.provider` configuration, and adding it only to `auth.py` does not make
+`provider:model` syntax recognize it.
+
 Add a display label when the provider is not in models.dev, or when the
 models.dev label is not what users should see:
 
@@ -296,6 +310,12 @@ DEFAULT_XAI_MODELS = [
     "grok-4.6",
 ]
 ```
+
+Fallback lists must contain provider-native IDs that are currently documented
+by the target provider. Keep them deliberately small: a large static list can
+bypass a live-probe path and can also populate gateway pickers with retired or
+aggregator-only model IDs. Revalidate curated IDs against the provider catalog
+when adding or renaming models.
 
 The provider-specific model module is also the right place for lifecycle rules,
 such as filtering retired models or normalizing provider-prefixed IDs.
@@ -497,6 +517,8 @@ OAuth auth-store entries are treated as credentials
 providers with zero curated models are hidden
 current provider is marked current
 picker callback passes the selected provider slug to switch_model()
+interactive `hermes model` menu contains the provider
+provider:model syntax recognizes the canonical slug and intended aliases
 ```
 
 For the `xai-oauth` fix, the critical regression assertions are:
@@ -532,6 +554,7 @@ Use this checklist for new providers:
 ```text
 [ ] Provider registered in PROVIDER_REGISTRY
 [ ] Aliases are explicit and backwards-compatible
+[ ] Aliases resolve consistently in auth.py, providers.py, and models.py
 [ ] Auth status and runtime credentials are separate
 [ ] OAuth or complex auth lives in a provider-specific module
 [ ] Provider overlay exists in hermes_cli/providers.py when needed
@@ -541,6 +564,8 @@ Use this checklist for new providers:
 [ ] Model IDs are normalized for the target provider
 [ ] Live model discovery has conservative fallback behavior
 [ ] `hermes model` saves model.default, model.provider, and base_url
+[ ] `hermes model` visibly offers the provider in its top or extended menu
+[ ] `provider:model` parsing recognizes the provider and intended aliases
 [ ] Telegram/Discord picker provider list can discover the provider
 [ ] Tests cover auth, model discovery, runtime resolution, and picker flow
 [ ] No provider silently falls through to OpenRouter unless intended

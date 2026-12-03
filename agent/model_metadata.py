@@ -34,6 +34,7 @@ _PROVIDER_PREFIXES: frozenset[str] = frozenset({
     "mimo", "xiaomi-mimo",
     "arcee-ai", "arceeai",
     "xai", "x-ai", "x.ai", "grok",
+    "nvidia", "nim", "nvidia-nim", "build-nvidia", "nemotron",
     "qwen-portal",
 })
 
@@ -156,6 +157,11 @@ DEFAULT_CONTEXT_LENGTHS = {
     "grok": 131072,             # catch-all (grok-beta, unknown grok-*)
     # Kimi
     "kimi": 262144,
+    # NVIDIA Nemotron 3 Super/Nano advertise a 1M-token context window.
+    # Keep the family fallback conservative for older Nemotron releases.
+    "nemotron-3-super-120b-a12b": 1048576,
+    "nemotron-3-nano-30b-a3b": 1048576,
+    "nemotron": 131072,
     # Arcee
     "trinity": 262144,
     # Hugging Face Inference Providers — model IDs use org/name format
@@ -225,6 +231,7 @@ _URL_TO_PROVIDER: Dict[str, str] = {
     "models.github.ai": "copilot",
     "api.fireworks.ai": "fireworks",
     "api.x.ai": "xai",
+    "integrate.api.nvidia.com": "nvidia",
 }
 
 
