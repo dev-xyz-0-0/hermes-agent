@@ -198,9 +198,9 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
     ],
     "nvidia": [
         # Provider-native IDs documented by NVIDIA's hosted NIM catalog.
-        "nvidia/nemotron-3-super-120b-a12b",
-        "nvidia/nemotron-3-nano-30b-a3b",
-        "nvidia/llama-3.3-nemotron-super-49b-v1.5",
+        "nvidia/nemotron-3.5-bolt-e4b",
+        "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "nvidia/nemotron-3-ultra-550b-a55b",
         "minimaxai/minimax-m2.5",
         "openai/gpt-oss-120b",
     ],

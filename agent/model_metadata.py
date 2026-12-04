@@ -157,10 +157,11 @@ DEFAULT_CONTEXT_LENGTHS = {
     "grok": 131072,             # catch-all (grok-beta, unknown grok-*)
     # Kimi
     "kimi": 262144,
-    # NVIDIA Nemotron 3 Super/Nano advertise a 1M-token context window.
-    # Keep the family fallback conservative for older Nemotron releases.
-    "nemotron-3-super-120b-a12b": 1048576,
-    "nemotron-3-nano-30b-a3b": 1048576,
+    # NVIDIA hosted NIM limits; downloadable models may support larger windows.
+    "nemotron-3.5-bolt-e4b": 65536,
+    "nemotron-3.5-super-vl-120b-a12b": 262144,
+    "nemotron-3-ultra-550b-a55b": 1048576,
+    # Conservative fallback for unknown/older Nemotron releases.
     "nemotron": 131072,
     # Arcee
     "trinity": 262144,

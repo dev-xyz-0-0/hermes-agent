@@ -180,27 +180,23 @@ No configuration is needed — caching activates automatically when an xAI endpo
 
 ### NVIDIA NIM
 
-Nemotron and other open source models via [build.nvidia.com](https://build.nvidia.com) (free API key) or a local NIM endpoint.
+Nemotron and other open source models via [build.nvidia.com](https://build.nvidia.com) (free API key).
 
 ```bash
-# Cloud (build.nvidia.com)
-hermes chat --provider nvidia --model nvidia/nemotron-3-super-120b-a12b
+hermes chat --provider nvidia --model nvidia/nemotron-3.5-bolt-e4b
 # Requires: NVIDIA_API_KEY in ~/.hermes/.env
-
-# Local NIM endpoint — override base URL
-NVIDIA_BASE_URL=http://localhost:8000/v1 hermes chat --provider nvidia --model nvidia/nemotron-3-super-120b-a12b
 ```
+
+Current curated Nemotron models are `nvidia/nemotron-3.5-bolt-e4b`,
+`nvidia/nemotron-3.5-super-vl-120b-a12b`, and
+`nvidia/nemotron-3-ultra-550b-a55b`.
 
 Or set it permanently in `config.yaml`:
 ```yaml
 model:
   provider: "nvidia"
-  default: "nvidia/nemotron-3-super-120b-a12b"
+  default: "nvidia/nemotron-3.5-bolt-e4b"
 ```
-
-:::tip Local NIM
-For on-prem deployments (DGX Spark, local GPU), set `NVIDIA_BASE_URL=http://localhost:8000/v1`. NIM exposes the same OpenAI-compatible chat completions API as build.nvidia.com, so switching between cloud and local is a one-line env-var change.
-:::
 
 ### Hugging Face Inference Providers
 

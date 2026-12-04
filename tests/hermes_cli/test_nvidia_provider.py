@@ -37,6 +37,6 @@ def test_gateway_provider_picker_includes_authenticated_nvidia(monkeypatch):
     nvidia = next(provider for provider in providers if provider["slug"] == "nvidia")
     assert nvidia["is_current"] is True
     assert nvidia["total_models"] == 5
-    assert nvidia["models"][0] == "nvidia/nemotron-3-super-120b-a12b"
+    assert nvidia["models"][0] == "nvidia/nemotron-3.5-bolt-e4b"
 
 

@@ -69,9 +69,9 @@ class TestOpenRouterModels:
 class TestNvidiaModels:
     def test_curated_catalog_uses_documented_nvidia_ids(self):
         assert _PROVIDER_MODELS["nvidia"] == [
-            "nvidia/nemotron-3-super-120b-a12b",
-            "nvidia/nemotron-3-nano-30b-a3b",
-            "nvidia/llama-3.3-nemotron-super-49b-v1.5",
+            "nvidia/nemotron-3.5-bolt-e4b",
+            "nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "nvidia/nemotron-3-ultra-550b-a55b",
             "minimaxai/minimax-m2.5",
             "openai/gpt-oss-120b",
         ]
@@ -85,12 +85,12 @@ class TestNvidiaModels:
         }
 
     def test_parse_nvidia_provider_model(self):
-        model = "nvidia/nemotron-3-super-120b-a12b"
+        model = "nvidia/nemotron-3.5-bolt-e4b"
 
         assert parse_model_input(f"nvidia:{model}", "openrouter") == ("nvidia", model)
 
     def test_parse_nvidia_alias_model(self):
-        model = "nvidia/nemotron-3-super-120b-a12b"
+        model = "nvidia/nemotron-3.5-bolt-e4b"
 
         assert parse_model_input(f"nim:{model}", "openrouter") == ("nvidia", model)
 
