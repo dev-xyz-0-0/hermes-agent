@@ -12,6 +12,7 @@ import contextvars
 import logging
 import os
 import re
+import shlex
 import sys
 import threading
 import unicodedata
@@ -147,6 +148,46 @@ HARDLINE_PATTERNS = [
 # regex work elsewhere in the agent). DANGEROUS_PATTERNS_COMPILED is built
 # at the end of this module after DANGEROUS_PATTERNS is defined.
 _RE_FLAGS = re.IGNORECASE | re.DOTALL
+
+# Scan shell command positions and skip quoted text and comments between them.
+_SHELL_QUOTED = r'''(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.)'''
+_PROCESS_COMMAND = re.compile(
+    _CMDPOS.replace('[;&|', '[(;&|').replace('exec|', 'builtin|command|exec|')
+    + r'''(?P<quote>['"]?)(?P<name>(?:[^\s;&|()<>'"]+/)?'''
+      r'(?:kill|pkill|killall|skill|fuser))(?P=quote)'
+    + r'(?=[\s;&|()<>]|$)'
+    + r'(?P<args>(?:' + _SHELL_QUOTED + r'''|[^'"\\;&|()<>\n])*)'''
+    + r'|' + _SHELL_QUOTED + r'|(?<!\S)\#[^\n]*',
+)
+_PROCESS_APPROVAL = "send a signal to processes"
+
+
+def process_signal_action(command: str) -> str | None:
+    """Classify direct process-signaling commands for the terminal guard."""
+    action = None
+    for match in _PROCESS_COMMAND.finditer(_normalize_command_for_detection(command)):
+        name = match['name']
+        if name is None:
+            continue
+        name = name.rsplit('/', 1)[-1]
+        args = shlex.split(match['args'], comments=True)
+        options = args[:args.index('--')] if '--' in args else args
+        informational = {'--help', '--version', '-V'}
+        if name in {'kill', 'killall', 'skill'}:
+            informational.update({'-l', '-L', '--list'})
+        if not args or (options and options[0] in informational):
+            continue
+        if name == 'fuser' and not any(
+            option == '--kill' or re.fullmatch(r'-[46acimMnsuvw]*k[46acimMnsuvw]*', option)
+            for option in options
+        ):
+            continue
+        if name == 'kill' and '-1' in args:
+            return 'kill all processes'
+        action = _PROCESS_APPROVAL
+    return action
+
+
 HARDLINE_PATTERNS_COMPILED = [
     (re.compile(pattern, _RE_FLAGS), description)
     for pattern, description in HARDLINE_PATTERNS
@@ -330,6 +371,9 @@ def detect_dangerous_command(command: str) -> tuple:
         if re.search(pattern, command_lower, re.IGNORECASE | re.DOTALL):
             pattern_key = description
             return (True, pattern_key, description)
+    process_action = process_signal_action(command)
+    if process_action:
+        return True, process_action, process_action
     return (False, None, None)
 
 
@@ -914,22 +958,26 @@ def check_all_command_guards(command: str, env_type: str,
     a gateway force=True replay from bypassing one check when only the
     other was shown to the user.
     """
-    # Skip containers for both checks
-    if env_type in ("docker", "singularity", "modal", "daytona"):
-        return {"approved": True, "message": None}
+    process_action = process_signal_action(command)
+    if process_action == "kill all processes":
+        return _hardline_block_result(process_action)
 
-    # --yolo or approvals.mode=off: bypass all approval prompts
     approval_mode = _get_approval_mode()
-    if os.getenv("HERMES_YOLO_MODE") or approval_mode == "off":
-        return {"approved": True, "message": None}
-
     is_cli = os.getenv("HERMES_INTERACTIVE")
     is_gateway = os.getenv("HERMES_GATEWAY_SESSION")
     is_ask = os.getenv("HERMES_EXEC_ASK")
-
-    # Preserve the existing non-interactive behavior: outside CLI/gateway/ask
-    # flows, we do not block on approvals and we skip external guard work.
-    if not is_cli and not is_gateway and not is_ask:
+    unattended = not (is_cli or is_gateway or is_ask)
+    skip_regular_checks = (
+        unattended or env_type in ("docker", "singularity", "modal", "daytona")
+        or os.getenv("HERMES_YOLO_MODE") or approval_mode == "off"
+    )
+    if process_action and unattended:
+        return {
+            "approved": False,
+            "message": "BLOCKED: Sending a signal to processes requires a human approval prompt.",
+            "description": process_action,
+        }
+    if skip_regular_checks and not process_action:
         return {"approved": True, "message": None}
 
     # --- Phase 1: Gather findings from both checks ---
@@ -937,14 +985,12 @@ def check_all_command_guards(command: str, env_type: str,
     # Tirith check — wrapper guarantees no raise for expected failures.
     # Only catch ImportError (module not installed).
     tirith_result = {"action": "allow", "findings": [], "summary": ""}
-    try:
-        from tools.tirith_security import check_command_security
-        tirith_result = check_command_security(command)
-    except ImportError:
-        pass  # tirith module not installed — allow
-
-    # Dangerous command check (detection only, no approval)
-    is_dangerous, pattern_key, description = detect_dangerous_command(command)
+    if not skip_regular_checks:
+        try:
+            from tools.tirith_security import check_command_security
+            tirith_result = check_command_security(command)
+        except ImportError:
+            pass  # tirith module not installed — allow
 
     # --- Phase 2: Decide ---
 
@@ -965,8 +1011,11 @@ def check_all_command_guards(command: str, env_type: str,
         if not is_approved(session_key, tirith_key):
             warnings.append((tirith_key, tirith_desc, True))
 
-    if is_dangerous:
-        if not is_approved(session_key, pattern_key):
+    if process_action:
+        warnings.append((process_action, process_action, False))
+    else:
+        is_dangerous, pattern_key, description = detect_dangerous_command(command)
+        if is_dangerous and not is_approved(session_key, pattern_key):
             warnings.append((pattern_key, description, False))
 
     # Nothing to warn about
@@ -977,7 +1026,7 @@ def check_all_command_guards(command: str, env_type: str,
     # When approvals.mode=smart, ask the aux LLM before prompting the user.
     # Inspired by OpenAI Codex's Smart Approvals guardian subagent
     # (openai/codex#13860).
-    if approval_mode == "smart":
+    if approval_mode == "smart" and not process_action:
         combined_desc_for_llm = "; ".join(desc for _, desc, _ in warnings)
         verdict = _smart_approve(command, combined_desc_for_llm)
         if verdict == "approve":
@@ -1076,6 +1125,8 @@ def check_all_command_guards(command: str, env_type: str,
 
             # User approved — persist based on scope (same logic as CLI)
             for key, _, is_tirith in warnings:
+                if key == _PROCESS_APPROVAL:
+                    continue
                 if choice == "session" or (choice == "always" and is_tirith):
                     approve_session(session_key, key)
                 elif choice == "always":
@@ -1110,7 +1161,7 @@ def check_all_command_guards(command: str, env_type: str,
     # CLI interactive: single combined prompt
     # Hide [a]lways when any tirith warning is present
     choice = prompt_dangerous_approval(command, combined_desc,
-                                       allow_permanent=not has_tirith,
+                                       allow_permanent=not (has_tirith or process_action),
                                        approval_callback=approval_callback)
 
     if choice == "deny":
@@ -1123,6 +1174,8 @@ def check_all_command_guards(command: str, env_type: str,
 
     # Persist approval for each warning individually
     for key, _, is_tirith in warnings:
+        if key == _PROCESS_APPROVAL:
+            continue
         if choice == "session" or (choice == "always" and is_tirith):
             # tirith: session only (no permanent broad allowlisting)
             approve_session(session_key, key)

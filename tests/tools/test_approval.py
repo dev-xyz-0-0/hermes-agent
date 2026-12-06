@@ -660,11 +660,10 @@ class TestGatewayProtection:
         dangerous, key, desc = detect_dangerous_command(cmd)
         assert dangerous is True
 
-    def test_pkill_unrelated_not_flagged(self):
-        """pkill targeting unrelated processes should not be flagged."""
+    def test_pkill_other_process_requires_approval(self):
         cmd = "pkill -f nginx"
         dangerous, key, desc = detect_dangerous_command(cmd)
-        assert dangerous is False
+        assert dangerous is True
 
 
 class TestNormalizationBypass:

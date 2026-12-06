@@ -141,6 +141,7 @@ def set_approval_callback(cb):
 # Dangerous command detection + approval now consolidated in tools/approval.py
 from tools.approval import (
     check_all_command_guards as _check_all_guards_impl,
+    process_signal_action,
 )
 
 
@@ -1150,7 +1151,8 @@ def terminal_tool(
         background: Whether to run in background (default: False)
         timeout: Command timeout in seconds (default: from config)
         task_id: Unique identifier for environment isolation (optional)
-        force: If True, skip dangerous command check (use after user confirms)
+        force: If True, skip regular approval checks after user confirmation.
+               Process-signaling commands still require approval.
         workdir: Working directory for this command (optional, uses session cwd if not set)
         check_interval: Seconds between auto-checks for background processes (gateway only, min 30)
         pty: If True, use pseudo-terminal for interactive CLI tools (local backend only)
@@ -1312,9 +1314,9 @@ def terminal_tool(
                     logger.info("%s environment ready for task %s", env_type, effective_task_id[:8])
 
         # Pre-exec security checks (tirith + dangerous command detection)
-        # Skip check if force=True (user has confirmed they want to run it)
+        # Process signaling always goes through the human approval guard.
         approval_note = None
-        if not force:
+        if not force or process_signal_action(command):
             approval = _check_all_guards(command, env_type)
             if not approval["approved"]:
                 # Check if this is an approval_required (gateway ask mode)

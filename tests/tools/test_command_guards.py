@@ -1,5 +1,6 @@
 """Tests for check_all_command_guards() — combined tirith + dangerous command guard."""
 
+import json
 import os
 from unittest.mock import patch, MagicMock
 
@@ -28,6 +29,73 @@ def _tirith_result(action="allow", findings=None, summary=""):
 #   from tools.tirith_security import check_command_security
 # We need to patch the function on the tirith_security module itself.
 _TIRITH_PATCH = "tools.tirith_security.check_command_security"
+
+
+@pytest.mark.parametrize("command", [
+    "kill 1234", "kill -- 1234 1235", "kill -s TERM 1234", "pkill worker",
+    "killall worker", "skill -TERM worker", "fuser -k 8000/tcp",
+    "fuser -km /mnt/work", "fuser --kill /tmp/file", "echo ready; /bin/kill 1234",
+    "echo ready | (kill 1234)", "'/bin/kill' 1234", "builtin kill 1234",
+])
+def test_process_signal_requires_human_approval_in_container(command, monkeypatch):
+    monkeypatch.setenv("HERMES_INTERACTIVE", "1")
+    monkeypatch.setenv("HERMES_YOLO_MODE", "1")
+    callback = MagicMock(side_effect=["session", "deny"])
+    assert check_all_command_guards(command, "docker", callback)["user_approved"]
+    assert not check_all_command_guards(command, "docker", callback)["approved"]
+    assert callback.call_count == 2
+
+
+@pytest.mark.parametrize("command", [
+    "kill -l", "pkill --help", "killall --version", "skill -l",
+    "fuser -v /tmp/file", "fuser -- -k", "echo 'example; kill 1234'",
+    "echo kill 1234", "echo example # ; kill 1234",
+])
+def test_informational_process_commands_remain_available(command):
+    assert check_all_command_guards(command, "docker")["approved"]
+
+
+def test_unattended_process_signal_is_blocked():
+    assert not check_all_command_guards("kill 1234", "local")["approved"]
+
+
+def test_gateway_process_signal_requires_human_even_in_smart_mode(monkeypatch):
+    monkeypatch.setenv("HERMES_GATEWAY_SESSION", "1")
+    with patch.object(approval_module, "_get_approval_mode", return_value="smart"), \
+         patch.object(approval_module, "_smart_approve") as smart_approve:
+        result = check_all_command_guards("pkill worker", "docker")
+    assert result["status"] == "approval_required"
+    smart_approve.assert_not_called()
+
+
+def test_kill_all_processes_is_hard_blocked():
+    assert check_all_command_guards("kill -9 -1", "docker")["hardline"]
+
+
+def test_terminal_process_signal_runs_only_after_approval(monkeypatch):
+    import tools.terminal_tool as terminal
+
+    monkeypatch.setenv("HERMES_INTERACTIVE", "1")
+    monkeypatch.setenv("HERMES_YOLO_MODE", "1")
+    callback = MagicMock(side_effect=["deny", "once"])
+    monkeypatch.setattr(terminal, "_approval_callback", callback)
+    monkeypatch.setattr(terminal, "_start_cleanup_thread", lambda: None)
+    monkeypatch.setattr(terminal, "_last_activity", {})
+    monkeypatch.setattr(terminal, "_get_env_config", lambda: {
+        "env_type": "local", "cwd": "/tmp", "timeout": 30,
+    })
+    env = MagicMock()
+    env.execute.return_value = {"output": "", "returncode": 0}
+    monkeypatch.setattr(terminal, "_active_environments", {"default": env})
+
+    command = "kill 1234"
+    blocked = json.loads(terminal.terminal_tool(command, force=True))
+    assert blocked["status"] == "blocked"
+    env.execute.assert_not_called()
+
+    approved = json.loads(terminal.terminal_tool(command))
+    assert approved["exit_code"] == 0
+    env.execute.assert_called_once()
 
 
 @pytest.fixture(autouse=True)
