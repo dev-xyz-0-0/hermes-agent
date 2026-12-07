@@ -14,17 +14,15 @@ is to catch an *accidental* change to those literals.
 
 from __future__ import annotations
 
-import sqlite3
-
 from plugins.memory.holographic import FACT_FEEDBACK_SCHEMA, FACT_STORE_SCHEMA, HolographicMemoryProvider
-from plugins.memory.holographic.store import MemoryStore, _SCHEMA
+from plugins.memory.holographic.store import MemoryStore
 
 
 class TestToolSchemaSnapshot:
     def test_fact_store_action_enum_is_pinned(self):
         actions = set(FACT_STORE_SCHEMA["parameters"]["properties"]["action"]["enum"])
         assert actions == {
-            "add", "search", "probe", "related", "reason", "contradict",
+            "add", "get", "search", "probe", "related", "reason", "contradict",
             "update", "remove", "list", "stats", "history", "diagnostics",
             "backup", "share",
         }

@@ -1499,7 +1499,7 @@ wired a disable path, as noted in each feature's own section above):
 
 | Tool | Description |
 |------|-------------|
-| `fact_store` | 14 actions (see below) |
+| `fact_store` | 15 actions (see below) |
 | `fact_feedback` | Rate facts as helpful/unhelpful (trains trust scores) — actions `helpful`/`unhelpful`, requires `fact_id` |
 
 Automatic capture (above) writes facts without any tool call; `fact_store`
@@ -1512,6 +1512,7 @@ structured HRR reasoning, diagnostics, and backup/share.
 | Action | Description |
 |--------|-------------|
 | `add` | Store a new fact (rejected if it fails the write firewall) |
+| `get` | Return one authorized active fact with complete content and metadata, without retrieval side effects |
 | `search` | FTS5 + trust-weighted keyword search |
 | `probe` | HRR compositional query for facts where an entity plays a structural role |
 | `related` | HRR query for facts structurally connected to an entity |
@@ -1528,9 +1529,18 @@ structured HRR reasoning, diagnostics, and backup/share.
 
 Common arguments across actions: `content` (for `add`), `query` (for
 `search`), `entity`/`entities` (for `probe`/`related`/`reason`), `fact_id`
-(for `update`/`remove`/`share`), `category` (`user_pref`/`project`/`tool`/
+(for `get`/`update`/`remove`/`share`), `category` (`user_pref`/`project`/`tool`/
 `general`), `tags`, `trust_delta` (for `update`), `min_trust` (filter,
 default `0.3`), and `limit` (default `10`, at most `100`).
+
+`get` returns the complete stored atomic fact (up to 8,192 characters), its
+character length, `content_truncated: false`, category, tags, linked entities,
+trust, active status, and sanitized timestamps. It performs no retrieval-count,
+trust, timestamp, telemetry, or other database update. The lookup is scoped to
+the caller's namespace; shared facts additionally require shared memory to be
+enabled and their category to be allowlisted. Missing, superseded, forgotten,
+cross-namespace, disallowed-shared, and unsafe legacy rows are reported only as
+unavailable. Superseded content remains accessible through `history`.
 
 **Examples:**
 
@@ -1549,6 +1559,11 @@ List active facts in a category:
 {"action": "list", "category": "project"}
 ```
 
+Get one active fact's full content:
+```json
+{"action": "get", "fact_id": 42}
+```
+
 View superseded history:
 ```json
 {"action": "history"}
@@ -1564,7 +1579,7 @@ Create a manual backup:
 {"action": "backup"}
 ```
 
-**NumPy-dependent behavior.** `add`/`search`/`update`/`remove`/`list`/
+**NumPy-dependent behavior.** `add`/`get`/`search`/`update`/`remove`/`list`/
 `stats`/`history`/`diagnostics`/`backup`/`share` are pure SQLite/FTS5 and
 behave identically with or without NumPy. `probe`/`related`/`reason` fall
 back to keyword search (`search()`) when NumPy is unavailable. `contradict`

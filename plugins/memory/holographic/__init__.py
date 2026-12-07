@@ -70,6 +70,9 @@ _MULTI_TENANT_PLATFORMS = frozenset({
     "telegram", "discord", "slack", "whatsapp", "homeassistant", "signal",
 })
 _NAMESPACE_SANITIZE_RE = re.compile(r"[^A-Za-z0-9_.:-]")
+_SAFE_TIMESTAMP_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})?$"
+)
 _DEFAULT_SHARED_NAMESPACE = "__shared__"
 
 _STOPWORDS = frozenset(
@@ -134,10 +137,11 @@ FACT_STORE_SCHEMA = {
         "add new facts, or for explicit search/probe/related/reason/contradict operations beyond "
         "what was auto-recalled. If automatic capture is enabled, facts stated in conversation "
         "are also captured and consolidated automatically — 'history' shows what that superseded. "
+        "'get' returns one active fact's complete authorized content without changing retrieval state. "
         "'diagnostics' reports operational counts (never content). 'backup' snapshots the database. "
         "'share' copies one of your own facts into shared memory, if enabled and allowlisted "
         "(restore is an operator-only action, not available here, by design).\n\n"
-        "Actions: add, search, probe, related, reason, contradict, update, remove, list, stats, "
+        "Actions: add, get, search, probe, related, reason, contradict, update, remove, list, stats, "
         "history, diagnostics, backup, share."
     ),
     "parameters": {
@@ -147,6 +151,7 @@ FACT_STORE_SCHEMA = {
                 "type": "string",
                 "enum": [
                     "add",
+                    "get",
                     "search",
                     "probe",
                     "related",
@@ -174,7 +179,10 @@ FACT_STORE_SCHEMA = {
             "query": {"type": "string", "description": "Search query (required for 'search')."},
             "entity": {"type": "string", "description": "Entity name for 'probe'/'related'."},
             "entities": {"type": "array", "items": {"type": "string"}, "description": "Entity names for 'reason'."},
-            "fact_id": {"type": "integer", "description": "Fact ID for 'update'/'remove'."},
+            "fact_id": {
+                "type": "integer",
+                "description": "Fact ID for 'get'/'update'/'remove'/'share'.",
+            },
             "category": {"type": "string", "enum": ["user_pref", "project", "tool", "general"]},
             "tags": {"type": "string", "description": "Comma-separated tags."},
             "trust_delta": {"type": "number", "description": "Trust adjustment for 'update'."},
@@ -215,6 +223,12 @@ def _load_plugin_config() -> dict:
 
 def _limit(args: dict) -> int:
     return max(1, min(_MAX_LIMIT, int(args.get("limit", 10))))
+
+
+def _sanitized_timestamp(value: object) -> str | None:
+    """Return a bounded, display-safe timestamp or omit malformed legacy data."""
+    text = str(value or "").strip()
+    return text if len(text) <= 35 and _SAFE_TIMESTAMP_RE.fullmatch(text) else None
 
 
 def _one_line(text: str, limit: int = 300) -> str:
@@ -1668,6 +1682,9 @@ class HolographicMemoryProvider(MemoryProvider):
                 self._record_source(fact_id, "tool")
                 return json.dumps({"fact_id": fact_id, "status": "added"})
 
+            if action == "get":
+                return json.dumps(self._handle_get_action(args))
+
             if action == "search":
                 results = retriever.search(
                     args["query"],
@@ -1848,6 +1865,53 @@ class HolographicMemoryProvider(MemoryProvider):
             author=self._identity.get("user_name") or self._identity.get("user_id", ""),
         )
         return {"shared_fact_id": shared_id, "category": row["category"]}
+
+    def _handle_get_action(self, args: dict) -> dict:
+        """Return one authorized active fact without changing store state."""
+        if not self._store:
+            return {"error": "Holographic memory is not initialized"}
+
+        fact_id = int(args["fact_id"])
+        fact = self._store.get_fact(fact_id, namespace=self._namespace)
+        shared = False
+        if (
+            fact is None
+            and self._shared_memory_enabled
+            and self._shared_memory_categories
+        ):
+            candidate = self._store.get_fact(
+                fact_id, namespace=_DEFAULT_SHARED_NAMESPACE,
+            )
+            if (
+                candidate is not None
+                and candidate["category"] in self._shared_memory_categories
+            ):
+                fact = candidate
+                shared = True
+
+        # Keep missing, cross-namespace, superseded, disallowed shared, and
+        # unsafe legacy rows indistinguishable.  This prevents ID probing and
+        # ensures content that predates the write firewall is never exposed.
+        if fact is None or _fact_problem(fact["content"]):
+            return {"error": "fact not found or unavailable"}
+
+        content = fact["content"]
+        return {
+            "fact": {
+                "fact_id": fact["fact_id"],
+                "content": content,
+                "content_length": len(content),
+                "content_truncated": False,
+                "category": fact["category"],
+                "tags": fact["tags"],
+                "entities": fact["entities"],
+                "trust_score": fact["trust_score"],
+                "status": fact["status"],
+                "created_at": _sanitized_timestamp(fact["created_at"]),
+                "updated_at": _sanitized_timestamp(fact["updated_at"]),
+                "shared": shared,
+            }
+        }
 
     def backup(self) -> "backup_module.BackupInfo":
         """Snapshot this provider's live database (PR 3). Safe to call while

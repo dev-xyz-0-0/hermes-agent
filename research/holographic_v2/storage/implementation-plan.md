@@ -33,6 +33,25 @@ This plan updates the ordering for future work. It does not authorize or impleme
   addresses, paths, commands, long hybrid candidates, namespace isolation,
   provenance, and the NumPy-enabled and FTS-only storage modes.
 
+### P0.2D — Scoped full-content fact retrieval (complete)
+
+- `fact_store get` returns one active fact's exact stored content, character
+  length, explicit non-truncation status, category, tags, linked entities,
+  trust score, active status, and sanitized timestamps.
+- The store detail query requires an explicit namespace and uses SELECT-only
+  access. It does not update retrieval counts, trust, timestamps, telemetry,
+  or any other database state.
+- Provider authorization checks the caller's namespace first. Shared fallback
+  requires both shared-memory enablement and a category allowlist match.
+  Missing, cross-namespace, superseded, forgotten, unauthorized shared, and
+  firewall-unsafe legacy rows return the same unavailable response.
+- Superseded facts remain available only through `history`; existing list and
+  search response behavior is unchanged.
+- Regression coverage includes the full 8,192-character boundary, Unicode,
+  multiline content, exact EVM/path/command values, missing IDs, shared-memory
+  gates, unsafe legacy content, supersession/history, tombstones, malformed
+  legacy timestamps, fail-closed identity resolution, and read-only snapshots.
+
 Outstanding work remains below. In particular, P0.2C does not add hashes,
 resource storage, automatic splitting, pruning, or context compilation.
 
@@ -63,7 +82,8 @@ resource storage, automatic splitting, pruning, or context compilation.
 - Design and separately approve migrations for resource and reference tables.
 - Implement transactional semantic splitting for genuinely independent facts.
 - Implement SQLite-backed resource storage for non-atomic documents, including byte length, SHA-256, media type, provenance, and FTS5 indexing.
-- Add `fact_store detail/get` and resource chunk retrieval before changing list/search output.
+- Extend the existing `fact_store get` contract with resource chunk retrieval
+  before changing list/search output.
 - Add backup, restore, namespace isolation, tombstone, viewer, and corruption tests for new tables.
 - Acceptance gate: a failed split/resource write rolls back completely; successful writes reassemble byte-for-byte.
 

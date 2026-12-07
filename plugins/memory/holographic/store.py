@@ -1269,6 +1269,43 @@ class MemoryStore:
             rows = self._conn.execute(sql, params).fetchall()
             return [self._row_to_dict(r) for r in rows]
 
+    def get_fact(self, fact_id: int, *, namespace: str) -> dict | None:
+        """Return one active fact and its entities without retrieval side effects.
+
+        ``namespace`` is required deliberately: this detail-oriented read must
+        never fall back to an unscoped lookup.  Superseded facts remain
+        available only through :meth:`get_history`.
+        """
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT fact_id, content, category, tags, trust_score,
+                       created_at, updated_at, status
+                FROM facts
+                WHERE fact_id = ? AND namespace = ? AND status = 'active'
+                """,
+                (fact_id, namespace),
+            ).fetchone()
+            if row is None:
+                return None
+
+            entity_rows = self._conn.execute(
+                """
+                SELECT e.name, e.entity_type
+                FROM entities e
+                JOIN fact_entities fe ON fe.entity_id = e.entity_id
+                WHERE fe.fact_id = ?
+                ORDER BY e.name, e.entity_id
+                """,
+                (fact_id,),
+            ).fetchall()
+            fact = self._row_to_dict(row)
+            fact["entities"] = [
+                {"name": entity["name"], "type": entity["entity_type"]}
+                for entity in entity_rows
+            ]
+            return fact
+
     def remove_fact(self, fact_id: int, namespace: str | None = None, tombstone: bool = True) -> bool:
         """Delete a fact and its entity links. Returns True if a matching row existed.
 

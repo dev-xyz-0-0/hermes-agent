@@ -78,6 +78,27 @@ def _unsafe_boundary_fact() -> str:
     return value
 
 
+def _full_content_fact() -> str:
+    prefix = (
+        'Unicode café é and "Boundary Entity".\n'
+        "EVM 0x1234567890abcdef1234567890abcdef12345678\n"
+        "Path /srv/hermes/projects/config.yaml\n"
+        "Command uv run pytest tests/plugins/memory -q\n"
+    )
+    filler = ("lossless research finding words " * 400)[
+        : MAX_ATOMIC_FACT_CHARS - len(prefix)
+    ]
+    value = prefix + filler
+    if value[-1].isspace():
+        value = f"{value[:-1]}x"
+    assert len(value) == MAX_ATOMIC_FACT_CHARS
+    return value
+
+
+def _database_snapshot(store: MemoryStore) -> tuple[int, str]:
+    return store._conn.total_changes, "\n".join(store._conn.iterdump())
+
+
 def test_policy_accepts_exact_character_and_utf8_boundaries():
     ascii_content = _ascii_fact(MAX_ATOMIC_FACT_CHARS)
     unicode_content = "🧠" * MAX_ATOMIC_FACT_CHARS
@@ -507,3 +528,223 @@ def test_numpy_update_vector_is_encoded_from_persisted_content(tmp_path, numpy_e
         assert [item["fact_count"] for item in bank] == [1]
     finally:
         store.close()
+
+
+def test_fact_store_get_returns_exact_full_content_and_is_read_only(tmp_path):
+    provider = HolographicMemoryProvider(
+        config={"db_path": str(tmp_path / "get-full.db"), "hrr_dim": 32}
+    )
+    provider.initialize(session_id="get-full", platform="cli")
+    content = _full_content_fact()
+    try:
+        added = json.loads(provider.handle_tool_call(
+            "fact_store",
+            {
+                "action": "add",
+                "content": content,
+                "category": "project",
+                "tags": "unicode,multiline,exact-value",
+            },
+        ))
+        before = _database_snapshot(provider._store)
+
+        result = json.loads(provider.handle_tool_call(
+            "fact_store", {"action": "get", "fact_id": added["fact_id"]},
+        ))
+
+        assert _database_snapshot(provider._store) == before
+        assert result["fact"] == {
+            "fact_id": added["fact_id"],
+            "content": content,
+            "content_length": MAX_ATOMIC_FACT_CHARS,
+            "content_truncated": False,
+            "category": "project",
+            "tags": "unicode,multiline,exact-value",
+            "entities": [{"name": "Boundary Entity", "type": "unknown"}],
+            "trust_score": 0.5,
+            "status": "active",
+            "created_at": result["fact"]["created_at"],
+            "updated_at": result["fact"]["updated_at"],
+            "shared": False,
+        }
+        assert result["fact"]["created_at"]
+        assert result["fact"]["updated_at"]
+        assert "\n" in result["fact"]["content"]
+        assert result["fact"]["content"].endswith(content[-100:])
+    finally:
+        provider.shutdown()
+
+
+def test_fact_store_get_missing_cross_namespace_and_fail_closed_identity(tmp_path):
+    db_path = tmp_path / "get-isolation.db"
+    config = {"db_path": str(db_path), "hrr_dim": 32}
+    owner = HolographicMemoryProvider(config=config)
+    other = HolographicMemoryProvider(config=config)
+    blocked = HolographicMemoryProvider(config=config)
+    owner.initialize(session_id="owner", platform="telegram", chat_id="owner")
+    other.initialize(session_id="other", platform="telegram", chat_id="other")
+    blocked.initialize(session_id="blocked", platform="telegram")
+    try:
+        added = json.loads(owner.handle_tool_call(
+            "fact_store", {"action": "add", "content": "Owner-only exact fact"},
+        ))
+
+        missing = other.handle_tool_call(
+            "fact_store", {"action": "get", "fact_id": 999_999},
+        )
+        cross_namespace = other.handle_tool_call(
+            "fact_store", {"action": "get", "fact_id": added["fact_id"]},
+        )
+        no_identity = blocked.handle_tool_call(
+            "fact_store", {"action": "get", "fact_id": added["fact_id"]},
+        )
+
+        assert json.loads(missing) == {"error": "fact not found or unavailable"}
+        assert json.loads(cross_namespace) == json.loads(missing)
+        assert "Owner-only" not in cross_namespace
+        assert "failing closed" in no_identity
+        assert "Owner-only" not in no_identity
+    finally:
+        owner.shutdown()
+        other.shutdown()
+        blocked.shutdown()
+
+
+def test_fact_store_get_shared_fact_requires_enablement_and_category_allowlist(tmp_path):
+    db_path = tmp_path / "get-shared.db"
+    enabled = {
+        "db_path": str(db_path),
+        "hrr_dim": 32,
+        "shared_memory_enabled": "true",
+        "shared_memory_categories": "public_docs",
+    }
+    owner = HolographicMemoryProvider(config=enabled)
+    authorized = HolographicMemoryProvider(config=enabled)
+    disabled = HolographicMemoryProvider(config={
+        "db_path": str(db_path), "hrr_dim": 32,
+    })
+    wrong_category = HolographicMemoryProvider(config={
+        **enabled, "shared_memory_categories": "general",
+    })
+    owner.initialize(session_id="owner", platform="telegram", chat_id="owner")
+    try:
+        added = json.loads(owner.handle_tool_call(
+            "fact_store",
+            {
+                "action": "add",
+                "content": "Public runbook at /srv/docs/deploy.md",
+                "category": "public_docs",
+            },
+        ))
+        shared = json.loads(owner.handle_tool_call(
+            "fact_store", {"action": "share", "fact_id": added["fact_id"]},
+        ))
+        shared_id = shared["shared_fact_id"]
+
+        authorized.initialize(session_id="authorized", platform="telegram", chat_id="authorized")
+        disabled.initialize(session_id="disabled", platform="telegram", chat_id="disabled")
+        wrong_category.initialize(
+            session_id="wrong-category", platform="telegram", chat_id="wrong-category",
+        )
+        allowed = json.loads(authorized.handle_tool_call(
+            "fact_store", {"action": "get", "fact_id": shared_id},
+        ))
+        denied_disabled = disabled.handle_tool_call(
+            "fact_store", {"action": "get", "fact_id": shared_id},
+        )
+        denied_category = wrong_category.handle_tool_call(
+            "fact_store", {"action": "get", "fact_id": shared_id},
+        )
+
+        assert allowed["fact"]["content"] == "Public runbook at /srv/docs/deploy.md"
+        assert allowed["fact"]["shared"] is True
+        assert "Public runbook" not in denied_disabled
+        assert "Public runbook" not in denied_category
+        assert json.loads(denied_disabled) == {"error": "fact not found or unavailable"}
+        assert json.loads(denied_category) == {"error": "fact not found or unavailable"}
+    finally:
+        owner.shutdown()
+        authorized.shutdown()
+        disabled.shutdown()
+        wrong_category.shutdown()
+
+
+def test_fact_store_get_hides_unsafe_superseded_and_forgotten_facts(tmp_path):
+    provider = HolographicMemoryProvider(
+        config={"db_path": str(tmp_path / "get-hidden.db"), "hrr_dim": 32}
+    )
+    provider.initialize(session_id="get-hidden", platform="cli")
+    try:
+        unsafe_id = provider._store.add_fact(
+            "API key is sk-proj-abc123def456ghi789jkl012",
+            namespace=provider._namespace,
+        )
+        old_id = provider._store.add_fact(
+            "Old deployment path is /srv/legacy.yaml",
+            namespace=provider._namespace,
+        )
+        new_id = provider._store.supersede_fact(
+            old_id,
+            "Current deployment path is /srv/current.yaml",
+            namespace=provider._namespace,
+        )
+        forgotten_id = provider._store.add_fact(
+            "Forget this multiline fact\nwith exact tail",
+            namespace=provider._namespace,
+        )
+        assert provider._store.remove_fact(
+            forgotten_id, namespace=provider._namespace, tombstone=True,
+        )
+        before = _database_snapshot(provider._store)
+
+        unsafe = provider.handle_tool_call(
+            "fact_store", {"action": "get", "fact_id": unsafe_id},
+        )
+        superseded = provider.handle_tool_call(
+            "fact_store", {"action": "get", "fact_id": old_id},
+        )
+        forgotten = provider.handle_tool_call(
+            "fact_store", {"action": "get", "fact_id": forgotten_id},
+        )
+        current = json.loads(provider.handle_tool_call(
+            "fact_store", {"action": "get", "fact_id": new_id},
+        ))
+        history = json.loads(provider.handle_tool_call(
+            "fact_store", {"action": "history"},
+        ))
+
+        assert "sk-proj" not in unsafe
+        assert "legacy.yaml" not in superseded
+        assert "exact tail" not in forgotten
+        assert current["fact"]["content"].endswith("current.yaml")
+        assert [fact["fact_id"] for fact in history["facts"]] == [old_id]
+        assert _database_snapshot(provider._store) == before
+    finally:
+        provider.shutdown()
+
+
+def test_fact_store_get_sanitizes_malformed_legacy_timestamps(tmp_path):
+    provider = HolographicMemoryProvider(
+        config={"db_path": str(tmp_path / "get-timestamps.db"), "hrr_dim": 32}
+    )
+    provider.initialize(session_id="get-timestamps", platform="cli")
+    try:
+        fact_id = provider._store.add_fact(
+            "Timestamp sanitization fact", namespace=provider._namespace,
+        )
+        provider._store._conn.execute(
+            "UPDATE facts SET created_at = ?, updated_at = ? WHERE fact_id = ?",
+            ("<script>bad</script>", "not-a-timestamp", fact_id),
+        )
+        provider._store._conn.commit()
+        before = _database_snapshot(provider._store)
+
+        result = json.loads(provider.handle_tool_call(
+            "fact_store", {"action": "get", "fact_id": fact_id},
+        ))
+
+        assert result["fact"]["created_at"] is None
+        assert result["fact"]["updated_at"] is None
+        assert _database_snapshot(provider._store) == before
+    finally:
+        provider.shutdown()
