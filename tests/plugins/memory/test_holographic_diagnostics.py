@@ -319,7 +319,7 @@ class TestBackupVerification:
         assert diagnostics.CODE_BACKUP_INVALID in codes
         assert report.backup["ok"] is False
 
-    def test_backup_path_diagnostics_use_backup_db_not_live(self, tmp_path):
+    def test_backup_path_diagnostics_use_backup_db_not_live(self, tmp_path, numpy_enabled):
         live = tmp_path / "live.sqlite"
         store = MemoryStore(db_path=live, hrr_dim=32)
         store.add_fact("live only fact", category="general", namespace="")
@@ -348,7 +348,7 @@ class TestBackupVerification:
         live_report = diagnostics.run_diagnostics(live)
         assert diagnostics.CODE_BANK_COUNT_MISMATCH not in {i.code for i in live_report.issues}
 
-    def test_backup_path_live_unaffected_by_backup_diagnosis(self, tmp_path):
+    def test_backup_path_live_unaffected_by_backup_diagnosis(self, tmp_path, numpy_enabled):
         """A dirty live DB stays dirty, and a clean backup can report clean,
         independently of each other — proves counts/issues are not mixed."""
         live = tmp_path / "live.sqlite"

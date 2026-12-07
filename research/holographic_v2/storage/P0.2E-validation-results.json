@@ -1,0 +1,108 @@
+{
+  "phase": "P0.2E",
+  "date": "2026-12-07",
+  "overall_status": "FAIL",
+  "baseline_revision": "6d9a286a8ab",
+  "validated_revision": "c4856c04233",
+  "acceptance_criteria": [
+    {"id": 1, "name": "centralized_write_policy", "status": "PASS"},
+    {"id": 2, "name": "no_destructive_content_truncation", "status": "PASS"},
+    {"id": 3, "name": "complete_derived_round_trip", "status": "PASS"},
+    {"id": 4, "name": "rejected_writes_are_atomic", "status": "PASS"},
+    {"id": 5, "name": "full_boundary_and_exact_values", "status": "PASS"},
+    {"id": 6, "name": "scoped_side_effect_free_get", "status": "PASS"},
+    {"id": 7, "name": "complete_test_suites_green", "status": "FAIL"},
+    {"id": 8, "name": "isolated_numpy_verification", "status": "PASS"},
+    {"id": 9, "name": "ruff_baseline_comparison", "status": "PASS"},
+    {"id": 10, "name": "synthetic_health_and_retrieval_smoke", "status": "PASS"}
+  ],
+  "environments": {
+    "default": {
+      "python": "3.13.18",
+      "numpy": null,
+      "test_command": ".venv/bin/python -m pytest tests/plugins/memory/ tests/agent/test_memory_input_provenance.py -q"
+    },
+    "numpy_isolated": {
+      "path": "/tmp/holographic-p02e-numpy",
+      "python": "3.13.18",
+      "numpy": "2.4.4",
+      "repository_source": "pyproject.toml voice optional dependency and uv.lock",
+      "approval_obtained": true
+    }
+  },
+  "test_runs": {
+    "sandboxed_complete_attempt": {
+      "status": "INVALID_ENVIRONMENT",
+      "passed": 723,
+      "failed": 125,
+      "skipped": 34,
+      "errors": 212,
+      "reason": "loopback socket creation denied by sandbox"
+    },
+    "default_complete_authoritative": {
+      "status": "FAIL",
+      "passed": 1053,
+      "failed": 4,
+      "skipped": 34,
+      "errors": 0,
+      "skips_classified_as_pass": false,
+      "failure_categories": [
+        "no-NumPy bank mismatch expectation (2)",
+        "no-NumPy import bank rebuild expectation (1)",
+        "no-NumPy restore warning gate expectation (1)"
+      ]
+    },
+    "numpy_complete_authoritative": {
+      "status": "FAIL",
+      "passed": 1090,
+      "failed": 1,
+      "skipped": 0,
+      "errors": 0,
+      "failure": "TestRecallPerformance.test_prefetch_latency_against_1000_facts timed out after 30 seconds"
+    },
+    "numpy_focused_storage": {
+      "status": "PASS",
+      "passed": 87,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0
+    },
+    "input_provenance_within_authoritative_runs": {
+      "status": "PASS",
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0
+    },
+    "input_provenance_auxiliary_parallel_rerun": {
+      "status": "FAIL",
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 3,
+      "reason": "pytest-asyncio teardown timeout under standalone xdist run"
+    }
+  },
+  "ruff": {
+    "comparison_status": "PASS",
+    "baseline_findings": 55,
+    "current_findings": 49,
+    "changed_python_files_status": "PASS",
+    "unrelated_findings_fixed_in_p02e": 0
+  },
+  "smoke": {
+    "status": "PASS",
+    "temporary_database": true,
+    "health": true,
+    "issues": 0,
+    "retrieval_count": 1,
+    "content_length": 8192,
+    "hrr_vector": true,
+    "bank_fact_count": 1
+  },
+  "production_mutations": false,
+  "gateway_restarted": false,
+  "dependencies_installed_outside_temporary_environment": false,
+  "commit_or_push_performed": false
+}
+

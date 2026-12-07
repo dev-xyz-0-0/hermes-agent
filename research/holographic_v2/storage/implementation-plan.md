@@ -52,7 +52,53 @@ This plan updates the ordering for future work. It does not authorize or impleme
   gates, unsafe legacy content, supersession/history, tombstones, malformed
   legacy timestamps, fail-closed identity resolution, and read-only snapshots.
 
-Outstanding work remains below. In particular, P0.2C does not add hashes,
+### P0.2E — Storage reliability checkpoint (validated, gate failed)
+
+- The centralized write policy, removal of destructive content limits,
+  content/FTS5/entity/HRR consistency, rejected-write atomicity, 8,192-character
+  boundary, scoped `get`, and temporary health/retrieval smoke criteria pass.
+- NumPy 2.4.4 was verified in an approved isolated `/tmp` environment. The
+  focused NumPy storage matrix passed 87 tests with no skips.
+- The overall checkpoint remains **FAIL**: the complete no-NumPy suite has
+  four dependency-mode bank expectation failures plus 34 skips, and the
+  complete NumPy suite has one 1,000-fact HRR performance timeout. Skips are
+  not counted as passes.
+- Ruff improved from 55 pre-P0.2 scoped findings to 49 current findings; every
+  P0.2-changed Python file passes. Existing unrelated findings remain untouched.
+- Full evidence and machine-readable results are in
+  `P0.2E-validation-report.md` and `P0.2E-validation-results.json`.
+
+Before treating the storage checkpoint as green, make dependency-mode tests
+explicit and resolve or reframe the NumPy 1,000-fact performance gate. These
+are validation/test-performance tasks, not authorization to implement pruning,
+resource storage, or hierarchical context compilation.
+
+### P0.2F — Regression and HRR performance remediation (complete)
+
+- The four no-NumPy failures were confirmed as NumPy-only bank tests running
+  against the documented FTS5-only degraded mode. They now use the existing
+  `numpy_enabled` fixture instead of requiring bank rows that cannot exist.
+- The 1,000-fact recall performance test now constructs its bulk fixture under
+  `transaction()` and `defer_bank_rebuilds()`. Production retrieval behavior
+  and the existing p95 ceiling are unchanged.
+- Identical pre-P0.2/current benchmarks show the same rebuild counts and
+  quadratic vector-processing counts. The timeout was repeated full-bank
+  reconstruction during fixture setup, amplified by parallel-suite contention,
+  rather than a new P0.2 algorithmic regression.
+- Deferred benchmarks rebuild once and process N vectors: 100, 500, 1,000 and
+  5,000 facts all preserve exact bank counts and dimensions. Exact incremental
+  aggregation is deferred because the current phase-only bank representation
+  discards the complex-sum magnitude required for lossless updates.
+- The reliability gate is now green: no-NumPy completed with 1,053 passes and
+  38 justified NumPy-dependent skips; NumPy completed with 1,091 passes and no
+  skips or failures. No timeout was increased and no production code changed.
+- Evidence: `P0.2F-remediation-report.md` and `P0.2F-benchmark.json`.
+
+P0.2E remains an accurate historical failed checkpoint; P0.2F resolves its
+two blockers. This does not authorize resource storage, pruning, a new HRR bank
+representation, schema migration, or hierarchical context compilation.
+
+Outstanding work remains below. In particular, P0.2 does not add hashes,
 resource storage, automatic splitting, pruning, or context compilation.
 
 ## Required phase order

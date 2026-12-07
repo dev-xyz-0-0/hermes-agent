@@ -169,7 +169,7 @@ class TestRestoreGatesRefuseInvalidBackups:
         assert result.exit_code == maintenance.EXIT_ERRORS
         assert _file_hash(live_path) == before_hash
 
-    def test_backup_health_warning_blocks_apply_without_flag(self, tmp_path):
+    def test_backup_health_warning_blocks_apply_without_flag(self, tmp_path, numpy_enabled):
         live_path = _make_live(tmp_path, facts=[("live fact", "general", "")])
         info = _make_backup(tmp_path, "warn", facts=[("backup fact", "general", "")], bank_warning=True)
 

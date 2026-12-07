@@ -1,0 +1,45 @@
+{
+  "phase": "P0.2F",
+  "date": "2026-12-07",
+  "status": "PASS",
+  "environment": {
+    "python": "3.13.18",
+    "numpy": "2.4.4",
+    "hrr_dimension": 64,
+    "database": "temporary SQLite databases",
+    "baseline_revision": "6d9a286a8ab",
+    "current_revision": "c4856c04233",
+    "notes": "Single-process measurements. Revisions used identical interpreter, NumPy, benchmark code, fact text, dimensions and temporary-database setup. Times are observational; invocation and vector-processing counts establish algorithmic behavior."
+  },
+  "measurements": [
+    {"revision":"baseline-6d9a286a8ab","facts":100,"mode":"naive","total_elapsed_seconds":0.671797,"non_rebuild_elapsed_seconds":0.430087,"rebuild_elapsed_seconds":0.241710,"rebuild_invocations":100,"actual_rebuilds":100,"fact_vectors_processed":5050,"stored_fact_count":100,"bank_fact_count":100,"bank_dim":64},
+    {"revision":"baseline-6d9a286a8ab","facts":500,"mode":"naive","total_elapsed_seconds":3.969651,"non_rebuild_elapsed_seconds":2.011797,"rebuild_elapsed_seconds":1.957854,"rebuild_invocations":500,"actual_rebuilds":500,"fact_vectors_processed":125250,"stored_fact_count":500,"bank_fact_count":500,"bank_dim":64},
+    {"revision":"baseline-6d9a286a8ab","facts":1000,"mode":"naive","total_elapsed_seconds":12.050968,"non_rebuild_elapsed_seconds":4.440204,"rebuild_elapsed_seconds":7.610764,"rebuild_invocations":1000,"actual_rebuilds":1000,"fact_vectors_processed":500500,"stored_fact_count":1000,"bank_fact_count":1000,"bank_dim":64},
+    {"revision":"baseline-6d9a286a8ab","facts":100,"mode":"deferred","total_elapsed_seconds":0.039388,"non_rebuild_elapsed_seconds":0.038289,"rebuild_elapsed_seconds":0.001100,"rebuild_invocations":101,"actual_rebuilds":1,"fact_vectors_processed":100,"stored_fact_count":100,"bank_fact_count":100,"bank_dim":64},
+    {"revision":"baseline-6d9a286a8ab","facts":500,"mode":"deferred","total_elapsed_seconds":0.147362,"non_rebuild_elapsed_seconds":0.144004,"rebuild_elapsed_seconds":0.003358,"rebuild_invocations":501,"actual_rebuilds":1,"fact_vectors_processed":500,"stored_fact_count":500,"bank_fact_count":500,"bank_dim":64},
+    {"revision":"baseline-6d9a286a8ab","facts":1000,"mode":"deferred","total_elapsed_seconds":0.300025,"non_rebuild_elapsed_seconds":0.292407,"rebuild_elapsed_seconds":0.007618,"rebuild_invocations":1001,"actual_rebuilds":1,"fact_vectors_processed":1000,"stored_fact_count":1000,"bank_fact_count":1000,"bank_dim":64},
+    {"revision":"baseline-6d9a286a8ab","facts":5000,"mode":"deferred","total_elapsed_seconds":1.702444,"non_rebuild_elapsed_seconds":1.654163,"rebuild_elapsed_seconds":0.048280,"rebuild_invocations":5001,"actual_rebuilds":1,"fact_vectors_processed":5000,"stored_fact_count":5000,"bank_fact_count":5000,"bank_dim":64},
+    {"revision":"current-c4856c04233","facts":100,"mode":"naive","total_elapsed_seconds":0.646400,"non_rebuild_elapsed_seconds":0.410653,"rebuild_elapsed_seconds":0.235746,"rebuild_invocations":100,"actual_rebuilds":100,"fact_vectors_processed":5050,"stored_fact_count":100,"bank_fact_count":100,"bank_dim":64},
+    {"revision":"current-c4856c04233","facts":500,"mode":"naive","total_elapsed_seconds":4.693385,"non_rebuild_elapsed_seconds":2.231480,"rebuild_elapsed_seconds":2.461905,"rebuild_invocations":500,"actual_rebuilds":500,"fact_vectors_processed":125250,"stored_fact_count":500,"bank_fact_count":500,"bank_dim":64},
+    {"revision":"current-c4856c04233","facts":1000,"mode":"naive","total_elapsed_seconds":13.950842,"non_rebuild_elapsed_seconds":4.962686,"rebuild_elapsed_seconds":8.988156,"rebuild_invocations":1000,"actual_rebuilds":1000,"fact_vectors_processed":500500,"stored_fact_count":1000,"bank_fact_count":1000,"bank_dim":64},
+    {"revision":"current-c4856c04233","facts":100,"mode":"deferred","total_elapsed_seconds":0.039521,"non_rebuild_elapsed_seconds":0.038122,"rebuild_elapsed_seconds":0.001399,"rebuild_invocations":101,"actual_rebuilds":1,"fact_vectors_processed":100,"stored_fact_count":100,"bank_fact_count":100,"bank_dim":64},
+    {"revision":"current-c4856c04233","facts":500,"mode":"deferred","total_elapsed_seconds":0.165312,"non_rebuild_elapsed_seconds":0.159522,"rebuild_elapsed_seconds":0.005790,"rebuild_invocations":501,"actual_rebuilds":1,"fact_vectors_processed":500,"stored_fact_count":500,"bank_fact_count":500,"bank_dim":64},
+    {"revision":"current-c4856c04233","facts":1000,"mode":"deferred","total_elapsed_seconds":0.338480,"non_rebuild_elapsed_seconds":0.329967,"rebuild_elapsed_seconds":0.008513,"rebuild_invocations":1001,"actual_rebuilds":1,"fact_vectors_processed":1000,"stored_fact_count":1000,"bank_fact_count":1000,"bank_dim":64},
+    {"revision":"current-c4856c04233","facts":5000,"mode":"deferred","total_elapsed_seconds":1.739495,"non_rebuild_elapsed_seconds":1.694884,"rebuild_elapsed_seconds":0.044610,"rebuild_invocations":5001,"actual_rebuilds":1,"fact_vectors_processed":5000,"stored_fact_count":5000,"bank_fact_count":5000,"bank_dim":64}
+  ],
+  "performance_test": {
+    "facts": 1000,
+    "queries": 100,
+    "fixture_mode": "transaction plus defer_bank_rebuilds",
+    "p50_ms": 2.34,
+    "p95_ms": 30.94,
+    "asserted_ceiling_ms": 2000,
+    "result": "PASS"
+  },
+  "omissions": [
+    {
+      "scenario": "naive 5000-fact insertion",
+      "reason": "Not practical or necessary after both revisions demonstrated identical quadratic rebuild counts. It would process 12,502,500 fact vectors; the deferred 5,000-fact case covers the requested scale without waste."
+    }
+  ]
+}

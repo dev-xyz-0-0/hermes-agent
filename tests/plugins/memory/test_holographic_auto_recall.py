@@ -337,11 +337,16 @@ class TestMemoryManagerIntegration:
 class TestRecallPerformance:
     def test_prefetch_latency_against_1000_facts(self, tmp_path):
         provider = _provider(tmp_path, prefetch_min_coverage=0.2)
-        for i in range(1000):
-            provider._store.add_fact(
-                f"Synthetic fact number {i} about topic cluster {i % 23} and keyword alpha{i % 7}",
-                category="general",
-            )
+        # Fixture construction is a bulk write. Rebuild the affected HRR bank
+        # once after all facts are present instead of rebuilding it after
+        # every insert; the latency measured below remains the normal
+        # production prefetch path.
+        with provider._store.transaction(), provider._store.defer_bank_rebuilds():
+            for i in range(1000):
+                provider._store.add_fact(
+                    f"Synthetic fact number {i} about topic cluster {i % 23} and keyword alpha{i % 7}",
+                    category="general",
+                )
 
         queries = [f"topic cluster {i % 23} keyword alpha{i % 7}" for i in range(100)]
         samples = []

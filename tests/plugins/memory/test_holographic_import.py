@@ -91,7 +91,7 @@ def test_import_failure_partway_through_rolls_back_everything(tmp_path, monkeypa
     provider.shutdown()
 
 
-def test_import_bank_rebuild_count_is_bounded(tmp_path, monkeypatch):
+def test_import_bank_rebuild_count_is_bounded(tmp_path, monkeypatch, numpy_enabled):
     """Phase 4's defer_bank_rebuilds() wrap should collapse the per-entry
     rebuild_bank() calls that add_fact() triggers into one rebuild per
     affected (namespace, category) pair for the whole import call."""
