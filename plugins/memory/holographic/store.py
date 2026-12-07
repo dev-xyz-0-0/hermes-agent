@@ -12,8 +12,10 @@ from pathlib import Path
 
 try:
     from . import holographic as hrr
+    from .storage_policy import validate_atomic_fact
 except ImportError:
     import holographic as hrr  # type: ignore[no-redef]
+    from storage_policy import validate_atomic_fact  # type: ignore[no-redef]
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS facts (
@@ -882,9 +884,7 @@ class MemoryStore:
         from the content and links them to the fact.
         """
         with self._lock:
-            content = content.strip()
-            if not content:
-                raise ValueError("content must not be empty")
+            content = validate_atomic_fact(content)
 
             try:
                 cur = self._conn.execute(
@@ -1089,10 +1089,12 @@ class MemoryStore:
 
             assignments: list[str] = ["updated_at = CURRENT_TIMESTAMP"]
             params: list = []
+            normalized_content: str | None = None
 
             if content is not None:
+                normalized_content = validate_atomic_fact(content)
                 assignments.append("content = ?")
-                params.append(content.strip())
+                params.append(normalized_content)
             if tags is not None:
                 assignments.append("tags = ?")
                 params.append(tags)
@@ -1112,18 +1114,18 @@ class MemoryStore:
             self._maybe_commit()
 
             # If content changed, re-extract entities
-            if content is not None:
+            if normalized_content is not None:
                 self._conn.execute(
                     "DELETE FROM fact_entities WHERE fact_id = ?", (fact_id,)
                 )
-                for name in self._extract_entities(content):
+                for name in self._extract_entities(normalized_content):
                     entity_id = self._resolve_entity(name)
                     self._link_fact_entity(fact_id, entity_id)
                 self._maybe_commit()
 
             # Recompute HRR vector if content changed
-            if content is not None:
-                self._compute_hrr_vector(fact_id, content)
+            if normalized_content is not None:
+                self._compute_hrr_vector(fact_id, normalized_content)
             # Rebuild bank(s) for the affected namespace/category pair(s).
             # The fact's own namespace never changes here, so only the
             # category may differ between old and new.
@@ -1172,9 +1174,7 @@ class MemoryStore:
             if old_row is None:
                 raise KeyError(f"fact_id {old_fact_id} not found")
 
-            new_content = new_content.strip()
-            if not new_content:
-                raise ValueError("new_content must not be empty")
+            new_content = validate_atomic_fact(new_content, field_name="new_content")
             resolved_category = category or old_row["category"]
             resolved_namespace = namespace if namespace is not None else old_row["namespace"]
 

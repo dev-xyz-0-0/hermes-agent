@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .capture import FactCandidate
+from .storage_policy import validate_atomic_fact
 
 # Token-overlap thresholds (Jaccard over stopword-stripped content tokens).
 # Tuned empirically against the PR 2 spec's worked examples — see the module
@@ -373,12 +374,12 @@ def classify_and_apply(
     / `fuzzy_ngram_threshold` are the Phase 3 config gate — see
     `plan_candidate`'s docstring.
     """
-    content = (candidate.content or "").strip()
-    if not content:
-        return ConsolidationResult(action="noop", reason="empty content")
+    content = validate_atomic_fact(candidate.content, field_name="candidate content")
+    normalized_candidate = replace(candidate, content=content)
 
     plan = plan_candidate(
-        candidate, _search_existing(retriever, candidate, namespace),
+        normalized_candidate,
+        _search_existing(retriever, normalized_candidate, namespace),
         fuzzy_enabled=fuzzy_enabled, fuzzy_ngram_threshold=fuzzy_ngram_threshold,
     )
     if plan.action == "superseded":

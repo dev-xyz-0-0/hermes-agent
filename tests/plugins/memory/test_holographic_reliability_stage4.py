@@ -45,7 +45,6 @@ defects to fix in this pass (see their test docstrings and
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 import tempfile
 import threading
@@ -842,7 +841,7 @@ class TestMemorySecurity:
             [{"operation": "statement"}],  # missing content
             [{"content": "fine", "operation": "statement", "confidence": "not-a-number"}],
             [{"content": "fine", "operation": "statement", "confidence": 1.7}],  # out of range
-            [{"content": "x" * 5000, "operation": "statement"}],  # excessively long
+            [{"content": "x" * 8193, "operation": "statement"}],  # exceeds atomic fact policy
             [{"content": "fine", "operation": "statement", "scope": "x" * 500}],  # oversized nested field
             {"candidates": "not-a-list"},
             [{"content": "fine", "operation": "bogus_operation"}],
@@ -879,7 +878,7 @@ class TestMemorySecurity:
         )
         provider._apply_candidates([oversized_candidate], extraction_method="rules", via="auto_capture")
         for row in provider._store.list_facts(limit=50, include_superseded=True):
-            assert len(row["content"]) <= 1000, "firewall content-length limit must be enforced"
+            assert len(row["content"]) <= 8192, "atomic fact character limit must be enforced"
 
         assert _integrity_ok(provider._store.db_path) is True
 

@@ -17,6 +17,7 @@ import time
 import unicodedata
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor, wait
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -29,7 +30,14 @@ from . import capture, consolidation
 from . import holographic as hrr
 from . import telemetry as telemetry_module
 from .retrieval import FactRetriever
-from .store import MemoryStore, content_hash
+from .store import MemoryStore, content_hash as content_hash
+from .storage_policy import (
+    MAX_ATOMIC_FACT_CHARS,
+    MAX_ATOMIC_FACT_UTF8_BYTES,
+    AtomicFactValidationError,
+    atomic_fact_problem,
+    validate_atomic_fact,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -154,7 +162,15 @@ FACT_STORE_SCHEMA = {
                     "share",
                 ],
             },
-            "content": {"type": "string", "description": "Fact content (required for 'add')."},
+            "content": {
+                "type": "string",
+                "maxLength": MAX_ATOMIC_FACT_CHARS,
+                "description": (
+                    "Atomic fact content (required for 'add'; at most "
+                    f"{MAX_ATOMIC_FACT_CHARS} characters and "
+                    f"{MAX_ATOMIC_FACT_UTF8_BYTES} UTF-8 bytes)."
+                ),
+            },
             "query": {"type": "string", "description": "Search query (required for 'search')."},
             "entity": {"type": "string", "description": "Entity name for 'probe'/'related'."},
             "entities": {"type": "array", "items": {"type": "string"}, "description": "Entity names for 'reason'."},
@@ -267,10 +283,9 @@ def redact_secret_shapes(text: str) -> str:
 def _fact_problem(content: str) -> str | None:
     """Why content should not be stored as a fact, or None."""
     text = (content or "").strip()
-    if not text:
-        return "empty fact"
-    if len(text) > 1000:
-        return "too long for a fact"
+    storage_problem = atomic_fact_problem(content, field_name="fact content")
+    if storage_problem:
+        return storage_problem
     if text[:1] in "{[":
         try:
             json.loads(text)
@@ -297,7 +312,10 @@ def _fact_problem(content: str) -> str | None:
 
 # Lookahead deliberately stops before a conversational request/question
 # appended with a comma; that text is not part of the durable fact.
-_FACT_END = r"(?=\s*(?:[.!?]|,\s*(?:but\s+)?(?:can|could|would|will)\b|$))"
+# A period ends the fact only at a real sentence boundary. Dots inside exact
+# values such as ``config.yaml``, versions, hostnames, and commands belong to
+# the fact and must survive canonicalization.
+_FACT_END = r"(?=\s*(?:[!?]|\.(?:\s|$)|,\s*(?:but\s+)?(?:can|could|would|will)\b|$))"
 
 # (pattern, kind, needs_conjugation). Start-anchored (^) so each pattern only
 # recognizes a sentence that IS the fact, never one that merely mentions a
@@ -363,8 +381,7 @@ def _canonicalize_memory_fact(text: str) -> "tuple[str, str] | None":
         else:
             fact_text = groups[0]
 
-        fact_text = fact_text.rstrip(".")
-        fact_text = (fact_text[:199].rstrip() + ".") if fact_text else ""
+        fact_text = f"{fact_text.rstrip('.')}." if fact_text else ""
         if not fact_text or _fact_problem(fact_text):
             return None
         category = "user_pref" if kind in {"pref", "habit"} else "project"
@@ -388,7 +405,11 @@ def preview_capture(
     """
     started = time.monotonic()
     reason = capture.rejection_reason(text, for_hybrid=True)
-    rule_candidates = capture.extract_candidates(text, max_candidates=max_candidates)
+    try:
+        rule_candidates = capture.extract_candidates(text, max_candidates=max_candidates)
+    except AtomicFactValidationError as exc:
+        rule_candidates = []
+        reason = reason or exc.reason
     eligible = not reason and capture.eligible_for_hybrid(text)
     auxiliary = {
         "eligible": eligible,
@@ -1284,8 +1305,12 @@ class HolographicMemoryProvider(MemoryProvider):
                     logger.info("holographic.capture: turn deadline exceeded, stopping early")
                 break
 
-            content = candidate.content.strip()
-            if not content:
+            try:
+                content = validate_atomic_fact(candidate.content, field_name="candidate content")
+            except AtomicFactValidationError:
+                self._metric("capture_rejected")
+                if extraction_method == "hybrid":
+                    self._metric("hybrid_rejected")
                 continue
             problem = _fact_problem(content)
             if problem:
@@ -1299,8 +1324,9 @@ class HolographicMemoryProvider(MemoryProvider):
             category = "project" if candidate.scope.startswith("project") else "user_pref"
             try:
                 if self._consolidation_enabled:
+                    normalized_candidate = replace(candidate, content=content)
                     result = consolidation.classify_and_apply(
-                        self._store, self._retriever, candidate,
+                        self._store, self._retriever, normalized_candidate,
                         category=category, namespace=self._namespace,
                         source_type=via, extraction_method=extraction_method,
                         confidence=candidate.confidence,

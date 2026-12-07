@@ -8,6 +8,7 @@ import pytest
 
 from plugins.memory.holographic import HolographicMemoryProvider, capture, consolidation, preview_capture
 from plugins.memory.holographic.retrieval import FactRetriever
+from plugins.memory.holographic.storage_policy import AtomicFactValidationError
 from plugins.memory.holographic.store import MemoryStore
 
 
@@ -331,11 +332,13 @@ def test_untrusted_auxiliary_fields_and_bounds_are_rejected():
     payload = {"candidates": [
         {"content": "User prefers uv", "operation": "statement", "scope": "user",
          "confidence": 0.9, "namespace": "another-user"},
-        {"content": "x" * 201, "operation": "statement", "scope": "user", "confidence": 0.9},
+        {"content": "x" * 8193, "operation": "statement", "scope": "user", "confidence": 0.9},
         {"content": "User prefers uv", "operation": "delete_all", "scope": "user", "confidence": 0.9},
         {"content": "User prefers uv", "operation": "statement", "scope": "user", "confidence": 1.1},
     ]}
-    assert capture.candidates_from_json(json.dumps(payload)) == []
+    with pytest.raises(AtomicFactValidationError) as exc:
+        capture.candidates_from_json(json.dumps(payload))
+    assert exc.value.reason == "too_many_characters"
 
 
 def test_preview_is_read_only_and_reports_pipeline(tmp_path, monkeypatch):
