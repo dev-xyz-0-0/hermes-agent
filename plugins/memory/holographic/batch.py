@@ -25,11 +25,16 @@ existing fail-closed pattern for every other read/write path.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Sequence
 
 from . import consolidation
 from .capture import FactCandidate
+from .storage_policy import (
+    MAX_ATOMIC_FACT_CHARS,
+    AtomicFactValidationError,
+    validate_atomic_fact,
+)
 
 if TYPE_CHECKING:
     from .store import MemoryStore
@@ -46,10 +51,8 @@ logger = logging.getLogger(__name__)
 # transaction, not an unbounded loop.
 # ---------------------------------------------------------------------------
 MAX_BATCH_SIZE = 500
-# Matches capture.py's own `rejection_reason()` "too_long" bound (4000) so a
-# batch item is rejected under the identical ceiling a single capture call
-# would apply — not a stricter or looser one invented just for batch.
-MAX_ITEM_CONTENT_LEN = 4000
+# Backwards-compatible public name; the centralized policy is authoritative.
+MAX_ITEM_CONTENT_LEN = MAX_ATOMIC_FACT_CHARS
 
 # Per-item status enum (implementation-plan.md Phase 4's BatchResult contract).
 STATUS_INSERTED = "inserted"
@@ -159,18 +162,20 @@ def _plan_and_apply(
     duplicate/supersede/forget/noop decisions and the tombstone policy inside
     `remove_fact` are identical to the single-item path, not reimplemented.
     """
-    content = (candidate.content or "").strip()
-    if not content:
-        return BatchItemResult(idx, STATUS_NOOP, reason="empty_content")
-    if len(content) > MAX_ITEM_CONTENT_LEN:
+    try:
+        content = validate_atomic_fact(candidate.content, field_name="candidate content")
+    except AtomicFactValidationError as exc:
+        if exc.reason == "empty":
+            return BatchItemResult(idx, STATUS_NOOP, reason="empty_content")
         return BatchItemResult(
             idx, STATUS_REJECTED,
-            reason=f"content_too_long (> {MAX_ITEM_CONTENT_LEN} chars)",
+            reason=f"{exc.reason}: {exc}",
         )
 
-    existing = consolidation._search_existing(retriever, candidate, namespace)
+    normalized_candidate = replace(candidate, content=content)
+    existing = consolidation._search_existing(retriever, normalized_candidate, namespace)
     plan = consolidation.plan_candidate(
-        candidate, existing,
+        normalized_candidate, existing,
         fuzzy_enabled=fuzzy_enabled, fuzzy_ngram_threshold=fuzzy_ngram_threshold,
     )
 

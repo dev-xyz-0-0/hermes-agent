@@ -10,7 +10,6 @@ Covers:
 
 import json
 import os
-import sqlite3
 import tempfile
 from unittest.mock import MagicMock, patch
 
@@ -373,17 +372,17 @@ class TestAutoExtract:
         assert len([f for f in facts if "Rust" in f["content"]]) <= 1
         self._assert_fact(store, "Prefers Rust.", "user_pref")
 
-    def test_fact_length_capped(self, store):
-        """Extracted facts should not exceed 200 characters."""
+    def test_long_fact_is_preserved_without_truncation(self, store):
+        """Accepted extracted facts preserve their complete content."""
         provider = self._make_provider(store)
-        long_pref = "x" * 300
+        long_pref = ("technical value " * 30).strip()
         provider._auto_extract_facts([
             {"role": "user", "content": f"I prefer {long_pref}"}
         ])
         facts = store.list_facts()
         assert len(facts) == 1
         assert facts[0]["category"] == "user_pref"
-        assert len(facts[0]["content"]) <= 200
+        assert facts[0]["content"] == f"Prefers {long_pref}."
 
 
 class TestAutoExtractLifecycle:

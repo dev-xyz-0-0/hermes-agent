@@ -21,7 +21,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-_MAX_CONTENT_LEN = 200
+from .storage_policy import AtomicFactValidationError, validate_atomic_fact
 
 # Operation markers, checked in this order (most specific first).
 _RE_FORGET = re.compile(
@@ -185,8 +185,10 @@ def rejection_reason(text: str, *, for_hybrid: bool = False) -> str | None:
     normalized = _normalize(text)
     if len(normalized) < 8:
         return "too_short"
-    if len(normalized) > 4000:
-        return "too_long"
+    try:
+        validate_atomic_fact(normalized, field_name="capture content")
+    except AtomicFactValidationError as exc:
+        return exc.reason
     sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", normalized) if part.strip()]
     for sentence in sentences:
         if _RE_QUESTION.search(sentence):
@@ -275,10 +277,13 @@ def candidates_from_json(
         operation = str(raw.get("operation") or "statement").lower()
         scope_raw = _normalize(str(raw.get("scope") or ""))
         old_text = _normalize(str(raw.get("old_text") or ""))
-        if (not content or len(content) > _MAX_CONTENT_LEN or
-                len(scope_raw) > 100 or len(old_text) > _MAX_CONTENT_LEN or
+        if (not content or
+                len(scope_raw) > 100 or
                 operation not in _ALLOWED_OPERATIONS or _looks_rejectable(content)):
             continue
+        content = validate_atomic_fact(content, field_name="candidate content")
+        if old_text:
+            old_text = validate_atomic_fact(old_text, field_name="candidate old_text")
         try:
             confidence = float(raw.get("confidence", 0.6))
         except (TypeError, ValueError):
@@ -332,6 +337,7 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
     text = _normalize(text)
     if not text or len(text) < 8:
         return []
+    validate_atomic_fact(text, field_name="capture content")
     # Prompt injection taints the whole utterance. Other low-signal forms are
     # evaluated per sentence/clause so an independent factual clause survives.
     if _RE_PROMPT_INJECTION.search(text):
@@ -401,7 +407,7 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
             target = re.sub(_RE_FORGET, "", sentence, count=1).strip(" .!?")
             if target:
                 candidates.append(FactCandidate(
-                    content=target[:_MAX_CONTENT_LEN],
+                    content=target,
                     operation="forget",
                     scope=_scope_hint(sentence),
                     confidence=0.8,
@@ -414,7 +420,7 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
             scope_text = cessation.group("scope")
             scope = normalize_scope(scope_text) if scope_text else "user"
             candidates.append(FactCandidate(
-                content=subject[:_MAX_CONTENT_LEN],
+                content=subject,
                 operation="forget",
                 scope=scope,
                 confidence=0.8,
@@ -424,7 +430,7 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
         no_longer_project = _RE_NO_LONGER_USE_PROJECT.search(sentence)
         if no_longer_project:
             candidates.append(FactCandidate(
-                content=sentence[:_MAX_CONTENT_LEN],
+                content=sentence,
                 operation="correction",
                 scope=normalize_scope(no_longer_project.group("scope")),
                 old_text=no_longer_project.group("old").strip(" .!?"),
@@ -441,7 +447,7 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
                 scope = _scope_hint(sentence)
                 content = f"{_scope_label(scope)} uses {new}".strip()
                 candidates.append(FactCandidate(
-                    content=content[:_MAX_CONTENT_LEN],
+                    content=content,
                     operation="correction",
                     scope=scope,
                     old_text=old,
@@ -452,7 +458,7 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
                 scope = normalize_scope(switch_to.group("scope"))
                 content = f"{_scope_label(scope)} uses {new}".strip()
                 candidates.append(FactCandidate(
-                    content=content[:_MAX_CONTENT_LEN],
+                    content=content,
                     operation="correction",
                     scope=scope,
                     confidence=0.8,
@@ -462,7 +468,7 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
                 # worth capturing as a statement; consolidation will match it
                 # against existing active facts in the same scope.
                 candidates.append(FactCandidate(
-                    content=sentence[:_MAX_CONTENT_LEN],
+                    content=sentence,
                     operation="correction",
                     scope=_scope_hint(sentence),
                     confidence=0.6,
@@ -471,7 +477,7 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
 
         if _RE_STATEMENT.search(sentence):
             candidates.append(FactCandidate(
-                content=sentence[:_MAX_CONTENT_LEN],
+                content=sentence,
                 operation="statement",
                 scope=_scope_hint(sentence),
                 confidence=0.7,
@@ -480,4 +486,13 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
         if len(candidates) >= max_candidates:
             break
 
-    return candidates[:max_candidates]
+    selected = candidates[:max_candidates]
+    for candidate in selected:
+        candidate.content = validate_atomic_fact(
+            candidate.content, field_name="candidate content",
+        )
+        if candidate.old_text:
+            candidate.old_text = validate_atomic_fact(
+                candidate.old_text, field_name="candidate old_text",
+            )
+    return selected

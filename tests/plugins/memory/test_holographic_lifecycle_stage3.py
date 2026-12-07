@@ -34,6 +34,7 @@ from pathlib import Path
 import pytest
 
 from plugins.memory.holographic import HolographicMemoryProvider
+from plugins.memory.holographic.storage_policy import AtomicFactValidationError
 from plugins.memory.holographic.store import MemoryStore
 
 _PRODUCTION_HOME = Path("/home/ubuntu/.hermes")
@@ -567,11 +568,15 @@ class TestT10FailureHandling:
         only that external boundary — never the persistence path."""
         from plugins.memory.holographic import capture as capture_module
 
-        with pytest.raises(Exception):
+        with pytest.raises(json.JSONDecodeError):
             capture_module.candidates_from_json("not json at all {{{")
 
         # Explicitly-malformed shapes that must be rejected, not silently coerced:
-        assert capture_module.candidates_from_json([{"content": "x" * 5000, "operation": "statement"}]) == []
+        with pytest.raises(AtomicFactValidationError) as exc:
+            capture_module.candidates_from_json(
+                [{"content": "x" * 8193, "operation": "statement"}],
+            )
+        assert exc.value.reason == "too_many_characters"
         assert capture_module.candidates_from_json([{"operation": "statement"}]) == []  # missing content
         assert capture_module.candidates_from_json(
             [{"content": "fine", "operation": "statement", "confidence": "not-a-number"}]
