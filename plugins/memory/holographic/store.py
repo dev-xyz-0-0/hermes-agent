@@ -309,6 +309,24 @@ def content_hash(content: str) -> str:
     return hashlib.sha256((content or "").strip().encode("utf-8")).hexdigest()
 
 
+# Public message shared by missing, wrong-namespace, inactive and
+# otherwise unauthorized mutation targets. Distinct states must not be
+# distinguishable to API callers (prevents ID probing).
+FACT_UNAVAILABLE_MESSAGE = "fact not found or unavailable"
+
+
+class FactUnavailableError(Exception):
+    """Mutation target is missing, out of scope, inactive or otherwise unusable.
+
+    Always carries the same public message so missing IDs, cross-namespace
+    guesses and superseded history cannot be distinguished from one another
+    through the tool/API surface.
+    """
+
+    def __init__(self, message: str = FACT_UNAVAILABLE_MESSAGE) -> None:
+        super().__init__(message)
+
+
 class MemoryStore:
     """SQLite-backed fact store with entity resolution and trust scoring."""
 
@@ -916,6 +934,52 @@ class MemoryStore:
     # Public API
     # ------------------------------------------------------------------
 
+    def _load_mutation_target(
+        self,
+        fact_id: int,
+        *,
+        namespace: str | None = None,
+        columns: str = (
+            "fact_id, content, category, tags, trust_score, helpful_count, "
+            "status, namespace"
+        ),
+        require_active: bool = True,
+        allow_historical: bool = False,
+    ) -> sqlite3.Row:
+        """Authorize a mutation target inside the caller's lock/transaction.
+
+        Missing, wrong-namespace and inactive targets all raise the same
+        :class:`FactUnavailableError` so callers cannot distinguish them.
+        Ordinary mutations require ``status='active'``. Explicit historical
+        forgetting may set ``allow_historical=True`` (with a concrete
+        namespace) to remove a superseded row in that namespace only.
+        """
+        if allow_historical and namespace is None:
+            # Historical forget is namespace-scoped by design so one tenant
+            # cannot prune another tenant's history by fact_id alone.
+            raise FactUnavailableError()
+
+        params: list = [fact_id]
+        clauses = ["fact_id = ?"]
+        if namespace is not None:
+            clauses.append("namespace = ?")
+            params.append(namespace)
+
+        row = self._conn.execute(
+            f"SELECT {columns} FROM facts WHERE {' AND '.join(clauses)}",
+            params,
+        ).fetchone()
+        if row is None:
+            raise FactUnavailableError()
+
+        status = row["status"] if "status" in row.keys() else "active"
+        if allow_historical:
+            if status not in ("active", "superseded"):
+                raise FactUnavailableError()
+        elif require_active and status != "active":
+            raise FactUnavailableError()
+        return row
+
     @_atomic_fact_mutation
     def add_fact(
         self,
@@ -931,9 +995,11 @@ class MemoryStore:
 
         Deduplicates by (content, namespace) (UNIQUE constraint) — the same
         text in two different namespaces is two different rows, by design
-        (PR 3 isolation). On duplicate within the same namespace, returns
-        the existing fact_id without modifying the row. Extracts entities
-        from the content and links them to the fact.
+        (PR 3 isolation). On duplicate within the same namespace against an
+        *active* fact, returns the existing fact_id without modifying the
+        row. A collision against superseded history is rejected so history
+        is never silently treated as a live target. Extracts entities from
+        the content and links them to the fact.
         """
         with self._lock:
             content = validate_atomic_fact(content)
@@ -951,14 +1017,18 @@ class MemoryStore:
                 self._maybe_commit()
                 fact_id: int = cur.lastrowid  # type: ignore[assignment]
             except sqlite3.IntegrityError:
-                # Duplicate (content, namespace) — return existing id
+                # Duplicate (content, namespace) — return existing active id
+                # or reject superseded history without reactivating it.
                 row = self._conn.execute(
-                    "SELECT fact_id FROM facts WHERE content = ? AND namespace = ?", (content, namespace)
+                    "SELECT fact_id, status FROM facts WHERE content = ? AND namespace = ?",
+                    (content, namespace),
                 ).fetchone()
                 if row is None:
                     # The integrity error came from another constraint or a
                     # test/security trigger, not the deduplication index.
                     raise
+                if row["status"] != "active":
+                    raise FactUnavailableError() from None
                 return int(row["fact_id"])
 
             # Entity extraction and linking
@@ -1123,24 +1193,21 @@ class MemoryStore:
         category: str | None = None,
         namespace: str | None = None,
     ) -> bool:
-        """Partially update a fact. Trust is clamped to [0, 1].
+        """Partially update an active fact. Trust is clamped to [0, 1].
 
         `namespace`, if given, scopes this to facts in that namespace only —
         prevents one chat/profile from tampering with another's fact by
-        guessing a fact_id. Returns True if a matching row existed.
+        guessing a fact_id. Only ``status='active'`` targets may be updated;
+        missing, cross-namespace and superseded targets raise
+        :class:`FactUnavailableError`. Returns True on success.
         """
         with self._lock:
-            if namespace is not None:
-                row = self._conn.execute(
-                    "SELECT fact_id, trust_score, category, namespace FROM facts WHERE fact_id = ? AND namespace = ?",
-                    (fact_id, namespace),
-                ).fetchone()
-            else:
-                row = self._conn.execute(
-                    "SELECT fact_id, trust_score, category, namespace FROM facts WHERE fact_id = ?", (fact_id,)
-                ).fetchone()
-            if row is None:
-                return False
+            row = self._load_mutation_target(
+                fact_id,
+                namespace=namespace,
+                columns="fact_id, trust_score, category, namespace, status",
+                require_active=True,
+            )
             fact_namespace = row["namespace"] or ""
             old_category = row["category"]
 
@@ -1216,21 +1283,17 @@ class MemoryStore:
         If the insert fails for any reason other than a content collision,
         the original fact is left completely untouched (no partial
         supersession). Returns the new (or matched existing) fact_id.
-        Raises KeyError if old_fact_id does not exist (optionally scoped to
-        `namespace`, so one namespace can't supersede another's fact by id).
+        Missing, wrong-namespace and already-superseded targets raise
+        :class:`FactUnavailableError` so history cannot be rewritten or
+        silently reactivated.
         """
         with self._lock:
-            if namespace is not None:
-                old_row = self._conn.execute(
-                    "SELECT fact_id, category, namespace FROM facts WHERE fact_id = ? AND namespace = ?",
-                    (old_fact_id, namespace),
-                ).fetchone()
-            else:
-                old_row = self._conn.execute(
-                    "SELECT fact_id, category, namespace FROM facts WHERE fact_id = ?", (old_fact_id,)
-                ).fetchone()
-            if old_row is None:
-                raise KeyError(f"fact_id {old_fact_id} not found")
+            old_row = self._load_mutation_target(
+                old_fact_id,
+                namespace=namespace,
+                columns="fact_id, category, namespace, status",
+                require_active=True,
+            )
 
             new_content = validate_atomic_fact(new_content, field_name="new_content")
             resolved_category = category or old_row["category"]
@@ -1261,15 +1324,18 @@ class MemoryStore:
                 self._maybe_commit()
             except sqlite3.IntegrityError:
                 # new_content collides with an existing fact's UNIQUE
-                # (content, namespace) — that fact becomes the replacement
-                # instead of inserting a duplicate. The savepoint above
+                # (content, namespace). Only an *active* collision may become
+                # the replacement; superseded history cannot be reactivated
+                # or used as a live supersession target. The savepoint above
                 # already undid the failed insert attempt.
                 existing = self._conn.execute(
-                    "SELECT fact_id FROM facts WHERE content = ? AND namespace = ?",
+                    "SELECT fact_id, status FROM facts WHERE content = ? AND namespace = ?",
                     (new_content, resolved_namespace),
                 ).fetchone()
                 if existing is None:
                     raise
+                if existing["status"] != "active":
+                    raise FactUnavailableError() from None
                 new_fact_id = int(existing["fact_id"])
                 if new_fact_id != old_fact_id:
                     with self._savepoint("supersede_mark"):
@@ -1365,30 +1431,39 @@ class MemoryStore:
             return fact
 
     @_atomic_fact_mutation
-    def remove_fact(self, fact_id: int, namespace: str | None = None, tombstone: bool = True) -> bool:
-        """Delete a fact and its entity links. Returns True if a matching row existed.
+    def remove_fact(
+        self,
+        fact_id: int,
+        namespace: str | None = None,
+        tombstone: bool = True,
+        *,
+        historical: bool = False,
+    ) -> bool:
+        """Delete a fact and its entity links. Returns True on success.
 
-        `namespace`, if given, scopes the delete (one namespace can't remove
-        another's fact by guessing a fact_id). `tombstone=True` (default)
-        records the content's hash in `forgotten_facts` so a later restore
-        from an older backup can't silently reactivate it — see
-        docs/plans/2026-10-15-holographic-pr3-*.md section on deletion-aware
-        restore. Pass tombstone=False for internal/non-forget deletes (e.g.
-        consolidation collision cleanup) where "the user asked to forget
-        this" would not be an accurate record.
+        Ordinary removes require an active target. Missing, wrong-namespace
+        and superseded targets raise :class:`FactUnavailableError` so tool
+        callers cannot probe existence by ID.
+
+        Explicit namespace-scoped historical forgetting may pass
+        ``historical=True`` with a concrete ``namespace`` to remove a
+        superseded history row in that namespace only (never via unscoped
+        fact_id lookup).
+
+        `tombstone=True` (default) records the content's hash in
+        `forgotten_facts` so a later restore from an older backup can't
+        silently reactivate it. Pass tombstone=False for internal/non-forget
+        deletes (e.g. consolidation collision cleanup) where "the user asked
+        to forget this" would not be an accurate record.
         """
         with self._lock:
-            if namespace is not None:
-                row = self._conn.execute(
-                    "SELECT fact_id, category, content, namespace FROM facts WHERE fact_id = ? AND namespace = ?",
-                    (fact_id, namespace),
-                ).fetchone()
-            else:
-                row = self._conn.execute(
-                    "SELECT fact_id, category, content, namespace FROM facts WHERE fact_id = ?", (fact_id,)
-                ).fetchone()
-            if row is None:
-                return False
+            row = self._load_mutation_target(
+                fact_id,
+                namespace=namespace,
+                columns="fact_id, category, content, namespace, status",
+                require_active=not historical,
+                allow_historical=historical,
+            )
 
             self._conn.execute(
                 "DELETE FROM fact_entities WHERE fact_id = ?", (fact_id,)
@@ -1462,24 +1537,24 @@ class MemoryStore:
         helpful=True  -> trust += 0.05, helpful_count += 1
         helpful=False -> trust -= 0.10
 
-        `namespace`, if given, scopes this to the matching namespace only —
-        prevents one chat/profile from nudging another's fact's trust score
-        by guessing a fact_id. Returns a dict with fact_id, old_trust,
-        new_trust, helpful_count. Raises KeyError if no matching fact exists.
+        Only active facts may receive feedback. `namespace`, if given, scopes
+        this to the matching namespace only — shared-memory read permission
+        never grants mutation access. Missing, wrong-namespace and inactive
+        targets raise :class:`FactUnavailableError`. Returns a dict with
+        fact_id, old_trust, new_trust, helpful_count.
+
+        Authorization and the trust write share one transaction so a concurrent
+        supersede/remove cannot leave feedback applied to an inactive target.
         """
-        with self._lock:
-            if namespace is not None:
-                row = self._conn.execute(
-                    "SELECT fact_id, trust_score, helpful_count FROM facts WHERE fact_id = ? AND namespace = ?",
-                    (fact_id, namespace),
-                ).fetchone()
-            else:
-                row = self._conn.execute(
-                    "SELECT fact_id, trust_score, helpful_count FROM facts WHERE fact_id = ?",
-                    (fact_id,),
-                ).fetchone()
-            if row is None:
-                raise KeyError(f"fact_id {fact_id} not found")
+        # transaction() holds the store RLock for the full authorize+write
+        # unit, matching other mutation primitives.
+        with self.transaction():
+            row = self._load_mutation_target(
+                fact_id,
+                namespace=namespace,
+                columns="fact_id, trust_score, helpful_count, status, namespace",
+                require_active=True,
+            )
 
             old_trust: float = row["trust_score"]
             delta = _HELPFUL_DELTA if helpful else _UNHELPFUL_DELTA

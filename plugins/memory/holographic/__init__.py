@@ -30,7 +30,12 @@ from . import capture, consolidation
 from . import holographic as hrr
 from . import telemetry as telemetry_module
 from .retrieval import FactRetriever
-from .store import MemoryStore, content_hash as content_hash
+from .store import (
+    FACT_UNAVAILABLE_MESSAGE,
+    FactUnavailableError,
+    MemoryStore,
+    content_hash as content_hash,
+)
 from .storage_policy import (
     MAX_ATOMIC_FACT_CHARS,
     MAX_ATOMIC_FACT_UTF8_BYTES,
@@ -1735,22 +1740,35 @@ class HolographicMemoryProvider(MemoryProvider):
                     problem = _fact_problem(args["content"])
                     if problem:
                         return tool_error(f"Not updated: {problem}.")
-                with store.transaction(), store.defer_bank_rebuilds():
-                    updated = store.update_fact(
-                        int(args["fact_id"]),
-                        content=args.get("content"),
-                        trust_delta=float(args["trust_delta"]) if "trust_delta" in args else None,
-                        tags=args.get("tags"),
-                        category=args.get("category"),
-                        namespace=ns,
-                    )
-                    if updated:
-                        self._record_source(int(args["fact_id"]), "tool")
-                return json.dumps({"updated": updated})
+                try:
+                    with store.transaction(), store.defer_bank_rebuilds():
+                        updated = store.update_fact(
+                            int(args["fact_id"]),
+                            content=args.get("content"),
+                            trust_delta=float(args["trust_delta"]) if "trust_delta" in args else None,
+                            tags=args.get("tags"),
+                            category=args.get("category"),
+                            namespace=ns,
+                        )
+                        if updated:
+                            self._record_source(int(args["fact_id"]), "tool")
+                    return json.dumps({"updated": updated})
+                except FactUnavailableError:
+                    return json.dumps({"error": FACT_UNAVAILABLE_MESSAGE})
 
             if action == "remove":
-                removed = store.remove_fact(int(args["fact_id"]), namespace=ns, tombstone=True)
-                return json.dumps({"removed": removed})
+                try:
+                    # Ordinary tool removes always target active facts in the
+                    # caller's own namespace. Shared-memory read rights never
+                    # grant mutation access. Explicit historical forgetting is
+                    # a separate, namespace-scoped operator path — not exposed
+                    # as a model-callable ordinary remove.
+                    removed = store.remove_fact(
+                        int(args["fact_id"]), namespace=ns, tombstone=True,
+                    )
+                    return json.dumps({"removed": removed})
+                except FactUnavailableError:
+                    return json.dumps({"error": FACT_UNAVAILABLE_MESSAGE})
 
             if action == "list":
                 facts = store.list_facts(
@@ -1778,6 +1796,8 @@ class HolographicMemoryProvider(MemoryProvider):
                 return json.dumps(self._handle_share_action(args))
 
             return tool_error(f"Unknown action: {action}")
+        except FactUnavailableError:
+            return json.dumps({"error": FACT_UNAVAILABLE_MESSAGE})
         except KeyError as exc:
             return tool_error(f"Missing required argument: {exc}")
         except Exception as exc:
@@ -1853,35 +1873,46 @@ class HolographicMemoryProvider(MemoryProvider):
         namespace — the only path that ever writes to shared memory.
         Never automatic; requires shared_memory_enabled and an allowlisted
         category (spec section 4: "no implicit write-through to shared
-        memory", "allowlisted facts or categories")."""
+        memory", "allowlisted facts or categories").
+
+        Authorization, copy and provenance share one transaction. Shared
+        read permission never grants mutation of foreign facts; only the
+        caller's own active rows may be published.
+        """
         if not self._shared_memory_enabled:
             return {"error": "shared memory is disabled (set shared_memory_enabled: true to use this)"}
         if not self._store:
             return {"error": "Holographic memory is not initialized"}
 
         fact_id = int(args["fact_id"])
-        with self._store.transaction(), self._store.defer_bank_rebuilds():
-            row = self._store._conn.execute(
-                "SELECT content, category, tags FROM facts WHERE fact_id = ? AND namespace = ? AND status != 'superseded'",
-                (fact_id, self._namespace),
-            ).fetchone()
-            if row is None:
-                return {"error": "fact not found in your own namespace (or already superseded)"}
-            if row["category"] not in self._shared_memory_categories:
-                return {"error": f"category '{row['category']}' is not in shared_memory_categories"}
-            problem = _fact_problem(row["content"])
-            if problem:
-                return {"error": f"not shared: {problem}"}
+        try:
+            with self._store.transaction(), self._store.defer_bank_rebuilds():
+                # Require status='active' and exact caller namespace ownership
+                # inside the same lock that performs the copy (TOCTOU-safe).
+                row = self._store._load_mutation_target(
+                    fact_id,
+                    namespace=self._namespace,
+                    columns="fact_id, content, category, tags, status, namespace",
+                    require_active=True,
+                )
+                if row["category"] not in self._shared_memory_categories:
+                    return {"error": f"category '{row['category']}' is not in shared_memory_categories"}
+                problem = _fact_problem(row["content"])
+                if problem:
+                    return {"error": f"not shared: {problem}"}
 
-            shared_id = self._store.add_fact(
-                row["content"], category=row["category"], tags=row["tags"],
-                namespace=_DEFAULT_SHARED_NAMESPACE, source_type="shared", extraction_method="manual_share",
-            )
-            self._store.record_source(
-                shared_id, via="share", platform=self._platform,
-                author=self._identity.get("user_name") or self._identity.get("user_id", ""),
-            )
-            return {"shared_fact_id": shared_id, "category": row["category"]}
+                shared_id = self._store.add_fact(
+                    row["content"], category=row["category"], tags=row["tags"],
+                    namespace=_DEFAULT_SHARED_NAMESPACE, source_type="shared",
+                    extraction_method="manual_share",
+                )
+                self._store.record_source(
+                    shared_id, via="share", platform=self._platform,
+                    author=self._identity.get("user_name") or self._identity.get("user_id", ""),
+                )
+                return {"shared_fact_id": shared_id, "category": row["category"]}
+        except FactUnavailableError:
+            return {"error": FACT_UNAVAILABLE_MESSAGE}
 
     def _handle_get_action(self, args: dict) -> dict:
         """Return one authorized active fact without changing store state."""
@@ -1973,6 +2004,8 @@ class HolographicMemoryProvider(MemoryProvider):
                 return tool_error("Holographic memory is not initialized")
             self._metric("feedback_attempts")
             helpful = args["action"] == "helpful"
+            # Own-namespace only: shared-memory read rights never authorize
+            # trust mutations on foreign or shared facts.
             result = self._store.record_feedback(
                 int(args["fact_id"]), helpful=helpful, namespace=self._namespace,
             )
@@ -1993,10 +2026,14 @@ class HolographicMemoryProvider(MemoryProvider):
                 except Exception:
                     logger.debug("Holographic: failed to link feedback to retrieval telemetry", exc_info=True)
             return json.dumps(result)
+        except FactUnavailableError:
+            self._metric("feedback_errors")
+            return json.dumps({"error": FACT_UNAVAILABLE_MESSAGE})
         except KeyError as exc:
             self._metric("feedback_errors")
             return tool_error(f"Missing required argument: {exc}")
         except Exception as exc:
+            self._metric("feedback_errors")
             return tool_error(str(exc))
 
     def _auto_extract_facts(self, messages: list) -> None:

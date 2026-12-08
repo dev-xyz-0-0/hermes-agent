@@ -602,18 +602,23 @@ class TestNamespaceSecurity:
         b_fact_id = _own_facts(chat_b)[0]["fact_id"]
 
         result = json.loads(chat_a.handle_tool_call("fact_store", {"action": "remove", "fact_id": b_fact_id}))
-        assert result.get("removed") is False, "cross-chat deletion by known fact_id must be denied"
+        assert result.get("error") == "fact not found or unavailable", (
+            "cross-chat deletion by known fact_id must be denied indistinguishably"
+        )
+        assert "removed" not in result
 
         still_active = _own_facts(chat_b)
         assert len(still_active) == 1
         assert still_active[0]["fact_id"] == b_fact_id
         assert "MySQL" in still_active[0]["content"]
 
-        # Cross-chat update/tampering by guessed fact_id must also fail.
+        # Cross-chat update/tampering by guessed fact_id must also fail with
+        # the same unavailable response as a missing ID (no existence probe).
         update_result = json.loads(
             chat_a.handle_tool_call("fact_store", {"action": "update", "fact_id": b_fact_id, "content": "hacked"})
         )
-        assert update_result.get("updated") is False
+        assert update_result.get("error") == "fact not found or unavailable"
+        assert "updated" not in update_result
         assert _own_facts(chat_b)[0]["content"] == "My favorite database is MySQL."
 
         chat_a.shutdown()
