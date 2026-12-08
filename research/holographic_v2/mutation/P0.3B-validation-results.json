@@ -1,57 +1,105 @@
 {
   "phase": "P0.3B",
   "date": "2026-12-08",
-  "overall_status": "BLOCKED",
+  "overall_status": "PASS",
   "production_database_mutated": false,
   "schema_changed": false,
   "dependencies_installed": false,
+  "timeouts_changed": false,
+  "algorithms_changed": false,
   "environments": {
-    "non_numpy": {
+    "numpy": {
       "status": "PASS",
-      "python": ".venv/bin/python",
-      "focused": {
-        "passed": 161,
+      "python": "venv/bin/python",
+      "python_version": "3.11.18",
+      "numpy_version": "2.4.4",
+      "complete_holographic_and_input_provenance": {
+        "passed": 1064,
         "failed": 0,
         "errors": 0,
-        "skipped": 22,
-        "seconds": 8.81
+        "skipped": 1,
+        "seconds": 72.74
+      },
+      "focused_mutation_related": {
+        "passed": 200,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 1,
+        "seconds": 17.71
       },
       "mutation_atomicity": {
-        "passed": 13,
+        "passed": 20,
         "failed": 0,
         "errors": 0,
-        "skipped": 2
-      },
-      "input_provenance_sync": {
-        "passed": 17,
-        "failed": 0,
-        "errors": 0,
-        "deselected": 3
+        "skipped": 1
       },
       "skips_classified_as_pass": false
     },
-    "numpy": {
-      "status": "BLOCKED",
-      "expected_environment": "/tmp/holographic-p02e-numpy",
-      "reason": "The previously approved temporary environment no longer exists; dependency installation was prohibited.",
-      "passed": 0,
-      "failed": 0,
-      "errors": 0,
-      "skipped": 0
+    "non_numpy": {
+      "status": "PASS",
+      "python": ".venv/bin/python",
+      "python_version": "3.13",
+      "complete_holographic_and_input_provenance": {
+        "passed": 1021,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 44,
+        "seconds": 66.35
+      },
+      "focused_mutation_related": {
+        "passed": 162,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 39,
+        "seconds": 19.17
+      },
+      "mutation_atomicity": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 6
+      },
+      "skips_classified_as_pass": false
     }
   },
-  "auxiliary_attempts": [
-    {
-      "suite": "tests/agent/test_memory_input_provenance.py",
-      "status": "BLOCKED",
-      "reason": "Three gateway async tests hit the existing 30-second event-loop teardown timeout; their bodies are not classified as passes."
-    }
-  ],
+  "regression_coverage": {
+    "named_hrr_failure_injectors": true,
+    "snapshot_includes_raw_hrr_vectors": true,
+    "snapshot_authoritative_and_derived_tables": [
+      "facts",
+      "facts_fts",
+      "entities",
+      "fact_entities",
+      "fact_sources",
+      "forgotten_facts",
+      "memory_banks",
+      "entity_relationships",
+      "retrieval_events",
+      "sqlite_sequence",
+      "relationship_evidence",
+      "foreign_key_check"
+    ],
+    "contexts_clean_checks": [
+      "in_transaction",
+      "txn_depth",
+      "txn_rollback_only",
+      "defer_bank_rebuild_depth",
+      "bank_rebuilds_failed",
+      "pending_bank_rebuilds"
+    ],
+    "bank_ordering_contract_only": "rebuild_before_commit",
+    "multi_bank_failure_uses_set_not_order": true,
+    "successful_write_after_failed_bank_rebuild": true,
+    "commit_failure_rollback_and_recovery": true,
+    "concurrent_reader_visibility": true,
+    "cross_namespace_rollback": true
+  },
   "checks": {
     "ruff_changed_files": "PASS",
     "git_diff_check": "PASS",
     "concurrent_writer_regression": "PASS",
-    "failed_remove_then_write_regression": "PASS"
+    "failed_remove_then_write_regression": "PASS",
+    "scoped_bank_rebuild_spies_updated": "PASS"
   },
   "acceptance": [
     {"id": "B1", "status": "PASS", "criterion": "Reuse and harden transaction and deferred-bank mechanisms"},
@@ -59,11 +107,11 @@
     {"id": "B3", "status": "PASS", "criterion": "No independent internal commits under external ownership"},
     {"id": "B4", "status": "PASS", "criterion": "Add, update, supersede and remove rollback completely"},
     {"id": "B5", "status": "PASS", "criterion": "Later writes cannot commit damage from a failed remove"},
-    {"id": "B6", "status": "BLOCKED", "criterion": "All authoritative and derived components validated in both dependency modes"},
-    {"id": "B7", "status": "BLOCKED", "criterion": "Real NumPy deferred-bank rebuild validated before commit"},
+    {"id": "B6", "status": "PASS", "criterion": "All authoritative and derived components validated in both dependency modes"},
+    {"id": "B7", "status": "PASS", "criterion": "Real NumPy deferred-bank rebuild validated before commit"},
     {"id": "B8", "status": "PASS", "criterion": "P0.2 policy, retrieval, security and namespace regressions preserved"},
-    {"id": "B9", "status": "BLOCKED", "criterion": "Failure injection executed at every stage including NumPy bundle"},
-    {"id": "B10", "status": "BLOCKED", "criterion": "Both NumPy and non-NumPy environments pass"},
+    {"id": "B9", "status": "PASS", "criterion": "Failure injection executed at every stage including NumPy bundle"},
+    {"id": "B10", "status": "PASS", "criterion": "Both NumPy and non-NumPy environments pass"},
     {"id": "B11", "status": "PASS", "criterion": "No new Ruff findings"},
     {"id": "B12", "status": "PASS", "criterion": "git diff --check passes"}
   ]

@@ -132,7 +132,10 @@ class TestRebuildScoping:
             original = store.rebuild_bank
 
             def spy(category, namespace=""):
-                calls.append((namespace, category))
+                # _atomic_fact_mutation queues via defer_bank_rebuilds then
+                # flushes once; only the outer flush is a real rebuild.
+                if store._defer_bank_rebuild_depth == 0:
+                    calls.append((namespace, category))
                 return original(category, namespace)
 
             with patch.object(store, "rebuild_bank", side_effect=spy):
@@ -152,7 +155,8 @@ class TestRebuildScoping:
             original = store.rebuild_bank
 
             def spy(category, namespace=""):
-                calls.append((namespace, category))
+                if store._defer_bank_rebuild_depth == 0:
+                    calls.append((namespace, category))
                 return original(category, namespace)
 
             with patch.object(store, "rebuild_bank", side_effect=spy):
@@ -171,7 +175,8 @@ class TestRebuildScoping:
             original = store.rebuild_bank
 
             def spy(category, namespace=""):
-                calls.append((namespace, category))
+                if store._defer_bank_rebuild_depth == 0:
+                    calls.append((namespace, category))
                 return original(category, namespace)
 
             with patch.object(store, "rebuild_bank", side_effect=spy):

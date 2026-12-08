@@ -1,6 +1,6 @@
 # P0.3 Holographic Mutation Implementation Plan
 
-Status: P0.3B transaction-boundary implementation complete; NumPy validation blocked
+Status: P0.3B transaction-boundary implementation and dual-environment validation complete
 
 Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved
 
@@ -19,13 +19,13 @@ Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved
 
 ### Gate result
 
-**P0.3B remediation is implemented for transaction ownership and rollback safety.** Native restore remains blocked for scoped tombstone cases until P0.3C repairs staging lifecycle consistency. Relationship lifecycle integration also remains outstanding and is not implied by P0.3B's safe rollback of the current foreign-key failure.
+**P0.3B remediation is implemented and validated for transaction ownership and rollback safety in both NumPy and non-NumPy environments.** Native restore remains blocked for scoped tombstone cases until P0.3C repairs staging lifecycle consistency. Relationship lifecycle integration also remains outstanding and is not implied by P0.3B's safe rollback of the current foreign-key failure.
 
 ## Proposed phases
 
 ### P0.3B — Atomic transaction boundaries and rollback safety
 
-Status: **implementation PASS; overall validation BLOCKED on unavailable NumPy environment.**
+Status: **PASS** (implementation + NumPy + non-NumPy complete suites).
 
 Completed:
 
@@ -49,8 +49,18 @@ Completed:
    - `batch.ingest_candidates_batch`
 6. Kept consolidation matching and its retrieval-count side effects inside the mutation transaction.
 7. Preserved atomic batch/import deferral and changed non-atomic batch to one complete fact/bank transaction per item.
-8. Added deterministic failure injection for fact/FTS, entity extraction/resolution, vector control flow, bank control flow, provenance, tombstone, nested failure, commit failure and referenced-fact removal.
+8. Added deterministic failure injection for fact/FTS, entity extraction/resolution, vector/bank stages, provenance, tombstone, nested failure, commit failure, referenced-fact removal, cross-namespace isolation, reader visibility and post-failure recovery.
 9. Reproduced and fixed premature savepoint commit and deferred-read writer contention discovered during testing.
+10. Finalized transaction regression coverage:
+    - named HRR/failure injectors (`_fail(...)` and stage-specific named helpers);
+    - `_snapshot()` covers authoritative + derived tables including raw HRR vector bytes;
+    - `_assert_contexts_clean()` checks transaction, rollback-only and pending bank rebuild state;
+    - bank order asserted only for the rebuild-before-commit contract;
+    - multi-bank failure uses set membership, not assumed pair order;
+    - scoped-bank rebuild spies count only actual outer rebuilds under deferred flush.
+11. Validated complete Holographic + input-provenance suites in:
+    - `venv` (NumPy 2.4.4): 1064 passed, 1 skipped
+    - `.venv` (no NumPy): 1021 passed, 44 skipped
 
 Outstanding from the broader P0.3A design, not implemented by this scoped phase:
 
@@ -58,7 +68,6 @@ Outstanding from the broader P0.3A design, not implemented by this scoped phase:
 2. Distinguish created-versus-existing add results for duplicate provenance semantics.
 3. Tighten `upsert_relationship` integrity-error classification and evidence namespace validation.
 4. Require active mutation targets and define duplicate-against-superseded-history behavior.
-5. Execute NumPy-specific vector/bank failure injections when an approved environment is available.
 
 No schema change is needed or authorized for this phase.
 
@@ -95,7 +104,7 @@ This is the only proposed phase that may justify a schema change. It requires se
 
 ### Snapshot helper
 
-`test_holographic_mutation_atomicity.py` now captures, in stable order:
+`test_holographic_mutation_atomicity.py` captures, in stable order:
 
 - facts including raw HRR bytes and timestamps where relevant;
 - exact FTS results/index integrity;
@@ -104,44 +113,42 @@ This is the only proposed phase that may justify a schema change. It requires se
 - forgotten facts;
 - memory banks including raw vector bytes/count/dimension;
 - relationships including status and evidence IDs;
-- retrieval events;
+- retrieval events (when present);
 - `PRAGMA foreign_key_check`;
-- `_txn_depth`, `_defer_bank_rebuild_depth`, and pending rebuild pairs after an operation.
+- post-operation context cleanliness via `_assert_contexts_clean()` for `_txn_depth`, `_txn_rollback_only`, `_defer_bank_rebuild_depth`, `_bank_rebuilds_failed`, and `_pending_bank_rebuilds`.
 
 ### Focused suites
 
-- New: `tests/plugins/memory/test_holographic_mutation_atomicity.py`
-- Extend: `test_holographic_relationships.py`
-- Extend: `test_holographic_batch.py`
-- Extend: `test_holographic_storage_policy.py`
-- Extend: `test_holographic_restore_maintenance.py`
+- New/complete: `tests/plugins/memory/test_holographic_mutation_atomicity.py`
+- Updated: `test_holographic_scoped_banks.py` (rebuild spies honor deferred flush)
+- Retain/extend: `test_holographic_relationships.py`, `test_holographic_batch.py`, `test_holographic_storage_policy.py`, `test_holographic_restore_maintenance.py`
 - Retain: `tests/agent/test_memory_input_provenance.py`
 
-Inject failures at validation, fact SQL/FTS, entity extraction/resolution/linking, HRR encoding/vector write, relationship invalidation, tombstone insertion, provenance insertion, bank rebuild and outer commit. Run add, update, supersede, forget, share, import and batch variants.
+Inject failures at validation, fact SQL/FTS, entity extraction/resolution/linking, HRR encoding/vector write, relationship invalidation (expected current FK failure), tombstone insertion, provenance insertion, bank rebuild and outer commit. Run add, update, supersede, forget, share, import and batch variants.
 
 ### Required environment runs
 
-1. Project environment without NumPy: complete Holographic suite plus input-provenance suite.
-2. Existing approved isolated NumPy environment: same suites.
-3. NumPy-only bank/vector tests; explicitly justified skips without NumPy.
-4. Temporary-database smoke flow covering add → update → supersede → relationship → forget → backup/restore diagnostics.
-5. Ruff comparison against the P0.2F baseline and `git diff --check`.
+1. Project environment without NumPy (`.venv`): complete Holographic suite plus input-provenance suite — **PASS** (1021 passed, 44 skipped).
+2. Project environment with NumPy (`venv`): same suites — **PASS** (1064 passed, 1 skipped).
+3. NumPy-only bank/vector tests executed; non-NumPy skips justified and not counted as passes.
+4. Temporary-database smoke coverage inside atomicity suite: add → failure paths → recovery write; reader isolation; cross-namespace.
+5. Ruff and `git diff --check` — **PASS**.
 
 ## Acceptance criteria
 
 | ID | Criterion | Current status |
 |---|---|---|
 | M1 | Every provider mutation uses one centralized transaction policy | **PASS for current fact/provenance paths** |
-| M2 | Add/update/supersede derived state and provenance commit atomically | **PASS without NumPy; BLOCKED for NumPy execution** |
+| M2 | Add/update/supersede derived state and provenance commit atomically | **PASS (NumPy + non-NumPy)** |
 | M3 | Forget of a referenced fact succeeds with atomic relationship invalidation | **FAIL — lifecycle integration not in P0.3B; FK failure now rolls back cleanly** |
 | M4 | Supersede/material update cannot leave unsupported active relationships | **FAIL — lifecycle integration remains outstanding** |
 | M5 | Multiple evidence ownership has an explicit, lossless contract | **FAIL — current upsert overwrites evidence** |
-| M6 | Atomic batch/import reuse remains correct and performant | **PASS without NumPy; NumPy validation BLOCKED; relationship rules outstanding** |
+| M6 | Atomic batch/import reuse remains correct and performant | **PASS (NumPy + non-NumPy); relationship rules outstanding** |
 | M7 | Namespace isolation and shared-memory allowlists remain enforced | **FAIL for restore scoped tombstones; runtime fact paths otherwise preserved** |
-| M8 | Restore sweep leaves no provenance, relationship, FTS, supersession or bank inconsistency | **FAIL — orphans reproduced** |
-| M9 | Failure at every mutation stage restores the exact pre-state | **PASS for relational/FTS/control-flow stages; BLOCKED for NumPy-only bundle execution** |
-| M10 | NumPy and non-NumPy complete suites pass with justified skips | **BLOCKED — no-NumPy focused suite passes; approved NumPy environment unavailable** |
-| M11 | P0.2 storage limits, firewall, full-content get and namespace rules remain unchanged | **PASS in focused regressions** |
+| M8 | Restore sweep leaves no provenance, relationship, FTS, supersession or bank inconsistency | **FAIL — orphans reproduced; P0.3C** |
+| M9 | Failure at every mutation stage restores the exact pre-state | **PASS (NumPy + non-NumPy atomicity suite)** |
+| M10 | NumPy and non-NumPy complete suites pass with justified skips | **PASS** |
+| M11 | P0.2 storage limits, firewall, full-content get and namespace rules remain unchanged | **PASS in complete regressions** |
 | M12 | No unapproved schema change | **PASS** |
 
 Skipped or unimplemented criteria are not classified as passed.

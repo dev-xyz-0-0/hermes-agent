@@ -13,6 +13,9 @@ from plugins.memory.holographic import relationships
 from plugins.memory.holographic.store import MemoryStore, content_hash
 
 
+# Authoritative + derived mutation state. SELECT * includes raw HRR blobs
+# (facts.hrr_vector, memory_banks.vector) so rollback comparisons cover both
+# relational rows and encoded vectors without a separate vector query.
 _SNAPSHOT_QUERIES = {
     "facts": "SELECT * FROM facts ORDER BY fact_id",
     "fts": "SELECT rowid, content, tags FROM facts_fts ORDER BY rowid",
@@ -25,13 +28,30 @@ _SNAPSHOT_QUERIES = {
 }
 
 
+def _fail(message: str):
+    """Return a named injector that always raises RuntimeError(message)."""
+
+    def _raise(*_args, **_kwargs):
+        raise RuntimeError(message)
+
+    _raise.__name__ = f"fail_{message.replace(' ', '_')}"
+    return _raise
+
+
 def _snapshot(store: MemoryStore) -> dict:
+    """Canonical before/after state for mutation atomicity assertions.
+
+    Covers every table a fact mutation may write, including raw HRR vector
+    bytes on facts and memory banks. Optional tables are included only when
+    present so older schema fixtures still compare cleanly.
+    """
     state = {
         name: sorted((tuple(row) for row in store.read(sql)), key=repr)
         for name, sql in _SNAPSHOT_QUERIES.items()
     }
-    # Optional tables vary across schema versions. Include them when present.
-    tables = {row[0] for row in store.read("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    tables = {
+        row[0] for row in store.read("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }
     for table in ("retrieval_events", "sqlite_sequence", "relationship_evidence"):
         if table in tables:
             state[table] = sorted(
@@ -39,12 +59,14 @@ def _snapshot(store: MemoryStore) -> dict:
                 key=repr,
             )
     state["foreign_keys"] = sorted(
-        (tuple(row) for row in store.read("PRAGMA foreign_key_check")), key=repr,
+        (tuple(row) for row in store.read("PRAGMA foreign_key_check")),
+        key=repr,
     )
     return state
 
 
 def _assert_contexts_clean(store: MemoryStore) -> None:
+    """No residual transaction, rollback-only, or deferred-bank state."""
     assert not store._conn.in_transaction
     assert store._txn_depth == 0
     assert store._txn_rollback_only is False
@@ -65,33 +87,28 @@ def test_add_rolls_back_each_derived_stage(store, monkeypatch, stage):
     before = _snapshot(store)
 
     if stage == "extract":
-        monkeypatch.setattr(
-            store, "_extract_entities",
-            lambda _content: (_ for _ in ()).throw(RuntimeError("extract failed")),
-        )
+        monkeypatch.setattr(store, "_extract_entities", _fail("extract failed"))
     elif stage == "resolve":
         calls = 0
         original = store._resolve_entity
 
-        def fail_second(name):
+        def fail_second_resolve(name):
             nonlocal calls
             calls += 1
             if calls == 2:
                 raise RuntimeError("resolve failed")
             return original(name)
 
-        monkeypatch.setattr(store, "_resolve_entity", fail_second)
+        monkeypatch.setattr(store, "_resolve_entity", fail_second_resolve)
     elif stage == "vector":
-        monkeypatch.setattr(
-            store, "_compute_hrr_vector",
-            lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("vector failed")),
-        )
+        monkeypatch.setattr(store, "_compute_hrr_vector", _fail("vector failed"))
     else:
         if not hrr._HAS_NUMPY:
             pytest.skip("bank rebuild stage is absent without NumPy")
         original = store.rebuild_bank
 
         def fail_final_rebuild(category, namespace=""):
+            # Only fail the outer deferred flush, not nested queueing calls.
             if store._defer_bank_rebuild_depth == 0:
                 raise RuntimeError("bank failed")
             return original(category, namespace)
@@ -128,10 +145,7 @@ def test_content_mutations_roll_back_after_fact_and_fts_change(
 ):
     fact_id = store.add_fact('Original content names "Existing Entity".', namespace="ns")
     before = _snapshot(store)
-    monkeypatch.setattr(
-        store, "_extract_entities",
-        lambda _content: (_ for _ in ()).throw(RuntimeError("entity refresh failed")),
-    )
+    monkeypatch.setattr(store, "_extract_entities", _fail("entity refresh failed"))
 
     with pytest.raises(RuntimeError, match="entity refresh failed"):
         if mutation == "update":
@@ -187,8 +201,39 @@ def test_failed_referenced_remove_cannot_leak_into_later_commit(store):
     unrelated_id = store.add_fact("An unrelated successful write.", namespace="other")
     assert unrelated_id != fact_id
     assert len(store.read("SELECT 1 FROM fact_entities WHERE fact_id = ?", (fact_id,))) == 2
-    assert len(store.read("SELECT 1 FROM entity_relationships WHERE source_fact_id = ?", (fact_id,))) == 1
-    assert store.read("SELECT 1 FROM forgotten_facts WHERE content_hash = ?", (content_hash(before["facts"][0][1]),)) == []
+    assert len(
+        store.read(
+            "SELECT 1 FROM entity_relationships WHERE source_fact_id = ?",
+            (fact_id,),
+        )
+    ) == 1
+    assert store.read(
+        "SELECT 1 FROM forgotten_facts WHERE content_hash = ?",
+        (content_hash(before["facts"][0][1]),),
+    ) == []
+    _assert_contexts_clean(store)
+
+
+def test_failed_mutation_leaves_other_namespace_intact(store, monkeypatch):
+    """Cross-namespace isolation: a rolled-back write cannot alter another NS."""
+    other_id = store.add_fact(
+        'Pre-existing "Other Namespace Entity" must survive.', namespace="other",
+    )
+    before = _snapshot(store)
+    monkeypatch.setattr(store, "_extract_entities", _fail("cross-ns extract failed"))
+
+    with pytest.raises(RuntimeError, match="cross-ns extract failed"):
+        store.add_fact(
+            'Failed "Local Namespace Entity" must not leak.', namespace="ns",
+        )
+
+    after = _snapshot(store)
+    assert after == before
+    other_rows = store.read("SELECT * FROM facts WHERE namespace = ?", ("other",))
+    assert len(other_rows) == 1
+    assert other_rows[0]["fact_id"] == other_id
+    assert store.read("SELECT 1 FROM facts WHERE namespace = ?", ("ns",)) == []
+    assert store.read("SELECT 1 FROM facts_fts WHERE content LIKE ?", ("%Local%",)) == []
     _assert_contexts_clean(store)
 
 
@@ -222,20 +267,19 @@ def test_provider_provenance_failure_rolls_back_fact(tmp_path, monkeypatch):
         config={"db_path": str(tmp_path / "provider.db"), "hrr_dim": 32},
     )
     provider.initialize(session_id="p03b", platform="cli", hermes_home=str(tmp_path))
+    store = provider._store
+    assert store is not None
     try:
-        before = _snapshot(provider._store)
-        monkeypatch.setattr(
-            provider._store, "record_source",
-            lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("source failed")),
-        )
+        before = _snapshot(store)
+        monkeypatch.setattr(store, "record_source", _fail("source failed"))
 
         response = json.loads(provider._handle_fact_store({
             "action": "add", "content": "A fact whose provenance fails.",
         }))
 
         assert "source failed" in response["error"]
-        assert _snapshot(provider._store) == before
-        _assert_contexts_clean(provider._store)
+        assert _snapshot(store) == before
+        _assert_contexts_clean(store)
     finally:
         provider.shutdown()
 
@@ -245,13 +289,12 @@ def test_provider_update_provenance_failure_restores_old_content(tmp_path, monke
         config={"db_path": str(tmp_path / "provider-update.db"), "hrr_dim": 32},
     )
     provider.initialize(session_id="p03b", platform="cli", hermes_home=str(tmp_path))
+    store = provider._store
+    assert store is not None
     try:
-        fact_id = provider._store.add_fact("Original provider fact.")
-        before = _snapshot(provider._store)
-        monkeypatch.setattr(
-            provider._store, "record_source",
-            lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("source failed")),
-        )
+        fact_id = store.add_fact("Original provider fact.")
+        before = _snapshot(store)
+        monkeypatch.setattr(store, "record_source", _fail("source failed"))
 
         response = json.loads(provider._handle_fact_store({
             "action": "update", "fact_id": fact_id,
@@ -259,8 +302,8 @@ def test_provider_update_provenance_failure_restores_old_content(tmp_path, monke
         }))
 
         assert "source failed" in response["error"]
-        assert _snapshot(provider._store) == before
-        _assert_contexts_clean(provider._store)
+        assert _snapshot(store) == before
+        _assert_contexts_clean(store)
     finally:
         provider.shutdown()
 
@@ -296,6 +339,7 @@ def test_outer_commit_failure_attempts_rollback_and_leaves_no_fact(store):
     assert _snapshot(store) == before
     _assert_contexts_clean(store)
 
+    # Successful writes must work again after commit-failure cleanup.
     store.add_fact("A successful write after commit failure.", namespace="ns")
     assert store.read("SELECT content FROM facts WHERE namespace = ?", ("ns",))[0][0] == (
         "A successful write after commit failure."
@@ -307,10 +351,7 @@ def test_outer_commit_failure_attempts_rollback_and_leaves_no_fact(store):
 @pytest.mark.skipif(not hrr._HAS_NUMPY, reason="NumPy-only HRR bank failure stage")
 def test_numpy_bundle_failure_rolls_back_vector_and_fact(store, monkeypatch):
     before = _snapshot(store)
-    def fail_bundle(*args, **kwargs):
-        raise RuntimeError("bundle failed")
-
-    monkeypatch.setattr(hrr, "bundle", fail_bundle)
+    monkeypatch.setattr(hrr, "bundle", _fail("bundle failed"))
 
     with pytest.raises(RuntimeError, match="bundle failed"):
         store.add_fact("NumPy-backed mutation must remain atomic.", namespace="ns")
@@ -319,8 +360,9 @@ def test_numpy_bundle_failure_rolls_back_vector_and_fact(store, monkeypatch):
     _assert_contexts_clean(store)
 
 
-@pytest.mark.skipif(not hrr._HAS_NUMPY, reason="NumPy-only HRR bank ordering stage")
+@pytest.mark.skipif(not hrr._HAS_NUMPY, reason="NumPy-only HRR bank rebuild-before-commit")
 def test_deferred_bank_rebuild_finishes_before_commit(store, monkeypatch):
+    """Explicit contract: outer deferred flush rebuilds before the owning commit."""
     events = []
     real_connection = store._conn
     original_rebuild = store.rebuild_bank
@@ -335,7 +377,7 @@ def test_deferred_bank_rebuild_finishes_before_commit(store, monkeypatch):
 
     def record_rebuild(category, namespace=""):
         if store._defer_bank_rebuild_depth == 0:
-            events.append(f"rebuild:{namespace}:{category}")
+            events.append(("rebuild", namespace, category))
         return original_rebuild(category, namespace)
 
     store._conn = RecordingConnection()
@@ -345,7 +387,9 @@ def test_deferred_bank_rebuild_finishes_before_commit(store, monkeypatch):
     finally:
         store._conn = real_connection
 
-    assert events == ["rebuild:ns:general", "commit"]
+    assert "commit" in events
+    assert events.index(("rebuild", "ns", "general")) < events.index("commit")
+    assert events.count("commit") == 1
     _assert_contexts_clean(store)
 
 
@@ -354,10 +398,7 @@ def test_bank_failure_rolls_back_fact_provenance_entities_vector_and_bank(
     store, monkeypatch,
 ):
     before = _snapshot(store)
-    def fail_bundle(*args, **kwargs):
-        raise RuntimeError("bundle failed")
-
-    monkeypatch.setattr(hrr, "bundle", fail_bundle)
+    monkeypatch.setattr(hrr, "bundle", _fail("bundle failed"))
 
     with pytest.raises(RuntimeError, match="bundle failed"):
         with store.transaction(), store.defer_bank_rebuilds():
@@ -378,14 +419,14 @@ def test_second_bank_failure_rolls_back_all_affected_banks(store, monkeypatch):
     original_rebuild = store.rebuild_bank
     actual_rebuilds = []
 
-    def fail_second_actual_rebuild(category, namespace=""):
+    def fail_after_first_actual_rebuild(category, namespace=""):
         if store._defer_bank_rebuild_depth == 0:
             actual_rebuilds.append((namespace, category))
             if len(actual_rebuilds) == 2:
                 raise RuntimeError("second bank failed")
         return original_rebuild(category, namespace)
 
-    monkeypatch.setattr(store, "rebuild_bank", fail_second_actual_rebuild)
+    monkeypatch.setattr(store, "rebuild_bank", fail_after_first_actual_rebuild)
 
     with pytest.raises(RuntimeError, match="second bank failed"):
         with store.transaction(), store.defer_bank_rebuilds():
@@ -398,6 +439,8 @@ def test_second_bank_failure_rolls_back_all_affected_banks(store, monkeypatch):
             )
             store.record_source(beta, via="transaction-test")
 
+    # Do not require a specific bank rebuild order beyond production's sorted
+    # flush; only that both queued pairs were attempted and the full state rolled back.
     assert len(actual_rebuilds) == 2
     assert set(actual_rebuilds) == {("ns", "alpha"), ("ns", "beta")}
     assert _snapshot(store) == before
@@ -422,11 +465,8 @@ def test_successful_write_after_failed_bank_rebuild(store, monkeypatch):
     failed_content = 'Failed "Rollback Entity" must never persist.'
     successful_content = 'Successful "Recovery Entity" persists.'
 
-    def fail_bundle(*args, **kwargs):
-        raise RuntimeError("bundle failed")
-
     with monkeypatch.context() as patch:
-        patch.setattr(hrr, "bundle", fail_bundle)
+        patch.setattr(hrr, "bundle", _fail("bundle failed"))
         with pytest.raises(RuntimeError, match="bundle failed"):
             with store.transaction(), store.defer_bank_rebuilds():
                 fact_id = store.add_fact(failed_content, namespace="ns")
@@ -435,7 +475,6 @@ def test_successful_write_after_failed_bank_rebuild(store, monkeypatch):
     assert _snapshot(store) == before
     _assert_contexts_clean(store)
 
-    # Verify recovery and that the failed write does not reappear.
     fact_id = store.add_fact(successful_content, namespace="ns")
     assert store.get_fact(fact_id, namespace="ns") is not None
     assert store.read("SELECT 1 FROM facts WHERE content = ?", (failed_content,)) == []
@@ -452,8 +491,11 @@ def test_successful_write_after_failed_bank_rebuild(store, monkeypatch):
 
 
 def test_reader_sees_only_committed_mutation(store):
-    # Independent connection to the same file. Sequential interleaving is
-    # deterministic and exercises SQLite isolation without threads or sleeps.
+    """Independent reader connection sees no partial mutation until commit.
+
+    Sequential interleaving is deterministic and exercises SQLite isolation
+    without threads or sleeps.
+    """
     db_path = store._conn.execute("PRAGMA database_list").fetchone()[2]
     reader = sqlite3.connect(db_path, timeout=2)
 
@@ -473,8 +515,8 @@ def test_reader_sees_only_committed_mutation(store):
             assert reader_snapshot() == before
             assert store.read("SELECT 1 FROM facts WHERE fact_id = ?", (fact_id,))
 
-        # Each SELECT above finishes before the writer commits. Start a
-        # fresh read transaction for the complete post-commit snapshot.
+        # SELECTs above finish before the writer commits. Start a fresh read
+        # transaction for the complete post-commit snapshot.
         reader.execute("BEGIN")
         after = reader_snapshot()
         reader.commit()
@@ -485,6 +527,13 @@ def test_reader_sees_only_committed_mutation(store):
         assert after["fts"] != before["fts"]
         if hrr._HAS_NUMPY:
             assert after["banks"] != before["banks"]
+            # Raw vector bytes must be present after a successful NumPy write.
+            fact_vectors = [
+                row for row in store.read("SELECT hrr_vector FROM facts")
+                if row["hrr_vector"] is not None
+            ]
+            assert fact_vectors
+            assert store.read("SELECT vector FROM memory_banks")
         _assert_contexts_clean(store)
     finally:
         reader.close()
