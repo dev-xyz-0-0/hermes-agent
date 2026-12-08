@@ -13,7 +13,7 @@ import json
 import os
 import sqlite3
 
-import pytest
+
 
 from plugins.memory.holographic import backup as backup_module
 from plugins.memory.holographic import diagnostics, maintenance

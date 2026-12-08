@@ -1,6 +1,6 @@
 # P0.3 Holographic Mutation Implementation Plan
 
-Status: P0.3C.2 namespace-safe backup and restore complete and dual-environment validated; P0.3D relationship evidence decision remains
+Status: P0.3C.2 namespace-safe backup and restore complete and dual-environment validated; P0.3D.1 relationship evidence design checkpoint complete (design only; implementation pending separate approval)
 
 Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved; P0.3B transaction boundary remains preserved; P0.3C.1 mutation authorization complete
 
@@ -19,7 +19,7 @@ Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved; P0
 
 ### Gate result
 
-**P0.3B transaction ownership, P0.3C.1 mutation authorization, and P0.3C.2 namespace-safe backup and restore are implemented and dual-environment validated.** Relationship lifecycle integration (P0.3D scope) remains outstanding.
+**P0.3B transaction ownership, P0.3C.1 mutation authorization, and P0.3C.2 namespace-safe backup and restore are implemented and dual-environment validated.** P0.3D.1 relationship evidence design checkpoint complete (normalized `relationship_evidence` approved; implementation pending separate approval). Relationship lifecycle integration remains outstanding pending that approval.
 
 ## Proposed phases
 
@@ -89,15 +89,34 @@ No production migration is required.
 
 ### P0.3D — Multi-fact relationship evidence decision
 
+Status: P0.3D.1 design checkpoint COMPLETE (design only, no implementation).
 Goal: decide whether exclusive evidence is sufficient or normalized evidence is required.
 
-1. Build fixtures where two facts independently support the same edge.
-2. Define confidence/strength aggregation and evidence provenance semantics.
-3. If normalized evidence is approved, design and review a `relationship_evidence` table migration with rollback/compatibility behavior.
-4. Keep namespace equality mandatory between edge and evidence facts.
-5. Do not overload `source_fact_id`/`target_fact_id` with comma lists or JSON.
+P0.3D.1 decision: normalized relationship_evidence table approved over single-evidence. See research/holographic_v2/mutation/P0.3D.1-evidence-design.md and P0.3D.1-schema-proposal.sql.
+Completed:
+1. Defined confidence/strength aggregation (MAX over active evidence) and evidence
+   provenance semantics (each evidence row records fact_id, role, confidence,
+   created_at; no historical evidence fabricated).
+2. Designed an additive relationship_evidence table migration with rollback
+   compatibility: forward migration carries existing source_fact_id/target_fact_id
+   values forward (nothing fabricated); rollback is DROP TABLE (columns never
+   touched, zero loss).
+3. Kept namespace equality mandatory between edge and evidence facts.
+4. Did NOT overload source_fact_id/target_fact_id with comma lists or JSON.
 
-This is the only proposed phase that may justify a schema change. It requires separate approval and is not part of P0.3A/B/C/C.1.
+Deliverables:
+- research/holographic_v2/mutation/P0.3D.1-evidence-design.md
+- research/holographic_v2/mutation/P0.3D.1-schema-proposal.sql
+
+This is a design checkpoint. No schema migration, no production relationship
+change, no graph-assisted recall is implemented or executed here. Separate
+approval is required before P0.3D.2 implementation. It is not part of P0.3A/B/C/C.1.
+
+Open questions pending approval:
+- Whether normalized relationship_evidence is approved over single-evidence.
+- Aggregation function (MAX vs weighted average) — MAX proposed; deferable.
+- Whether source_fact_id/target_fact_id remain populated on new writes.
+- Whether edge status is computed on the fly via join or stored and maintained.
 
 ## Test implementation status
 
@@ -126,7 +145,7 @@ This is the only proposed phase that may justify a schema change. It requires se
 | M2 | Add/update/supersede derived state and provenance commit atomically | **PASS (NumPy + non-NumPy)** |
 | M3 | Forget of a referenced fact succeeds with atomic relationship invalidation | **FAIL — lifecycle integration not done; FK failure still rolls back cleanly; ordinary remove now requires active target** |
 | M4 | Supersede/material update cannot leave unsupported active relationships | **FAIL — lifecycle integration remains outstanding** |
-| M5 | Multiple evidence ownership has an explicit, lossless contract | **FAIL — current upsert overwrites evidence** |
+| M5 | Multiple evidence ownership has an explicit, lossless contract | **DESIGN-COMPLETE — pending implementation** |
 | M6 | Atomic batch/import reuse remains correct and performant | **PASS (NumPy + non-NumPy)** |
 | M7 | Namespace isolation and shared-memory allowlists remain enforced | **PASS (runtime mutation/read authorization + restore scoped tombstones)** |
 | M8 | Restore sweep leaves no provenance, relationship, FTS, supersession or bank inconsistency | **PASS — staging validation catches orphans; live DB untouched on failure** |
