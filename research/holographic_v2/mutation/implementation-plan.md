@@ -1,6 +1,7 @@
 # P0.3 Holographic Mutation Implementation Plan
 
-Status: P0.3A audit/design complete; implementation not started  
+Status: P0.3B transaction-boundary implementation complete; NumPy validation blocked
+
 Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved
 
 ## P0.3A checkpoint
@@ -18,29 +19,27 @@ Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved
 
 ### Gate result
 
-**FAIL for implementation readiness without remediation.** P0.3B must first add tests and the unified mutation layer. Native restore should remain blocked for scoped tombstone cases until P0.3C repairs staging lifecycle consistency.
+**P0.3B remediation is implemented for transaction ownership and rollback safety.** Native restore remains blocked for scoped tombstone cases until P0.3C repairs staging lifecycle consistency. Relationship lifecycle integration also remains outstanding and is not implied by P0.3B's safe rollback of the current foreign-key failure.
 
 ## Proposed phases
 
-### P0.3B — Unified mutation service and tests
+### P0.3B — Atomic transaction boundaries and rollback safety
 
-Goal: make runtime fact mutations atomic without a schema migration.
+Status: **implementation PASS; overall validation BLOCKED on unavailable NumPy environment.**
 
-1. Add a small internal mutation service (proposed module: `plugins/memory/holographic/mutations.py`).
-2. Make it the only provider-level route for add, metadata/content update, supersede, forget and share.
-3. Wrap each logical operation in:
+Completed:
+
+1. Added one internal atomic wrapper around the existing store primitives; no parallel SQL implementation or schema was introduced.
+2. Made standalone add, update, supersede and remove calls own this boundary:
 
    ```python
    with store.transaction(), store.defer_bank_rebuilds():
        ...
    ```
 
-4. Keep `MemoryStore` as the storage primitive; do not duplicate SQL or P0.2 validation.
-5. Include provenance in the same transaction.
-6. For forget, call relationship invalidation before `remove_fact` inside the same transaction.
-7. For supersede and material content update, mark referenced relationships stale inside the same transaction.
-8. Distinguish created-versus-existing add results so duplicate provenance and tool status are accurate.
-9. Route these callers through the service:
+3. Hardened nested ownership with rollback-only state, explicit `BEGIN IMMEDIATE`, commit-failure rollback and deterministic deferred-bank cleanup.
+4. Kept `MemoryStore` as the storage primitive and preserved centralized P0.2 validation.
+5. Included provider provenance in the same transaction for:
    - `HolographicMemoryProvider._handle_fact_store`
    - `_handle_share_action`
    - `_apply_candidates` / `consolidation.classify_and_apply`
@@ -48,11 +47,18 @@ Goal: make runtime fact mutations atomic without a schema migration.
    - `_auto_extract_facts`
    - `import_builtin_memories`
    - `batch.ingest_candidates_batch`
-10. Preserve `transaction()` and `defer_bank_rebuilds()` nesting, including existing atomic import/batch performance.
-11. Add a read-only consolidation lookup so failed planning does not durably increment retrieval counts, or guarantee the existing search occurs inside the mutation transaction.
-12. Tighten `upsert_relationship` error handling so only the composite unique conflict takes the update branch; preserve unrelated FK/integrity errors.
-13. Validate non-null relationship evidence facts are active and belong to the exact relationship namespace.
-14. Require active targets for update, supersede, remove and share; add an explicit duplicate-against-superseded-history policy and tests.
+6. Kept consolidation matching and its retrieval-count side effects inside the mutation transaction.
+7. Preserved atomic batch/import deferral and changed non-atomic batch to one complete fact/bank transaction per item.
+8. Added deterministic failure injection for fact/FTS, entity extraction/resolution, vector control flow, bank control flow, provenance, tombstone, nested failure, commit failure and referenced-fact removal.
+9. Reproduced and fixed premature savepoint commit and deferred-read writer contention discovered during testing.
+
+Outstanding from the broader P0.3A design, not implemented by this scoped phase:
+
+1. Integrate relationship invalidation before forget and relationship staling on supersede/material update.
+2. Distinguish created-versus-existing add results for duplicate provenance semantics.
+3. Tighten `upsert_relationship` integrity-error classification and evidence namespace validation.
+4. Require active mutation targets and define duplicate-against-superseded-history behavior.
+5. Execute NumPy-specific vector/bank failure injections when an approved environment is available.
 
 No schema change is needed or authorized for this phase.
 
@@ -85,11 +91,11 @@ Goal: decide whether exclusive evidence is sufficient or normalized evidence is 
 
 This is the only proposed phase that may justify a schema change. It requires separate approval and is not part of P0.3A/B/C.
 
-## Test implementation plan
+## Test implementation status
 
 ### Snapshot helper
 
-Create a test-only canonical snapshot capturing, in stable order:
+`test_holographic_mutation_atomicity.py` now captures, in stable order:
 
 - facts including raw HRR bytes and timestamps where relevant;
 - exact FTS results/index integrity;
@@ -123,19 +129,19 @@ Inject failures at validation, fact SQL/FTS, entity extraction/resolution/linkin
 
 ## Acceptance criteria
 
-| ID | Criterion | P0.3A status |
+| ID | Criterion | Current status |
 |---|---|---|
-| M1 | Every provider mutation uses one centralized transaction policy | **FAIL — designed, not implemented** |
-| M2 | Add/update/supersede derived state and provenance commit atomically | **FAIL** |
-| M3 | Forget of a referenced fact succeeds with atomic relationship invalidation | **FAIL — FK failure reproduced** |
-| M4 | Supersede/material update cannot leave unsupported active relationships | **FAIL — stale edges reproduced** |
+| M1 | Every provider mutation uses one centralized transaction policy | **PASS for current fact/provenance paths** |
+| M2 | Add/update/supersede derived state and provenance commit atomically | **PASS without NumPy; BLOCKED for NumPy execution** |
+| M3 | Forget of a referenced fact succeeds with atomic relationship invalidation | **FAIL — lifecycle integration not in P0.3B; FK failure now rolls back cleanly** |
+| M4 | Supersede/material update cannot leave unsupported active relationships | **FAIL — lifecycle integration remains outstanding** |
 | M5 | Multiple evidence ownership has an explicit, lossless contract | **FAIL — current upsert overwrites evidence** |
-| M6 | Atomic batch/import reuse remains correct and performant | **PASS for current tested behavior; relationship rules outstanding** |
+| M6 | Atomic batch/import reuse remains correct and performant | **PASS without NumPy; NumPy validation BLOCKED; relationship rules outstanding** |
 | M7 | Namespace isolation and shared-memory allowlists remain enforced | **FAIL for restore scoped tombstones; runtime fact paths otherwise preserved** |
 | M8 | Restore sweep leaves no provenance, relationship, FTS, supersession or bank inconsistency | **FAIL — orphans reproduced** |
-| M9 | Failure at every mutation stage restores the exact pre-state | **BLOCKED pending P0.3B tests/implementation** |
-| M10 | NumPy and non-NumPy complete suites pass with justified skips | **BLOCKED pending implementation** |
-| M11 | P0.2 storage limits, firewall, full-content get and namespace rules remain unchanged | **PASS in audit; mandatory regression gate** |
+| M9 | Failure at every mutation stage restores the exact pre-state | **PASS for relational/FTS/control-flow stages; BLOCKED for NumPy-only bundle execution** |
+| M10 | NumPy and non-NumPy complete suites pass with justified skips | **BLOCKED — no-NumPy focused suite passes; approved NumPy environment unavailable** |
+| M11 | P0.2 storage limits, firewall, full-content get and namespace rules remain unchanged | **PASS in focused regressions** |
 | M12 | No unapproved schema change | **PASS** |
 
 Skipped or unimplemented criteria are not classified as passed.
@@ -147,7 +153,7 @@ Skipped or unimplemented criteria are not classified as passed.
 - No new HRR representation.
 - No resource storage or automatic oversized-content splitting.
 - No direct model-facing relationship mutation tool.
-- No production database mutation or migration during P0.3A.
+- No production database mutation or migration during P0.3A or P0.3B.
 
 ## Implementation cautions
 

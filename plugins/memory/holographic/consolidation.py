@@ -377,19 +377,29 @@ def classify_and_apply(
     content = validate_atomic_fact(candidate.content, field_name="candidate content")
     normalized_candidate = replace(candidate, content=content)
 
-    plan = plan_candidate(
-        normalized_candidate,
-        _search_existing(retriever, normalized_candidate, namespace),
-        fuzzy_enabled=fuzzy_enabled, fuzzy_ngram_threshold=fuzzy_ngram_threshold,
-    )
-    if plan.action == "superseded":
-        new_id = store.supersede_fact(plan.related_id, content, category=category, namespace=namespace, **fact_kwargs)
-        plan.fact_id = new_id
-    elif plan.action == "forgotten":
-        store.remove_fact(plan.related_id, namespace=namespace, tombstone=True)
-    elif plan.action == "inserted":
-        plan.fact_id = store.add_fact(content, category=category, namespace=namespace, **fact_kwargs)
-    return plan
+    # Keep consolidation's matching side effects (retrieval_count) and the
+    # selected mutation in one boundary.  Provider and batch callers may own
+    # a wider transaction that also includes provenance; these contexts are
+    # deliberately nestable and do not commit independently in that case.
+    with store.transaction(), store.defer_bank_rebuilds():
+        plan = plan_candidate(
+            normalized_candidate,
+            _search_existing(retriever, normalized_candidate, namespace),
+            fuzzy_enabled=fuzzy_enabled, fuzzy_ngram_threshold=fuzzy_ngram_threshold,
+        )
+        if plan.action == "superseded":
+            new_id = store.supersede_fact(
+                plan.related_id, content, category=category,
+                namespace=namespace, **fact_kwargs,
+            )
+            plan.fact_id = new_id
+        elif plan.action == "forgotten":
+            store.remove_fact(plan.related_id, namespace=namespace, tombstone=True)
+        elif plan.action == "inserted":
+            plan.fact_id = store.add_fact(
+                content, category=category, namespace=namespace, **fact_kwargs,
+            )
+        return plan
 
 
 def _apply_forget(store, retriever, candidate: FactCandidate, *, namespace: str = "") -> ConsolidationResult:

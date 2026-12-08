@@ -1337,25 +1337,31 @@ class HolographicMemoryProvider(MemoryProvider):
 
             category = "project" if candidate.scope.startswith("project") else "user_pref"
             try:
-                if self._consolidation_enabled:
-                    normalized_candidate = replace(candidate, content=content)
-                    result = consolidation.classify_and_apply(
-                        self._store, self._retriever, normalized_candidate,
-                        category=category, namespace=self._namespace,
-                        source_type=via, extraction_method=extraction_method,
-                        confidence=candidate.confidence,
-                        fuzzy_enabled=self._fuzzy_dedup_enabled,
-                        fuzzy_ngram_threshold=self._fuzzy_dedup_threshold,
-                    )
-                elif candidate.operation == "forget":
-                    continue  # forgetting requires consolidation to find its target safely
-                else:
-                    fact_id = self._store.add_fact(
-                        content, category=category, namespace=self._namespace,
-                        source_type=via, extraction_method=extraction_method,
-                        confidence=candidate.confidence,
-                    )
-                    result = consolidation.ConsolidationResult(action="inserted", fact_id=fact_id, reason="consolidation disabled")
+                with self._store.transaction(), self._store.defer_bank_rebuilds():
+                    if self._consolidation_enabled:
+                        normalized_candidate = replace(candidate, content=content)
+                        result = consolidation.classify_and_apply(
+                            self._store, self._retriever, normalized_candidate,
+                            category=category, namespace=self._namespace,
+                            source_type=via, extraction_method=extraction_method,
+                            confidence=candidate.confidence,
+                            fuzzy_enabled=self._fuzzy_dedup_enabled,
+                            fuzzy_ngram_threshold=self._fuzzy_dedup_threshold,
+                        )
+                    elif candidate.operation == "forget":
+                        continue  # forgetting requires consolidation to find its target safely
+                    else:
+                        fact_id = self._store.add_fact(
+                            content, category=category, namespace=self._namespace,
+                            source_type=via, extraction_method=extraction_method,
+                            confidence=candidate.confidence,
+                        )
+                        result = consolidation.ConsolidationResult(
+                            action="inserted", fact_id=fact_id,
+                            reason="consolidation disabled",
+                        )
+                    if result.fact_id:
+                        self._record_source(result.fact_id, via)
             except Exception as exc:
                 self._metric("capture_errors")
                 logger.debug("Holographic capture apply failed: %s", exc)
@@ -1374,8 +1380,6 @@ class HolographicMemoryProvider(MemoryProvider):
                     self._metric("hybrid_accepted")
             elif result.action == "noop" and candidate.operation in {"correction", "forget"}:
                 self._metric(f"consolidation_skipped_{candidate.operation}")
-            if result.fact_id:
-                self._record_source(result.fact_id, via)
             if self._capture_debug:
                 logger.info(
                     "holographic.capture: op=%s action=%s fact_id=%s related_id=%s reason=%s namespace=%s",
@@ -1469,20 +1473,31 @@ class HolographicMemoryProvider(MemoryProvider):
         try:
             if action == "add" and content:
                 category, stored_content = _mirrored_content(content)
-                fact_id = self._store.add_fact(stored_content, category=category, namespace=self._namespace)
-                self._record_source(fact_id, "mirror")
+                with self._store.transaction(), self._store.defer_bank_rebuilds():
+                    fact_id = self._store.add_fact(
+                        stored_content, category=category, namespace=self._namespace,
+                    )
+                    self._record_source(fact_id, "mirror")
             elif action == "replace" and content:
                 category, stored_content = _mirrored_content(content)
                 fact_id = _resolve_fact_id(old_text)
                 if fact_id is not None:
                     try:
-                        self._store.update_fact(fact_id, content=stored_content, namespace=self._namespace)
-                        self._record_source(fact_id, "mirror")
+                        with self._store.transaction(), self._store.defer_bank_rebuilds():
+                            self._store.update_fact(
+                                fact_id, content=stored_content,
+                                namespace=self._namespace,
+                            )
+                            self._record_source(fact_id, "mirror")
                     except sqlite3.IntegrityError:
                         self._store.remove_fact(fact_id, namespace=self._namespace, tombstone=False)
                 else:
-                    fact_id = self._store.add_fact(stored_content, category=category, namespace=self._namespace)
-                    self._record_source(fact_id, "mirror")
+                    with self._store.transaction(), self._store.defer_bank_rebuilds():
+                        fact_id = self._store.add_fact(
+                            stored_content, category=category,
+                            namespace=self._namespace,
+                        )
+                        self._record_source(fact_id, "mirror")
             elif action == "remove" and old_text:
                 fact_id = _resolve_fact_id(old_text)
                 if fact_id is not None:
@@ -1673,13 +1688,14 @@ class HolographicMemoryProvider(MemoryProvider):
                 problem = _fact_problem(args["content"])
                 if problem:
                     return tool_error(f"Not stored: {problem}.")
-                fact_id = store.add_fact(
-                    args["content"],
-                    category=args.get("category", "general"),
-                    tags=args.get("tags", ""),
-                    namespace=ns,
-                )
-                self._record_source(fact_id, "tool")
+                with store.transaction(), store.defer_bank_rebuilds():
+                    fact_id = store.add_fact(
+                        args["content"],
+                        category=args.get("category", "general"),
+                        tags=args.get("tags", ""),
+                        namespace=ns,
+                    )
+                    self._record_source(fact_id, "tool")
                 return json.dumps({"fact_id": fact_id, "status": "added"})
 
             if action == "get":
@@ -1719,16 +1735,17 @@ class HolographicMemoryProvider(MemoryProvider):
                     problem = _fact_problem(args["content"])
                     if problem:
                         return tool_error(f"Not updated: {problem}.")
-                updated = store.update_fact(
-                    int(args["fact_id"]),
-                    content=args.get("content"),
-                    trust_delta=float(args["trust_delta"]) if "trust_delta" in args else None,
-                    tags=args.get("tags"),
-                    category=args.get("category"),
-                    namespace=ns,
-                )
-                if updated:
-                    self._record_source(int(args["fact_id"]), "tool")
+                with store.transaction(), store.defer_bank_rebuilds():
+                    updated = store.update_fact(
+                        int(args["fact_id"]),
+                        content=args.get("content"),
+                        trust_delta=float(args["trust_delta"]) if "trust_delta" in args else None,
+                        tags=args.get("tags"),
+                        category=args.get("category"),
+                        namespace=ns,
+                    )
+                    if updated:
+                        self._record_source(int(args["fact_id"]), "tool")
                 return json.dumps({"updated": updated})
 
             if action == "remove":
@@ -1843,28 +1860,28 @@ class HolographicMemoryProvider(MemoryProvider):
             return {"error": "Holographic memory is not initialized"}
 
         fact_id = int(args["fact_id"])
-        with self._store._lock:
+        with self._store.transaction(), self._store.defer_bank_rebuilds():
             row = self._store._conn.execute(
                 "SELECT content, category, tags FROM facts WHERE fact_id = ? AND namespace = ? AND status != 'superseded'",
                 (fact_id, self._namespace),
             ).fetchone()
-        if row is None:
-            return {"error": "fact not found in your own namespace (or already superseded)"}
-        if row["category"] not in self._shared_memory_categories:
-            return {"error": f"category '{row['category']}' is not in shared_memory_categories"}
-        problem = _fact_problem(row["content"])
-        if problem:
-            return {"error": f"not shared: {problem}"}
+            if row is None:
+                return {"error": "fact not found in your own namespace (or already superseded)"}
+            if row["category"] not in self._shared_memory_categories:
+                return {"error": f"category '{row['category']}' is not in shared_memory_categories"}
+            problem = _fact_problem(row["content"])
+            if problem:
+                return {"error": f"not shared: {problem}"}
 
-        shared_id = self._store.add_fact(
-            row["content"], category=row["category"], tags=row["tags"],
-            namespace=_DEFAULT_SHARED_NAMESPACE, source_type="shared", extraction_method="manual_share",
-        )
-        self._store.record_source(
-            shared_id, via="share", platform=self._platform,
-            author=self._identity.get("user_name") or self._identity.get("user_id", ""),
-        )
-        return {"shared_fact_id": shared_id, "category": row["category"]}
+            shared_id = self._store.add_fact(
+                row["content"], category=row["category"], tags=row["tags"],
+                namespace=_DEFAULT_SHARED_NAMESPACE, source_type="shared", extraction_method="manual_share",
+            )
+            self._store.record_source(
+                shared_id, via="share", platform=self._platform,
+                author=self._identity.get("user_name") or self._identity.get("user_id", ""),
+            )
+            return {"shared_fact_id": shared_id, "category": row["category"]}
 
     def _handle_get_action(self, args: dict) -> dict:
         """Return one authorized active fact without changing store state."""
@@ -1997,8 +2014,12 @@ class HolographicMemoryProvider(MemoryProvider):
                 continue
             category, fact_text = canonical
             try:
-                fact_id = self._store.add_fact(fact_text, category=category, namespace=getattr(self, "_namespace", ""))
-                self._record_source(fact_id, "auto_extract")
+                with self._store.transaction(), self._store.defer_bank_rebuilds():
+                    fact_id = self._store.add_fact(
+                        fact_text, category=category,
+                        namespace=getattr(self, "_namespace", ""),
+                    )
+                    self._record_source(fact_id, "auto_extract")
                 extracted += 1
             except Exception:
                 pass

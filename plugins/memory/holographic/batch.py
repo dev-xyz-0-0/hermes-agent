@@ -332,14 +332,18 @@ def ingest_candidates_batch(
             return result
         result.committed = True
     else:
-        with store.defer_bank_rebuilds():
-            for idx, candidate in enumerate(candidates):
-                try:
+        # Each item owns its complete transaction, including its final bank
+        # rebuild.  Deferring banks across independently committed items can
+        # commit facts first and then fail the shared rebuild, leaving a stale
+        # bank with no transaction able to roll those facts back.
+        for idx, candidate in enumerate(candidates):
+            try:
+                with store.transaction(), store.defer_bank_rebuilds():
                     item = _apply(idx, candidate)
-                except Exception as exc:
-                    logger.warning("ingest_candidates_batch: item %d failed (non-atomic): %s", idx, exc)
-                    item = BatchItemResult(idx, STATUS_FAILED, reason=str(exc))
-                result.record(item)
+            except Exception as exc:
+                logger.warning("ingest_candidates_batch: item %d failed (non-atomic): %s", idx, exc)
+                item = BatchItemResult(idx, STATUS_FAILED, reason=str(exc))
+            result.record(item)
         result.committed = True
 
     return result

@@ -4,6 +4,7 @@ Single-user Hermes memory store plugin.
 """
 
 import contextlib
+import functools
 import hashlib
 import re
 import sqlite3
@@ -211,6 +212,23 @@ CREATE INDEX IF NOT EXISTS idx_retrieval_events_fact_ns ON retrieval_events(fact
 CREATE INDEX IF NOT EXISTS idx_retrieval_events_created_at ON retrieval_events(created_at);
 """
 
+
+def _atomic_fact_mutation(method):
+    """Give one fact mutation a complete transaction and bank boundary.
+
+    The contexts are intentionally opened in this order: deferred bank
+    rebuilds finish while the SQLite transaction is still active.  Both
+    contexts are nestable, so batch/import callers may continue to own the
+    outer boundary without introducing intermediate commits or rebuilds.
+    """
+
+    @functools.wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self.transaction(), self.defer_bank_rebuilds():
+            return method(self, *args, **kwargs)
+
+    return wrapped
+
 # ---------------------------------------------------------------------------
 # Schema versioning (Phase 10 — "Database migrations")
 # ---------------------------------------------------------------------------
@@ -320,6 +338,10 @@ class MemoryStore:
         # so a batch of mutations commits or rolls back as one unit instead
         # of nesting commits (see `transaction()`/`_maybe_commit` below).
         self._txn_depth = 0
+        # A nested transaction is ownership, not an independent savepoint.
+        # If it fails, the outer owner must roll back even when an internal
+        # caller catches the exception and tries to continue.
+        self._txn_rollback_only = False
         # Phase 4: when > 0, `rebuild_bank()` just records the
         # (namespace, category) pair instead of recomputing immediately —
         # see `defer_bank_rebuilds()`. Lets a batch of N mutations against
@@ -328,6 +350,7 @@ class MemoryStore:
         # remove_fact call internally.
         self._defer_bank_rebuild_depth = 0
         self._pending_bank_rebuilds: set[tuple[str, str]] = set()
+        self._bank_rebuilds_failed = False
         self._init_db()
 
     # ------------------------------------------------------------------
@@ -338,19 +361,17 @@ class MemoryStore:
     def transaction(self):
         """Run a block of store mutations as a single SQLite transaction.
 
-        Every public write method below normally calls ``self._conn.commit()``
-        right after its own statement(s) so a lone call is durable
-        immediately. Calling several of them back-to-back would therefore
-        nest commits — each one durable on its own, with no way to undo an
-        earlier one if a later call fails. Inside this context those internal
-        commits become no-ops (see `_maybe_commit`); only the outermost
-        `transaction()` block commits (on success) or rolls back (on any
-        exception), so the whole block is atomic.
+        Public fact mutations open this context themselves. Provider, batch
+        and import callers may open a wider context that also contains
+        provenance or multiple facts. Internal `_maybe_commit()` calls become
+        no-ops while either boundary is active; only the outermost context
+        commits or rolls back the complete logical mutation.
 
         Reentrant/nestable: a nested `transaction()` call just increments the
         depth counter and lets the outermost one own the actual commit/
-        rollback, so helper code that opens its own `transaction()` is safe
-        to call from inside a caller's own `transaction()` block.
+        rollback.  A failure at any nesting level marks that outer boundary
+        rollback-only.  Catching a nested exception cannot accidentally
+        commit its partial writes; the outer exit rolls back and raises.
 
         Held under `self._lock` (an RLock) for its entire duration, exactly
         like every other store method — a concurrent caller on another
@@ -358,18 +379,44 @@ class MemoryStore:
         interleaving with it, matching the store's existing locking pattern.
         """
         with self._lock:
+            is_outer = self._txn_depth == 0
+            if is_outer:
+                self._txn_rollback_only = False
+                # Start the transaction explicitly.  Otherwise a SAVEPOINT
+                # opened before SQLite's first implicit BEGIN becomes the
+                # outer transaction, and RELEASE SAVEPOINT can commit it
+                # before this context reaches its rollback/commit decision.
+                if not self._conn.in_transaction:
+                    # Consolidation performs reads before its write.  A
+                    # deferred BEGIN lets two connections both acquire read
+                    # snapshots and then fail immediately while upgrading to
+                    # writers.  IMMEDIATE acquires the reserved writer slot
+                    # up front and honors SQLite's configured busy timeout,
+                    # serializing writers without blocking other readers.
+                    self._conn.execute("BEGIN IMMEDIATE")
             self._txn_depth += 1
-            is_outer = self._txn_depth == 1
             try:
                 yield self
                 if is_outer:
-                    self._conn.commit()
+                    if self._txn_rollback_only:
+                        self._conn.rollback()
+                        raise RuntimeError(
+                            "transaction is rollback-only after a nested mutation failure"
+                        )
+                    try:
+                        self._conn.commit()
+                    except Exception:
+                        self._conn.rollback()
+                        raise
             except Exception:
+                self._txn_rollback_only = True
                 if is_outer:
                     self._conn.rollback()
                 raise
             finally:
                 self._txn_depth -= 1
+                if is_outer:
+                    self._txn_rollback_only = False
 
     def _maybe_commit(self) -> None:
         """Commit now, unless an outer `transaction()` block owns the commit."""
@@ -392,20 +439,24 @@ class MemoryStore:
         anyway). Nestable, like `transaction()`.
         """
         with self._lock:
+            is_outer = self._defer_bank_rebuild_depth == 0
+            if is_outer:
+                self._bank_rebuilds_failed = False
             self._defer_bank_rebuild_depth += 1
-            failed = False
             try:
                 yield
             except Exception:
-                failed = True
+                self._bank_rebuilds_failed = True
                 raise
             finally:
                 self._defer_bank_rebuild_depth -= 1
                 if self._defer_bank_rebuild_depth == 0:
                     pending = self._pending_bank_rebuilds
                     self._pending_bank_rebuilds = set()
+                    failed = self._bank_rebuilds_failed or self._txn_rollback_only
+                    self._bank_rebuilds_failed = False
                     if not failed:
-                        for ns, cat in pending:
+                        for ns, cat in sorted(pending):
                             self.rebuild_bank(cat, ns)
 
     @contextlib.contextmanager
@@ -865,6 +916,7 @@ class MemoryStore:
     # Public API
     # ------------------------------------------------------------------
 
+    @_atomic_fact_mutation
     def add_fact(
         self,
         content: str,
@@ -903,6 +955,10 @@ class MemoryStore:
                 row = self._conn.execute(
                     "SELECT fact_id FROM facts WHERE content = ? AND namespace = ?", (content, namespace)
                 ).fetchone()
+                if row is None:
+                    # The integrity error came from another constraint or a
+                    # test/security trigger, not the deduplication index.
+                    raise
                 return int(row["fact_id"])
 
             # Entity extraction and linking
@@ -1057,6 +1113,7 @@ class MemoryStore:
                 "database": str(self.db_path),
             }
 
+    @_atomic_fact_mutation
     def update_fact(
         self,
         fact_id: int,
@@ -1136,6 +1193,7 @@ class MemoryStore:
 
             return True
 
+    @_atomic_fact_mutation
     def supersede_fact(
         self,
         old_fact_id: int,
@@ -1306,6 +1364,7 @@ class MemoryStore:
             ]
             return fact
 
+    @_atomic_fact_mutation
     def remove_fact(self, fact_id: int, namespace: str | None = None, tombstone: bool = True) -> bool:
         """Delete a fact and its entity links. Returns True if a matching row existed.
 
