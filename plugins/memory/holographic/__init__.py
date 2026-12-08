@@ -1994,9 +1994,12 @@ class HolographicMemoryProvider(MemoryProvider):
         if not self._store:
             raise RuntimeError("Holographic memory is not initialized")
         db_path = str(self._store.db_path)
-        tombstones = frozenset(self._store.get_tombstones(namespace=None))
+        tombstones = frozenset(self._store.get_tombstone_pairs(namespace=None))
+        hrr_dim = self._store.hrr_dim
         self.shutdown()
-        return backup_module.restore_backup(backup_path, db_path, tombstones=tombstones)
+        return backup_module.restore_backup(
+            backup_path, db_path, tombstones=tombstones, hrr_dim=hrr_dim,
+        )
 
     def _handle_fact_feedback(self, args: dict) -> str:
         try:

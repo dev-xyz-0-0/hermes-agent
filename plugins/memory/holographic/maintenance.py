@@ -61,7 +61,6 @@ than creating a mirrored duplicate in the other direction.
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import sqlite3
 import time
@@ -696,8 +695,8 @@ def _count_diff(backup_counts: dict[str, Any], live_counts: "dict[str, Any] | No
         return None
     diff: dict[str, Any] = {}
     for key in sorted(set(backup_counts) & set(live_counts)):
-        b, l = backup_counts[key], live_counts[key]
-        diff[key] = {"backup": b, "live": l, "delta": b - l}
+        b, live_count = backup_counts[key], live_counts[key]
+        diff[key] = {"backup": b, "live": live_count, "delta": b - live_count}
     return diff
 
 
@@ -717,6 +716,12 @@ def _read_live_tombstone_count(db_path: Path) -> int:
 
 
 def _read_live_tombstones(db_path: Path) -> frozenset:
+    """Return (content_hash, namespace) tombstone pairs from the live DB.
+
+    Pairs — not bare hashes — so restore can match forgotten facts using
+    namespace-scoped identity and never delete identical content belonging
+    to another namespace.
+    """
     if not db_path.exists():
         return frozenset()
     conn = _readonly_connection(db_path)
@@ -726,7 +731,10 @@ def _read_live_tombstones(db_path: Path) -> frozenset:
         ).fetchone()
         if row is None:
             return frozenset()
-        return frozenset(r[0] for r in conn.execute("SELECT content_hash FROM forgotten_facts"))
+        return frozenset(
+            (r[0], r[1] or "")
+            for r in conn.execute("SELECT content_hash, namespace FROM forgotten_facts")
+        )
     finally:
         conn.close()
 
@@ -968,7 +976,7 @@ def restore(
 
         tombstones = _read_live_tombstones(db_path)
         restore_result = backup_module.restore_backup(
-            str(backup_path), str(db_path), tombstones=tombstones,
+            str(backup_path), str(db_path), tombstones=tombstones, hrr_dim=hrr_dim,
         )
         if not restore_result.ok:
             return RestoreMaintenanceResult(

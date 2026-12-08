@@ -1,8 +1,8 @@
 # P0.3 Holographic Mutation Implementation Plan
 
-Status: P0.3C.1 mutation authorization complete and dual-environment validated; P0.3C restore still outstanding
+Status: P0.3C.2 namespace-safe backup and restore complete and dual-environment validated; P0.3D relationship evidence decision remains
 
-Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved; P0.3B transaction boundary remains preserved
+Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved; P0.3B transaction boundary remains preserved; P0.3C.1 mutation authorization complete
 
 ## P0.3A checkpoint
 
@@ -19,7 +19,7 @@ Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved; P0
 
 ### Gate result
 
-**P0.3B transaction ownership and P0.3C.1 mutation authorization are implemented and dual-environment validated.** Native restore remains blocked for scoped tombstone cases until the remaining P0.3C restore work. Relationship lifecycle integration also remains outstanding.
+**P0.3B transaction ownership, P0.3C.1 mutation authorization, and P0.3C.2 namespace-safe backup and restore are implemented and dual-environment validated.** Relationship lifecycle integration (P0.3D scope) remains outstanding.
 
 ## Proposed phases
 
@@ -66,20 +66,24 @@ Completed:
 
 No schema change. No restore remediation. No relationship evidence migration.
 
-### P0.3C — Restore and maintenance mutation integrity (remaining)
+### P0.3C — Restore and maintenance mutation integrity
+
+Status: **PASS** (implementation + NumPy + non-NumPy complete suites).
 
 Goal: make offline mutations obey the same lifecycle invariants.
 
-1. Change the internal tombstone transfer contract from `set[hash]` to scoped `(hash, namespace)` pairs. This is an API correction, not an on-disk schema change.
-2. Merge current scoped tombstone rows into staging so deletion protection survives restore.
-3. Enable foreign keys on restore staging connections.
-4. Apply scoped relationship invalidation before staging fact deletion.
-5. Ensure `fact_sources`, `fact_entities`, FTS rows and supersession links are consistent after the sweep.
-6. Rebuild affected HRR banks from remaining active vectors on staging.
-7. Run `integrity_check`, `foreign_key_check`, FTS validation and diagnostics before file replacement.
-8. Do not replace the live database if any staging validation fails.
-9. Wrap relationship backfill in a transaction so backup plus rerunnability is not the only partial-write defense.
-10. Evaluate transaction wrapping for vector/bank maintenance; retain bounded/idempotent behavior and backups.
+Completed:
+
+1. Tombstone transfer contract changed from `set[hash]` to scoped `(hash, namespace)` pairs (`_normalize_tombstones`, `get_tombstone_pairs`). API correction only — no on-disk schema change.
+2. Live tombstones merged into staging via `INSERT OR REPLACE` so deletion protection survives restore.
+3. Foreign keys enabled on restore staging connections (`PRAGMA foreign_keys=ON`).
+4. Scoped relationship invalidation applied before staging fact deletion.
+5. `fact_sources` cascade-deleted via `ON DELETE CASCADE`; `fact_entities` and FTS rows reconciled after the sweep.
+6. HRR banks rebuilt for affected `(namespace, category)` pairs on staging; orphan banks deleted. NumPy recomputes vectors; non-NumPy is a documented no-op.
+7. `integrity_check`, `foreign_key_check`, FTS parity, orphan detection and bank diagnostics run on staging before file replacement.
+8. Live database not replaced if any staging validation fails — rollback + staging removal, live DB untouched.
+9. Staging restore runs in a single `BEGIN IMMEDIATE` transaction with commit/rollback — equivalent to P0.3B transaction guarantees.
+10. Maintenance locking (`fcntl.flock` on sidecar lock file), WAL checkpoint (`PRAGMA wal_checkpoint(TRUNCATE)`), SHM/WAL sidecar cleanup, and exclusive-ownership check (`BEGIN IMMEDIATE` reserved lock) all implemented.
 
 No production migration is required.
 
@@ -109,9 +113,9 @@ This is the only proposed phase that may justify a schema change. It requires se
 
 ### Required environment runs
 
-1. `.venv` without NumPy: complete Holographic + input-provenance — **PASS** (1035 passed, 44 skipped).
-2. `venv` with NumPy: same suites — **PASS** (1078 passed, 1 skipped).
-3. Collection reconciled against P0.3B (+14 authorization tests); skips justified and not counted as passes.
+1. `.venv` without NumPy: complete Holographic + input-provenance — **PASS** (1046 passed, 45 skipped).
+2. `venv` with NumPy: same suites — **PASS** (1090 passed, 1 skipped).
+3. Collection reconciled against P0.3C.1 (+12 restore namespace-safety tests); skips justified and not counted as passes.
 4. Ruff and `git diff --check` — **PASS**.
 
 ## Acceptance criteria
@@ -124,8 +128,8 @@ This is the only proposed phase that may justify a schema change. It requires se
 | M4 | Supersede/material update cannot leave unsupported active relationships | **FAIL — lifecycle integration remains outstanding** |
 | M5 | Multiple evidence ownership has an explicit, lossless contract | **FAIL — current upsert overwrites evidence** |
 | M6 | Atomic batch/import reuse remains correct and performant | **PASS (NumPy + non-NumPy)** |
-| M7 | Namespace isolation and shared-memory allowlists remain enforced | **PASS for runtime mutation/read authorization; FAIL for restore scoped tombstones** |
-| M8 | Restore sweep leaves no provenance, relationship, FTS, supersession or bank inconsistency | **FAIL — orphans reproduced; remaining P0.3C** |
+| M7 | Namespace isolation and shared-memory allowlists remain enforced | **PASS (runtime mutation/read authorization + restore scoped tombstones)** |
+| M8 | Restore sweep leaves no provenance, relationship, FTS, supersession or bank inconsistency | **PASS — staging validation catches orphans; live DB untouched on failure** |
 | M9 | Failure at every mutation stage restores the exact pre-state | **PASS (atomicity + authorization rejection snapshots)** |
 | M10 | NumPy and non-NumPy complete suites pass with justified skips | **PASS** |
 | M11 | P0.2 storage limits, firewall, full-content get and namespace rules remain unchanged | **PASS** |
@@ -143,9 +147,9 @@ Skipped or unimplemented criteria are not classified as passed.
 - No new HRR representation.
 - No resource storage or automatic oversized-content splitting.
 - No direct model-facing relationship mutation tool.
-- No production database mutation or migration during P0.3A/B/C.1.
-- No restore remediation inside P0.3C.1.
-- No relationship evidence schema inside P0.3C.1.
+- No production database mutation or migration during P0.3A/B/C.1/C.2.
+- No restore remediation inside P0.3C.1 (done in P0.3C.2).
+- No relationship evidence schema inside P0.3C.1/C.2 (P0.3D only, separate approval).
 
 ## Implementation cautions
 

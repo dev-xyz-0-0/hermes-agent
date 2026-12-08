@@ -1,0 +1,144 @@
+{
+  "phase": "P0.3C.2",
+  "date": "2026-12-09",
+  "overall_status": "PASS",
+  "production_database_mutated": false,
+  "schema_changed": false,
+  "dependencies_installed": false,
+  "timeouts_changed": false,
+  "algorithms_changed": false,
+  "restore_remediation_implemented": true,
+  "relationship_evidence_migration_implemented": false,
+  "environments": {
+    "numpy": {
+      "status": "PASS",
+      "python": "venv/bin/python",
+      "python_version": "3.11.18",
+      "numpy_version": "2.4.4",
+      "complete_holographic_and_input_provenance": {
+        "passed": 1090,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 1,
+        "seconds": 54.59
+      },
+      "restore_maintenance_suite": {
+        "passed": 26,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "cli_and_profiles_suite": {
+        "passed": 72,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "skips_classified_as_pass": false
+    },
+    "non_numpy": {
+      "status": "PASS",
+      "python": ".venv/bin/python",
+      "python_version": "3.13",
+      "numpy_version": null,
+      "complete_holographic_and_input_provenance": {
+        "passed": 1046,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 45,
+        "seconds": 51.85
+      },
+      "restore_maintenance_suite": {
+        "passed": 24,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 2
+      },
+      "cli_and_profiles_suite": {
+        "passed": 72,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "skips_classified_as_pass": false
+    }
+  },
+  "collection_reconciliation": {
+    "p03b_numpy": {"collected": 1065, "passed": 1064, "skipped": 1},
+    "p03b_non_numpy": {"collected": 1065, "passed": 1021, "skipped": 44},
+    "p03c1_numpy": {"collected": 1079, "passed": 1078, "skipped": 1},
+    "p03c1_non_numpy": {"collected": 1079, "passed": 1035, "skipped": 44},
+    "p03c2_numpy": {"collected": 1091, "passed": 1090, "skipped": 1},
+    "p03c2_non_numpy": {"collected": 1091, "passed": 1046, "skipped": 45},
+    "delta_vs_p03c1": {
+      "collected": 12,
+      "passed": 12,
+      "skipped": 0,
+      "reason": "P0.3C.2 restore namespace-safety coverage in test_holographic_restore_maintenance.py"
+    }
+  },
+  "skip_justification": {
+    "numpy": [
+      "test_non_numpy_success_has_no_vector_or_bank — inverted degraded-mode assertion skipped when NumPy is present"
+    ],
+    "non_numpy": [
+      "44 dependency-specific HRR/vector/bank and NumPy-gated retrieval/bank tests; documented FTS-only degraded mode has no vector/bank stage",
+      "test_hrr_bank_consistency_after_restore — NumPy-only bank vector rebuild validation"
+    ]
+  },
+  "objective_coverage": {
+    "R1_tombstone_namespaces_preserved": "PASS",
+    "R2_current_and_backup_tombstones_merged": "PASS",
+    "R3_namespace_scoped_forgotten_identity": "PASS",
+    "R4_no_cross_namespace_deletion": "PASS",
+    "R5_staging_before_live_modification": "PASS",
+    "R6_forgotten_facts_and_dependents_reconciled": "PASS",
+    "R7_p03b_transaction_guarantees_reused": "PASS",
+    "R8_integrity_fk_orphan_invariant_validation": "PASS",
+    "R9_failed_restore_leaves_live_unchanged": "PASS",
+    "R10_maintenance_locking_connection_wal_shm": "PASS",
+    "R11_reject_without_exclusive_ownership": "PASS",
+    "R12_backup_compat_fail_closed_legacy_tombstones": "PASS",
+    "R13_complete_suites_both_environments": "PASS",
+    "R14_ruff_and_git_diff_check": "PASS",
+    "R15_no_schema_change_no_production_changes": "PASS"
+  },
+  "regression_tests": {
+    "identical_content_multiple_namespaces": "test_identical_content_only_forgotten_namespace_is_deleted",
+    "backup_created_before_forget": "test_backup_created_before_forget_does_not_reactivate_fact",
+    "repeated_older_backups": "test_repeated_older_backups_keep_tombstoned_fact_deleted",
+    "current_and_backup_tombstones_preserved": "test_live_and_backup_tombstones_both_preserved_after_restore",
+    "relationship_referenced_forgotten_fact": "test_relationship_referenced_forgotten_fact_swept_without_orphans",
+    "orphaned_provenance_and_relationship_detection": "test_orphaned_relationship_in_backup_fails_closed_live_untouched",
+    "hrr_bank_consistency_after_restore": "test_hrr_bank_consistency_after_restore",
+    "corrupted_backup_rejection": "test_corrupted_backup_rejected_live_untouched",
+    "failure_injection_staging": "test_staging_validation_failure_leaves_live_unchanged",
+    "failure_injection_activation": "test_activation_swap_failure_leaves_live_unchanged",
+    "concurrent_writer_protection": "test_concurrent_writer_blocks_restore_live_unchanged",
+    "failed_restore_then_successful_mutation": "test_failed_restore_then_successful_normal_mutation"
+  },
+  "checks": {
+    "ruff_changed_files": "PASS",
+    "git_diff_check": "PASS",
+    "concurrent_writer_regression": "PASS",
+    "failed_restore_then_mutation_regression": "PASS",
+    "legacy_bare_hash_tombstone_fail_closed": "PASS"
+  },
+  "acceptance": [
+    {"id": "R1", "status": "PASS", "criterion": "Tombstone namespaces preserved throughout backup and restore"},
+    {"id": "R2", "status": "PASS", "criterion": "Current and backup tombstones merged; no forgetting record lost"},
+    {"id": "R3", "status": "PASS", "criterion": "Forgotten facts matched using namespace-scoped identity"},
+    {"id": "R4", "status": "PASS", "criterion": "Identical content belonging to other namespaces never deleted"},
+    {"id": "R5", "status": "PASS", "criterion": "Restore into temporary staging database before modifying live database"},
+    {"id": "R6", "status": "PASS", "criterion": "Forgotten facts and dependent FTS5/entity/provenance/relationship/HRR bank records reconciled"},
+    {"id": "R7", "status": "PASS", "criterion": "P0.3B transaction guarantees reused where applicable"},
+    {"id": "R8", "status": "PASS", "criterion": "SQLite integrity, FK constraints, orphaned records and app invariants validated before activation"},
+    {"id": "R9", "status": "PASS", "criterion": "Failed restore validation leaves live database unchanged"},
+    {"id": "R10", "status": "PASS", "criterion": "Safe maintenance locking, connection handling and WAL/SHM lifecycle management"},
+    {"id": "R11", "status": "PASS", "criterion": "Reject restoration when exclusive database ownership cannot be guaranteed"},
+    {"id": "R12", "status": "PASS", "criterion": "Current backup compatibility preserved; fail closed for ambiguous legacy tombstone namespaces"},
+    {"id": "R13", "status": "PASS", "criterion": "Complete NumPy and non-NumPy suites pass with justified skips"},
+    {"id": "R14", "status": "PASS", "criterion": "Ruff clean; git diff --check clean"},
+    {"id": "R15", "status": "PASS", "criterion": "No relationship evidence schema migration, no pruning, no hierarchical context compilation, no SQLAlchemy/Alembic, no production database changes"}
+  ]
+}

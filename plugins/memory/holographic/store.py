@@ -1490,6 +1490,25 @@ class MemoryStore:
                 rows = self._conn.execute("SELECT content_hash FROM forgotten_facts").fetchall()
             return {r["content_hash"] for r in rows}
 
+    def get_tombstone_pairs(self, namespace: str | None = None) -> set[tuple[str, str]]:
+        """(content_hash, namespace) pairs explicitly forgotten.
+
+        Like :meth:`get_tombstones` but preserves the namespace component of
+        each tombstone so callers can match forgotten facts using
+        namespace-scoped identity rather than content hash alone.
+        """
+        with self._lock:
+            if namespace is not None:
+                rows = self._conn.execute(
+                    "SELECT content_hash, namespace FROM forgotten_facts WHERE namespace = ?",
+                    (namespace,),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT content_hash, namespace FROM forgotten_facts"
+                ).fetchall()
+            return {(r["content_hash"], r["namespace"] or "") for r in rows}
+
     def list_facts(
         self,
         category: str | None = None,
