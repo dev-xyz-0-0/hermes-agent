@@ -47,6 +47,20 @@ function setTheme(theme) {
   safeLocalStorageSet("hermes-viewer-theme", theme);
 }
 
+function setMutationMode() {
+  const enabled = typeof window !== "undefined" && window.HERMES_VIEWER_ALLOW_MUTATIONS === true;
+  const indicator = document.getElementById("mutationMode");
+  if (!indicator) return;
+  indicator.hidden = false;
+  if (enabled) {
+    indicator.textContent = "Mutation enabled";
+    indicator.className = "mutation-mode mutation-enabled";
+  } else {
+    indicator.textContent = "Read-only";
+    indicator.className = "mutation-mode mutation-disabled";
+  }
+}
+
 async function loadNamespaces() {
   const select = document.getElementById("namespaceSelect");
   const data = await api.namespaces();
@@ -149,6 +163,9 @@ function clearAllTabPanels() {
 async function onNamespaceChange(event) {
   if (tabAbort) tabAbort.abort();
   state.namespace = event.target.value;
+  // Close any open fact modal so a stale fact ID/namespace cannot be
+  // removed after a namespace switch (Phase 7.3C).
+  closeFactModal();
   clearAllTabPanels();
   await loadActiveTab();
 }
@@ -158,15 +175,20 @@ function wireEvents() {
   document.getElementById("themeToggle").addEventListener("click", () => setTheme(state.theme === "dark" ? "light" : "dark"));
   document.querySelectorAll(".tab").forEach((tabEl) => tabEl.addEventListener("click", () => switchTab(tabEl.dataset.tab)));
   document.getElementById("modalClose").addEventListener("click", closeFactModal);
-  document.getElementById("modalOverlay").addEventListener("click", (event) => {
-    if (event.target.id === "modalOverlay") closeFactModal();
-  });
 
-  // Phase 7.3B — Remove Fact button in the detail modal.
-  const modalRemoveBtn = document.getElementById("modalRemoveFact");
-  if (modalRemoveBtn) {
-    modalRemoveBtn.addEventListener("click", async () => {
-      const factId = modalRemoveBtn.dataset.factId;
+  // Phase 7.3B/C — Remove Fact button in the detail modal.
+  // The button is dynamically created by openFactModal() in utils.js, so it
+  // does not exist when wireEvents() runs. Use event delegation on the
+  // permanent #modalOverlay container instead, with closest() to identify the
+  // button no matter when the modal is opened or reopened. A single listener
+  // is registered here (not per open/close), so there are no duplicate
+  // listeners and no risk of double-firing.
+  document.getElementById("modalOverlay").addEventListener("click", async (event) => {
+    const removeBtn = event.target.closest("#modalRemoveFact");
+    if (removeBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const factId = removeBtn.dataset.factId;
       const ns = state.namespace;
       if (!ns || !factId) return;
       const contentEl = document.querySelector("#modalBody p:first-child");
@@ -174,7 +196,7 @@ function wireEvents() {
       if (!confirm(`Remove fact #${factId}?\n\n${content}`)) return;
 
       try {
-        modalRemoveBtn.disabled = true;
+        removeBtn.disabled = true;
         await api.removeFact(ns, factId);
         closeFactModal();
         if (state.activeTab === "facts") {
@@ -190,11 +212,13 @@ function wireEvents() {
           }),
         );
       } catch (err) {
-        modalRemoveBtn.disabled = false;
+        removeBtn.disabled = false;
         alert(`Failed to remove fact #${factId}: ${err && err.message ? err.message : err}`);
       }
-    });
-  }
+      return;
+    }
+    if (event.target.id === "modalOverlay") closeFactModal();
+  });
 
   const categorySelect = document.getElementById("factCategory");
   if (categorySelect) categorySelect.addEventListener("change", (event) => setFactCategory(event.target.value));
@@ -213,6 +237,7 @@ function wireEvents() {
 
 async function init() {
   setTheme(state.theme);
+  setMutationMode();
   wireEvents();
 
   // Phase 7.3B — cross-tab refresh when a fact is removed from another tab
