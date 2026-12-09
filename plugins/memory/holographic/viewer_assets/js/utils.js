@@ -54,6 +54,17 @@ export function openFactModal(fact) {
   for (const line of metaLines) {
     body.appendChild(el("p", { className: "muted", text: line }));
   }
+
+  if (window.HERMES_VIEWER_ALLOW_MUTATIONS === true && fact.status === "active") {
+    const removeBtn = el("button", {
+      type: "button",
+      id: "modalRemoveFact",
+      "data-fact-id": String(fact.fact_id),
+      text: "Remove Fact",
+    });
+    removeBtn.className = "modal-remove";
+    body.appendChild(removeBtn);
+  }
   document.getElementById("modalOverlay").classList.remove("hidden");
 }
 

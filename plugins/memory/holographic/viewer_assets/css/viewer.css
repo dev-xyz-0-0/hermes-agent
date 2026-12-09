@@ -97,6 +97,27 @@ tr:hover td { background: var(--hover); cursor: pointer; }
 }
 th.action-col, td.action-col { width: 60px; text-align: center; }
 
+/* Phase 7.3B — Remove Fact button in the fact detail modal. */
+.modal-remove {
+  margin-top: 12px;
+  padding: 8px 16px;
+  font-size: 13px;
+  align-self: flex-start;
+  color: var(--red);
+  border-color: var(--red);
+  background: transparent;
+}
+.modal-remove:hover {
+  background: rgba(248, 81, 73, 0.1);
+  border-color: var(--red);
+}
+.modal-remove:disabled {
+  opacity: .5;
+  color: var(--muted);
+  border-color: var(--border);
+  cursor: default;
+}
+
 .pagination { display: flex; justify-content: center; gap: 10px; padding: 10px; align-items: center; }
 .pagination .page-info { color: var(--muted); font-size: 12px; }
 

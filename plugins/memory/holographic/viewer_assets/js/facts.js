@@ -7,7 +7,17 @@ import { el, clearChildren, truncate, formatScore, openFactModal } from "./utils
 
 const state = { ns: null, offset: 0, limit: 25, category: "" };
 let currentAbort = null;
+let removalInProgress = false;
 const allowMutations = typeof window !== "undefined" && window.HERMES_VIEWER_ALLOW_MUTATIONS === true;
+
+function setRemovalLoading(loading) {
+  removalInProgress = loading;
+  for (const btn of document.querySelectorAll(".fact-trash")) {
+    btn.disabled = loading;
+  }
+  const modalBtn = document.getElementById("modalRemoveFact");
+  if (modalBtn) modalBtn.disabled = loading;
+}
 
 export function resetFactsState(ns) {
   state.ns = ns;
@@ -138,6 +148,7 @@ async function removeFact(fact) {
   if (!allowMutations) return;
   if (!confirm(`Remove fact #${fact.fact_id}?\n\n${truncate(fact.content || "(empty)", 200)}`)) return;
 
+  setRemovalLoading(true);
   try {
     await api.removeFact(state.ns, fact.fact_id);
     // Refresh the current page of facts and the dashboard stats.
@@ -148,5 +159,7 @@ async function removeFact(fact) {
     window.dispatchEvent(event);
   } catch (err) {
     alert(`Failed to remove fact #${fact.fact_id}: ${err && err.message ? err.message : err}`);
+  } finally {
+    setRemovalLoading(false);
   }
 }

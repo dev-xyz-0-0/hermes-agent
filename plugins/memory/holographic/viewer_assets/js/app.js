@@ -18,6 +18,7 @@ const state = {
   namespace: null,
   activeTab: "dashboard",
   theme: safeLocalStorageGet("hermes-viewer-theme") || "dark",
+  lastSearch: null,
 };
 
 let tabAbort = null;
@@ -161,6 +162,40 @@ function wireEvents() {
     if (event.target.id === "modalOverlay") closeFactModal();
   });
 
+  // Phase 7.3B — Remove Fact button in the detail modal.
+  const modalRemoveBtn = document.getElementById("modalRemoveFact");
+  if (modalRemoveBtn) {
+    modalRemoveBtn.addEventListener("click", async () => {
+      const factId = modalRemoveBtn.dataset.factId;
+      const ns = state.namespace;
+      if (!ns || !factId) return;
+      const contentEl = document.querySelector("#modalBody p:first-child");
+      const content = contentEl ? contentEl.textContent : "";
+      if (!confirm(`Remove fact #${factId}?\n\n${content}`)) return;
+
+      try {
+        modalRemoveBtn.disabled = true;
+        await api.removeFact(ns, factId);
+        closeFactModal();
+        if (state.activeTab === "facts") {
+          await loadFacts();
+        } else if (state.activeTab === "dashboard") {
+          await loadDashboard(ns);
+        } else if (state.activeTab === "search" && state.lastSearch) {
+          await runSearch(ns, state.lastSearch);
+        }
+        window.dispatchEvent(
+          new CustomEvent("hermes-viewer:fact-removed", {
+            detail: { namespace: ns, fact_id: factId },
+          }),
+        );
+      } catch (err) {
+        modalRemoveBtn.disabled = false;
+        alert(`Failed to remove fact #${factId}: ${err && err.message ? err.message : err}`);
+      }
+    });
+  }
+
   const categorySelect = document.getElementById("factCategory");
   if (categorySelect) categorySelect.addEventListener("change", (event) => setFactCategory(event.target.value));
 
@@ -168,6 +203,7 @@ function wireEvents() {
     event.preventDefault();
     const q = document.getElementById("searchInput").value.trim();
     const mode = document.getElementById("searchMode").value;
+    state.lastSearch = { q, mode };
     runSearch(state.namespace, { q, mode });
   });
 
@@ -178,6 +214,21 @@ function wireEvents() {
 async function init() {
   setTheme(state.theme);
   wireEvents();
+
+  // Phase 7.3B — cross-tab refresh when a fact is removed from another tab
+  // (e.g. the Facts table trash button already refreshed the facts table;
+  // here we refresh the dashboard stats and search results). The Facts tab
+  // is intentionally skipped — facts.js already re-rendered its table.
+  window.addEventListener("hermes-viewer:fact-removed", async (event) => {
+    const { namespace } = event.detail || {};
+    if (!namespace || namespace !== state.namespace) return;
+    if (state.activeTab === "dashboard") {
+      await loadDashboard(namespace);
+    } else if (state.activeTab === "search" && state.lastSearch) {
+      await runSearch(namespace, state.lastSearch);
+    }
+  });
+
   try {
     const first = await loadNamespaces();
     if (first !== null) {
