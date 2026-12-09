@@ -48,7 +48,13 @@ function setTheme(theme) {
 }
 
 function setMutationMode() {
-  const enabled = typeof window !== "undefined" && window.HERMES_VIEWER_ALLOW_MUTATIONS === true;
+  // Source of truth: the data-allow-mutations attribute the server renders on
+  // the root <html> element. An inline <script> setting
+  // window.HERMES_VIEWER_ALLOW_MUTATIONS would be blocked by the dashboard's
+  // CSP (script-src 'self', no unsafe-inline), which is the bug this phase
+  // fixes. Missing/unexpected attribute values default to read-only.
+  const enabled = document.documentElement.dataset.allowMutations === "true";
+  window.HERMES_VIEWER_ALLOW_MUTATIONS = enabled;
   const indicator = document.getElementById("mutationMode");
   if (!indicator) return;
   indicator.hidden = false;

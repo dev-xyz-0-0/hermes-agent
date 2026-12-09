@@ -55,7 +55,11 @@ export function openFactModal(fact) {
     body.appendChild(el("p", { className: "muted", text: line }));
   }
 
-  if (window.HERMES_VIEWER_ALLOW_MUTATIONS === true && fact.status === "active") {
+  // Source of truth: the data-allow-mutations attribute the server renders on
+  // the root <html> element (see viewer.py). Reading the data attribute here
+  // instead of window.HERMES_VIEWER_ALLOW_MUTATIONS avoids the CSP-blocked
+  // inline-script bug.
+  if (document.documentElement.dataset.allowMutations === "true" && fact.status === "active") {
     const removeBtn = el("button", {
       type: "button",
       id: "modalRemoveFact",

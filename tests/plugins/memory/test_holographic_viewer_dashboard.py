@@ -12,12 +12,21 @@ from pathlib import Path
 
 import pytest
 
+import threading
+
 from plugins.memory.holographic import viewer as _viewer
 from plugins.memory.holographic.store import MemoryStore
 
 from .test_holographic_viewer import _RunningServer, _start_server  # noqa: F401
 
 _ASSETS_DIR = Path(_viewer.__file__).parent / "viewer_assets"
+
+
+def _start_mutations_server(db_path) -> _RunningServer:
+    server = _viewer.create_server(db_path, host="127.0.0.1", port=0, allow_mutations=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return _RunningServer(server, thread)
 
 
 @pytest.fixture
@@ -162,6 +171,58 @@ class TestLegacyAndPriorPhaseCompatibility:
             csp = resp.getheader("Content-Security-Policy")
             assert "script-src" not in csp  # default-src 'none' blocks scripts entirely
             assert "default-src 'none'" in csp
+        finally:
+            s.stop()
+
+
+class TestMutationModeAttribute:
+    """Phase 7.3C — the dashboard advertises mutation mode via a data attribute
+    on the root <html> element rather than a CSP-blocked inline <script>."""
+
+    def test_dashboard_with_mutations_enabled_renders_data_attribute_true(self, db_path):
+        s = _start_mutations_server(db_path)
+        try:
+            resp = s.get("/dashboard")
+            assert resp.status == 200
+            body = resp.body.decode("utf-8")
+            assert 'data-allow-mutations="true"' in body
+        finally:
+            s.stop()
+
+    def test_dashboard_with_mutations_disabled_renders_data_attribute_false(self, db_path):
+        on_disk = (_ASSETS_DIR / "index.html").read_bytes()
+        s = _start_server(db_path)
+        try:
+            resp = s.get("/dashboard")
+            assert resp.status == 200
+            assert resp.body == on_disk
+            assert b'data-allow-mutations="false"' in resp.body
+            assert b"window.HERMES_VIEWER_ALLOW_MUTATIONS" not in resp.body
+        finally:
+            s.stop()
+
+    def test_dashboard_has_no_inline_mutation_script(self, db_path):
+        s = _start_mutations_server(db_path)
+        try:
+            resp = s.get("/dashboard")
+            assert resp.status == 200
+            body = resp.body.decode("utf-8")
+            assert "window.HERMES_VIEWER_ALLOW_MUTATIONS" not in body
+        finally:
+            s.stop()
+
+    def test_dashboard_csp_unchanged_with_mutations_enabled(self, db_path):
+        s = _start_mutations_server(db_path)
+        try:
+            resp = s.get("/dashboard")
+            assert resp.status == 200
+            csp = resp.getheader("Content-Security-Policy")
+            assert "script-src 'self'" in csp
+            script_src_clause = [
+                c.strip() for c in csp.split(";") if c.strip().startswith("script-src")
+            ][0]
+            assert "unsafe-inline" not in script_src_clause
+            assert "unsafe-eval" not in script_src_clause
         finally:
             s.stop()
 

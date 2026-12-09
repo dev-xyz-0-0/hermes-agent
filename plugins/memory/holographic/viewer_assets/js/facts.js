@@ -8,7 +8,14 @@ import { el, clearChildren, truncate, formatScore, openFactModal } from "./utils
 const state = { ns: null, offset: 0, limit: 25, category: "" };
 let currentAbort = null;
 let removalInProgress = false;
-const allowMutations = typeof window !== "undefined" && window.HERMES_VIEWER_ALLOW_MUTATIONS === true;
+// Source of truth: the data-allow-mutations attribute the server renders on
+// the root <html> element (see viewer.py). Reading it here at module scope is
+// safe because <script type="module"> is the last element in <body>, so the
+// <html> element is already parsed. This must NOT read
+// window.HERMES_VIEWER_ALLOW_MUTATIONS: ES modules import before app.js's own
+// body runs, so the global would still be undefined here and trash buttons
+// would never appear.
+const allowMutations = document.documentElement.dataset.allowMutations === "true";
 
 function setRemovalLoading(loading) {
   removalInProgress = loading;

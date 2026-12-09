@@ -1953,15 +1953,18 @@ class _Handler(BaseHTTPRequestHandler):
             except OSError:
                 self._send_html(500, _PAGE_HEAD + "<h1>Internal error</h1>" + _PAGE_TAIL)
                 return
-            # Phase 7.3B — advertise mutation mode to the dashboard so it
-            # can show/hide removal controls.
+            # Phase 7.3C — advertise mutation mode via a data attribute on the root
+            # HTML element. The on-disk index.html carries data-allow-mutations="false";
+            # flip it to "true" only when --allow-mutations is enabled. With mutations
+            # disabled (the default) the body is served verbatim, so
+            # test_dashboard_is_served_from_the_canonical_asset_file_verbatim keeps
+            # passing. An inline <script> is deliberately NOT used: the dashboard's CSP
+            # (script-src 'self', no unsafe-inline) blocks inline script execution,
+            # which is exactly the bug this phase fixes —
+            # window.HERMES_VIEWER_ALLOW_MUTATIONS was never defined, so the dashboard
+            # always rendered read-only and removal controls stayed hidden.
             if allow_mutations:
-                body = body.replace(
-                    b'<script type="module" src="/static/js/app.js"></script>',
-                    b'<script>window.HERMES_VIEWER_ALLOW_MUTATIONS = true;</script>'
-                    b"\n"
-                    b'<script type="module" src="/static/js/app.js"></script>',
-                )
+                body = body.replace(b'data-allow-mutations="false"', b'data-allow-mutations="true"')
             self._send_dashboard_html(body)
             return
 
