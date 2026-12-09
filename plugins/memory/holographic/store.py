@@ -1433,6 +1433,13 @@ class MemoryStore:
                 if old_row["category"] != resolved_category or old_row["namespace"] != resolved_namespace:
                     self.rebuild_bank(old_row["category"], old_row["namespace"] or "")
 
+            # P0.3D.2B: edges whose only active evidence was the superseded
+            # fact stop counting as active evidence. Mark them stale so
+            # list/traversal (which default to status="active") exclude them,
+            # without hard-deleting (the superseded fact still exists as
+            # history). Only the old fact's namespace is scoped here.
+            self.mark_relationships_stale_for_fact(old_fact_id, old_row["namespace"] or "")
+
             return new_fact_id
 
     def get_history(
@@ -1542,6 +1549,14 @@ class MemoryStore:
                 require_active=not historical,
                 allow_historical=historical,
             )
+
+            # P0.3D.2B: invalidate relationship evidence for this fact before
+            # deleting the fact row. Deletes evidence rows, clears legacy
+            # source_fact_id/target_fact_id FK columns (so the DELETE below
+            # can't violate a foreign key), and hard-deletes any edge that
+            # had zero remaining evidence. All inside the same atomic
+            # transaction owned by @_atomic_fact_mutation.
+            self.invalidate_relationships_for_fact(fact_id, row["namespace"] or "")
 
             self._conn.execute(
                 "DELETE FROM fact_entities WHERE fact_id = ?", (fact_id,)
@@ -1881,6 +1896,37 @@ class MemoryStore:
     # reuse, and dataclasses live in relationships.py — the same split as
     # retrieval.py (ranking) sits above this module for facts.
 
+    def _recalculate_relationship_confidence(self, relationship_id: int, namespace: str) -> float | None:
+        """Recalculate edge confidence = MAX confidence of valid active evidence.
+
+        Evidence is authoritative: the edge's stored ``confidence`` becomes the
+        MAX of all evidence rows in ``namespace`` whose referenced fact is still
+        ``status='active'``. Returns the new confidence, or None when there is
+        no active evidence (the caller decides whether to mark the edge stale
+        or leave it as-is; this helper never touches the row in that case).
+        """
+        namespace = namespace or ""
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT MAX(re.confidence)
+                FROM relationship_evidence re
+                JOIN facts f ON f.fact_id = re.fact_id
+                WHERE re.relationship_id = ?
+                  AND re.namespace = ?
+                  AND f.status = 'active'
+                """,
+                (relationship_id, namespace),
+            ).fetchone()
+            max_conf = row[0] if row else None
+            if max_conf is None:
+                return None
+            self._conn.execute(
+                "UPDATE entity_relationships SET confidence = ?, updated_at = CURRENT_TIMESTAMP WHERE relationship_id = ?",
+                (max_conf, relationship_id),
+            )
+            return float(max_conf)
+
     def upsert_relationship(
         self,
         source_entity_id: int,
@@ -1994,16 +2040,23 @@ class MemoryStore:
             rows.append((relationship_id, source_fact_id, "source", namespace, confidence))
         if target_fact_id is not None:
             rows.append((relationship_id, target_fact_id, "target", namespace, confidence))
-        if not rows:
-            return
-        self._conn.executemany(
-            """
-            INSERT OR IGNORE INTO relationship_evidence
-                (relationship_id, fact_id, role, namespace, confidence, created_at)
-            VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-            """,
-            rows,
-        )
+        if rows:
+            self._conn.executemany(
+                """
+                INSERT OR IGNORE INTO relationship_evidence
+                    (relationship_id, fact_id, role, namespace, confidence, created_at)
+                VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                """,
+                rows,
+            )
+        # P0.3D.2B: evidence is authoritative — always recalculate the edge's
+        # stored confidence from the MAX of valid active evidence. The upsert
+        # may have just overwritten the edge's confidence with a caller-passed
+        # value that doesn't reflect the evidence-derived MAX; this restores the
+        # authoritative value. When no active evidence exists, the helper is a
+        # no-op and the caller-set confidence stands (e.g. an edge created with
+        # no supporting facts).
+        self._recalculate_relationship_confidence(relationship_id, namespace)
 
     def remove_relationship(
         self, source_entity_id: int, target_entity_id: int, relationship_type: str, namespace: str = "",
@@ -2156,6 +2209,15 @@ class MemoryStore:
                         "DELETE FROM entity_relationships WHERE relationship_id = ?", (rid,)
                     )
                     deleted_edges += cur.rowcount
+                else:
+                    # P0.3D.2B: the edge survived with other evidence — recalculate
+                    # its stored confidence from the MAX of remaining active evidence.
+                    edge_row = self._conn.execute(
+                        "SELECT namespace FROM entity_relationships WHERE relationship_id = ?",
+                        (rid,),
+                    ).fetchone()
+                    if edge_row is not None:
+                        self._recalculate_relationship_confidence(rid, edge_row["namespace"] or "")
             self._maybe_commit()
             return deleted_edges
 
@@ -2202,6 +2264,10 @@ class MemoryStore:
                         (rid,),
                     )
                     marked += cur.rowcount
+                else:
+                    # P0.3D.2B: other active evidence remains — recalculate the
+                    # edge's stored confidence from the MAX of valid active evidence.
+                    self._recalculate_relationship_confidence(rid, edge_ns)
             self._maybe_commit()
             return marked
 

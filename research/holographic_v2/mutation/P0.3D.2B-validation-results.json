@@ -1,0 +1,94 @@
+{
+  "phase": "P0.3D.2B",
+  "title": "Relationship Evidence Lifecycle Integration",
+  "date": "2026-12-09",
+  "scope": [
+    "plugins/memory/holographic/store.py",
+    "plugins/memory/holographic/relationships.py",
+    "tests/plugins/memory/test_holographic_relationship_evidence.py",
+    "tests/plugins/memory/test_holographic_mutation_atomicity.py"
+  ],
+  "environment_runs": {
+    "venv_numpy": {
+      "interpreter": "venv/bin/python",
+      "python": "3.11.18",
+      "numpy": "2.4.4",
+      "holographic_suite": "tests/plugins/memory/ + tests/agent/test_memory_input_provenance.py",
+      "result": "PASS",
+      "passed": 1165,
+      "skipped": 1,
+      "failed": 0,
+      "total_collected": 1166
+    },
+    "venv_no_numpy": {
+      "interpreter": ".venv/bin/python",
+      "python": "3.13.18",
+      "numpy": null,
+      "holographic_suite": "tests/plugins/memory/ + tests/agent/test_memory_input_provenance.py",
+      "result": "PASS",
+      "passed": 1121,
+      "skipped": 45,
+      "failed": 0,
+      "total_collected": 1166
+    }
+  },
+  "relationship_evidence_tests": {
+    "file": "tests/plugins/memory/test_holographic_relationship_evidence.py",
+    "test_count": 28,
+    "result": "PASS",
+    "classes": [
+      "TestFreshInitialization",
+      "TestEvidenceWriteSemantics",
+      "TestNamespaceIsolation",
+      "TestMigration",
+      "TestEvidenceActiveHelper",
+      "TestMarkStale",
+      "TestFailureInjection",
+      "TestRepeatedExtraction",
+      "TestMaterialUpdate",
+      "TestConfidenceRecalculation",
+      "TestMigrationRerunNoResurrect",
+      "TestEvidenceAtomicity"
+    ]
+  },
+  "ruff": {
+    "files_checked": [
+      "plugins/memory/holographic/store.py",
+      "tests/plugins/memory/test_holographic_relationship_evidence.py",
+      "tests/plugins/memory/test_holographic_mutation_atomicity.py"
+    ],
+    "select": ["E", "F", "B"],
+    "line_length": 140,
+    "ignores": ["E501", "UP*", "I001"],
+    "result": "PASS",
+    "violations": 0
+  },
+  "git_diff_check": "PASS",
+  "objectives_status": {
+    "1_namespace_consistency_insert_update_parent_identity": "PASS",
+    "2_migration_reruns_cannot_resurrect_stale_or_deleted_evidence": "PASS",
+    "3_independent_vs_jointly_supporting_evidence_semantics": "PASS",
+    "4_transactional_ddl_and_migration_rollback": "PASS",
+    "5_reconcile_test_collection_counts_and_artifact_paths": "PASS",
+    "6_reuse_existing_evidence_helpers": "PASS",
+    "7_integrate_lifecycle_with_update_supersede_forget_trust_consolidation": "PASS",
+    "8_preserve_independently_supported_relationships": "PASS",
+    "9_invalidate_relationships_with_no_remaining_valid_evidence": "PASS",
+    "10_recalculate_max_confidence_using_valid_active_evidence": "PASS",
+    "11_prevent_legacy_columns_overriding_authoritative_evidence": "PASS",
+    "12_evidence_mutations_participate_in_atomic_transactions": "PASS"
+  },
+  "notes": [
+    "P0.3D.2B integrates relationship-evidence lifecycle with the fact-mutation lifecycle (update/supersede/forget), recalculates edge confidence as MAX of valid active evidence, and keeps all evidence mutations inside the existing @_atomic_fact_mutation boundary.",
+    "store.py changes (P0.3D.2A/P0.3D.2B code): `_recalculate_relationship_confidence()`, `_write_relationship_evidence()` always recalculates, `upsert_relationship()` triggers recalculation, `invalidate_relationships_for_fact()` recalculates surviving edges, `mark_relationships_stale_for_fact()` recalculates when other active evidence remains, `remove_fact()` invalidates before DELETE, `supersede_fact()` marks stale before return.",
+    "Relationships.py: no code changes required; wrappers delegate to store methods.",
+    "Test `test_holographic_mutation_atomicity.py::test_failed_referenced_remove_cannot_leak_into_later_commit` updated: remove_fact no longer raises FOREIGN KEY (invalidate clears legacy source_fact_id/target_fact_id hint columns before the fact DELETE). Failure now injected via a BEFORE DELETE ON facts trigger; rollback/atomicity intent preserved.",
+    "No production database changes made.",
+    "No new dependencies installed.",
+    "No SQLAlchemy or Alembic used (Python sqlite3 only).",
+    "No graph-assisted recall, memory pruning, or hierarchical context compilation (deferred).",
+    "No gateway restart, commit, or push.",
+    "Synthetic databases only (tmp_path-backed).",
+    "Pre-existing FTS5 note: deleting a fact from a raw-created (pre-evidence) DB whose facts_fts external-content index was never populated raises 'database disk image is malformed' at the facts_ad AFTER-DELETE trigger. Unrelated to P0.3D.2B; worked around in test setup by populating facts_fts via INSERT ... VALUES('rebuild'). Not a production change."
+  ]
+}

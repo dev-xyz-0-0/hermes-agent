@@ -1,6 +1,6 @@
 # P0.3 Holographic Mutation Implementation Plan
 
-Status: P0.3C.2 namespace-safe backup and restore complete and dual-environment validated; P0.3D.1 relationship evidence design checkpoint complete; P0.3D.2A relationship evidence schema and transactional migration IMPLEMENTED and dual-environment validated (P0.3D.2B graph-assisted recall deferred pending separate approval)
+Status: P0.3C.2 namespace-safe backup and restore complete and dual-environment validated; P0.3D.1 relationship evidence design checkpoint complete; P0.3D.2A relationship evidence schema and transactional migration IMPLEMENTED and dual-environment validated; P0.3D.2B relationship evidence lifecycle integration IMPLEMENTED and dual-environment validated
 
 Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved; P0.3B transaction boundary remains preserved; P0.3C.1 mutation authorization complete
 
@@ -124,7 +124,7 @@ P0.3D.2A validated:
 - .venv (no NumPy): complete Holographic + input-provenance suites PASS
 - Ruff clean on store.py and test file
 
-This is not part of P0.3A/B/C/C.1/C.2. Graph-assisted recall (P0.3D.2B),
+This is not part of P0.3A/B/C/C.1/C.2. Graph-assisted recall,
 memory pruning, and hierarchical context compilation remain deferred pending
 separate approval.
 

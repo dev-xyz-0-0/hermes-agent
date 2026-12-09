@@ -683,3 +683,215 @@ class TestFailureInjection:
             assert len(rows) == 1  # idempotent, not duplicated
         finally:
             store.close()
+
+
+# ---------------------------------------------------------------------------
+# Repeated extraction / evidence accumulation
+# ---------------------------------------------------------------------------
+
+class TestRepeatedExtraction:
+    def test_repeated_upsert_accumulates_evidence_idempotently(self, tmp_path):
+        """Extracting the same edge twice, each time naming a different
+        supporting fact, accumulates evidence without duplicating rows or
+        creating a second edge row."""
+        store = MemoryStore(db_path=tmp_path / "extract.db", hrr_dim=32)
+        try:
+            alice = _entity(store, "Alice")
+            bob = _entity(store, "Bob")
+            f1 = _fact(store, "Alice manages Bob.", namespace="chat_a")
+            f2 = _fact(store, "Alice is Bob's manager.", namespace="chat_a")
+
+            rid1 = rel.upsert_relationship(
+                store, alice, bob, "manages", namespace="chat_a", source_fact_id=f1,
+            )
+            assert len(_evidence_rows(store)) == 1
+
+            # Second extraction re-asserts the same edge and adds the second
+            # fact as target evidence. Same edge row; evidence not duplicated.
+            rid2 = rel.upsert_relationship(
+                store, alice, bob, "manages", namespace="chat_a",
+                source_fact_id=f1, target_fact_id=f2,
+            )
+            assert rid1 == rid2
+            rows = _evidence_rows(store)
+            assert len(rows) == 2
+            assert {r["role"] for r in rows} == {"source", "target"}
+            assert _edge(store, rid1)["status"] == "active"
+            assert store.evidence_active_for_relationship(rid1, "chat_a") is True
+        finally:
+            store.close()
+
+
+# ---------------------------------------------------------------------------
+# Material update (content change) does not break evidence
+# ---------------------------------------------------------------------------
+
+class TestMaterialUpdate:
+    def test_update_fact_keeps_evidence_and_edge_active(self, tmp_path):
+        """A material content update to a supporting fact keeps it active,
+        so the relationship evidence and edge remain valid: fact_id is the
+        evidence anchor, not the fact text."""
+        store = MemoryStore(db_path=tmp_path / "update.db", hrr_dim=32)
+        try:
+            alice = _entity(store, "Alice")
+            bob = _entity(store, "Bob")
+            f1 = _fact(store, "Alice manages Bob.", namespace="chat_a")
+            rid = rel.upsert_relationship(
+                store, alice, bob, "manages", namespace="chat_a", source_fact_id=f1,
+            )
+            assert store.evidence_active_for_relationship(rid, "chat_a") is True
+            assert _edge(store, rid)["status"] == "active"
+
+            # Material update: change the fact's content; the fact stays active.
+            assert store.update_fact(f1, content="Alice now manages Carol.", namespace="chat_a") is True
+
+            # Evidence still valid, edge still active.
+            assert store.evidence_active_for_relationship(rid, "chat_a") is True
+            assert _edge(store, rid)["status"] == "active"
+            assert len(_evidence_rows(store)) == 1
+            assert _evidence_rows(store)[0]["fact_id"] == f1
+        finally:
+            store.close()
+
+
+# ---------------------------------------------------------------------------
+# Confidence recalculation = MAX of valid active evidence
+# ---------------------------------------------------------------------------
+
+class TestConfidenceRecalculation:
+    def test_edge_confidence_is_max_of_active_evidence(self, tmp_path):
+        """The edge's stored confidence is the MAX of its valid active
+        evidence confidences, recomputed whenever evidence changes."""
+        store = MemoryStore(db_path=tmp_path / "conf.db", hrr_dim=32)
+        try:
+            alice = _entity(store, "Alice")
+            bob = _entity(store, "Bob")
+            f1 = _fact(store, "Alice manages Bob.", namespace="chat_a")
+            f2 = _fact(store, "Alice is Bob's manager.", namespace="chat_a")
+
+            rid = rel.upsert_relationship(
+                store, alice, bob, "manages", namespace="chat_a",
+                source_fact_id=f1, confidence=0.4,
+            )
+            # Only f1 evidence (caller-confidence 0.4): edge confidence = 0.4.
+            assert _edge(store, rid)["confidence"] == 0.4
+
+            # Add a second evidence row for f2 with higher confidence directly,
+            # then recalculate: MAX(0.4, 0.9) = 0.9 becomes authoritative.
+            store._conn.execute(
+                """
+                INSERT OR IGNORE INTO relationship_evidence
+                    (relationship_id, fact_id, role, namespace, confidence, created_at)
+                VALUES (?, ?, 'target', ?, 0.9, CURRENT_TIMESTAMP)
+                """,
+                (rid, f2, "chat_a"),
+            )
+            store._maybe_commit()
+            new_conf = store._recalculate_relationship_confidence(rid, "chat_a")
+            assert new_conf == 0.9
+            assert _edge(store, rid)["confidence"] == 0.9
+
+            # Supersede f2 (the high-confidence evidence): falls back to f1's 0.4.
+            store.supersede_fact(f2, "Alice is no longer Bob's manager.", namespace="chat_a")
+            assert _edge(store, rid)["confidence"] == 0.4
+            assert _edge(store, rid)["status"] == "active"
+            assert store.evidence_active_for_relationship(rid, "chat_a") is True
+
+            # Supersede f1 too: no active evidence remains. Recalculation is a
+            # no-op (edge left as-is; caller decides to mark stale). Evidence
+            # is no longer active even though the stored confidence lingers.
+            store.supersede_fact(f1, "Alice never managed Bob.", namespace="chat_a")
+            assert store.evidence_active_for_relationship(rid, "chat_a") is False
+        finally:
+            store.close()
+
+
+# ---------------------------------------------------------------------------
+# Migration rerun must not resurrect invalidated evidence
+# ---------------------------------------------------------------------------
+
+class TestMigrationRerunNoResurrect:
+    def test_migration_rerun_does_not_resurrect_invalidated_evidence(self, tmp_path):
+        """After a fact is forgotten (evidence deleted + legacy FK cleared),
+        re-running the migration must not resurrect its evidence row from the
+        now-NULL legacy source_fact_id/target_fact_id columns."""
+        db_path = tmp_path / "resurrect.db"
+        TestMigration._build_pre_evidence_db(self, db_path)
+
+        store = MemoryStore(db_path=db_path, hrr_dim=32)
+        try:
+            # The pre-evidence DB was built with raw sqlite3, so its facts were
+            # never routed through the facts_ai FTS5 trigger. Populate the FTS5
+            # index now so the facts_ad AFTER-DELETE trigger (fired by
+            # remove_fact below) has a consistent external-content table. This
+            # is test setup only; it works around a pre-existing FTS5
+            # consistency requirement, not a P0.3D.2B behavior.
+            store._conn.execute("INSERT INTO facts_fts(facts_fts) VALUES('rebuild')")
+            store._maybe_commit()
+
+            rows_before = _evidence_rows(store)
+            assert len(rows_before) == 3
+            # Pick one evidence row's fact to forget.
+            victim = rows_before[0]
+            fact_id = victim["fact_id"]
+            ns = victim["namespace"]
+
+            rel.invalidate_for_forgotten_fact(store, fact_id, namespace=ns)
+            store.remove_fact(fact_id, namespace=ns, tombstone=True)
+
+            rows_after = _evidence_rows(store)
+            assert fact_id not in {r["fact_id"] for r in rows_after}
+        finally:
+            store.close()
+
+        # Re-run migration on the same database (fresh store open).
+        store2 = MemoryStore(db_path=db_path, hrr_dim=32)
+        try:
+            rows_rerun = _evidence_rows(store2)
+            # The forgotten fact's evidence must NOT be resurrected, and no
+            # duplicate rows may appear (INSERT OR IGNORE idempotency).
+            assert fact_id not in {r["fact_id"] for r in rows_rerun}
+            assert len(rows_rerun) == len(rows_after)
+        finally:
+            store2.close()
+
+
+# ---------------------------------------------------------------------------
+# Evidence writes participate in existing atomic transactions
+# ---------------------------------------------------------------------------
+
+class TestEvidenceAtomicity:
+    def test_evidence_writes_roll_back_with_failed_transaction(self, tmp_path):
+        """Evidence writes inside an explicit store.transaction() block roll
+        back together with the rest of the block when the block fails."""
+        store = MemoryStore(db_path=tmp_path / "atomic.db", hrr_dim=32)
+        try:
+            alice = _entity(store, "Alice")
+            bob = _entity(store, "Bob")
+            f1 = _fact(store, "Alice manages Bob.", namespace="chat_a")
+
+            rid = rel.upsert_relationship(
+                store, alice, bob, "manages", namespace="chat_a", source_fact_id=f1,
+            )
+            assert len(_evidence_rows(store)) == 1
+
+            # A second upsert for the same edge inside a transaction that
+            # fails: the target-fact evidence it adds must roll back.
+            f2 = _fact(store, "Bob is managed by Alice.", namespace="chat_a")
+            try:
+                with store.transaction():
+                    rel.upsert_relationship(
+                        store, alice, bob, "manages", namespace="chat_a",
+                        source_fact_id=f1, target_fact_id=f2,
+                    )
+                    raise RuntimeError("injected failure")
+            except RuntimeError:
+                pass
+
+            # Only the originally committed f1 evidence remains.
+            rows = _evidence_rows(store)
+            assert len(rows) == 1
+            assert rows[0]["fact_id"] == f1
+            assert _edge(store, rid) is not None
+        finally:
+            store.close()

@@ -194,13 +194,27 @@ def test_failed_referenced_remove_cannot_leak_into_later_commit(store):
     )
     before = _snapshot(store)
 
-    with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+    # P0.3D.2B: invalidate_relationships_for_fact clears the legacy
+    # source_fact_id/target_fact_id hint columns before remove_fact deletes the
+    # fact row, so a plain referenced remove no longer raises FOREIGN KEY.
+    # Inject a failure at the facts DELETE (BEFORE DELETE trigger) to keep
+    # exercising the rollback-only path within the same atomic transaction.
+    store._conn.execute(
+        """
+        CREATE TRIGGER p03d_abort_fact_delete BEFORE DELETE ON facts
+        BEGIN SELECT RAISE(ABORT, 'injected fact-delete failure'); END
+        """
+    )
+    store._conn.commit()
+
+    with pytest.raises(sqlite3.IntegrityError, match="injected fact-delete failure"):
         store.remove_fact(fact_id, namespace="ns", tombstone=True)
 
     assert _snapshot(store) == before
     unrelated_id = store.add_fact("An unrelated successful write.", namespace="other")
     assert unrelated_id != fact_id
     assert len(store.read("SELECT 1 FROM fact_entities WHERE fact_id = ?", (fact_id,))) == 2
+    # Rollback undid the invalidation too, so the legacy hint column is intact.
     assert len(
         store.read(
             "SELECT 1 FROM entity_relationships WHERE source_fact_id = ?",
