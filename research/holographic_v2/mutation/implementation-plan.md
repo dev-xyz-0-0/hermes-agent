@@ -1,6 +1,6 @@
 # P0.3 Holographic Mutation Implementation Plan
 
-Status: P0.3C.2 namespace-safe backup and restore complete and dual-environment validated; P0.3D.1 relationship evidence design checkpoint complete; P0.3D.2A relationship evidence schema and transactional migration IMPLEMENTED and dual-environment validated; P0.3D.2B relationship evidence lifecycle integration IMPLEMENTED and dual-environment validated
+Status: P0.3C.2 namespace-safe backup and restore complete and dual-environment validated; P0.3D.1 relationship evidence design checkpoint complete; P0.3D.2A relationship evidence schema and transactional migration IMPLEMENTED and dual-environment validated; P0.3D.2B relationship evidence lifecycle integration IMPLEMENTED and dual-environment validated; P0.3D.2C relationship evidence consumer and restore integration IMPLEMENTED and dual-environment validated
 
 Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved; P0.3B transaction boundary remains preserved; P0.3C.1 mutation authorization complete
 
@@ -157,8 +157,8 @@ Open questions pending approval:
 |---|---|---|
 | M1 | Every provider mutation uses one centralized transaction policy | **PASS for current fact/provenance paths** |
 | M2 | Add/update/supersede derived state and provenance commit atomically | **PASS (NumPy + non-NumPy)** |
-| M3 | Forget of a referenced fact succeeds with atomic relationship invalidation | **FAIL — lifecycle integration not done; FK failure still rolls back cleanly; ordinary remove now requires active target** |
-| M4 | Supersede/material update cannot leave unsupported active relationships | **FAIL — lifecycle integration remains outstanding** |
+| M3 | Forget of a referenced fact succeeds with atomic relationship invalidation | **PASS — P0.3D.2B lifecycle integration complete; invalidate_relationships_for_fact clears legacy FK hint columns before fact DELETE; FK failure rolls back cleanly** |
+| M4 | Supersede/material update cannot leave unsupported active relationships | **PASS — P0.3D.2B marks edges stale when no active evidence remains; P0.3D.2C diagnostics detect unsupported active relationships as errors; material update re-evaluates evidence via mark_relationships_stale_for_fact inside the atomic transaction** |
 | M5 | Multiple evidence ownership has an explicit, lossless contract | **PASS — normalized relationship_evidence implemented, dual-environment validated** |
 | M6 | Atomic batch/import reuse remains correct and performant | **PASS (NumPy + non-NumPy)** |
 | M7 | Namespace isolation and shared-memory allowlists remain enforced | **PASS (runtime mutation/read authorization + restore scoped tombstones)** |

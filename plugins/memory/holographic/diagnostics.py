@@ -44,6 +44,7 @@ CODE_FTS_PARITY_MISMATCH = "FTS_PARITY_MISMATCH"
 CODE_ORPHAN_FACT_ENTITY = "ORPHAN_FACT_ENTITY"
 CODE_ORPHAN_FACT_SOURCE = "ORPHAN_FACT_SOURCE"
 CODE_ORPHAN_RELATIONSHIP = "ORPHAN_RELATIONSHIP"
+CODE_ORPHAN_EVIDENCE = "ORPHAN_EVIDENCE"
 CODE_INVALID_SUPERSEDED_BY = "INVALID_SUPERSEDED_BY"
 CODE_SUPERSESSION_CYCLE = "SUPERSESSION_CYCLE"
 CODE_MALFORMED_HRR_VECTOR = "MALFORMED_HRR_VECTOR"
@@ -53,6 +54,9 @@ CODE_INVALID_FACT_STATUS = "INVALID_FACT_STATUS"
 CODE_INVALID_TRUST_SCORE = "INVALID_TRUST_SCORE"
 CODE_BACKUP_INVALID = "BACKUP_INVALID"
 CODE_DATABASE_NOT_FOUND = "DATABASE_NOT_FOUND"
+CODE_EVIDENCE_NAMESPACE_MISMATCH = "EVIDENCE_NAMESPACE_MISMATCH"
+CODE_UNSUPPORTED_ACTIVE_RELATIONSHIP = "UNSUPPORTED_ACTIVE_RELATIONSHIP"
+CODE_INCORRECT_RELATIONSHIP_CONFIDENCE = "INCORRECT_RELATIONSHIP_CONFIDENCE"
 
 _EXPECTED_TABLES = frozenset({
     "facts", "entities", "fact_entities", "fact_sources",
@@ -268,6 +272,101 @@ def _check_relationship_orphans(conn: sqlite3.Connection, issues: list[Diagnosti
         ))
 
 
+def _check_evidence_orphans(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -> None:
+    """Read-only: detect relationship_evidence rows whose relationship or fact no longer exists. P0.3D.2C objective 9.
+    """
+    if not _table_exists(conn, "relationship_evidence"):
+        return
+    orphan_rel = conn.execute(
+        """
+        SELECT COUNT(*) FROM relationship_evidence re
+        WHERE NOT EXISTS (SELECT 1 FROM entity_relationships er WHERE er.relationship_id = re.relationship_id)
+           OR NOT EXISTS (SELECT 1 FROM facts f WHERE f.fact_id = re.fact_id)
+        """
+    ).fetchone()[0]
+    if orphan_rel:
+        issues.append(DiagnosticIssue(
+            CODE_ORPHAN_EVIDENCE, "error", f"{orphan_rel} orphaned relationship_evidence row(s)", count=orphan_rel,
+        ))
+
+
+def _check_evidence_namespace_mismatch(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -> None:
+    """Read-only: detect relationship_evidence rows whose namespace does not match both its relationship's namespace and its fact's namespace. P0.3D.2C objective 9.
+    """
+    if not _table_exists(conn, "relationship_evidence"):
+        return
+    mismatch = conn.execute(
+        """
+        SELECT COUNT(*) FROM relationship_evidence re
+        WHERE re.namespace <> COALESCE((
+            SELECT er.namespace FROM entity_relationships er WHERE er.relationship_id = re.relationship_id
+        ), '')
+           OR re.namespace <> COALESCE((
+            SELECT f.namespace FROM facts f WHERE f.fact_id = re.fact_id
+        ), '')
+        """
+    ).fetchone()[0]
+    if mismatch:
+        issues.append(DiagnosticIssue(
+            CODE_EVIDENCE_NAMESPACE_MISMATCH, "error", f"{mismatch} relationship_evidence row(s) with namespace mismatch", count=mismatch,
+        ))
+
+
+def _check_unsupported_active_relationships(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -> None:
+    """Read-only: detect active entity_relationships edges that have no active supporting evidence. P0.3D.2C objective 9.
+    """
+    if not _table_exists(conn, "relationship_evidence"):
+        return
+    unsupported = conn.execute(
+        """
+        SELECT COUNT(*) FROM entity_relationships er
+        WHERE er.status = 'active'
+          AND NOT EXISTS (
+            SELECT 1 FROM relationship_evidence re
+            JOIN facts f ON f.fact_id = re.fact_id
+            WHERE re.relationship_id = er.relationship_id
+              AND re.namespace = er.namespace
+              AND f.status = 'active'
+          )
+        """
+    ).fetchone()[0]
+    if unsupported:
+        issues.append(DiagnosticIssue(
+            CODE_UNSUPPORTED_ACTIVE_RELATIONSHIP, "error", f"{unsupported} active relationship(s) with no active supporting evidence", count=unsupported,
+        ))
+
+
+def _check_incorrect_relationship_confidence(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -> None:
+    """Read-only: detect active entity_relationships edges whose stored confidence does not equal the MAX confidence of their active supporting evidence. P0.3D.2C objective 9.
+    """
+    if not _table_exists(conn, "relationship_evidence"):
+        return
+    incorrect = conn.execute(
+        """
+        SELECT COUNT(*) FROM entity_relationships er
+        WHERE er.status = 'active'
+          AND EXISTS (
+            SELECT 1 FROM relationship_evidence re
+            JOIN facts f ON f.fact_id = re.fact_id
+            WHERE re.relationship_id = er.relationship_id
+              AND re.namespace = er.namespace
+              AND f.status = 'active'
+          )
+          AND er.confidence <> (
+            SELECT MAX(re2.confidence) FROM relationship_evidence re2
+            JOIN facts f2 ON f2.fact_id = re2.fact_id
+            WHERE re2.relationship_id = er.relationship_id
+              AND re2.namespace = er.namespace
+              AND f2.status = 'active'
+          )
+        """
+    ).fetchone()[0]
+    if incorrect:
+        issues.append(DiagnosticIssue(
+            CODE_INCORRECT_RELATIONSHIP_CONFIDENCE, "error", f"{incorrect} active relationship(s) with confidence not equal to MAX active evidence confidence", count=incorrect,
+        ))
+
+
 def _facts_has_columns(conn: sqlite3.Connection, *columns: str) -> bool:
     if not _table_exists(conn, "facts"):
         return False
@@ -467,6 +566,10 @@ def run_diagnostics(
         _check_fts_parity(conn, issues)
         _check_orphans(conn, issues)
         _check_relationship_orphans(conn, issues)
+        _check_evidence_orphans(conn, issues)
+        _check_evidence_namespace_mismatch(conn, issues)
+        _check_unsupported_active_relationships(conn, issues)
+        _check_incorrect_relationship_confidence(conn, issues)
         _check_supersession_chain(conn, issues)
         _check_hrr_vectors_and_banks(conn, issues)
         _check_status_and_trust(conn, issues)
@@ -483,6 +586,12 @@ def run_diagnostics(
             counts["tombstones"] = int(conn.execute("SELECT COUNT(*) FROM forgotten_facts").fetchone()[0])
         if _table_exists(conn, "memory_banks"):
             counts["memory_banks"] = int(conn.execute("SELECT COUNT(*) FROM memory_banks").fetchone()[0])
+        if _table_exists(conn, "relationship_evidence"):
+            counts["evidence_total"] = int(conn.execute("SELECT COUNT(*) FROM relationship_evidence").fetchone()[0])
+            counts["evidence_active"] = int(conn.execute(
+                "SELECT COUNT(*) FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE f.status = 'active'"
+            ).fetchone()[0])
+            counts["evidence_stale"] = counts["evidence_total"] - counts["evidence_active"]
 
         namespaces = _namespace_summary(conn) if _facts_has_columns(conn, "namespace", "status") else []
     finally:

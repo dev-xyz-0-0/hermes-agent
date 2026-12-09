@@ -1325,6 +1325,13 @@ class MemoryStore:
                     self._link_fact_entity(fact_id, entity_id)
                 self._maybe_commit()
 
+            # P0.3D.2C: material content update re-evaluates relationship
+            # evidence for the updated fact. The fact_id is the evidence
+            # anchor (not the fact text), so evidence rows are kept. Edges
+            # are marked stale only when no active evidence remains.
+            if normalized_content is not None:
+                self.mark_relationships_stale_for_fact(fact_id, fact_namespace)
+
             # Recompute HRR vector if content changed
             if normalized_content is not None:
                 self._compute_hrr_vector(fact_id, normalized_content)
@@ -2289,6 +2296,15 @@ class MemoryStore:
                 (relationship_id, namespace or ""),
             ).fetchone()
             return int(row[0]) > 0
+
+    def get_relationship_evidence_summary(self, namespace: str = "", relationship_id: int | None = None) -> dict[str, int]:
+        namespace = namespace or ""
+        with self._lock:
+            if relationship_id is not None:
+                rows = self._conn.execute("SELECT COUNT(*) AS total, SUM(CASE WHEN f.status = 'active' THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN f.status <> 'active' THEN 1 ELSE 0 END) AS stale FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE re.relationship_id = ? AND re.namespace = ?", (relationship_id, namespace)).fetchone()
+            else:
+                rows = self._conn.execute("SELECT COUNT(*) AS total, SUM(CASE WHEN f.status = 'active' THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN f.status <> 'active' THEN 1 ELSE 0 END) AS stale FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE re.namespace = ?", (namespace,)).fetchone()
+            return {"total": int(rows["total"] or 0), "active": int(rows["active"] or 0), "stale": int(rows["stale"] or 0)}
 
     # ------------------------------------------------------------------
     # Retrieval telemetry (Phase 8 — raw storage primitives; see

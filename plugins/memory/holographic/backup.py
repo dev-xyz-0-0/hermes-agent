@@ -500,14 +500,50 @@ def restore_backup(
                         to_delete.append((row["fact_id"], ns, row["category"]))
 
                 if to_delete:
-                    # Invalidate relationships derived from each forgotten fact
-                    # (namespace-scoped — never touches another namespace's edges).
+                    # Evidence-aware relationship invalidation (P0.3D.2C)
+                    affected_edges: set[int] = set()
                     for fact_id, ns, _ in to_delete:
+                        ev_rows = conn.execute(
+                            "SELECT relationship_id FROM relationship_evidence WHERE fact_id = ? AND namespace = ?",
+                            (fact_id, ns),
+                        ).fetchall()
+                        for er in ev_rows:
+                            affected_edges.add(int(er["relationship_id"]))
                         conn.execute(
-                            "DELETE FROM entity_relationships "
-                            "WHERE (source_fact_id = ? OR target_fact_id = ?) AND namespace = ?",
-                            (fact_id, fact_id, ns),
+                            "DELETE FROM relationship_evidence WHERE fact_id = ? AND namespace = ?",
+                            (fact_id, ns),
                         )
+                        conn.execute(
+                            "UPDATE entity_relationships SET source_fact_id = NULL WHERE source_fact_id = ? AND namespace = ?",
+                            (fact_id, ns),
+                        )
+                        conn.execute(
+                            "UPDATE entity_relationships SET target_fact_id = NULL WHERE target_fact_id = ? AND namespace = ?",
+                            (fact_id, ns),
+                        )
+
+                    for rid in affected_edges:
+                        edge_row = conn.execute(
+                            "SELECT namespace FROM entity_relationships WHERE relationship_id = ?",
+                            (rid,),
+                        ).fetchone()
+                        if edge_row is None:
+                            continue
+                        edge_ns = edge_row["namespace"] or ""
+                        remaining = conn.execute(
+                            "SELECT COUNT(*) FROM relationship_evidence WHERE relationship_id = ?",
+                            (rid,),
+                        ).fetchone()[0]
+                        if remaining == 0:
+                            conn.execute(
+                                "DELETE FROM entity_relationships WHERE relationship_id = ?",
+                                (rid,),
+                            )
+                        else:
+                            conn.execute(
+                                "UPDATE entity_relationships SET confidence = (SELECT MAX(re.confidence) FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE re.relationship_id = ? AND re.namespace = ? AND f.status = 'active'), updated_at = CURRENT_TIMESTAMP WHERE relationship_id = ?",
+                                (rid, edge_ns, rid),
+                            )
 
                     # Delete entity links, then the fact rows themselves.
                     # fact_sources are cascade-deleted via ON DELETE CASCADE.

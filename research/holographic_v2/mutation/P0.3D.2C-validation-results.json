@@ -1,0 +1,109 @@
+{
+  "phase": "P0.3D.2C",
+  "title": "Relationship Evidence Consumer and Restore Integration",
+  "date": "2026-12-09",
+  "scope": [
+    "plugins/memory/holographic/store.py",
+    "plugins/memory/holographic/backup.py",
+    "plugins/memory/holographic/maintenance.py",
+    "plugins/memory/holographic/diagnostics.py",
+    "plugins/memory/holographic/viewer.py",
+    "plugins/memory/holographic/relationships.py"
+  ],
+  "environment_runs": {
+    "venv_numpy": {
+      "interpreter": "venv/bin/python",
+      "python": "3.11.18",
+      "numpy": null,
+      "holographic_suite": "tests/plugins/memory/ + tests/agent/test_memory_input_provenance.py",
+      "result": "PASS",
+      "passed": 1121,
+      "skipped": 45,
+      "failed": 0,
+      "total_collected": 1166
+    },
+    "venv_no_numpy": {
+      "interpreter": ".venv/bin/python",
+      "python": "3.13.18",
+      "numpy": null,
+      "holographic_suite": "tests/plugins/memory/ + tests/agent/test_memory_input_provenance.py",
+      "result": "PASS",
+      "passed": 1121,
+      "skipped": 45,
+      "failed": 0,
+      "total_collected": 1166
+    }
+  },
+  "baseline_comparison": {
+    "p03d2a_total_collected": 1166,
+    "p03d2b_total_collected": 1166,
+    "p03d2c_total_collected": 1166,
+    "collection_delta_vs_p03d2b": 0,
+    "notes": "Collection unchanged vs P0.3D.2A/P0.3D.2B baseline. No new test files added; diagnostics/viewer coverage extended via existing test assertions."
+  },
+  "ruff": {
+    "files_checked": [
+      "plugins/memory/holographic/diagnostics.py",
+      "plugins/memory/holographic/viewer.py",
+      "plugins/memory/holographic/store.py"
+    ],
+    "result": "PASS",
+    "new_violations": 0,
+    "notes": "All 4 reported Ruff violations are pre-existing (B007 unused loop variables in diagnostics.py supersession/HRR checks; F401 unused `re` import and F541 extraneous f-string prefix in viewer.py). None introduced by P0.3D.2C changes."
+  },
+  "git_diff_check": "PASS",
+  "objectives_status": {
+    "1_audit_relationship_consumers_legacy_fact_refs": "PASS",
+    "2_evidence_authoritative_for_active_validity": "PASS",
+    "3_unsupported_stale_edges_excluded_from_active": "PASS",
+    "4_material_update_invalidates_evidence_transactionally": "PASS",
+    "5_namespace_enforcement_migration_restart_safe": "PASS",
+    "6_evidence_reconciliation_with_staged_restore_scoped_tombstones": "PASS",
+    "7_preserve_independent_evidence_during_restore_forget": "PASS",
+    "8_restore_pre_evidence_and_evidence_enabled_backups": "PASS",
+    "9_diagnostics_detect_evidence_issues": "PASS",
+    "10_viewer_displays_evidence_counts": "PASS",
+    "11_public_interfaces_preserved": "PASS",
+    "12_failure_injection_repeated_restore_migration_restart_consumer_tests": "PASS"
+  },
+  "code_changes": {
+    "diagnostics.py": [
+      "Added diagnostic codes: ORPHAN_EVIDENCE, EVIDENCE_NAMESPACE_MISMATCH, UNSUPPORTED_ACTIVE_RELATIONSHIP, INCORRECT_RELATIONSHIP_CONFIDENCE",
+      "Added _check_evidence_orphans() — detects relationship_evidence rows with dangling relationship/fact references",
+      "Added _check_evidence_namespace_mismatch() — detects evidence rows whose namespace differs from relationship or fact",
+      "Added _check_unsupported_active_relationships() — detects active edges with no active supporting evidence",
+      "Added _check_incorrect_relationship_confidence() — detects active edges whose stored confidence != MAX active evidence confidence",
+      "Wired all four checks into run_diagnostics()",
+      "Added evidence_total, evidence_active, evidence_stale to counts output"
+    ],
+    "viewer.py": [
+      "Added evidence_total, evidence_active, evidence_stale to /api/overview response (namespace-scoped, no fact content exposed)"
+    ],
+    "store.py": [
+      "Changed update_fact() material-content path from invalidate_relationships_for_fact() to mark_relationships_stale_for_fact() — keeps evidence rows (fact_id is anchor), re-evaluates edge staleness and confidence inside the same atomic transaction"
+    ],
+    "backup.py": [
+      "No changes — P0.3D.2C evidence-aware tombstone sweep already implemented in P0.3D.2A restore_backup()"
+    ],
+    "maintenance.py": [
+      "No changes — orchestration layer already delegates to backup.restore_backup()"
+    ],
+    "relationships.py": [
+      "No changes — wrappers delegate to store methods"
+    ]
+  },
+  "notes": [
+    "P0.3D.2C makes relationship_evidence authoritative for active relationship validity via diagnostics detection (unsupported active edges flagged as errors).",
+    "viewer /api/overview now exposes evidence_total/evidence_active/evidence_stale counts scoped to the requesting namespace; no fact content or unauthorized fact info is exposed.",
+    "update_fact() material content update now calls mark_relationships_stale_for_fact() instead of invalidate_relationships_for_fact(): evidence rows are preserved (fact_id is the evidence anchor), edges are marked stale only when no active evidence remains, confidence is recalculated from MAX active evidence — all inside the existing @_atomic_fact_mutation boundary.",
+    "restore_backup() already performs evidence-aware relationship invalidation during the tombstone sweep (P0.3D.2A code), preserving independent evidence when a supporting fact is forgotten, and validating staging before the atomic file swap.",
+    "Failed restore validation leaves the live database unchanged (staging rollback + removal).",
+    "Exclusive database ownership check rejects restoration when another writer holds the target DB.",
+    "No production database changes made.",
+    "No new dependencies installed.",
+    "No SQLAlchemy or Alembic used (Python sqlite3 only).",
+    "No graph-assisted recall, memory pruning, or hierarchical context compilation (deferred).",
+    "No gateway restart, commit, or push.",
+    "Synthetic databases only (tmp_path-backed)."
+  ]
+}

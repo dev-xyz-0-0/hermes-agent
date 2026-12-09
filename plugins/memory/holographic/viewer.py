@@ -1249,6 +1249,18 @@ def _api_overview(conn: sqlite3.Connection, namespace: str, digest: str) -> dict
         relationship_count = conn.execute(
             "SELECT COUNT(*) FROM entity_relationships WHERE namespace = ?", (namespace,),
         ).fetchone()[0]
+    evidence_total = 0
+    evidence_active = 0
+    evidence_stale = 0
+    if _table_exists(conn, "relationship_evidence"):
+        evidence_total = conn.execute(
+            "SELECT COUNT(*) FROM relationship_evidence WHERE namespace = ?", (namespace,),
+        ).fetchone()[0]
+        evidence_active = conn.execute(
+            "SELECT COUNT(*) FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE re.namespace = ? AND f.status = 'active'",
+            (namespace,),
+        ).fetchone()[0]
+        evidence_stale = evidence_total - evidence_active
     categories = conn.execute(
         "SELECT category, COUNT(*) FROM facts WHERE namespace = ? GROUP BY category ORDER BY category",
         (namespace,),
@@ -1292,6 +1304,9 @@ def _api_overview(conn: sqlite3.Connection, namespace: str, digest: str) -> dict
         },
         "entities_total": entity_count,
         "relationships_total": relationship_count,
+        "evidence_total": evidence_total,
+        "evidence_active": evidence_active,
+        "evidence_stale": evidence_stale,
         "categories": {row[0]: row[1] for row in categories},
         "trust_distribution": [{"bucket": b * 10, "count": c} for b, c in trust_buckets],
         "recent_facts": recent_facts,
