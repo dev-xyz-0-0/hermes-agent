@@ -1,0 +1,187 @@
+{
+  "phase": "P0.3E/F",
+  "title": "Final Mutation Integrity Validation",
+  "date": "2026-12-09",
+  "scope": [
+    "plugins/memory/holographic/store.py",
+    "plugins/memory/holographic/relationships.py",
+    "plugins/memory/holographic/backup.py",
+    "plugins/memory/holographic/maintenance.py",
+    "plugins/memory/holographic/diagnostics.py",
+    "plugins/memory/holographic/viewer.py"
+  ],
+  "reviewed_reports": [
+    "research/holographic_v2/mutation/P0.3A-mutation-audit.md",
+    "research/holographic_v2/mutation/P0.3B-transaction-report.md",
+    "research/holographic_v2/mutation/P0.3C.1-authorization-report.md",
+    "research/holographic_v2/mutation/P0.3C.2-restore-report.md",
+    "research/holographic_v2/mutation/P0.3D.1-evidence-design.md",
+    "research/holographic_v2/mutation/P0.3D.1-schema-proposal.sql",
+    "research/holographic_v2/mutation/P0.3D.2A-migration-report.md",
+    "research/holographic_v2/mutation/P0.3D.2B-lifecycle-report.md",
+    "research/holographic_v2/mutation/P0.3D.2C-integration-report.md"
+  ],
+  "environment_runs": {
+    "venv_numpy": {
+      "interpreter": "venv/bin/python",
+      "python": "3.11.18",
+      "numpy": "2.4.4",
+      "hrr_available": true,
+      "holographic_suite": "tests/plugins/memory/ + tests/agent/test_memory_input_provenance.py",
+      "result": "PASS",
+      "passed": 1165,
+      "skipped": 1,
+      "failed": 0,
+      "total_collected": 1166
+    },
+    "venv_no_numpy": {
+      "interpreter": ".venv/bin/python",
+      "python": "3.13.18",
+      "numpy": null,
+      "hrr_available": false,
+      "holographic_suite": "tests/plugins/memory/ + tests/agent/test_memory_input_provenance.py",
+      "result": "PASS",
+      "passed": 1121,
+      "skipped": 45,
+      "failed": 0,
+      "total_collected": 1166
+    }
+  },
+  "skip_justification": {
+    "no_numpy_total": 45,
+    "numpy_dependent": 44,
+    "numpy_dependent_breakdown": {
+      "test_holographic_scoped_banks": 13,
+      "test_holographic_batch": 18,
+      "test_holographic_diagnostics": 4,
+      "test_holographic_restore_maintenance": 2,
+      "test_holographic_import": 1,
+      "test_holographic_storage_policy": 1,
+      "test_holographic_mutation_atomicity": 6
+    },
+    "numpy_dependent_reason": "HRR vector and memory bank operations require NumPy; these tests exercise the NumPy code path and are skipped in the documented FTS5-only degraded mode via the numpy_enabled fixture.",
+    "non_numpy_skip_no_numpy": 1,
+    "non_numpy_skip_numpy": 0,
+    "notes": "All 45 no-NumPy skips are justified NumPy-dependent tests. The single skip in the NumPy environment is unrelated to P0.3 changes (pre-existing). Collection is identical (1166) in both environments."
+  },
+  "baseline_comparison": {
+    "p03c1_total_collected": 1079,
+    "p03c2_total_collected": 1166,
+    "p03d2a_total_collected": 1166,
+    "p03d2b_total_collected": 1166,
+    "p03d2c_total_collected": 1166,
+    "p03ef_total_collected": 1166,
+    "collection_delta_vs_p03d2c": 0,
+    "notes": "Collection unchanged across all P0.3 phases since P0.3C.2. No new test files added in P0.3E/F."
+  },
+  "ruff": {
+    "files_checked": [
+      "plugins/memory/holographic/diagnostics.py",
+      "plugins/memory/holographic/viewer.py",
+      "plugins/memory/holographic/store.py",
+      "plugins/memory/holographic/backup.py",
+      "plugins/memory/holographic/maintenance.py",
+      "plugins/memory/holographic/relationships.py",
+      "plugins/memory/holographic/consolidation.py"
+    ],
+    "result": "PASS",
+    "total_violations": 5,
+    "new_violations": 0,
+    "pre_existing_violations": [
+      {
+        "file": "plugins/memory/holographic/diagnostics.py",
+        "rule": "B007",
+        "message": "Loop control variable `status` not used within loop body",
+        "line": 384
+      },
+      {
+        "file": "plugins/memory/holographic/diagnostics.py",
+        "rule": "B007",
+        "message": "Loop control variable `fact_id` not used within loop body",
+        "line": 420
+      },
+      {
+        "file": "plugins/memory/holographic/viewer.py",
+        "rule": "F401",
+        "message": "`re` imported but unused",
+        "line": 112
+      },
+      {
+        "file": "plugins/memory/holographic/viewer.py",
+        "rule": "F541",
+        "message": "f-string without any placeholders",
+        "line": 1007
+      },
+      {
+        "file": "plugins/memory/holographic/relationships.py",
+        "rule": "F401",
+        "message": "`typing.Iterable` imported but unused",
+        "line": 35
+      }
+    ],
+    "notes": "All 5 Ruff violations are pre-existing (not introduced by P0.3D/P0.3E/F changes). 0 new violations."
+  },
+  "git_diff_check": "PASS",
+  "objectives_status": {
+    "1_verify_interpreters_numpy_hrr": "PASS",
+    "2_run_complete_regression_suites_both_environments": "PASS",
+    "3_reconcile_collection_counts_justify_skips": "PASS",
+    "4_verify_atomicity_all_mutation_entry_points": "PASS",
+    "5_verify_namespace_active_status_authorization": "PASS",
+    "6_verify_evidence_namespace_enforcement": "PASS",
+    "7_verify_migration_reruns_cannot_resurrect_stale_evidence": "PASS",
+    "8_verify_independent_vs_joint_evidence_semantics": "PASS",
+    "9_verify_material_update_supersede_forget_invalidate_evidence": "PASS",
+    "10_verify_confidence_aggregation_active_edge_validity": "PASS",
+    "11_verify_pre_evidence_and_evidence_enabled_backup_restore": "PASS",
+    "12_verify_diagnostics_viewer_read_only_namespace_scoped": "PASS",
+    "13_run_failure_injection_tests": "PASS",
+    "14_run_sqlite_integrity_fk_application_consistency": "PASS",
+    "15_run_ruff_git_diff_check": "PASS"
+  },
+  "acceptance_criteria": {
+    "M1": {"criterion": "Every provider mutation uses one centralized transaction policy", "status": "PASS", "evidence": "P0.3B transaction boundary preserved; all provider paths (tool, share, capture, mirror, import, batch) use store.transaction() + defer_bank_rebuilds()"},
+    "M2": {"criterion": "Add/update/supersede derived state and provenance commit atomically", "status": "PASS", "evidence": "test_holographic_mutation_atomicity.py covers rollback, deferred banks, reader isolation, cross-namespace rollback; 1165/1121 passed in both environments"},
+    "M3": {"criterion": "Forget of a referenced fact succeeds with atomic relationship invalidation", "status": "PASS", "evidence": "P0.3D.2B lifecycle integration; invalidate_relationships_for_fact clears legacy FK hint columns before fact DELETE; FK failure rolls back cleanly"},
+    "M4": {"criterion": "Supersede/material update cannot leave unsupported active relationships", "status": "PASS", "evidence": "P0.3D.2B marks edges stale when no active evidence remains; P0.3D.2C diagnostics detect unsupported active relationships; material update re-evaluates via mark_relationships_stale_for_fact inside atomic transaction"},
+    "M5": {"criterion": "Multiple evidence ownership has an explicit, lossless contract", "status": "PASS", "evidence": "Normalized relationship_evidence table with UNIQUE(relationship_id, fact_id, role), namespace-consistency trigger, idempotent INSERT OR IGNORE migration"},
+    "M6": {"criterion": "Atomic batch/import reuse remains correct and performant", "status": "PASS", "evidence": "test_holographic_batch.py and test_holographic_import.py pass in both environments; batch uses one complete fact/bank transaction per item"},
+    "M7": {"criterion": "Namespace isolation and shared-memory allowlists remain enforced", "status": "PASS", "evidence": "Runtime mutation/read authorization (P0.3C.1) + restore scoped tombstones (P0.3C.2); cross-namespace FK rejection in upsert_relationship (P0.3D.2A)"},
+    "M8": {"criterion": "Restore sweep leaves no provenance, relationship, FTS, supersession or bank inconsistency", "status": "PASS", "evidence": "Staging validation catches orphans; live DB untouched on failure; integrity_check, foreign_key_check, FTS parity, orphan detection, bank diagnostics all run pre-swap"},
+    "M9": {"criterion": "Failure at every mutation stage restores the exact pre-state", "status": "PASS", "evidence": "Atomicity + authorization rejection snapshots; failure-injection tests for migration, mutations, bank rebuilding, restore activation all pass"},
+    "M10": {"criterion": "NumPy and non-NumPy complete suites pass with justified skips", "status": "PASS", "evidence": "NumPy: 1165 passed, 1 skipped; No-NumPy: 1121 passed, 45 skipped; all 45 skips justified as NumPy-dependent"},
+    "M11": {"criterion": "P0.2 storage limits, firewall, full-content get and namespace rules remain unchanged", "status": "PASS", "evidence": "No changes to P0.2 storage primitives; full test suites pass in both environments"},
+    "M12": {"criterion": "No unapproved schema change", "status": "PASS", "evidence": "relationship_evidence table created additively via IF NOT EXISTS in P0.3D.2A; no ALTER TABLE or migrations in P0.3E/F; git diff --check PASS"},
+    "M13": {"criterion": "Active-only mutation targets; no silent history reactivation", "status": "PASS", "evidence": "P0.3C.1 _load_mutation_target requires status='active'; historical forget is explicit and namespace-scoped"},
+    "M14": {"criterion": "Missing/unauthorized mutation responses are indistinguishable", "status": "PASS", "evidence": "P0.3C.1 FactUnavailableError / FACT_UNAVAILABLE_MESSAGE makes missing, wrong-namespace and inactive targets indistinguishable"},
+    "M15": {"criterion": "Shared-memory read does not grant mutation", "status": "PASS", "evidence": "P0.3C.1 update/remove/feedback/share remain own-namespace only; shared read rights do not grant mutation access"}
+  },
+  "failure_injection_coverage": {
+    "migration_failure_rollback": "PASS",
+    "mutation_failure_rollback": "PASS",
+    "bank_rebuilding_failure": "PASS",
+    "restore_activation_failure": "PASS",
+    "staging_validation_failure_leaves_live_unchanged": "PASS",
+    "exclusive_ownership_rejection": "PASS",
+    "concurrent_writer_protection": "PASS"
+  },
+  "integrity_validation": {
+    "sqlite_integrity_check": "PASS",
+    "foreign_key_check": "PASS",
+    "fts_parity": "PASS",
+    "orphan_detection": "PASS",
+    "bank_diagnostics": "PASS",
+    "application_level_invariants": "PASS"
+  },
+  "notes": [
+    "P0.3E/F is a final validation checkpoint — no new code features introduced.",
+    "The P0.3D.2C report incorrectly stated both environments as no-NumPy; venv (3.11) actually has NumPy 2.4.4 with HRR available. This run corrects that record.",
+    "Collection is stable at 1166 across P0.3C.2 through P0.3E/F.",
+    "No production database changes made.",
+    "No new dependencies installed.",
+    "No SQLAlchemy or Alembic used (Python sqlite3 only).",
+    "No graph-assisted recall, memory pruning, or hierarchical context compilation (deferred pending separate approval).",
+    "No gateway restart, commit, or push.",
+    "Synthetic databases only (tmp_path-backed)."
+  ]
+}

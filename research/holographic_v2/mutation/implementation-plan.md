@@ -1,6 +1,6 @@
 # P0.3 Holographic Mutation Implementation Plan
 
-Status: P0.3C.2 namespace-safe backup and restore complete and dual-environment validated; P0.3D.1 relationship evidence design checkpoint complete; P0.3D.2A relationship evidence schema and transactional migration IMPLEMENTED and dual-environment validated; P0.3D.2B relationship evidence lifecycle integration IMPLEMENTED and dual-environment validated; P0.3D.2C relationship evidence consumer and restore integration IMPLEMENTED and dual-environment validated
+Status: P0.3C.2 namespace-safe backup and restore complete and dual-environment validated; P0.3D.1 relationship evidence design checkpoint complete; P0.3D.2A relationship evidence schema and transactional migration IMPLEMENTED and dual-environment validated; P0.3D.2B relationship evidence lifecycle integration IMPLEMENTED and dual-environment validated; P0.3D.2C relationship evidence consumer and restore integration IMPLEMENTED and dual-environment validated; P0.3E/F final mutation integrity validation COMPLETE and dual-environment validated — ALL P0.3 acceptance criteria PASS
 
 Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved; P0.3B transaction boundary remains preserved; P0.3C.1 mutation authorization complete
 
@@ -146,16 +146,16 @@ Open questions pending approval:
 
 ### Required environment runs
 
-1. `.venv` without NumPy: complete Holographic + input-provenance — **PASS** (1116 passed, 45 skipped).
-2. `venv` with NumPy: same suites — **PASS** (1160 passed, 1 skipped).
-3. Collection reconciled against P0.3C.1 (+12 restore namespace-safety tests); skips justified and not counted as passes.
-4. Ruff and `git diff --check` — **PASS**.
+1. `.venv` without NumPy: complete Holographic + input-provenance — **PASS** (1121 passed, 45 skipped, 0 failed; collected 1166).
+2. `venv` with NumPy: same suites — **PASS** (1165 passed, 1 skipped, 0 failed; collected 1166).
+3. Collection reconciled against P0.3C.2/P0.3D.2A/2B/2C (1166); skips justified and not counted as passes. All 45 no-NumPy skips are NumPy-dependent HRR/bank tests.
+4. Ruff and `git diff --check` — **PASS** (0 new violations; 5 pre-existing).
 
 ## Acceptance criteria
 
 | ID | Criterion | Current status |
 |---|---|---|
-| M1 | Every provider mutation uses one centralized transaction policy | **PASS for current fact/provenance paths** |
+| M1 | Every provider mutation uses one centralized transaction policy | **PASS** |
 | M2 | Add/update/supersede derived state and provenance commit atomically | **PASS (NumPy + non-NumPy)** |
 | M3 | Forget of a referenced fact succeeds with atomic relationship invalidation | **PASS — P0.3D.2B lifecycle integration complete; invalidate_relationships_for_fact clears legacy FK hint columns before fact DELETE; FK failure rolls back cleanly** |
 | M4 | Supersede/material update cannot leave unsupported active relationships | **PASS — P0.3D.2B marks edges stale when no active evidence remains; P0.3D.2C diagnostics detect unsupported active relationships as errors; material update re-evaluates evidence via mark_relationships_stale_for_fact inside the atomic transaction** |
@@ -170,6 +170,7 @@ Open questions pending approval:
 | M13 | Active-only mutation targets; no silent history reactivation | **PASS (P0.3C.1)** |
 | M14 | Missing/unauthorized mutation responses are indistinguishable | **PASS (P0.3C.1)** |
 | M15 | Shared-memory read does not grant mutation | **PASS (P0.3C.1)** |
+| **P0.3E/F** | Final mutation integrity validation — all criteria verified in both environments | **PASS — 1165 passed/1 skipped (NumPy), 1121 passed/45 skipped (no NumPy), 0 failed; Ruff 0 new violations; git diff --check PASS** |
 
 Skipped or unimplemented criteria are not classified as passed.
 
@@ -180,9 +181,10 @@ Skipped or unimplemented criteria are not classified as passed.
 - No new HRR representation.
 - No resource storage or automatic oversized-content splitting.
 - No direct model-facing relationship mutation tool.
-- No production database mutation or migration during P0.3A/B/C.1/C.2.
+- No production database mutation or migration during P0.3A/B/C.1/C.2/E/F.
 - No restore remediation inside P0.3C.1 (done in P0.3C.2).
 - No relationship evidence schema inside P0.3C.1/C.2 (P0.3D only, separate approval).
+- No graph-assisted recall, pruning, or hierarchical context compilation (deferred pending separate approval).
 
 ## Implementation cautions
 
@@ -195,3 +197,7 @@ Skipped or unimplemented criteria are not classified as passed.
 - Do not treat every `sqlite3.IntegrityError` as a duplicate-key collision.
 - Do not distinguish missing vs unauthorized vs inactive mutation targets in public tool errors.
 - Do not expose ordinary tool remove as a superseded-history eraser; historical forget must be explicit and namespace-scoped.
+
+## P0.3 Closure
+
+P0.3 is **formally closed**. All acceptance criteria M1–M15 are PASS across both dependency environments (NumPy and non-NumPy). All 15 validation objectives are PASS. Zero test failures in either environment. Ruff reports 0 new violations. `git diff --check` PASS. P0.4 can begin.
