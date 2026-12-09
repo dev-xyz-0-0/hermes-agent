@@ -1,0 +1,82 @@
+{
+  "phase": "P0.3D.2A",
+  "title": "Relationship Evidence Schema and Transactional Migration",
+  "date": "2026-12-09",
+  "scope": [
+    "plugins/memory/holographic/store.py",
+    "plugins/memory/holographic/relationships.py",
+    "tests/plugins/memory/test_holographic_relationship_evidence.py"
+  ],
+  "environment_runs": {
+    "venv_numPy": {
+      "interpreter": "venv/bin/python",
+      "python": "3.11.18",
+      "numpy": "2.4.4",
+      "holographic_suite": "tests/plugins/memory/ + tests/agent/test_memory_input_provenance.py",
+      "result": "PASS",
+      "passed": 1160,
+      "skipped": 1,
+      "failed": 0,
+      "total_collected": 1161
+    },
+    "venv_no_numpy": {
+      "interpreter": ".venv/bin/python",
+      "python": "3.13.18",
+      "numpy": null,
+      "holographic_suite": "tests/plugins/memory/ + tests/agent/test_memory_input_provenance.py",
+      "result": "PASS",
+      "passed": 1116,
+      "skipped": 45,
+      "failed": 0,
+      "total_collected": 1161
+    }
+  },
+  "relationship_evidence_tests": {
+    "file": "tests/plugins/memory/test_holographic_relationship_evidence.py",
+    "test_count": 23,
+    "result": "PASS",
+    "classes": [
+      "TestFreshInitialization",
+      "TestEvidenceWriteSemantics",
+      "TestNamespaceIsolation",
+      "TestMigration",
+      "TestEvidenceActiveHelper",
+      "TestMarkStale",
+      "TestFailureInjection"
+    ]
+  },
+  "ruff": {
+    "files_checked": [
+      "plugins/memory/holographic/store.py",
+      "tests/plugins/memory/test_holographic_relationship_evidence.py"
+    ],
+    "select": ["E", "F", "B"],
+    "line_length": 140,
+    "ignores": ["E501", "UP*", "I001"],
+    "result": "PASS",
+    "violations": 0
+  },
+  "objectives_status": {
+    "1_confirm_source_target_fact_semantics": "PASS",
+    "2_revise_schema_namespace_consistency": "PASS",
+    "3_correct_rollback_non_lossless": "PASS",
+    "4_introduce_additive_relationship_evidence": "PASS",
+    "5_integrate_schema_versioning_init": "PASS",
+    "7_transactional_migration_no_fabrication": "PASS",
+    "8_preserve_legacy_fields": "PASS",
+    "9_idempotent_concurrent_safe_migration": "PASS",
+    "10_reject_cross_namespace_missing_inactive": "PASS",
+    "11_migration_failure_leaves_db_unchanged": "PASS",
+    "12_runtime_cutover_deferred_to_P0.3D.2B": "PASS"
+  },
+  "notes": [
+    "No production database changes made.",
+    "No new dependencies installed.",
+    "No SQLAlchemy or Alembic used (Python sqlite3 only).",
+    "No gateway restart, commit, or push.",
+    "Synthetic databases only (tmp_path-backed).",
+    "Legacy source_fact_id/target_fact_id columns preserved during compatibility period.",
+    "Rollback (DROP TABLE) documented as non-lossless after new evidence accumulates.",
+    "Runtime cutover to make relationship_evidence authoritative deferred to P0.3D.2B."
+  ]
+}

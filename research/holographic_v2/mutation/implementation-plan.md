@@ -1,6 +1,6 @@
 # P0.3 Holographic Mutation Implementation Plan
 
-Status: P0.3C.2 namespace-safe backup and restore complete and dual-environment validated; P0.3D.1 relationship evidence design checkpoint complete (design only; implementation pending separate approval)
+Status: P0.3C.2 namespace-safe backup and restore complete and dual-environment validated; P0.3D.1 relationship evidence design checkpoint complete; P0.3D.2A relationship evidence schema and transactional migration IMPLEMENTED and dual-environment validated (P0.3D.2B graph-assisted recall deferred pending separate approval)
 
 Prerequisite: P0.2A–P0.2F storage reliability checkpoint remains preserved; P0.3B transaction boundary remains preserved; P0.3C.1 mutation authorization complete
 
@@ -89,33 +89,47 @@ No production migration is required.
 
 ### P0.3D — Multi-fact relationship evidence decision
 
-Status: P0.3D.1 design checkpoint COMPLETE (design only, no implementation).
-Goal: decide whether exclusive evidence is sufficient or normalized evidence is required.
+Status: P0.3D.1 design checkpoint COMPLETE (design only). P0.3D.2A IMPLEMENTED and dual-environment validated.
+Goal: normalized relationship_evidence table with transactional migration, namespace enforcement, and idempotent forward migration.
 
 P0.3D.1 decision: normalized relationship_evidence table approved over single-evidence. See research/holographic_v2/mutation/P0.3D.1-evidence-design.md and P0.3D.1-schema-proposal.sql.
-Completed:
-1. Defined confidence/strength aggregation (MAX over active evidence) and evidence
-   provenance semantics (each evidence row records fact_id, role, confidence,
-   created_at; no historical evidence fabricated).
-2. Designed an additive relationship_evidence table migration with rollback
-   compatibility: forward migration carries existing source_fact_id/target_fact_id
-   values forward (nothing fabricated); rollback is DROP TABLE (columns never
-   touched, zero loss).
-3. Kept namespace equality mandatory between edge and evidence facts.
-4. Did NOT overload source_fact_id/target_fact_id with comma lists or JSON.
+
+P0.3D.2A implementation completed:
+1. relationship_evidence table created additively (IF NOT EXISTS) with 3 indexes
+   and a namespace-consistency BEFORE INSERT trigger in
+   MemoryStore._migrate_entity_relationships().
+2. Forward migration carries existing source_fact_id/target_fact_id values
+   forward via JOIN facts (same namespace), fabricating nothing for NULL or
+   cross-namespace/dangling references. Idempotent via UNIQUE(...) + INSERT OR IGNORE.
+3. upsert_relationship() pre-validates cross-namespace/missing fact refs before
+   any write; writes evidence idempotently via _write_relationship_evidence();
+   captures relationship_id in both insert and update paths.
+4. invalidate_relationships_for_fact() deletes evidence rows, clears legacy
+   source_fact_id/target_fact_id FK columns, hard-deletes zero-evidence edges.
+5. mark_relationships_stale_for_fact() evaluates active evidence count per edge;
+   marks edge stale when zero active evidence remains; returns count.
+6. evidence_active_for_relationship(relationship_id, namespace) helper added.
+7. Legacy source_fact_id/target_fact_id columns preserved untouched during
+   compatibility period; application logic (not the legacy columns) is authoritative.
 
 Deliverables:
 - research/holographic_v2/mutation/P0.3D.1-evidence-design.md
-- research/holographic_v2/mutation/P0.3D.1-schema-proposal.sql
+- research/holographic_v2/mutation/P0.3D.1-schema-proposal.sql (updated: trigger + rollback non-lossless note)
+- research/holographic_v2/mutation/P0.3D.2A-migration-report.md (NEW)
+- research/holographic_v2/mutation/P0.3D.2A-validation-results.json (NEW)
+- tests/plugins/memory/test_holographic_relationship_evidence.py (23 tests)
 
-This is a design checkpoint. No schema migration, no production relationship
-change, no graph-assisted recall is implemented or executed here. Separate
-approval is required before P0.3D.2 implementation. It is not part of P0.3A/B/C/C.1.
+P0.3D.2A validated:
+- venv (NumPy 2.4.4): complete Holographic + input-provenance suites PASS
+- .venv (no NumPy): complete Holographic + input-provenance suites PASS
+- Ruff clean on store.py and test file
+
+This is not part of P0.3A/B/C/C.1/C.2. Graph-assisted recall (P0.3D.2B),
+memory pruning, and hierarchical context compilation remain deferred pending
+separate approval.
 
 Open questions pending approval:
-- Whether normalized relationship_evidence is approved over single-evidence.
-- Aggregation function (MAX vs weighted average) — MAX proposed; deferable.
-- Whether source_fact_id/target_fact_id remain populated on new writes.
+- Whether source_fact_id/target_fact_id remain populated on new writes long-term.
 - Whether edge status is computed on the fly via join or stored and maintained.
 
 ## Test implementation status
@@ -127,13 +141,13 @@ Open questions pending approval:
 
 ### Focused suites retained
 
-- `test_holographic_relationships.py`, `test_holographic_batch.py`, `test_holographic_storage_policy.py`, `test_holographic_restore_maintenance.py`, `test_holographic_reliability_stage4.py`
+- `test_holographic_relationships.py`, `test_holographic_batch.py`, `test_holographic_relationship_evidence.py`, `test_holographic_storage_policy.py`, `test_holographic_restore_maintenance.py`, `test_holographic_reliability_stage4.py`
 - `tests/agent/test_memory_input_provenance.py`
 
 ### Required environment runs
 
-1. `.venv` without NumPy: complete Holographic + input-provenance — **PASS** (1046 passed, 45 skipped).
-2. `venv` with NumPy: same suites — **PASS** (1090 passed, 1 skipped).
+1. `.venv` without NumPy: complete Holographic + input-provenance — **PASS** (1116 passed, 45 skipped).
+2. `venv` with NumPy: same suites — **PASS** (1160 passed, 1 skipped).
 3. Collection reconciled against P0.3C.1 (+12 restore namespace-safety tests); skips justified and not counted as passes.
 4. Ruff and `git diff --check` — **PASS**.
 
@@ -145,7 +159,7 @@ Open questions pending approval:
 | M2 | Add/update/supersede derived state and provenance commit atomically | **PASS (NumPy + non-NumPy)** |
 | M3 | Forget of a referenced fact succeeds with atomic relationship invalidation | **FAIL — lifecycle integration not done; FK failure still rolls back cleanly; ordinary remove now requires active target** |
 | M4 | Supersede/material update cannot leave unsupported active relationships | **FAIL — lifecycle integration remains outstanding** |
-| M5 | Multiple evidence ownership has an explicit, lossless contract | **DESIGN-COMPLETE — pending implementation** |
+| M5 | Multiple evidence ownership has an explicit, lossless contract | **PASS — normalized relationship_evidence implemented, dual-environment validated** |
 | M6 | Atomic batch/import reuse remains correct and performant | **PASS (NumPy + non-NumPy)** |
 | M7 | Namespace isolation and shared-memory allowlists remain enforced | **PASS (runtime mutation/read authorization + restore scoped tombstones)** |
 | M8 | Restore sweep leaves no provenance, relationship, FTS, supersession or bank inconsistency | **PASS — staging validation catches orphans; live DB untouched on failure** |

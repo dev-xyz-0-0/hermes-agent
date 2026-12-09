@@ -707,7 +707,85 @@ class MemoryStore:
         except sqlite3.OperationalError:
             self._conn.rollback()
 
+        # --- relationship_evidence (P0.3D.2A): additive, namespace-scoped evidence ---
+        # One row per (relationship, fact, role): a fact's support for one side of
+        # a namespaced edge. Created idempotently here (entity_relationships is
+        # guaranteed to have its `namespace` column by now) so fresh and legacy
+        # databases alike get it; older code never queries the table.
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS relationship_evidence (
+                evidence_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+                relationship_id INTEGER NOT NULL
+                    REFERENCES entity_relationships(relationship_id) ON DELETE CASCADE,
+                fact_id        INTEGER NOT NULL
+                    REFERENCES facts(fact_id) ON DELETE CASCADE,
+                role           TEXT NOT NULL CHECK (role IN ('source', 'target')),
+                namespace      TEXT NOT NULL DEFAULT '',
+                confidence     REAL DEFAULT 1.0,
+                created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (relationship_id, fact_id, role)
+            )
+            """
+        )
+        self._conn.execute("CREATE INDEX IF NOT EXISTS idx_relationship_evidence_relationship ON relationship_evidence(relationship_id)")
+        self._conn.execute("CREATE INDEX IF NOT EXISTS idx_relationship_evidence_fact ON relationship_evidence(fact_id)")
+        self._conn.execute("CREATE INDEX IF NOT EXISTS idx_relationship_evidence_namespace ON relationship_evidence(namespace)")
+        # Database-level namespace consistency (P0.3D.2A objective 2): an
+        # evidence row's namespace must match both its relationship's namespace
+        # and its fact's namespace. SQLite CHECK constraints cannot do
+        # subqueries, so this is enforced with a trigger, backed by
+        # application-level validation in upsert_relationship.
+        self._conn.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS relationship_evidence_namespace_consistent
+            BEFORE INSERT ON relationship_evidence
+            BEGIN
+                SELECT CASE
+                    WHEN NEW.namespace <> COALESCE((
+                        SELECT er.namespace FROM entity_relationships er
+                        WHERE er.relationship_id = NEW.relationship_id
+                    ), '')
+                         OR NEW.namespace <> COALESCE((
+                        SELECT f.namespace FROM facts f
+                        WHERE f.fact_id = NEW.fact_id
+                    ), '')
+                    THEN RAISE(ABORT, 'relationship_evidence.namespace must match entity_relationships.namespace and facts.namespace')
+                END;
+            END
+            """
+        )
+        self._conn.commit()
+
+        # --- Forward migration: carry existing source_fact_id/target_fact_id ---
+        # evidence forward, fabricating nothing. Only non-NULL fact references
+        # whose fact lives in the same namespace as the edge are carried; a
+        # cross-namespace or dangling reference is skipped rather than invented.
+        # Idempotent via UNIQUE(relationship_id, fact_id, role) (INSERT OR IGNORE).
+        self._conn.execute(
+            """
+            INSERT OR IGNORE INTO relationship_evidence
+                (relationship_id, fact_id, role, namespace, confidence, created_at)
+            SELECT er.relationship_id, er.source_fact_id, 'source', er.namespace, 1.0, er.created_at
+            FROM entity_relationships er
+            JOIN facts f ON f.fact_id = er.source_fact_id AND f.namespace = er.namespace
+            WHERE er.source_fact_id IS NOT NULL
+            """
+        )
+        self._conn.execute(
+            """
+            INSERT OR IGNORE INTO relationship_evidence
+                (relationship_id, fact_id, role, namespace, confidence, created_at)
+            SELECT er.relationship_id, er.target_fact_id, 'target', er.namespace, 1.0, er.created_at
+            FROM entity_relationships er
+            JOIN facts f ON f.fact_id = er.target_fact_id AND f.namespace = er.namespace
+            WHERE er.target_fact_id IS NOT NULL
+            """
+        )
+        self._conn.commit()
+
     # DDL for the three rebuilt tables, issued as individual `.execute()`
+    # (P0.3D.2A relationship_evidence is created in _migrate_entity_relationships above).
     # calls (NEVER via `executescript()`) inside `_migrate_drop_global_
     # content_unique`. `executescript()` forces an implicit COMMIT of any
     # pending transaction before it runs — which would silently commit the
@@ -1834,6 +1912,21 @@ class MemoryStore:
         strength = _clamp_trust(strength)
         confidence = _clamp_trust(confidence)
         namespace = namespace or ""
+        # P0.3D.2A: reject cross-namespace evidence references before any write.
+        # An evidence fact must live in the same namespace as the edge it supports.
+        for fact_id, role in ((source_fact_id, "source"), (target_fact_id, "target")):
+            if fact_id is None:
+                continue
+            row = self._conn.execute(
+                "SELECT namespace FROM facts WHERE fact_id = ?", (fact_id,)
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"{role}_fact_id {fact_id} does not exist")
+            if (row["namespace"] or "") != namespace:
+                raise ValueError(
+                    f"{role}_fact_id {fact_id} belongs to namespace {row['namespace']!r}, "
+                    f"but the edge is in namespace {namespace!r}"
+                )
         with self._lock:
             try:
                 cur = self._conn.execute(
@@ -1847,7 +1940,7 @@ class MemoryStore:
                      strength, confidence, extraction_method, source_fact_id, target_fact_id),
                 )
                 self._maybe_commit()
-                return int(cur.lastrowid)  # type: ignore[return-value]
+                relationship_id = int(cur.lastrowid)  # type: ignore[return-value]
             except sqlite3.IntegrityError:
                 self._conn.execute(
                     """
@@ -1867,7 +1960,50 @@ class MemoryStore:
                     "AND source_entity_id = ? AND target_entity_id = ? AND relationship_type = ?",
                     (namespace, source_entity_id, target_entity_id, relationship_type),
                 ).fetchone()
-                return int(row["relationship_id"])
+                relationship_id = int(row["relationship_id"])
+            # P0.3D.2A: record the supporting facts as evidence, idempotently.
+            # Re-recording the same (edge, fact, role) is a no-op; pre-existing
+            # evidence for other facts is never removed by an upsert.
+            self._write_relationship_evidence(
+                relationship_id, namespace, confidence,
+                source_fact_id=source_fact_id, target_fact_id=target_fact_id,
+            )
+            self._maybe_commit()
+            return relationship_id
+
+    def _write_relationship_evidence(
+        self,
+        relationship_id: int,
+        namespace: str,
+        confidence: float,
+        *,
+        source_fact_id: "int | None" = None,
+        target_fact_id: "int | None" = None,
+    ) -> None:
+        """Record supporting-fact evidence for an edge (P0.3D.2A).
+
+        Inserts one row per supplied (fact, role) pair. Idempotent via
+        UNIQUE(relationship_id, fact_id, role): re-recording the same evidence
+        is a no-op and never removes pre-existing evidence for other facts.
+        Namespace consistency is enforced by the
+        `relationship_evidence_namespace_consistent` trigger; callers must
+        supply a namespace matching both the edge and each fact.
+        """
+        rows = []
+        if source_fact_id is not None:
+            rows.append((relationship_id, source_fact_id, "source", namespace, confidence))
+        if target_fact_id is not None:
+            rows.append((relationship_id, target_fact_id, "target", namespace, confidence))
+        if not rows:
+            return
+        self._conn.executemany(
+            """
+            INSERT OR IGNORE INTO relationship_evidence
+                (relationship_id, fact_id, role, namespace, confidence, created_at)
+            VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            """,
+            rows,
+        )
 
     def remove_relationship(
         self, source_entity_id: int, target_entity_id: int, relationship_type: str, namespace: str = "",
@@ -1965,18 +2101,63 @@ class MemoryStore:
         """
         with self._lock:
             if namespace is not None:
-                cur = self._conn.execute(
-                    "DELETE FROM entity_relationships WHERE (source_fact_id = ? OR target_fact_id = ?) "
-                    "AND namespace = ?",
-                    (fact_id, fact_id, namespace),
+                affected = self._conn.execute(
+                    "SELECT relationship_id FROM relationship_evidence "
+                    "WHERE fact_id = ? AND namespace = ?",
+                    (fact_id, namespace),
+                ).fetchall()
+                self._conn.execute(
+                    "DELETE FROM relationship_evidence WHERE fact_id = ? AND namespace = ?",
+                    (fact_id, namespace),
                 )
             else:
-                cur = self._conn.execute(
-                    "DELETE FROM entity_relationships WHERE source_fact_id = ? OR target_fact_id = ?",
-                    (fact_id, fact_id),
+                affected = self._conn.execute(
+                    "SELECT relationship_id FROM relationship_evidence WHERE fact_id = ?",
+                    (fact_id,),
+                ).fetchall()
+                self._conn.execute(
+                    "DELETE FROM relationship_evidence WHERE fact_id = ?", (fact_id,)
                 )
+            # Clear legacy source_fact_id/target_fact_id FK references to the
+            # forgotten fact so remove_fact() can delete the fact row without
+            # a foreign-key violation. Edges with other surviving evidence
+            # keep their edge row; only the legacy hint column is cleared.
+            if namespace is not None:
+                self._conn.execute(
+                    "UPDATE entity_relationships SET source_fact_id = NULL WHERE source_fact_id = ? AND namespace = ?",
+                    (fact_id, namespace),
+                )
+                self._conn.execute(
+                    "UPDATE entity_relationships SET target_fact_id = NULL WHERE target_fact_id = ? AND namespace = ?",
+                    (fact_id, namespace),
+                )
+            else:
+                self._conn.execute(
+                    "UPDATE entity_relationships SET source_fact_id = NULL WHERE source_fact_id = ?",
+                    (fact_id,),
+                )
+                self._conn.execute(
+                    "UPDATE entity_relationships SET target_fact_id = NULL WHERE target_fact_id = ?",
+                    (fact_id,),
+                )
+            # Forgetting is irreversible: an edge that had evidence for the
+            # forgotten fact and now has zero evidence left is hard-deleted.
+            # Edges with other surviving evidence stay (re-evaluated by the
+            # caller via mark_relationships_stale_for_fact if appropriate).
+            deleted_edges = 0
+            for row in affected:
+                rid = row["relationship_id"]
+                remaining = self._conn.execute(
+                    "SELECT COUNT(*) FROM relationship_evidence WHERE relationship_id = ?",
+                    (rid,),
+                ).fetchone()[0]
+                if remaining == 0:
+                    cur = self._conn.execute(
+                        "DELETE FROM entity_relationships WHERE relationship_id = ?", (rid,)
+                    )
+                    deleted_edges += cur.rowcount
             self._maybe_commit()
-            return cur.rowcount
+            return deleted_edges
 
     def mark_relationships_stale_for_fact(self, fact_id: int, namespace: str | None = None) -> int:
         """Mark active relationships derived from ``fact_id`` as 'stale'.
@@ -1991,19 +2172,57 @@ class MemoryStore:
         """
         with self._lock:
             if namespace is not None:
-                cur = self._conn.execute(
-                    "UPDATE entity_relationships SET status = 'stale', updated_at = CURRENT_TIMESTAMP "
-                    "WHERE (source_fact_id = ? OR target_fact_id = ?) AND namespace = ? AND status = 'active'",
-                    (fact_id, fact_id, namespace),
-                )
+                affected = self._conn.execute(
+                    "SELECT relationship_id FROM relationship_evidence "
+                    "WHERE fact_id = ? AND namespace = ?",
+                    (fact_id, namespace),
+                ).fetchall()
             else:
-                cur = self._conn.execute(
-                    "UPDATE entity_relationships SET status = 'stale', updated_at = CURRENT_TIMESTAMP "
-                    "WHERE (source_fact_id = ? OR target_fact_id = ?) AND status = 'active'",
-                    (fact_id, fact_id),
-                )
+                affected = self._conn.execute(
+                    "SELECT relationship_id FROM relationship_evidence WHERE fact_id = ?",
+                    (fact_id,),
+                ).fetchall()
+            marked = 0
+            for row in affected:
+                rid = row["relationship_id"]
+                edge_row = self._conn.execute(
+                    "SELECT namespace FROM entity_relationships WHERE relationship_id = ?",
+                    (rid,),
+                ).fetchone()
+                if edge_row is None:
+                    continue
+                edge_ns = edge_row["namespace"] or ""
+                active_evidence = self._conn.execute(
+                    "SELECT COUNT(*) FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE re.relationship_id = ? AND re.namespace = ? AND f.status = 'active'",
+                    (rid, edge_ns),
+                ).fetchone()[0]
+                if active_evidence == 0:
+                    cur = self._conn.execute(
+                        "UPDATE entity_relationships SET status = 'stale', updated_at = CURRENT_TIMESTAMP WHERE relationship_id = ?",
+                        (rid,),
+                    )
+                    marked += cur.rowcount
             self._maybe_commit()
-            return cur.rowcount
+            return marked
+
+    def evidence_active_for_relationship(self, relationship_id: int, namespace: str) -> bool:
+        """Return True if relationship_id has at least one active evidence fact.
+
+        An edge is considered supported (and therefore eligible for
+        status='active') only when at least one row in relationship_evidence
+        references a fact whose status = 'active'. This is the read-side
+        half of the P0.3D.2A evidence model.
+
+        Namespace-scoped: only evidence rows in namespace are considered,
+        so one namespace cannot activate or deactivate another namespace's
+        edge by guessing a relationship_id.
+        """
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT COUNT(*) FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE re.relationship_id = ? AND re.namespace = ? AND f.status = 'active'",
+                (relationship_id, namespace or ""),
+            ).fetchone()
+            return int(row[0]) > 0
 
     # ------------------------------------------------------------------
     # Retrieval telemetry (Phase 8 — raw storage primitives; see

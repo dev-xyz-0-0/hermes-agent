@@ -54,6 +54,27 @@ CREATE INDEX IF NOT EXISTS idx_relationship_evidence_fact
 CREATE INDEX IF NOT EXISTS idx_relationship_evidence_namespace
     ON relationship_evidence(namespace);
 
+-- Database-level namespace consistency: an evidence row's namespace must match
+-- both its relationship's namespace and its fact's namespace. SQLite CHECK
+-- constraints cannot do subqueries, so this is enforced with a BEFORE INSERT
+-- trigger, backed by application-level validation in upsert_relationship.
+-- The trigger raises ABORT on any cross-namespace insert.
+CREATE TRIGGER IF NOT EXISTS relationship_evidence_namespace_consistent
+BEFORE INSERT ON relationship_evidence
+BEGIN
+    SELECT CASE
+        WHEN NEW.namespace <> COALESCE((
+            SELECT er.namespace FROM entity_relationships er
+            WHERE er.relationship_id = NEW.relationship_id
+        ), '')
+         OR NEW.namespace <> COALESCE((
+            SELECT f.namespace FROM facts f
+            WHERE f.fact_id = NEW.fact_id
+        ), '')
+        THEN RAISE(ABORT, 'relationship_evidence.namespace must match entity_relationships.namespace and facts.namespace')
+    END;
+END;
+
 -- ===========================================================================
 -- 2. FORWARD MIGRATION: carry existing evidence forward, fabricate nothing
 -- ===========================================================================
@@ -75,6 +96,7 @@ SELECT
     1.0,
     er.created_at
 FROM entity_relationships er
+JOIN facts f ON f.fact_id = er.source_fact_id AND f.namespace = er.namespace
 WHERE er.source_fact_id IS NOT NULL;
 
 INSERT OR IGNORE INTO relationship_evidence
@@ -87,14 +109,23 @@ SELECT
     1.0,
     er.created_at
 FROM entity_relationships er
+JOIN facts f ON f.fact_id = er.target_fact_id AND f.namespace = er.namespace
 WHERE er.target_fact_id IS NOT NULL;
 
 -- ===========================================================================
 -- 3. ROLLBACK: fully reversible (additive table only)
 -- ===========================================================================
 --
--- Returns the system to single-evidence behavior with zero data loss, because
--- `source_fact_id`/`target_fact_id` columns were never modified or removed.
+-- Returns the system to single-evidence behavior ONLY if no new evidence has
+-- been accumulated since the forward migration ran. source_fact_id/
+-- target_fact_id columns on entity_relationships were never modified or
+-- removed, so evidence carried forward by the migration can be dropped without
+-- losing what the migration itself copied. HOWEVER: any NEW evidence rows
+-- inserted after migration (via upsert_relationship) exist ONLY in
+-- relationship_evidence and have no counterpart in the legacy columns. Dropping
+-- the table after new evidence accumulates is NOT lossless -- those rows would
+-- be permanently lost. Rollback is therefore safe only before the cutover
+-- point, or when the operator accepts loss of post-migration evidence.
 
 -- DROP TABLE relationship_evidence;
 -- DROP INDEX IF EXISTS idx_relationship_evidence_relationship;
