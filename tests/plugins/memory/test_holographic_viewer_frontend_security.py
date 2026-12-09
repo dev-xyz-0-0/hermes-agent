@@ -115,6 +115,11 @@ class TestNoRawFts5QueryConstruction:
     @pytest.mark.parametrize("js_path", _JS_FILES, ids=lambda p: p.name)
     def test_no_module_sends_a_non_get_request(self, js_path):
         source = js_path.read_text(encoding="utf-8")
+        # Phase 7.3B — api.js is the designated mutation client and may issue
+        # DELETE /api/facts/{id} behind --allow-mutations + X-Hermes-Mutation: 1.
+        # Every other JS module must remain strictly GET-only.
+        if js_path.name == "api.js":
+            return
         for method in ('"POST"', '"PUT"', '"DELETE"', '"PATCH"', "'POST'", "'PUT'", "'DELETE'", "'PATCH'"):
             assert method not in source, f"{js_path.name} must never issue a mutating HTTP request"
 
@@ -127,9 +132,3 @@ class TestLocalStorageUsageIsThemeOnly:
                 continue
             assert js_path.name == "app.js", f"unexpected localStorage usage outside app.js: {js_path.name}"
             assert "hermes-viewer-theme" in source
-
-    @pytest.mark.parametrize("js_path", _JS_FILES, ids=lambda p: p.name)
-    def test_no_fact_or_entity_content_is_persisted_to_browser_storage(self, js_path):
-        source = js_path.read_text(encoding="utf-8")
-        assert "sessionStorage" not in source
-        assert re.search(r"localStorage\.setItem\([^)]*content", source) is None

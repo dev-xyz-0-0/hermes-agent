@@ -7,6 +7,7 @@ import { el, clearChildren, truncate, formatScore, openFactModal } from "./utils
 
 const state = { ns: null, offset: 0, limit: 25, category: "" };
 let currentAbort = null;
+const allowMutations = typeof window !== "undefined" && window.HERMES_VIEWER_ALLOW_MUTATIONS === true;
 
 export function resetFactsState(ns) {
   state.ns = ns;
@@ -48,19 +49,47 @@ export async function loadFacts({ signal } = {}) {
 function renderFactsTable(facts) {
   const tbody = document.getElementById("factsBody");
   clearChildren(tbody);
+
+  // Phase 7.3B — add the Action column header when mutation mode is on.
+  if (allowMutations) {
+    const table = tbody.closest("table");
+    const headerRow = table.querySelector("thead tr");
+    if (headerRow && !headerRow.querySelector("th.action-col")) {
+      headerRow.appendChild(el("th", { className: "action-col", text: "Action" }));
+    }
+  }
+
   if (!facts.length) {
-    tbody.appendChild(el("tr", {}, [el("td", { colspan: "6", className: "empty", text: "No facts match this filter." })]));
+    const colspan = allowMutations ? "7" : "6";
+    tbody.appendChild(el("tr", {}, [el("td", { colspan: String(colspan), className: "empty", text: "No facts match this filter." })]));
     return;
   }
   for (const fact of facts) {
-    const row = el("tr", {}, [
+    const cells = [
       el("td", { text: String(fact.fact_id) }),
       el("td", { text: truncate(fact.content, 120) }),
       el("td", { text: fact.category || "" }),
       el("td", { text: fact.status || "" }),
       el("td", { text: formatScore(fact.trust_score) }),
       el("td", { text: (fact.created_at || "").slice(0, 10) }),
-    ]);
+    ];
+    if (allowMutations) {
+      const action = el("td", {}, []);
+      const trash = el("button", {
+        type: "button",
+        title: `Remove fact #${fact.fact_id}`,
+        "aria-label": `Remove fact #${fact.fact_id}`,
+        text: "🗑️",
+      });
+      trash.className = "fact-trash";
+      trash.addEventListener("click", (event) => {
+        event.stopPropagation();
+        removeFact(fact);
+      });
+      action.appendChild(trash);
+      cells.push(action);
+    }
+    const row = el("tr", {}, cells);
     row.addEventListener("click", () => openFactModal(fact));
     tbody.appendChild(row);
   }
@@ -99,4 +128,25 @@ export function setFactCategory(category) {
   state.category = category;
   state.offset = 0;
   return loadFacts();
+}
+
+// ---------------------------------------------------------------------------
+// Phase 7.3B — fact removal (only when --allow-mutations is enabled)
+// ---------------------------------------------------------------------------
+
+async function removeFact(fact) {
+  if (!allowMutations) return;
+  if (!confirm(`Remove fact #${fact.fact_id}?\n\n${truncate(fact.content || "(empty)", 200)}`)) return;
+
+  try {
+    await api.removeFact(state.ns, fact.fact_id);
+    // Refresh the current page of facts and the dashboard stats.
+    await loadFacts();
+    const event = new CustomEvent("hermes-viewer:fact-removed", {
+      detail: { namespace: state.ns, fact_id: fact.fact_id },
+    });
+    window.dispatchEvent(event);
+  } catch (err) {
+    alert(`Failed to remove fact #${fact.fact_id}: ${err && err.message ? err.message : err}`);
+  }
 }

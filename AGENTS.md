@@ -510,7 +510,9 @@ python -m pytest tests/tools/ -q                 # Tool-level tests
 python -m pytest tests/hermes_cli/test_api_key_providers.py -q                 # Tool-level tests
 
 python -m pytest tests/agent/test_auxiliary_client.py -q                 # Tool-level tests
-
+.venv/bin/python -m pytest \
+  tests/plugins/memory/test_holographic_viewer*.py \
+  tests/plugins/memory/test_holographic_mutation*.py -q
 
 ```
 

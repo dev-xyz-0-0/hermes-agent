@@ -79,6 +79,24 @@ th { text-align: left; padding: 8px 10px; background: var(--surface); border-bot
 td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
 tr:hover td { background: var(--hover); cursor: pointer; }
 
+/* Phase 7.3B — removal controls (only visible when --allow-mutations is on). */
+.fact-trash {
+  padding: 2px 6px;
+  font-size: 12px;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 4px;
+  line-height: 1;
+}
+.fact-trash:hover {
+  border-color: var(--red);
+  color: var(--red);
+  background: rgba(248, 81, 73, 0.08);
+}
+th.action-col, td.action-col { width: 60px; text-align: center; }
+
 .pagination { display: flex; justify-content: center; gap: 10px; padding: 10px; align-items: center; }
 .pagination .page-info { color: var(--muted); font-size: 12px; }
 

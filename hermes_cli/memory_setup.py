@@ -1081,9 +1081,16 @@ def cmd_viewer(args) -> None:
     host = getattr(args, "host", None) or "127.0.0.1"
     port = int(getattr(args, "port", 8787) or 8787)
     show_raw_identity = bool(getattr(args, "show_raw_identity", False))
+    allow_mutations = bool(getattr(args, "allow_mutations", False))
 
     try:
-        server = _viewer.create_server(db_path, host=host, port=port, show_raw_identity=show_raw_identity)
+        server = _viewer.create_server(
+            db_path,
+            host=host,
+            port=port,
+            show_raw_identity=show_raw_identity,
+            allow_mutations=allow_mutations,
+        )
     except (_viewer.NonLoopbackBindingNotSupported, _viewer.UnsupportedSchemaError, FileNotFoundError) as exc:
         print(f"\n  {exc}\n")
         _sys.exit(3)
@@ -1096,7 +1103,10 @@ def cmd_viewer(args) -> None:
     bound_host, bound_port = server.server_address[:2]
     print(f"\n  Holographic memory viewer ({display_hermes_home()})")
     print(f"  Database:  {db_path}")
-    print(f"  Read-only. No restore, raw SQL, or mutation endpoint exists.")
+    if allow_mutations:
+        print("  MUTATIONS ENABLED: DELETE /api/facts/{id}?ns=<digest> via X-Hermes-Mutation: 1 header")
+    else:
+        print("  Read-only. No restore, raw SQL, or mutation endpoint exists.")
     print(f"  Serving:   http://{bound_host}:{bound_port}/")
     if show_raw_identity:
         print("  WARNING:   --show-raw-identity is enabled — namespace pages will show raw chat identities.")

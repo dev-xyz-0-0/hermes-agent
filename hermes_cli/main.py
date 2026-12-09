@@ -5260,6 +5260,11 @@ For more help on a command:
         help="Show raw namespace identities next to their opaque digest on the namespace list "
              "(explicit opt-in; off by default).",
     )
+    memory_viewer.add_argument(
+        "--allow-mutations", action="store_true",
+        help="Enable authenticated individual fact removal via DELETE /api/facts/{id} "
+             "(requires X-Hermes-Mutation: 1 header; disabled by default).",
+    )
 
     def cmd_memory(args):
         sub = getattr(args, "memory_command", None)

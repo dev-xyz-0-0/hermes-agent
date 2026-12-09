@@ -12,7 +12,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function fetchJson(path, params = {}, { signal } = {}) {
+export async function fetchJson(path, params = {}, { signal, method = "GET", headers = {} } = {}) {
   const url = new URL(path, window.location.origin);
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -29,9 +29,10 @@ export async function fetchJson(path, params = {}, { signal } = {}) {
   url.search = search.toString();
 
   const response = await fetch(url.toString(), {
-    method: "GET",
+    method,
     credentials: "same-origin",
     cache: "no-store",
+    headers,
     signal,
   });
 
@@ -59,6 +60,13 @@ export const api = {
   },
   fact(ns, factId, opts) {
     return fetchJson(`/api/facts/${encodeURIComponent(factId)}`, { ns }, opts);
+  },
+  removeFact(ns, factId, opts) {
+    return fetchJson(
+      `/api/facts/${encodeURIComponent(factId)}`,
+      { ns },
+      { ...opts, method: "DELETE", headers: { "X-Hermes-Mutation": "1", ...(opts && opts.headers || {}) } },
+    );
   },
   search(ns, { q, mode, limit, offset } = {}, opts) {
     return fetchJson("/api/search", { ns, q, mode, limit, offset }, opts);

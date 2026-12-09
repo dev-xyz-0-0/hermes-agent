@@ -362,6 +362,7 @@ class ViewerOptions:
     host: str = "127.0.0.1"
     port: int = 0
     show_raw_identity: bool = False
+    allow_mutations: bool = False
 
 
 def _validate_host(host: str) -> str:
@@ -404,6 +405,21 @@ def _open_conn(db_path: "str | Path") -> sqlite3.Connection:
     except Exception:
         conn.close()
         raise
+
+
+def _open_rw_conn(db_path: "str | Path") -> sqlite3.Connection:
+    """Open `db_path` read-write for the mutation path only.
+
+    Used exclusively by the DELETE /api/facts/{id} route when
+    `--allow-mutations` is enabled. Every other route uses the strictly
+    read-only `_open_conn`/`_connection`. No `mode=ro` URI flag — writes
+    are permitted here because this is the single, gated mutation path.
+    """
+    resolved = Path(db_path).resolve(strict=True)
+    conn = sqlite3.connect(f"file:{resolved}", uri=True, timeout=2.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 2000")
+    return conn
 
 
 @contextlib.contextmanager
@@ -1711,8 +1727,18 @@ class _Handler(BaseHTTPRequestHandler):
             if not self._check_origin_header():
                 return
             if method not in ("GET", "HEAD"):
-                self._reject_method()
-                return
+                # Phase 7.3B — DELETE /api/facts/{id} is allowed only when
+                # --allow-mutations is enabled and the path targets a fact.
+                # Every other non-GET/HEAD method still gets 405.
+                is_delete_fact_api = (
+                    method == "DELETE"
+                    and getattr(self.server, "allow_mutations", False)
+                    and self._is_api_path()
+                    and urlsplit(self.path).path.startswith("/api/facts/")
+                )
+                if not is_delete_fact_api:
+                    self._reject_method()
+                    return
             if not self._acquire_slot():
                 return
             try:
@@ -1759,6 +1785,73 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(404, _api_error("INVALID_NAMESPACE", "Namespace not found"))
             return None, None, False
         return namespace, digest, True
+
+    # ---------------------------------------------------------------------------
+    # Phase 7.3B — DELETE /api/facts/{id}?ns=<digest>
+    # ---------------------------------------------------------------------------
+
+    def _handle_api_delete(self, db_path: "str | Path", path: str, params: dict) -> None:
+        """DELETE /api/facts/{id}?ns=<digest> — canonical fact removal.
+
+        Gated on --allow-mutations and the X-Hermes-Mutation: 1 header.
+        Resolves the namespace via the same read-only helpers as GET,
+        then performs removal through MemoryStore.remove_fact inside
+        maintenance_lock, using a short-lived read-write store instance.
+        """
+        # Require the mutation confirmation header — prevents accidental
+        # or cross-site DELETEs even though the viewer is loopback-only.
+        if self.headers.get("X-Hermes-Mutation") != "1":
+            self._send_json(
+                400,
+                _api_error(
+                    "MUTATION_HEADER_REQUIRED",
+                    "The X-Hermes-Mutation: 1 header is required for fact removal.",
+                ),
+            )
+            return
+
+        # Parse and validate fact ID from the path.
+        fact_id = _parse_path_int(path[len("/api/facts/"):])
+        if fact_id is None:
+            self._send_json(400, _api_error("INVALID_FACT_ID", "The fact id must be a non-negative integer."))
+            return
+
+        # Resolve and validate namespace (read-only lookup). _resolve_required_namespace
+        # sends its own 400/404 response and returns ok=False on failure.
+        with _connection(db_path) as conn:
+            namespace, digest, ok = self._resolve_required_namespace(conn, params)
+            if not ok:
+                return
+
+        # Perform removal: write connection + maintenance lock + canonical store.
+        # Lazy imports keep the module importable without store.py side effects
+        # in pure read-only mode.
+        from .maintenance import MaintenanceLockError, maintenance_lock
+        from .store import FACT_UNAVAILABLE_MESSAGE, FactUnavailableError, MemoryStore
+
+        try:
+            with maintenance_lock(db_path):
+                store = MemoryStore(db_path=db_path, hrr_dim=32)
+                try:
+                    store.remove_fact(fact_id, namespace=namespace, tombstone=True)
+                finally:
+                    store.close()
+        except MaintenanceLockError:
+            self._send_json(
+                503,
+                _api_error(
+                    "MAINTENANCE_LOCKED",
+                    "A maintenance operation is in progress. Try again shortly.",
+                ),
+            )
+            return
+        except FactUnavailableError:
+            # All fact-unavailable outcomes (missing, wrong-namespace,
+            # inactive/superseded) share one envelope — no ID probing.
+            self._send_json(404, _api_error("NOT_FOUND", FACT_UNAVAILABLE_MESSAGE))
+            return
+
+        self._send_json(200, {"ok": True, "fact_id": fact_id, "namespace": digest})
 
     def _dispatch_api(self, conn: sqlite3.Connection, path: str, params: dict, show_raw_identity: bool) -> None:
         if path == "/api/namespaces":
@@ -1850,19 +1943,36 @@ class _Handler(BaseHTTPRequestHandler):
         # built from request data), so it's served the same way a static
         # asset would be, just with the dashboard-specific CSP and its own
         # Content-Type. It never touches the database either.
+        db_path = self.server.db_path  # type: ignore[attr-defined]
+        show_raw_identity = self.server.show_raw_identity  # type: ignore[attr-defined]
+        allow_mutations = getattr(self.server, "allow_mutations", False)  # type: ignore[attr-defined]
+
         if path == "/dashboard":
             try:
                 body = _DASHBOARD_HTML_PATH.read_bytes()
             except OSError:
                 self._send_html(500, _PAGE_HEAD + "<h1>Internal error</h1>" + _PAGE_TAIL)
                 return
+            # Phase 7.3B — advertise mutation mode to the dashboard so it
+            # can show/hide removal controls.
+            if allow_mutations:
+                body = body.replace(
+                    b'<script type="module" src="/static/js/app.js"></script>',
+                    b'<script>window.HERMES_VIEWER_ALLOW_MUTATIONS = true;</script>'
+                    b"\n"
+                    b'<script type="module" src="/static/js/app.js"></script>',
+                )
             self._send_dashboard_html(body)
             return
 
-        db_path = self.server.db_path  # type: ignore[attr-defined]
-        show_raw_identity = self.server.show_raw_identity  # type: ignore[attr-defined]
-
         is_api = path.startswith("/api/")
+
+        # Phase 7.3B — DELETE /api/facts/{id}?ns=... uses a separate
+        # read-write connection + maintenance lock, never the read-only
+        # `_connection` used by every GET/HEAD route.
+        if self.command == "DELETE" and allow_mutations and is_api and path.startswith("/api/facts/"):
+            self._handle_api_delete(db_path, path, params)
+            return
 
         if len(params) > MAX_QUERY_PARAM_COUNT:
             if is_api:
@@ -1950,15 +2060,27 @@ class ViewerServer(ThreadingHTTPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, server_address: tuple, db_path: "str | Path", show_raw_identity: bool = False) -> None:
+    def __init__(
+        self,
+        server_address: tuple,
+        db_path: "str | Path",
+        show_raw_identity: bool = False,
+        allow_mutations: bool = False,
+    ) -> None:
         super().__init__(server_address, _Handler)
         self.db_path = Path(db_path)
         self.show_raw_identity = bool(show_raw_identity)
+        self.allow_mutations = bool(allow_mutations)
         self.request_semaphore = threading.Semaphore(MAX_CONCURRENT_REQUESTS)
 
 
 def create_server(
-    db_path: "str | Path", *, host: str = "127.0.0.1", port: int = 0, show_raw_identity: bool = False,
+    db_path: "str | Path",
+    *,
+    host: str = "127.0.0.1",
+    port: int = 0,
+    show_raw_identity: bool = False,
+    allow_mutations: bool = False,
 ) -> ViewerServer:
     """Construct (but do not start) the viewer's HTTP server.
 
@@ -1983,4 +2105,9 @@ def create_server(
         raise UnsupportedSchemaError(
             f"Holographic memory viewer: {db_path} does not look like a valid SQLite database: {exc}"
         ) from exc
-    return ViewerServer((host, port), db_path, show_raw_identity=show_raw_identity)
+    return ViewerServer(
+        (host, port),
+        db_path,
+        show_raw_identity=show_raw_identity,
+        allow_mutations=allow_mutations,
+    )
