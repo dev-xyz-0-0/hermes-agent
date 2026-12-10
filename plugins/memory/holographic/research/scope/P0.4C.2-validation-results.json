@@ -1,0 +1,103 @@
+{
+  "p0": "P0.4C.2",
+  "title": "MemoryStore Scope Enforcement",
+  "status": "PASS",
+  "scope": [
+    "plugins/memory/holographic/store.py",
+    "plugins/memory/holographic/__init__.py",
+    "tests/plugins/memory/test_holographic_store_scope.py"
+  ],
+  "deliverables": [
+    "plugins/memory/holographic/research/scope/P0.4C.2-store-report.md",
+    "plugins/memory/holographic/research/scope/P0.4C.2-validation-results.json",
+    "plugins/memory/holographic/research/scope/implementation-plan.md"
+  ],
+  "environments": {
+    "venv_no_numpy": {
+      "interpreter": "Python 3.13.18",
+      "numpy": "not installed",
+      "hrr_available": false,
+      "passed": 1207,
+      "skipped": 48,
+      "failed": 0,
+      "total_collected": 1255,
+      "test_command": ".venv/bin/python -m pytest tests/plugins/memory/ tests/agent/test_memory_input_provenance.py -q",
+      "new_test_file": "tests/plugins/memory/test_holographic_store_scope.py",
+      "new_tests_passed": 40,
+      "new_tests_skipped": 0,
+      "new_tests_failed": 0
+    },
+    "venv_holographic_numpy": {
+      "interpreter": "Python 3.13.18",
+      "numpy": "2.4.4",
+      "hrr_available": true,
+      "passed": 1254,
+      "skipped": 1,
+      "failed": 0,
+      "total_collected": 1255,
+      "test_command": ".venv-holographic-numpy/bin/python -m pytest tests/plugins/memory/ tests/agent/test_memory_input_provenance.py -q",
+      "new_test_file": "tests/plugins/memory/test_holographic_store_scope.py",
+      "new_tests_passed": 40,
+      "new_tests_skipped": 0,
+      "new_tests_failed": 0
+    }
+  },
+  "new_tests": {
+    "file": "tests/plugins/memory/test_holographic_store_scope.py",
+    "tests_added": 40,
+    "tests_passed_no_numpy": 40,
+    "tests_skipped_no_numpy": 0,
+    "tests_passed_numpy": 40,
+    "tests_skipped_numpy": 0,
+    "categories": [
+      "Missing scope / namespace=None rejection for get_fact and record_feedback",
+      "scope wins over namespace for all scoped read methods",
+      "MaintenanceScope rejection through ordinary runtime APIs",
+      "Direct store cross-namespace access blocked",
+      "Legacy empty namespace '' = default, never unrestricted",
+      "Category filter before LIMIT at SQL candidate generation",
+      "Unauthorized aggregate counts blocked via scope",
+      "Raw SQL read() requires MaintenanceScope",
+      "rebuild_all_vectors() requires MaintenanceScope when scope given",
+      "Read permission does not grant mutation permission",
+      "Scoped entity and relationship evidence queries",
+      "Backward compatibility: scope=None still works for rebuild_all_vectors, rebuild_bank, add_fact",
+      "Cross-namespace relationship evidence rejection at upsert"
+    ]
+  },
+  "baseline_comparison": {
+    "no_numpy_previous": "1187 passed, 48 skipped (P0.4C.1 baseline, 1235 total)",
+    "no_numpy_current": "1207 passed, 48 skipped (1255 total)",
+    "no_numpy_delta": "+20 passed, +0 skipped",
+    "numpy_previous": "1234 passed, 1 skipped (P0.4C.1 baseline, 1235 total)",
+    "numpy_current": "1254 passed, 1 skipped (1255 total)",
+    "numpy_delta": "+20 passed, +0 skipped"
+  },
+  "lint": {
+    "ruff": {
+      "status": "pass",
+      "files_checked": [
+        "plugins/memory/holographic/store.py",
+        "plugins/memory/holographic/scope.py",
+        "plugins/memory/holographic/__init__.py",
+        "tests/plugins/memory/test_holographic_store_scope.py"
+      ],
+      "violations_in_modified_code": 0,
+      "pre_existing_violations_not_touched": []
+    },
+    "git_diff_check": {
+      "status": "pass",
+      "conflict_markers": 0
+    }
+  },
+  "constraints_honored": [
+    "Python sqlite3 only — no SQLAlchemy, no Alembic, no new dependencies",
+    "No schema migrations, no namespace rekeying, no pruning",
+    "No hierarchical context compilation, no graph-assisted recall",
+    "No production database changes, no gateway restart, no commit, no push",
+    "Synthetic databases only (tmp_path)",
+    "P0.2 storage and P0.3 mutation integrity guarantees preserved",
+    "Profile-safe paths via get_hermes_home()/display_hermes_home()",
+    "No unrelated Ruff cleanup"
+  ]
+}

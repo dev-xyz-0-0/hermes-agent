@@ -1849,14 +1849,15 @@ class HolographicMemoryProvider(MemoryProvider):
                     min_trust=float(args.get("min_trust", 0.0)),
                     limit=_limit(args),
                     namespace=ns,
+                    scope=self._retrieval_scope,
                 )
                 return json.dumps({"facts": facts, "count": len(facts)})
 
             if action == "stats":
-                return json.dumps(store.stats(min_trust=self._min_trust, namespace=ns))
+                return json.dumps(store.stats(min_trust=self._min_trust, namespace=ns, scope=self._retrieval_scope))
 
             if action == "history":
-                facts = store.get_history(category=args.get("category"), limit=_limit(args), namespace=ns)
+                facts = store.get_history(category=args.get("category"), limit=_limit(args), namespace=ns, scope=self._retrieval_scope)
                 return json.dumps({"facts": facts, "count": len(facts)})
 
             if action == "diagnostics":
@@ -1891,7 +1892,7 @@ class HolographicMemoryProvider(MemoryProvider):
         stats = {}
         if self._store is not None:
             try:
-                stats = self._store.stats(min_trust=self._min_trust, namespace=self._namespace)
+                stats = self._store.stats(min_trust=self._min_trust, namespace=self._namespace, scope=self._retrieval_scope)
             except Exception:
                 # Diagnostics must work even when the store itself is
                 # unhealthy — that's exactly the moment an operator needs
@@ -1993,7 +1994,7 @@ class HolographicMemoryProvider(MemoryProvider):
             return {"error": "Holographic memory is not initialized"}
 
         fact_id = int(args["fact_id"])
-        fact = self._store.get_fact(fact_id, namespace=self._namespace)
+        fact = self._store.get_fact(fact_id, namespace=self._namespace, scope=self._retrieval_scope)
         shared = False
         if (
             fact is None
@@ -2084,6 +2085,7 @@ class HolographicMemoryProvider(MemoryProvider):
             # trust mutations on foreign or shared facts.
             result = self._store.record_feedback(
                 int(args["fact_id"]), helpful=helpful, namespace=self._namespace,
+                scope=self._retrieval_scope,
             )
             self._metric("feedback_helpful" if helpful else "feedback_unhelpful")
             # Phase 8 — purely additive: link this feedback to the most

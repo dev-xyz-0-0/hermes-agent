@@ -14,9 +14,29 @@ from pathlib import Path
 try:
     from . import holographic as hrr
     from .storage_policy import validate_atomic_fact
+    from .scope import MaintenanceScope, RetrievalScope, LegacyNamespaceShim
 except ImportError:
     import holographic as hrr  # type: ignore[no-redef]
     from storage_policy import validate_atomic_fact  # type: ignore[no-redef]
+
+_LEGACY_SHIM = LegacyNamespaceShim()
+
+
+def _resolve_store_namespace(namespace, scope, operation):
+    # Resolve the namespace filter for a store operation.
+    # scope wins over namespace. MaintenanceScope is rejected for ordinary
+    # runtime reads/mutations. With no scope, namespace is used as-is (None
+    # keeps the all-namespaces contract; '' is the default namespace).
+    if scope is not None:
+        if isinstance(scope, MaintenanceScope):
+            raise ValueError(
+                'MaintenanceScope cannot be used for ordinary MemoryStore.%s(). '
+                'Use a RetrievalScope resolved from trusted runtime identity '
+                'instead, or a dedicated maintenance/raw-SQL path.' % (operation,)
+            )
+        return scope.namespace
+    return namespace
+
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS facts (
@@ -1128,6 +1148,7 @@ class MemoryStore:
         limit: int = 10,
         include_superseded: bool = False,
         namespace: str | None = None,
+        scope: RetrievalScope | None = None,
     ) -> list[dict]:
         """Full-text search over facts using FTS5.
 
@@ -1140,6 +1161,7 @@ class MemoryStore:
         is the trust boundary and always passes its own namespace explicitly.
         """
         with self._lock:
+            namespace = _resolve_store_namespace(namespace, scope, 'search_facts')
             query = query.strip()
             if not query:
                 return []
@@ -1185,15 +1207,39 @@ class MemoryStore:
 
             return results
 
-    def read(self, sql: str, params: tuple | list = ()) -> list[sqlite3.Row]:
-        """Run a read-only query and return rows."""
+    def read(
+        self,
+        sql: str,
+        params: tuple | list = (),
+        scope: RetrievalScope | None = None,
+    ) -> list[sqlite3.Row]:
+        """Run a read-only query and return rows.
+
+        If scope is given it must be a MaintenanceScope; any other scope
+        type is rejected. scope=None allows internal/test use (transitional).
+        """
+        if scope is not None and not isinstance(scope, MaintenanceScope):
+            raise ValueError(
+                "MemoryStore.read() requires a MaintenanceScope for direct raw SQL access. "
+                "Ordinary runtime reads must use scoped query methods instead."
+            )
         with self._lock:
             return self._conn.execute(sql, params).fetchall()
 
-    def count_facts(self) -> int:
-        """Return the number of facts currently stored."""
+    def count_facts(
+        self,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+    ) -> int:
+        """Return the number of facts currently stored.
+
+        ``scope`` wins over ``namespace`` when both are given.
+        """
         with self._lock:
-            return int(self._conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0])
+            namespace = _resolve_store_namespace(namespace, scope, 'count_facts')
+            if namespace is None:
+                return int(self._conn.execute('SELECT COUNT(*) FROM facts').fetchone()[0])
+            return int(self._conn.execute('SELECT COUNT(*) FROM facts WHERE namespace = ?', (namespace,)).fetchone()[0])
 
     def record_source(
         self,
@@ -1217,13 +1263,20 @@ class MemoryStore:
             )
             self._maybe_commit()
 
-    def stats(self, min_trust: float = 0.3, namespace: str | None = None) -> dict:
+    def stats(
+        self,
+        min_trust: float = 0.3,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+    ) -> dict:
         """Return operational counts for the store.
 
-        namespace=None (default) reports across ALL namespaces, preserving
-        the original contract for existing callers/tests. Pass a namespace
-        to scope every count to it (used by the PR 3 diagnostics action).
+        ``scope`` wins over ``namespace`` when both are given. ``MaintenanceScope``
+        is rejected for ordinary runtime reads. namespace=None (default) reports
+        across ALL namespaces, preserving the original contract for existing
+        callers/tests. Pass a namespace to scope every count to it.
         """
+        namespace = _resolve_store_namespace(namespace, scope, 'stats')
         with self._lock:
             ns_clause = " WHERE namespace = ?" if namespace is not None else ""
             ns_params = [namespace] if namespace is not None else []
@@ -1454,12 +1507,14 @@ class MemoryStore:
         category: str | None = None,
         limit: int = 50,
         namespace: str | None = None,
+        scope: RetrievalScope | None = None,
     ) -> list[dict]:
         """Return superseded facts (and what replaced them) for audit/history queries.
 
         This is the only path that surfaces superseded content — normal
         search/list/prefetch never do.
         """
+        namespace = _resolve_store_namespace(namespace, scope, 'get_history')
         with self._lock:
             params: list = []
             category_clause = ""
@@ -1485,18 +1540,38 @@ class MemoryStore:
             rows = self._conn.execute(sql, params).fetchall()
             return [self._row_to_dict(r) for r in rows]
 
-    def get_fact(self, fact_id: int, *, namespace: str) -> dict | None:
+    def get_fact(
+        self,
+        fact_id: int,
+        *,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+    ) -> dict | None:
         """Return one active fact and its entities without retrieval side effects.
 
-        ``namespace`` is required deliberately: this detail-oriented read must
-        never fall back to an unscoped lookup.  Superseded facts remain
+        ``scope`` wins over ``namespace`` when both are given. ``MaintenanceScope``
+        is rejected for ordinary runtime reads. ``namespace`` is required
+        deliberately when no scope is given: this detail-oriented read must
+        never fall back to an unscoped lookup. Superseded facts remain
         available only through :meth:`get_history`.
         """
+        if scope is not None:
+            if isinstance(scope, MaintenanceScope):
+                raise ValueError(
+                    "MaintenanceScope cannot be used for ordinary MemoryStore.get_fact(). "
+                    "Use a RetrievalScope resolved from trusted runtime identity instead."
+                )
+            namespace = scope.namespace
+        if namespace is None:
+            raise ValueError(
+                "MemoryStore.get_fact() requires a namespace or RetrievalScope. namespace=None "
+                "is not interpreted as unrestricted access."
+            )
         with self._lock:
             row = self._conn.execute(
                 """
                 SELECT fact_id, content, category, tags, trust_score,
-                       created_at, updated_at, status
+                       created_at, updated_at, status, namespace
                 FROM facts
                 WHERE fact_id = ? AND namespace = ? AND status = 'active'
                 """,
@@ -1616,12 +1691,16 @@ class MemoryStore:
         limit: int = 50,
         include_superseded: bool = False,
         namespace: str | None = None,
+        scope: RetrievalScope | None = None,
     ) -> list[dict]:
         """Browse facts ordered by trust_score descending.
 
-        Optionally filter by category and minimum trust score. Superseded
-        facts are excluded unless include_superseded=True (history queries).
+        ``scope`` wins over ``namespace`` when both are given. ``MaintenanceScope``
+        is rejected for ordinary runtime reads. Optionally filter by category
+        and minimum trust score. Superseded facts are excluded unless
+        include_superseded=True (history queries).
         """
+        namespace = _resolve_store_namespace(namespace, scope, 'list_facts')
         with self._lock:
             params: list = [min_trust]
             category_clause = ""
@@ -1650,7 +1729,13 @@ class MemoryStore:
             rows = self._conn.execute(sql, params).fetchall()
             return [self._row_to_dict(r) for r in rows]
 
-    def record_feedback(self, fact_id: int, helpful: bool, namespace: str | None = None) -> dict:
+    def record_feedback(
+        self,
+        fact_id: int,
+        helpful: bool,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+    ) -> dict:
         """Record user feedback and adjust trust asymmetrically.
 
         helpful=True  -> trust += 0.05, helpful_count += 1
@@ -1665,6 +1750,18 @@ class MemoryStore:
         Authorization and the trust write share one transaction so a concurrent
         supersede/remove cannot leave feedback applied to an inactive target.
         """
+        if scope is not None:
+            if isinstance(scope, MaintenanceScope):
+                raise ValueError(
+                    "MaintenanceScope cannot be used for ordinary MemoryStore.record_feedback(). "
+                    "Use a RetrievalScope resolved from trusted runtime identity instead."
+                )
+            namespace = scope.namespace
+        if namespace is None:
+            raise ValueError(
+                "MemoryStore.record_feedback() requires a namespace or RetrievalScope. namespace=None "
+                "is not interpreted as unrestricted access."
+            )
         # transaction() holds the store RLock for the full authorize+write
         # unit, matching other mutation primitives.
         with self.transaction():
@@ -1859,7 +1956,12 @@ class MemoryStore:
         """Back-compat alias for :meth:`rebuild_bank` (internal call sites)."""
         self.rebuild_bank(category, namespace)
 
-    def rebuild_all_vectors(self, dim: int | None = None, namespace: str | None = None) -> int:
+    def rebuild_all_vectors(
+        self,
+        dim: int | None = None,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+    ) -> int:
         """Recompute HRR vectors + banks from text. For recovery/migration.
 
         `namespace=None` (default) rebuilds every namespace's vectors and
@@ -1869,6 +1971,14 @@ class MemoryStore:
 
         Returns the number of facts processed.
         """
+        if scope is not None:
+            if not isinstance(scope, MaintenanceScope):
+                raise ValueError(
+                    "MemoryStore.rebuild_all_vectors() requires a MaintenanceScope when "
+                    "a scope is provided. Use a maintenance-scoped RetrievalScope resolved "
+                    "from trusted runtime identity."
+                )
+            namespace = scope.namespace
         with self._lock:
             if not self._hrr_available:
                 return 0
@@ -2087,10 +2197,22 @@ class MemoryStore:
         relationship_type: str | None = None,
         status: str | None = "active",
         limit: int = 200,
+        scope: RetrievalScope | None = None,
     ) -> list[dict]:
         """Relationships touching ``entity_id``, scoped to exactly ``namespace``
         (never any other namespace, including the unscoped/'' one unless
-        that IS the namespace asked for)."""
+        that IS the namespace asked for).
+
+        ``scope`` wins over ``namespace`` when both are given. ``MaintenanceScope``
+        is rejected for ordinary runtime reads.
+        """
+        if scope is not None:
+            if isinstance(scope, MaintenanceScope):
+                raise ValueError(
+                    "MaintenanceScope cannot be used for ordinary MemoryStore.list_relationships_for_entity(). "
+                    "Use a RetrievalScope resolved from trusted runtime identity instead."
+                )
+            namespace = scope.namespace
         with self._lock:
             clauses = ["namespace = ?"]
             params: list = [namespace or ""]
@@ -2123,11 +2245,27 @@ class MemoryStore:
             return [self._row_to_dict(r) for r in rows]
 
     def relationship_neighbors(
-        self, entity_ids: list[int], *, namespace: str = "", status: str | None = "active",
+        self,
+        entity_ids: list[int],
+        *,
+        namespace: str = "",
+        status: str | None = "active",
+        scope: RetrievalScope | None = None,
     ) -> list[dict]:
         """Every edge touching any of ``entity_ids``, scoped to exactly
         ``namespace``. Used by relationships.py's bounded BFS traversal —
-        one query per frontier level, never per-node."""
+        one query per frontier level, never per-node.
+
+        ``scope`` wins over ``namespace`` when both are given. ``MaintenanceScope``
+        is rejected for ordinary runtime reads.
+        """
+        if scope is not None:
+            if isinstance(scope, MaintenanceScope):
+                raise ValueError(
+                    "MaintenanceScope cannot be used for ordinary MemoryStore.relationship_neighbors(). "
+                    "Use a RetrievalScope resolved from trusted runtime identity instead."
+                )
+            namespace = scope.namespace
         if not entity_ids:
             return []
         with self._lock:
@@ -2146,8 +2284,16 @@ class MemoryStore:
             rows = self._conn.execute(sql, params).fetchall()
             return [self._row_to_dict(r) for r in rows]
 
-    def invalidate_relationships_for_fact(self, fact_id: int, namespace: str | None = None) -> int:
+    def invalidate_relationships_for_fact(
+        self,
+        fact_id: int,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+    ) -> int:
         """Hard-delete relationships derived ONLY from ``fact_id``.
+
+        ``scope`` wins over ``namespace`` when both are given. ``MaintenanceScope``
+        is rejected for ordinary runtime mutations.
 
         Mirrors `remove_fact`'s own irreversible tombstone policy: once the
         evidence fact is forgotten, the derived edge is gone too, not merely
@@ -2159,6 +2305,13 @@ class MemoryStore:
         row still references it. `namespace`, if given, scopes the delete so
         one namespace can't invalidate another's edge by guessing a fact_id.
         """
+        if scope is not None:
+            if isinstance(scope, MaintenanceScope):
+                raise ValueError(
+                    "MaintenanceScope cannot be used for ordinary MemoryStore.invalidate_relationships_for_fact(). "
+                    "Use a RetrievalScope resolved from trusted runtime identity instead."
+                )
+            namespace = scope.namespace
         with self._lock:
             if namespace is not None:
                 affected = self._conn.execute(
@@ -2228,8 +2381,16 @@ class MemoryStore:
             self._maybe_commit()
             return deleted_edges
 
-    def mark_relationships_stale_for_fact(self, fact_id: int, namespace: str | None = None) -> int:
+    def mark_relationships_stale_for_fact(
+        self,
+        fact_id: int,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+    ) -> int:
         """Mark active relationships derived from ``fact_id`` as 'stale'.
+
+        ``scope`` wins over ``namespace`` when both are given. ``MaintenanceScope``
+        is rejected for ordinary runtime mutations.
 
         Called alongside `supersede_fact` (by the caller, not automatically)
         so a relationship whose only evidence is a fact that has since been
@@ -2239,6 +2400,13 @@ class MemoryStore:
         active anymore. `list_relationships_for_entity`/`relationship_neighbors`
         default to ``status="active"`` and therefore exclude stale rows.
         """
+        if scope is not None:
+            if isinstance(scope, MaintenanceScope):
+                raise ValueError(
+                    "MaintenanceScope cannot be used for ordinary MemoryStore.mark_relationships_stale_for_fact(). "
+                    "Use a RetrievalScope resolved from trusted runtime identity instead."
+                )
+            namespace = scope.namespace
         with self._lock:
             if namespace is not None:
                 affected = self._conn.execute(
@@ -2278,8 +2446,16 @@ class MemoryStore:
             self._maybe_commit()
             return marked
 
-    def evidence_active_for_relationship(self, relationship_id: int, namespace: str) -> bool:
+    def evidence_active_for_relationship(
+        self,
+        relationship_id: int,
+        namespace: str,
+        scope: RetrievalScope | None = None,
+    ) -> bool:
         """Return True if relationship_id has at least one active evidence fact.
+
+        ``scope`` wins over ``namespace`` when both are given. ``MaintenanceScope``
+        is rejected for ordinary runtime reads.
 
         An edge is considered supported (and therefore eligible for
         status='active') only when at least one row in relationship_evidence
@@ -2290,6 +2466,13 @@ class MemoryStore:
         so one namespace cannot activate or deactivate another namespace's
         edge by guessing a relationship_id.
         """
+        if scope is not None:
+            if isinstance(scope, MaintenanceScope):
+                raise ValueError(
+                    "MaintenanceScope cannot be used for ordinary MemoryStore.evidence_active_for_relationship(). "
+                    "Use a RetrievalScope resolved from trusted runtime identity instead."
+                )
+            namespace = scope.namespace
         with self._lock:
             row = self._conn.execute(
                 "SELECT COUNT(*) FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE re.relationship_id = ? AND re.namespace = ? AND f.status = 'active'",
@@ -2297,7 +2480,24 @@ class MemoryStore:
             ).fetchone()
             return int(row[0]) > 0
 
-    def get_relationship_evidence_summary(self, namespace: str = "", relationship_id: int | None = None) -> dict[str, int]:
+    def get_relationship_evidence_summary(
+        self,
+        namespace: str = "",
+        relationship_id: int | None = None,
+        scope: RetrievalScope | None = None,
+    ) -> dict[str, int]:
+        """Return total/active/stale evidence counts for a namespace (or one edge).
+
+        ``scope`` wins over ``namespace`` when both are given. ``MaintenanceScope``
+        is rejected for ordinary runtime reads.
+        """
+        if scope is not None:
+            if isinstance(scope, MaintenanceScope):
+                raise ValueError(
+                    "MaintenanceScope cannot be used for ordinary MemoryStore.get_relationship_evidence_summary(). "
+                    "Use a RetrievalScope resolved from trusted runtime identity instead."
+                )
+            namespace = scope.namespace
         namespace = namespace or ""
         with self._lock:
             if relationship_id is not None:
