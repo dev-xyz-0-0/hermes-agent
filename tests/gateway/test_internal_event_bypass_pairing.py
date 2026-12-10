@@ -36,10 +36,20 @@ def isolate_env(monkeypatch):
 
 @pytest.fixture
 def hermes_home(monkeypatch, tmp_path):
-    """Isolate _hermes_home per test."""
+    """Isolate _hermes_home and pairing dir per test.
+
+    PairingStore persists rate-limit and pending-code state to disk under
+    ``gateway.pairing.PAIRING_DIR``, which is computed at *import time* from
+    ``get_hermes_home()``. If gateway.pairing is imported during collection
+    (e.g. by test_pairing.py) before HERMES_HOME is set, PAIRING_DIR points
+    at the real ~/.hermes/pairing/ for the whole session and state leaks
+    across tests. Patch it to a per-test temp dir so each test starts clean.
+    """
     import gateway.run as gateway_run
+    import gateway.pairing
 
     monkeypatch.setattr(gateway_run, "_hermes_home", tmp_path)
+    monkeypatch.setattr(gateway.pairing, "PAIRING_DIR", tmp_path / "pairing")
     return tmp_path
 
 

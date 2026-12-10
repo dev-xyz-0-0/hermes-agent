@@ -1,7 +1,7 @@
 # `run_agent.py` Refactoring Progress
 
-**Primary Target:** `run_agent.py` (10,652 lines at Phase 0 baseline; 10,608 lines after P1.1)
-**Current Phase:** Phase 1.1 — Codex Tool Conversion & Call Identity (**COMPLETE**)
+**Primary Target:** `run_agent.py` (10,652 lines at Phase 0 baseline; 10,608 lines after P1.1; 10,349 lines after P1.2)
+**Current Phase:** Phase 1.2C — Codex Response Normalization (**COMPLETE**)
 
 ---
 
@@ -34,6 +34,30 @@
     - Codex & compatibility tests: `70 passed in 13.12s`.
     - `HERMES_HOME=/tmp/hermes-test-home .venv/bin/python -m pytest tests/run_agent/ -q` → **782 passed, 6 skipped**.
     - Import & circularity checks (`agent.codex_adapter` ↔ `run_agent`), `ruff check`, `git diff --check`, and `codegraph sync` all passed.
+- [x] **P1.2A — Response extraction helpers**
+  - Extracted `extract_responses_message_text` and `extract_responses_reasoning_text` into `agent/codex_adapter.py`; retained thin delegates on `AIAgent`.
+  - Added characterization tests; targeted Codex tests passed (`53 passed in 12.36s`).
+- [x] **P1.2B — Message conversion**
+  - Added characterization tests for `_chat_messages_to_responses_input` including polymorphic helper dispatch (`18 passed` pre-extraction).
+  - Extracted `chat_messages_to_responses_input` into `agent/codex_adapter.py` with runtime injection of `split_tool_id` and `deterministic_id`; targeted Codex tests passed (`55 passed in 10.91s`).
+- [x] **P1.2C — Response normalization**
+  - Added characterization tests for `_normalize_codex_response` (`22 passed` pre-extraction).
+  - Extracted `_build_codex_tool_call` and `normalize_codex_response` into `agent/codex_adapter.py` with runtime dispatch injection for all 5 helper methods.
+  - Validation:
+    - Codex, compatibility, and streaming regression suites: `140 passed in 12.95s`.
+    - Import & circularity checks, `ruff check`, `git diff --check`, and `codegraph sync` all passed.
+- [x] **P1.3 — Request Preflight Extraction**
+  - Added characterization tests for `_preflight_codex_input_items` and `_preflight_codex_api_kwargs` (`24 passed` pre-extraction).
+  - Extracted `preflight_codex_input_items` and `preflight_codex_api_kwargs` into `agent/codex_adapter.py` with runtime injection for `preflight_input_items` and `default_instructions`.
+  - Retained thin `AIAgent` delegates; targeted Codex + compatibility suites passed (`73 passed in 11.78s`), `ruff check` and `codegraph sync` passed.
+- [x] **P1.4A — Streaming Parser and Response Reconstruction**
+  - Added characterization tests for `_is_codex_none_output_parser_error` and `_backfill_codex_stream_response` (`26 passed` pre-extraction).
+  - Extracted `is_codex_none_output_parser_error` and `backfill_codex_stream_response` into `agent/codex_adapter.py`.
+  - Retained thin `AIAgent` delegates; targeted Codex + streaming suites passed (`125 passed in 12.47s`), `ruff check` and `codegraph sync` passed.
+- [x] **P1.4B — Primary Codex Streaming**
+  - Mapped stream ownership, context manager boundaries, event/callback ordering, mutable streaming state (`_reasoning_deltas_fired`, `_codex_streamed_text_parts`), and exception/cancellation paths.
+  - Extracted `run_codex_stream` into `agent/codex_adapter.py` with runtime injection for all `self._*` callbacks and helpers.
+  - Retained thin `AIAgent._run_codex_stream` delegate; Codex and streaming suites passed (`132 passed in 17.21s`), `ruff check` and `codegraph sync` passed.
 
 ---
 
@@ -51,4 +75,4 @@
 
 ## Next Recommended Phase
 
-Ready for **Phase 1.2** (Codex input conversion and preflight validation: `_chat_messages_to_responses_input`, `_preflight_codex_input_items`, `_preflight_codex_api_kwargs`).
+Ready for **Phase 1.3** (Codex preflight validation and stream backfill: `_preflight_codex_input_items`, `_preflight_codex_api_kwargs`, `_is_codex_none_output_parser_error`, `_backfill_codex_stream_response`).

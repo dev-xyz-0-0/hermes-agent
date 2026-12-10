@@ -207,3 +207,281 @@ class TestResponseTextExtractionCharacterization:
         assert agent._extract_responses_reasoning_text(empty_item) == ""
 
 
+class TestChatMessagesToResponsesInputCharacterization:
+    def test_ordering_system_skip_and_malformed_messages(self):
+        agent = _make_bare_agent()
+        messages = [
+            "not-a-dict",
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": None},
+            {"role": "user", "content": 123},
+            {"role": "unknown", "content": "ignored"},
+            {
+                "role": "assistant",
+                "content": "  ",
+                "tool_calls": [
+                    "bad-tc",
+                    {"function": {"name": " "}},
+                    {"id": "fc_from_item", "function": {"name": "t1", "arguments": {"a": 1}}},
+                    {"function": {"name": "t2", "arguments": ""}},
+                ],
+            },
+            {"role": "tool", "tool_call_id": None, "content": "orphan"},
+            {"role": "tool", "tool_call_id": "fc_only_raw", "content": None},
+        ]
+
+        items = agent._chat_messages_to_responses_input(messages)
+        expected_t2_id = AIAgent._deterministic_call_id("t2", "", 3)
+        assert items == [
+            {"role": "user", "content": ""},
+            {"role": "user", "content": "123"},
+            {
+                "type": "function_call",
+                "call_id": "call_from_item",
+                "name": "t1",
+                "arguments": '{"a": 1}',
+            },
+            {
+                "type": "function_call",
+                "call_id": expected_t2_id,
+                "name": "t2",
+                "arguments": "{}",
+            },
+            {
+                "type": "function_call_output",
+                "call_id": "fc_only_raw",
+                "output": "",
+            },
+        ]
+
+    def test_preserves_polymorphic_id_helper_dispatch(self, monkeypatch):
+        agent = _make_bare_agent()
+        monkeypatch.setattr(agent, "_split_responses_tool_id", lambda raw: ("split_call", None))
+        monkeypatch.setattr(agent, "_deterministic_call_id", lambda fn, args, idx: f"custom_{fn}_{idx}")
+
+        items = agent._chat_messages_to_responses_input(
+            [
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {"id": "raw_1", "function": {"name": "alpha", "arguments": "{}"}},
+                    ],
+                },
+                {"role": "tool", "tool_call_id": "raw_1", "content": "ok"},
+            ]
+        )
+        assert items[0]["call_id"] == "split_call"
+        assert items[1]["call_id"] == "split_call"
+
+        monkeypatch.setattr(agent, "_split_responses_tool_id", lambda raw: (None, None))
+        items2 = agent._chat_messages_to_responses_input(
+            [
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {"id": "raw_2", "function": {"name": "beta", "arguments": "{}"}},
+                    ],
+                }
+            ]
+        )
+        assert items2[0]["call_id"] == "custom_beta_0"
+
+
+class TestNormalizeCodexResponseCharacterization:
+    def test_empty_output_raises_and_output_text_synthesizes_in_place(self):
+        from types import SimpleNamespace
+        import pytest
+
+        agent = _make_bare_agent()
+        with pytest.raises(RuntimeError, match="no output items"):
+            agent._normalize_codex_response(SimpleNamespace(output=[], output_text="   "))
+
+        resp = SimpleNamespace(output=[], output_text="  hello world  ", status="completed")
+        msg, finish = agent._normalize_codex_response(resp)
+        assert finish == "stop"
+        assert msg.content == "hello world"
+        assert len(resp.output) == 1
+        assert resp.output[0].type == "message"
+
+    def test_failed_and_cancelled_statuses_raise_runtime_error(self):
+        from types import SimpleNamespace
+        import pytest
+
+        agent = _make_bare_agent()
+        item = SimpleNamespace(type="message", content=[SimpleNamespace(type="output_text", text="x")])
+
+        with pytest.raises(RuntimeError, match="boom"):
+            agent._normalize_codex_response(SimpleNamespace(output=[item], status="failed", error={"message": "boom"}))
+
+        with pytest.raises(RuntimeError, match="cancelled"):
+            agent._normalize_codex_response(SimpleNamespace(output=[item], status="cancelled", error=None))
+
+    def test_tool_calls_custom_tool_call_and_incomplete_function_call(self):
+        from types import SimpleNamespace
+
+        agent = _make_bare_agent()
+        resp = SimpleNamespace(
+            status="completed",
+            output=[
+                SimpleNamespace(type="function_call", status="in_progress", name="skip_me", arguments="{}"),
+                SimpleNamespace(
+                    type="function_call",
+                    status="completed",
+                    name="fn1",
+                    arguments={"k": "v"},
+                    call_id=None,
+                    id="fc_item1",
+                ),
+                SimpleNamespace(
+                    type="custom_tool_call",
+                    name="fn2",
+                    input={"x": 2},
+                    call_id="call_custom2",
+                    id="raw_2",
+                ),
+            ],
+        )
+        msg, finish = agent._normalize_codex_response(resp)
+        assert finish == "tool_calls"
+        assert len(msg.tool_calls) == 2
+        assert msg.tool_calls[0].function.name == "fn1"
+        assert msg.tool_calls[0].function.arguments == '{"k": "v"}'
+        assert msg.tool_calls[0].response_item_id == "fc_item1"
+        assert msg.tool_calls[1].call_id == "call_custom2"
+        assert msg.tool_calls[1].response_item_id == "fc_custom2"
+
+    def test_preserves_polymorphic_helper_dispatch(self, monkeypatch):
+        from types import SimpleNamespace
+
+        agent = _make_bare_agent()
+        monkeypatch.setattr(agent, "_extract_responses_message_text", lambda item: "poly-msg")
+        monkeypatch.setattr(agent, "_extract_responses_reasoning_text", lambda item: "poly-reason")
+        monkeypatch.setattr(agent, "_split_responses_tool_id", lambda raw: ("poly-call", None))
+        monkeypatch.setattr(agent, "_derive_responses_function_call_id", lambda cid, rid: f"fc_poly_{cid}")
+
+        resp = SimpleNamespace(
+            status="completed",
+            output=[
+                SimpleNamespace(type="reasoning", encrypted_content="enc", id="rs_1", summary=[SimpleNamespace(text="s")]),
+                SimpleNamespace(type="message", content=[]),
+                SimpleNamespace(type="function_call", status="completed", name="t", arguments="{}", call_id=None, id="raw"),
+            ],
+        )
+        msg, finish = agent._normalize_codex_response(resp)
+        assert finish == "tool_calls"
+        assert msg.content == "poly-msg"
+        assert msg.reasoning == "poly-reason"
+        assert msg.codex_reasoning_items == [
+            {"type": "reasoning", "encrypted_content": "enc", "id": "rs_1", "summary": [{"type": "summary_text", "text": "s"}]}
+        ]
+        assert msg.tool_calls[0].call_id == "poly-call"
+        assert msg.tool_calls[0].response_item_id == "fc_poly_poly-call"
+
+
+class TestPreflightCodexCharacterization:
+    def test_preflight_input_items_normalizes_and_validates(self):
+        import pytest
+
+        agent = _make_bare_agent()
+        raw = [
+            {"type": "function_call", "call_id": " c1 ", "name": " fn ", "arguments": {"x": 1}},
+            {"type": "function_call_output", "call_id": " c1 ", "output": None},
+            {"type": "reasoning", "encrypted_content": ""},  # skipped
+            {"type": "reasoning", "encrypted_content": "enc1", "id": "rs1"},
+            {"role": "user", "content": None},
+            {"role": "assistant", "content": 42},
+        ]
+        normalized = agent._preflight_codex_input_items(raw)
+        assert normalized == [
+            {"type": "function_call", "call_id": "c1", "name": "fn", "arguments": '{"x": 1}'},
+            {"type": "function_call_output", "call_id": "c1", "output": ""},
+            {"type": "reasoning", "encrypted_content": "enc1", "id": "rs1", "summary": []},
+            {"role": "user", "content": ""},
+            {"role": "assistant", "content": "42"},
+        ]
+        # Original input list items are not mutated
+        assert raw[0]["call_id"] == " c1 "
+
+        with pytest.raises(ValueError, match="must be a list"):
+            agent._preflight_codex_input_items("bad")
+        with pytest.raises(ValueError, match="missing call_id"):
+            agent._preflight_codex_input_items([{"type": "function_call", "name": "fn"}])
+        with pytest.raises(ValueError, match="unsupported item shape"):
+            agent._preflight_codex_input_items([{"type": "other", "role": "system"}])
+
+    def test_preflight_api_kwargs_defaults_stream_and_polymorphic_dispatch(self, monkeypatch):
+        import pytest
+        from run_agent import DEFAULT_AGENT_IDENTITY
+
+        agent = _make_bare_agent()
+        out = agent._preflight_codex_api_kwargs(
+            {
+                "model": " gpt-5.3-codex ",
+                "instructions": "   ",
+                "input": [{"role": "user", "content": "hi"}],
+                "tools": [{"type": "function", "name": " t ", "parameters": {}, "description": None, "strict": 1}],
+                "max_output_tokens": 100.9,
+                "temperature": 0,
+                "stream": True,
+            },
+            allow_stream=True,
+        )
+        assert out["model"] == "gpt-5.3-codex"
+        assert out["instructions"] == DEFAULT_AGENT_IDENTITY
+        assert out["tools"] == [
+            {"type": "function", "name": "t", "description": "", "strict": True, "parameters": {}}
+        ]
+        assert out["max_output_tokens"] == 100
+        assert out["temperature"] == 0.0
+        assert out["stream"] is True
+
+        with pytest.raises(ValueError, match="stream flag is only allowed"):
+            agent._preflight_codex_api_kwargs(
+                {"model": "m", "instructions": "i", "input": [], "stream": True},
+                allow_stream=False,
+            )
+
+        monkeypatch.setattr(agent, "_preflight_codex_input_items", lambda raw: [{"role": "user", "content": "poly"}])
+        out2 = agent._preflight_codex_api_kwargs({"model": "m", "instructions": "i", "input": []})
+        assert out2["input"] == [{"role": "user", "content": "poly"}]
+
+
+class TestCodexStreamBackfillCharacterization:
+    def test_is_codex_none_output_parser_error_classification(self):
+        assert AIAgent._is_codex_none_output_parser_error(TypeError("'NoneType' object is not iterable")) is True
+        assert AIAgent._is_codex_none_output_parser_error(TypeError("other type error")) is False
+        assert AIAgent._is_codex_none_output_parser_error(RuntimeError("'NoneType' object is not iterable")) is False
+
+    def test_backfill_preserves_response_identity_and_handles_missing_output(self):
+        from types import SimpleNamespace
+
+        agent = _make_bare_agent()
+        agent.provider = "openai-codex"
+        agent.base_url = "https://chatgpt.com/backend-api/codex"
+        agent.model = "gpt-5.3-codex"
+
+        # None response creates a new SimpleNamespace
+        created = agent._backfill_codex_stream_response(
+            None, [], ["hello ", "world"], has_tool_calls=False, source="test"
+        )
+        assert created.output_text == "hello world"
+        assert created.output[0].content[0].text == "hello world"
+
+        # Existing response with output=None is mutated in-place
+        existing = SimpleNamespace(status="completed", output=None)
+        collected_item = SimpleNamespace(type="message", content=[])
+        returned = agent._backfill_codex_stream_response(
+            existing, [collected_item], ["ignored"], has_tool_calls=True, source="test"
+        )
+        assert returned is existing
+        assert existing.output == [collected_item]
+
+        # When has_tool_calls=True and no collected items, text deltas are NOT synthesized
+        empty_tc = SimpleNamespace(status="completed", output=[])
+        agent._backfill_codex_stream_response(
+            empty_tc, [], ["commentary"], has_tool_calls=True, source="test"
+        )
+        assert empty_tc.output == []
+
