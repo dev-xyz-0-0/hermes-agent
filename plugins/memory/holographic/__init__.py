@@ -1105,7 +1105,8 @@ class HolographicMemoryProvider(MemoryProvider):
 
         try:
             candidates = self._retriever.search(
-                query, min_trust=self._min_trust, limit=_PREFETCH_CANDIDATES, namespace=self._namespace,
+                query, min_trust=self._min_trust, limit=_PREFETCH_CANDIDATES,
+                namespace=self._namespace, scope=self._retrieval_scope,
             )
             fresh: list = []
             timed_out = False
@@ -1123,6 +1124,7 @@ class HolographicMemoryProvider(MemoryProvider):
                     f for f in self._retriever.search(
                         query, min_trust=self._min_trust, limit=_PREFETCH_CANDIDATES,
                         namespace=_DEFAULT_SHARED_NAMESPACE,
+                        scope=self._retrieval_scope,
                     )
                     if f.get("category") in self._shared_memory_categories
                 ]
@@ -1783,26 +1785,27 @@ class HolographicMemoryProvider(MemoryProvider):
                     min_trust=float(args.get("min_trust", self._min_trust)),
                     limit=_limit(args),
                     namespace=ns,
+                    scope=self._retrieval_scope,
                 )
                 return json.dumps({"results": results, "count": len(results)})
 
             if action == "probe":
-                results = retriever.probe(args["entity"], category=args.get("category"), limit=_limit(args), namespace=ns)
+                results = retriever.probe(args["entity"], category=args.get("category"), limit=_limit(args), namespace=ns, scope=self._retrieval_scope)
                 return json.dumps({"results": results, "count": len(results)})
 
             if action == "related":
-                results = retriever.related(args["entity"], category=args.get("category"), limit=_limit(args), namespace=ns)
+                results = retriever.related(args["entity"], category=args.get("category"), limit=_limit(args), namespace=ns, scope=self._retrieval_scope)
                 return json.dumps({"results": results, "count": len(results)})
 
             if action == "reason":
                 entities = args.get("entities", [])
                 if not entities:
                     return tool_error("reason requires 'entities' list")
-                results = retriever.reason(entities, category=args.get("category"), limit=_limit(args), namespace=ns)
+                results = retriever.reason(entities, category=args.get("category"), limit=_limit(args), namespace=ns, scope=self._retrieval_scope)
                 return json.dumps({"results": results, "count": len(results)})
 
             if action == "contradict":
-                results = retriever.contradict(category=args.get("category"), limit=_limit(args), namespace=ns)
+                results = retriever.contradict(category=args.get("category"), limit=_limit(args), namespace=ns, scope=self._retrieval_scope)
                 return json.dumps({"results": results, "count": len(results)})
 
             if action == "update":

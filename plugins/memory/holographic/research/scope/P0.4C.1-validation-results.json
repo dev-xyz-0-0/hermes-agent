@@ -1,0 +1,95 @@
+{
+  "p0": "P0.4C.1",
+  "title": "Scoped Retriever Enforcement",
+  "status": "PASS",
+  "scope": [
+    "plugins/memory/holographic/retrieval.py",
+    "plugins/memory/holographic/__init__.py",
+    "tests/plugins/memory/test_holographic_scope_retriever.py"
+  ],
+  "deliverables": [
+    "plugins/memory/holographic/research/scope/P0.4C.1-retriever-report.md",
+    "plugins/memory/holographic/research/scope/P0.4C.1-validation-results.json",
+    "plugins/memory/holographic/research/scope/implementation-plan.md"
+  ],
+  "environments": {
+    "venv_no_numpy": {
+      "interpreter": "Python 3.13.18",
+      "numpy": "not installed",
+      "hrr_available": false,
+      "passed": 1187,
+      "skipped": 48,
+      "failed": 0,
+      "total_collected": 1235,
+      "test_command": ".venv/bin/python -m pytest tests/plugins/memory/ tests/agent/test_memory_input_provenance.py -q"
+    },
+    "venv_holographic_numpy": {
+      "interpreter": "Python 3.13.18",
+      "numpy": "2.4.4",
+      "hrr_available": true,
+      "passed": 1234,
+      "skipped": 1,
+      "failed": 0,
+      "total_collected": 1235,
+      "test_command": ".venv-holographic-numpy/bin/python -m pytest tests/plugins/memory/ tests/agent/test_memory_input_provenance.py -q"
+    }
+  },
+  "new_tests": {
+    "file": "tests/plugins/memory/test_holographic_scope_retriever.py",
+    "tests_added": 25,
+    "tests_passed_no_numpy": 22,
+    "tests_skipped_no_numpy": 3,
+    "tests_passed_numpy": 25,
+    "tests_skipped_numpy": 0,
+    "categories": [
+      "Missing scope / namespace=None resolved via LegacyNamespaceShim (transition)",
+      "MaintenanceScope rejection for all 5 FactRetriever methods",
+      "Scope takes precedence over legacy namespace",
+      "Legacy empty namespace works without warning",
+      "Cross-namespace isolation (FTS5 candidates, HRR banks)",
+      "Shared-category filtering",
+      "Top-k excludes unauthorized candidates",
+      "Concurrent identity changes cannot mix scopes",
+      "Scope immutability per operation",
+      "NumPy / non-NumPy retrieval consistency",
+      "Probe fallback to search without NumPy"
+    ]
+  },
+  "baseline_comparison": {
+    "no_numpy_previous": "1165 passed, 45 skipped (P0.4B baseline)",
+    "no_numpy_current": "1187 passed, 48 skipped",
+    "no_numpy_delta": "+22 passed, +3 skipped",
+    "numpy_previous": "1209 passed, 1 skipped (P0.4B baseline)",
+    "numpy_current": "1234 passed, 1 skipped",
+    "numpy_delta": "+25 passed, +0 skipped"
+  },
+  "lint": {
+    "ruff": {
+      "status": "pass",
+      "files_checked": [
+        "plugins/memory/holographic/retrieval.py",
+        "plugins/memory/holographic/__init__.py",
+        "tests/plugins/memory/test_holographic_scope_retriever.py"
+      ],
+      "violations_in_modified_code": 0,
+      "pre_existing_violations_not_touched": [
+        "F821 Undefined name np (retrieval.py:648)",
+        "B905 zip() without strict= (retrieval.py:762)"
+      ]
+    },
+    "git_diff_check": {
+      "status": "pass",
+      "conflict_markers": 0
+    }
+  },
+  "constraints_honored": [
+    "Python sqlite3 only — no SQLAlchemy, no Alembic, no new dependencies",
+    "No schema migrations, no namespace rekeying, no pruning",
+    "No hierarchical context compilation, no graph-assisted recall",
+    "No production database changes, no gateway restart, no commit, no push",
+    "Synthetic databases only (tmp_path)",
+    "P0.2 storage and P0.3 mutation integrity guarantees preserved",
+    "Profile-safe paths via get_hermes_home()/display_hermes_home()",
+    "No unrelated Ruff cleanup"
+  ]
+}

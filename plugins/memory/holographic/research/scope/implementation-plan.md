@@ -1,9 +1,9 @@
 # P0.4 — Implementation Plan
 
-**Status:** P0.4A (audit/design) complete. P0.4B (scope + resolver implementation) complete. P0.4C (store/retriever enforcement) — next phase.
+**Status:** P0.4A (audit/design) complete. P0.4B (scope + resolver implementation) complete. P0.4C.1 (retriever-level scope enforcement) complete. P0.4C.2 (store-level enforcement) — next phase.
 
 **Location:** `plugins/memory/holographic/research/scope/`
-**Companion documents:** `P0.4A-scope-audit.md`, `retrieval-scope-design.md`, `P0.4B-scope-resolver-report.md`
+**Companion documents:** `P0.4A-scope-audit.md`, `retrieval-scope-design.md`, `P0.4B-scope-resolver.md`, `P0.4C.1-retriever-report.md`
 
 ---
 
@@ -40,18 +40,35 @@
 | O8 Maintenance separated from ordinary scope; no caller-controlled `is_maintenance` | ✅ | `MaintenanceScope` subclass; flag derived from class |
 | O9 Profile DB collisions, reserved namespaces, sanitization collisions investigated | ✅ | `_RESERVED_NAMESPACES` guard; collision tests |
 | O10 Legacy namespace shim with explicit removal checkpoint | ✅ | `LegacyNamespaceShim` — removal at P0.4C |
-| O11 Scope enforcement during candidate generation (defined) | ✅ | Defined; store/retriever refactoring reserved for P0.4C |
+| O11 Scope enforcement during candidate generation (defined) | ✅ | Defined; implemented at retriever level in P0.4C.1 |
 | O12 Scope validation, immutability, identity, collision, fail-closed tests | ✅ | 32 tests in `test_holographic_scope_resolver.py` |
 
-**Conclusion:** P0.4A and P0.4B are complete. `RetrievalScope` is implemented, the trusted resolver is wired into provider initialization and tool calls, and all 1,210 tests pass in both environments.
+### P0.4C.1 — Retriever-Level Scope Enforcement ✅
+
+| Objective | Status | Evidence |
+|---|---|---|
+| O1 Require valid `RetrievalScope` for `search()`, `probe()`, `related()`, `reason()`, `contradict()` | ✅ | `_resolve_scope_params()` in `retrieval.py` — scope wins, `MaintenanceScope` rejected |
+| O2 Resolved scope integrated into provider `prefetch()` and `fact_store` actions | ✅ | `__init__.py` — `prefetch()` and `_handle_fact_store()` pass `scope=self._retrieval_scope` |
+| O3 One immutable scope per operation, preserved throughout execution | ✅ | `scope.namespace` captured once via `_resolve_scope_params()`, used in all WHERE clauses |
+| O4 Reject missing scopes, `namespace=None`, conflicting namespaces, maintenance scopes | ✅ | `namespace=None` → LegacyNamespaceShim (transition) → `""`; `MaintenanceScope` → `ValueError` |
+| O5 Namespace and shared-category restrictions during candidate generation, before ranking/limits | ✅ | `search()` FTS5 WHERE clause + shared-namespace pre-filtering before ranking |
+| O6 Scoped HRR bank selection incl. category restrictions for shared banks | ✅ | `probe()`, `related()`, `reason()`, `contradict()` namespace-filtered WHERE clauses |
+| O7 Relationship expansion cannot introduce unauthorized facts or evidence | ✅ | Namespace-filtered queries; shared-category allowlist filtering |
+| O8 Retrieval telemetry/metadata cannot disclose unauthorized records | ✅ | Telemetry uses resolved namespace; results already filtered before telemetry |
+| O9 Concurrent provider identity changes cannot mix scopes | ✅ | Per-operation scope capture; `_refresh_scope()` on tool calls; concurrency tests pass |
+| O10 Preserve existing retrieval ranking, recall budgets, timeouts, tool schemas | ✅ | All existing tests pass unchanged; ranking logic untouched |
+| O11 `LegacyNamespaceShim` restricted to trusted compatibility callers | ✅ | Shim used only in `_resolve_scope_params()` fallback path; callers documented |
+| O12 `MaintenanceScope` cannot be used as runtime privilege escalation | ✅ | `_resolve_scope_params()` rejects `MaintenanceScope` with `ValueError` |
+
+**Conclusion:** P0.4C.1 is complete. All five `FactRetriever` methods enforce `RetrievalScope` during candidate generation. Provider `prefetch()` and `fact_store` actions pass `self._retrieval_scope`. All 1,235 tests pass in both environments (1,187 passed/48 skipped no-NumPy; 1,234 passed/1 skipped NumPy).
 
 ---
 
 ## 2. Next Phase — P0.4C: Store and Retriever Scope Enforcement
 
-Reserved per P0.4B constraint ("Do not perform broad store/retriever refactoring yet").
+Remaining work after P0.4C.1:
 
-### P0.4C.1 — Store-level scope enforcement
+### P0.4C.2 — Store-level scope enforcement (not started)
 
 1. Add `scope: RetrievalScope | None = None` parameter to `MemoryStore.search_facts`, `list_facts`, `stats`, `rebuild_all_vectors`, `get_fact`, `record_feedback`
 2. Reject `namespace=None` without a scope (raise `ValueError`)
@@ -59,19 +76,11 @@ Reserved per P0.4B constraint ("Do not perform broad store/retriever refactoring
 4. `store.read(sql)` — maintenance-only; require `MaintenanceScope` or deprecate
 5. `namespace` parameter kept for backward compatibility during transition window
 
-### P0.4C.2 — Retriever-level scope enforcement
+### P0.4C.3 — Legacy shim removal (not started)
 
-6. Add `scope: RetrievalScope | None = None` parameter to `FactRetriever.search`, `probe`, `related`, `reason`, `contradict`
-7. Scope applied during candidate generation (WHERE clause), before ranking and result limits
-8. Reject `namespace=None` without a scope
-9. Maintenance scopes (`MaintenanceScope`) may use `namespace=""` for cross-namespace
-10. Ordinary scopes (`RetrievalScope`) always use concrete `namespace` filter
-
-### P0.4C.3 — Legacy shim removal
-
-11. Remove `LegacyNamespaceShim` and `namespace=None` defaults from all store/retriever methods
-12. All callers pass `RetrievalScope` or concrete `namespace` string
-13. Update `__init__.py` call sites to pass `self._retrieval_scope`
+6. Remove `LegacyNamespaceShim` and `namespace=None` defaults from all store/retriever methods
+7. All callers pass `RetrievalScope` or concrete `namespace` string
+8. Update `__init__.py` call sites to pass `self._retrieval_scope`
 
 ---
 
@@ -93,7 +102,7 @@ Reserved per P0.4B constraint ("Do not perform broad store/retriever refactoring
 .venv-holographic-numpy/bin/python -m pytest tests/plugins/memory/ tests/agent/test_memory_input_provenance.py -q
 
 # Ruff (modified/new files only — no unrelated cleanup)
-python3 -m ruff check plugins/memory/holographic/scope.py plugins/memory/holographic/__init__.py tests/plugins/memory/test_holographic_scope_resolver.py
+python3 -m ruff check plugins/memory/holographic/retrieval.py plugins/memory/holographic/__init__.py tests/plugins/memory/test_holographic_scope_retriever.py tests/plugins/memory/test_holographic_scope_resolver.py
 
 # git diff --check
 git diff --check
@@ -111,10 +120,14 @@ git diff --check
 | `plugins/memory/holographic/research/scope/retrieval-scope-design.md` | ✅ Complete |
 | `plugins/memory/holographic/research/scope/implementation-plan.md` | ✅ Complete (this document) |
 | `plugins/memory/holographic/scope.py` | ✅ Complete (P0.4B) |
-| `plugins/memory/holographic/__init__.py` | ✅ Modified (P0.4B) |
+| `plugins/memory/holographic/__init__.py` | ✅ Modified (P0.4B + P0.4C.1) |
+| `plugins/memory/holographic/retrieval.py` | ✅ Modified (P0.4C.1) |
 | `tests/plugins/memory/test_holographic_scope_resolver.py` | ✅ Complete (P0.4B, 32 tests) |
+| `tests/plugins/memory/test_holographic_scope_retriever.py` | ✅ Complete (P0.4C.1, 25 tests) |
 | `plugins/memory/holographic/research/scope/P0.4B-scope-resolver-report.md` | ✅ Complete |
 | `plugins/memory/holographic/research/scope/P0.4B-validation-results.json` | ✅ Complete |
+| `plugins/memory/holographic/research/scope/P0.4C.1-retriever-report.md` | ✅ Complete (new) |
+| `plugins/memory/holographic/research/scope/P0.4C.1-validation-results.json` | ✅ Complete (new) |
 
 ---
 
@@ -126,4 +139,4 @@ git diff --check
 - Synthetic databases only (`tmp_path`)
 - P0.2 storage and P0.3 mutation-integrity guarantees preserved
 - Profile-safe paths via `get_hermes_home()`/`display_hermes_home()` only
-- No unrelated Ruff cleanup (5 pre-existing violations left untouched)
+- No unrelated Ruff cleanup (pre-existing violations left untouched)

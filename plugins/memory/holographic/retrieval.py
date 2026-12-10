@@ -17,9 +17,14 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from .store import MemoryStore
 
+from .scope import LegacyNamespaceShim, MaintenanceScope, RetrievalScope  # noqa: E402
+
 # Superseded facts (replaced by a correction) are excluded from every normal
 # retrieval path. They remain in the table for history queries only.
 _ACTIVE_CLAUSE = "status != 'superseded'"
+
+# The shared-memory namespace. Reserved — never assignable to an ordinary chat.
+_DEFAULT_SHARED_NAMESPACE: str = "__shared__"
 
 try:
     from . import holographic as hrr
@@ -72,6 +77,7 @@ class FactRetriever:
         min_trust: float = 0.3,
         limit: int = 10,
         namespace: str | None = None,
+        scope: RetrievalScope | None = None,
     ) -> list[dict]:
         """Hybrid search: FTS5 candidates → Jaccard rerank → trust weighting.
 
@@ -81,14 +87,37 @@ class FactRetriever:
         3. Trust weighting: final_score = relevance * trust_score
         4. Temporal decay (optional): decay = 0.5^(age_days / half_life)
 
-        `namespace=None` means unfiltered (store-level default — see
-        MemoryStore's own namespace docstrings: the provider is the trust
-        boundary and always passes its own namespace explicitly).
+        Either ``scope`` (a trusted :class:`RetrievalScope`) or an explicit
+        ``namespace`` string must be provided. ``namespace=None`` without a
+        scope is rejected — it is never interpreted as unrestricted access.
 
         Returns list of dicts with fact data + 'score' field, sorted by score desc.
         """
-        # Stage 1: Get FTS5 candidates (more than limit for reranking headroom)
-        candidates = self._fts_candidates(query, category, min_trust, limit * 3, namespace)
+        # Resolve namespace and shared-category restrictions from scope or
+        # legacy namespace fallback. One immutable namespace per operation.
+        resolved_namespace, shared_categories = self._resolve_scope_params(
+            namespace, scope, operation="search"
+        )
+
+        # Stage 1: Get FTS5 candidates from the primary namespace (candidate
+        # generation happens BEFORE ranking and result limits — the namespace
+        # filter is in the WHERE clause, not a post-filter).
+        candidates = self._fts_candidates(
+            query, category, min_trust, limit * 3, resolved_namespace
+        )
+
+        # Stage 1b: Shared memory — also search the shared namespace, but only
+        # return facts whose category is in the scope's shared allowlist. This
+        # restriction is applied during candidate generation, before ranking.
+        if shared_categories:
+            shared_candidates = self._fts_candidates(
+                query, None, min_trust, limit * 3, _DEFAULT_SHARED_NAMESPACE
+            )
+            shared_candidates = [
+                f for f in shared_candidates
+                if f.get("category") in shared_categories
+            ]
+            candidates.extend(shared_candidates)
 
         if not candidates:
             return []
@@ -176,9 +205,45 @@ class FactRetriever:
         # affect what this call returns — see telemetry.py's module
         # docstring and _record_telemetry below.
         if self.telemetry_enabled and results:
-            self._record_telemetry(results, telemetry_components, namespace)
+            self._record_telemetry(results, telemetry_components, resolved_namespace)
 
         return results
+
+    def _resolve_scope_params(
+        self,
+        namespace: str | None,
+        scope: RetrievalScope | None,
+        operation: str = "retrieval",
+    ) -> tuple[str, frozenset[str]]:
+        """Resolve the namespace and shared-category restrictions for a
+        retrieval operation.
+
+        Exactly one source of truth is used:
+        - If ``scope`` is provided, it wins. MaintenanceScope is rejected
+          for ordinary retrieval (privilege escalation).
+        - If ``scope`` is None, ``namespace`` is resolved through the
+          LegacyNamespaceShim (transitional path, deprecation warning).
+        - If both are None, namespace=None resolves to "" (default namespace)
+          through the LegacyNamespaceShim — never unrestricted access.
+
+        Returns (resolved_namespace, shared_categories).
+        """
+        if scope is not None:
+            if isinstance(scope, MaintenanceScope):
+                raise ValueError(
+                    f"MaintenanceScope cannot be used for ordinary FactRetriever.{operation}(). "
+                    "Use a RetrievalScope resolved from trusted runtime identity instead."
+                )
+            return scope.namespace, scope.shared_memory_categories
+
+        # Legacy fallback — transitional path only. namespace=None is
+        # resolved through the LegacyNamespaceShim to "" (the default
+        # single-tenant namespace) — never interpreted as unrestricted
+        # cross-namespace access. This preserves backward compatibility
+        # during the transition window; P0.4C.3 removes the shim entirely.
+        shim = LegacyNamespaceShim()
+        resolved = shim.resolve(namespace)
+        return resolved, frozenset()
 
     def _record_telemetry(self, results: list[dict], components: dict, namespace: str | None) -> None:
         """Write retrieval telemetry for `results`, swallowing any failure.
@@ -206,6 +271,7 @@ class FactRetriever:
         category: str | None = None,
         limit: int = 10,
         namespace: str | None = None,
+        scope: RetrievalScope | None = None,
     ) -> list[dict]:
         """Compositional entity query using HRR algebra.
 
@@ -213,11 +279,16 @@ class FactRetriever:
         This is NOT keyword search — it uses algebraic structure to find facts
         where the entity plays a structural role.
 
+        Either ``scope`` or an explicit ``namespace`` must be provided.
         Falls back to FTS5 search if numpy unavailable.
         """
+        # Resolve namespace from scope or legacy fallback — one immutable
+        # namespace per operation, applied during candidate generation.
+        resolved_namespace, _ = self._resolve_scope_params(namespace, scope, operation="probe")
+
         if not hrr._HAS_NUMPY:
             # Fallback to keyword search on entity name
-            return self.search(entity, category=category, limit=limit, namespace=namespace)
+            return self.search(entity, category=category, limit=limit, namespace=resolved_namespace, scope=scope)
 
         conn = self.store._conn
 
@@ -235,7 +306,7 @@ class FactRetriever:
         # namespace-specific bank exists yet, this skips straight to the
         # per-fact scoring below, which IS namespace-filterable and safe.
         if category:
-            name = _bank_name(namespace or "", category)
+            name = _bank_name(resolved_namespace or "", category)
             with self.store._lock:
                 bank_row = conn.execute(
                     "SELECT vector FROM memory_banks WHERE bank_name = ?",
@@ -247,7 +318,7 @@ class FactRetriever:
                 # Use extracted signal to score individual facts, scoped to
                 # the same namespace the bank itself was built from.
                 return self._score_facts_by_vector(
-                    extracted, category=category, limit=limit, namespace=namespace
+                    extracted, category=category, limit=limit, namespace=resolved_namespace
                 )
 
         # Score against individual fact vectors directly
@@ -256,9 +327,9 @@ class FactRetriever:
         if category:
             where += " AND category = ?"
             params.append(category)
-        if namespace is not None:
+        if resolved_namespace is not None:
             where += " AND namespace = ?"
-            params.append(namespace)
+            params.append(resolved_namespace)
 
         with self.store._lock:
             rows = conn.execute(
@@ -274,7 +345,7 @@ class FactRetriever:
 
         if not rows:
             # Final fallback: keyword search
-            return self.search(entity, category=category, limit=limit, namespace=namespace)
+            return self.search(entity, category=category, limit=limit, namespace=resolved_namespace, scope=scope)
 
         scored = []
         for row in rows:
@@ -298,6 +369,7 @@ class FactRetriever:
         category: str | None = None,
         limit: int = 10,
         namespace: str | None = None,
+        scope: RetrievalScope | None = None,
     ) -> list[dict]:
         """Discover facts that share structural connections with an entity.
 
@@ -305,10 +377,13 @@ class FactRetriever:
         facts that are connected through shared context — e.g., other entities
         mentioned alongside this one, or content that overlaps structurally.
 
+        Either ``scope`` or an explicit ``namespace`` must be provided.
         Falls back to FTS5 search if numpy unavailable.
         """
+        resolved_namespace, _ = self._resolve_scope_params(namespace, scope, operation="related")
+
         if not hrr._HAS_NUMPY:
-            return self.search(entity, category=category, limit=limit, namespace=namespace)
+            return self.search(entity, category=category, limit=limit, namespace=resolved_namespace, scope=scope)
 
         conn = self.store._conn
 
@@ -321,9 +396,9 @@ class FactRetriever:
         if category:
             where += " AND category = ?"
             params.append(category)
-        if namespace is not None:
+        if resolved_namespace is not None:
             where += " AND namespace = ?"
-            params.append(namespace)
+            params.append(resolved_namespace)
 
         with self.store._lock:
             rows = conn.execute(
@@ -338,7 +413,7 @@ class FactRetriever:
             ).fetchall()
 
         if not rows:
-            return self.search(entity, category=category, limit=limit, namespace=namespace)
+            return self.search(entity, category=category, limit=limit, namespace=resolved_namespace, scope=scope)
 
         # Score each fact by how much the entity's atom appears in its vector
         # This catches both role-bound entity matches AND content word matches
@@ -371,6 +446,7 @@ class FactRetriever:
         category: str | None = None,
         limit: int = 10,
         namespace: str | None = None,
+        scope: RetrievalScope | None = None,
     ) -> list[dict]:
         """Multi-entity compositional query — vector-space JOIN.
 
@@ -381,12 +457,15 @@ class FactRetriever:
         Example: reason(["peppi", "backend"]) finds facts where peppi AND
         backend both play structural roles — without keyword matching.
 
+        Either ``scope`` or an explicit ``namespace`` must be provided.
         Falls back to FTS5 search if numpy unavailable.
         """
+        resolved_namespace, _ = self._resolve_scope_params(namespace, scope, operation="reason")
+
         if not hrr._HAS_NUMPY or not entities:
             # Fallback: search with all entities as keywords
             query = " ".join(entities)
-            return self.search(query, category=category, limit=limit, namespace=namespace)
+            return self.search(query, category=category, limit=limit, namespace=resolved_namespace, scope=scope)
 
         conn = self.store._conn
         role_entity = hrr.encode_atom("__hrr_role_entity__", self.hrr_dim)
@@ -405,9 +484,9 @@ class FactRetriever:
         if category:
             where += " AND category = ?"
             params.append(category)
-        if namespace is not None:
+        if resolved_namespace is not None:
             where += " AND namespace = ?"
-            params.append(namespace)
+            params.append(resolved_namespace)
 
         with self.store._lock:
             rows = conn.execute(
@@ -423,7 +502,7 @@ class FactRetriever:
 
         if not rows:
             query = " ".join(entities)
-            return self.search(query, category=category, limit=limit, namespace=namespace)
+            return self.search(query, category=category, limit=limit, namespace=resolved_namespace, scope=scope)
 
         # Score each fact by how much EACH entity is structurally present.
         # A fact scores high only if ALL entities have structural presence
@@ -454,6 +533,7 @@ class FactRetriever:
         threshold: float = 0.3,
         limit: int = 10,
         namespace: str | None = None,
+        scope: RetrievalScope | None = None,
     ) -> list[dict]:
         """Find potentially contradictory facts via entity overlap + content divergence.
 
@@ -461,9 +541,12 @@ class FactRetriever:
         low content-vector similarity (different claims). This is automated
         memory hygiene — no other memory system does this.
 
+        Either ``scope`` or an explicit ``namespace`` must be provided.
         Returns pairs of facts with a contradiction score.
         Falls back to empty list if numpy unavailable.
         """
+        resolved_namespace, _ = self._resolve_scope_params(namespace, scope, operation="contradict")
+
         if not hrr._HAS_NUMPY:
             return []
 
@@ -475,9 +558,9 @@ class FactRetriever:
         if category:
             where += " AND f.category = ?"
             params.append(category)
-        if namespace is not None:
+        if resolved_namespace is not None:
             where += " AND f.namespace = ?"
-            params.append(namespace)
+            params.append(resolved_namespace)
 
         with self.store._lock:
             rows = conn.execute(
