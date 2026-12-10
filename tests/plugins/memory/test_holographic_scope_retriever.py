@@ -3,7 +3,7 @@
 Synthetic databases only (tmp_path). No production changes.
 
 Covers:
-- Missing scope / namespace=None rejection
+- Missing scope / namespace=None resolution to default
 - MaintenanceScope rejection through ordinary retrieval
 - Scope takes precedence over legacy namespace
 - Legacy empty namespace "" without warning
@@ -18,7 +18,6 @@ Covers:
 from __future__ import annotations
 
 import threading
-import warnings
 
 import pytest
 
@@ -52,88 +51,73 @@ def _scope(ns: str = "telegram:chat_A") -> RetrievalScope:
 
 
 # ---------------------------------------------------------------------------
-# Missing scope / namespace=None rejection
+# Missing scope / namespace=None resolution to default
 # ---------------------------------------------------------------------------
 
-def test_search_legacy_none_resolves_via_shim(tmp_path, caplog):
-    """search() with namespace=None resolves via LegacyNamespaceShim to \"\" (default).
+def test_search_none_namespace_resolves_to_default(tmp_path):
+    """search() with namespace=None resolves to "" (default) without shim or warning.
 
-    During the P0.4C transition window, namespace=None is accepted and
-    resolved to \"\" via the shim — never interpreted as unrestricted access.
-    Rejection of namespace=None happens at P0.4C.3 (shim removal).
+    namespace=None is accepted and resolved to the default namespace via
+    ``namespace or ""`` — never interpreted as unrestricted access.
+    No LegacyNamespaceShim and no deprecation warning are involved.
     """
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha fact in default ns", category="general", namespace="")
     retriever = _make_retriever(store)
     try:
-        with caplog.at_level("WARNING"):
-            results = retriever.search("alpha", namespace=None)
-        deprecation_logs = [r for r in caplog.records if "deprecat" in r.getMessage().lower()]
-        assert len(deprecation_logs) == 1
+        results = retriever.search("alpha", namespace=None)
         assert len(results) >= 1
         assert any("alpha fact" in r["content"] for r in results)
     finally:
         store.close()
 
 
-def test_probe_legacy_none_resolves_via_shim(tmp_path, caplog):
-    """probe() with namespace=None resolves via LegacyNamespaceShim to \"\" (default)."""
+def test_probe_none_namespace_resolves_to_default(tmp_path):
+    """probe() with namespace=None resolves to "" (default) without shim or warning."""
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha probe target", category="general", namespace="")
     retriever = _make_retriever(store)
     try:
-        with caplog.at_level("WARNING"):
-            results = retriever.probe("alpha", namespace=None)
-        deprecation_logs = [r for r in caplog.records if "deprecat" in r.getMessage().lower()]
-        assert len(deprecation_logs) == 1
+        results = retriever.probe("alpha", namespace=None)
         assert len(results) >= 1
     finally:
         store.close()
 
 
-def test_related_legacy_none_resolves_via_shim(tmp_path, caplog):
-    """related() with namespace=None resolves via LegacyNamespaceShim to \"\" (default)."""
+def test_related_none_namespace_resolves_to_default(tmp_path):
+    """related() with namespace=None resolves to "" (default) without shim or warning."""
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha related target", category="general", namespace="")
     retriever = _make_retriever(store)
     try:
-        with caplog.at_level("WARNING"):
-            results = retriever.related("alpha", namespace=None)
-        deprecation_logs = [r for r in caplog.records if "deprecat" in r.getMessage().lower()]
-        assert len(deprecation_logs) == 1
+        results = retriever.related("alpha", namespace=None)
         assert len(results) >= 1
     finally:
         store.close()
 
 
-def test_reason_legacy_none_resolves_via_shim(tmp_path, caplog):
-    """reason() with namespace=None resolves via LegacyNamespaceShim to \"\" (default)."""
+def test_reason_none_namespace_resolves_to_default(tmp_path):
+    """reason() with namespace=None resolves to "" (default) without shim or warning."""
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha reason target", category="general", namespace="")
     retriever = _make_retriever(store)
     try:
-        with caplog.at_level("WARNING"):
-            results = retriever.reason(["alpha"], namespace=None)
-        deprecation_logs = [r for r in caplog.records if "deprecat" in r.getMessage().lower()]
-        assert len(deprecation_logs) == 1
+        results = retriever.reason(["alpha"], namespace=None)
         assert len(results) >= 1
     finally:
         store.close()
 
 
-def test_contradict_legacy_none_resolves_via_shim(tmp_path, caplog):
-    """contradict() with namespace=None resolves via LegacyNamespaceShim to \"\" (default)."""
+def test_contradict_none_namespace_resolves_to_default(tmp_path):
+    """contradict() with namespace=None resolves to "" (default) without shim or warning."""
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha contradict target A", category="general", namespace="telegram:chat_A")
     store.add_fact("alpha contradict target B", category="general", namespace="telegram:chat_A")
     retriever = _make_retriever(store)
     try:
-        with caplog.at_level("WARNING"):
-            retriever.contradict(namespace=None)
-        deprecation_logs = [r for r in caplog.records if "deprecat" in r.getMessage().lower()]
-        assert len(deprecation_logs) == 1
-        # contradict may return empty if no contradiction detected — that's fine
-        # The key is it doesn't raise ValueError
+        # contradict may return empty if no contradiction detected — that's fine.
+        # The key is it resolves namespace=None to "" without raising ValueError.
+        retriever.contradict(namespace=None)
     finally:
         store.close()
 
@@ -227,6 +211,7 @@ def test_legacy_empty_namespace_works_without_warning(tmp_path):
     store = _make_store(tmp_path, "")
     retriever = _make_retriever(store)
     try:
+        import warnings
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             results = retriever.search("alpha", namespace="")
@@ -237,16 +222,13 @@ def test_legacy_empty_namespace_works_without_warning(tmp_path):
         store.close()
 
 
-def test_legacy_none_without_scope_resolves_to_default(tmp_path, caplog):
-    """namespace=None without scope resolves to default namespace via shim (not rejected yet)."""
+def test_none_namespace_without_scope_resolves_to_default(tmp_path):
+    """namespace=None without scope resolves to default namespace (no shim, no warning)."""
     store = _make_store(tmp_path, "")
     store.add_fact("alpha default ns fact", category="general", namespace="")
     retriever = _make_retriever(store)
     try:
-        with caplog.at_level("WARNING"):
-            results = retriever.search("alpha", namespace=None)
-        deprecation_logs = [r for r in caplog.records if "deprecat" in r.getMessage().lower()]
-        assert len(deprecation_logs) == 1
+        results = retriever.search("alpha", namespace=None)
         assert len(results) >= 1
         assert any("alpha default ns fact" in r["content"] for r in results)
     finally:

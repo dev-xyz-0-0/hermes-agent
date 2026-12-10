@@ -31,7 +31,6 @@ from . import holographic as hrr
 from . import telemetry as telemetry_module
 from .retrieval import FactRetriever
 from .scope import (
-    LegacyNamespaceShim,
     MaintenanceScope,
     RetrievalScope,
     resolve_scope,
@@ -616,7 +615,6 @@ class HolographicMemoryProvider(MemoryProvider):
         # continues to be derived from self._retrieval_scope.namespace so all
         # existing call sites work unchanged.
         self._retrieval_scope: RetrievalScope | MaintenanceScope | None = None
-        self._legacy_shim = LegacyNamespaceShim()
 
         # Shared relationship types — forward-looking config for relationship
         # evidence scope enforcement (P0.4D). Defaults empty until wired.

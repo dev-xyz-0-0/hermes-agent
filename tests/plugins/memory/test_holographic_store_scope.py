@@ -50,16 +50,28 @@ def _maintenance_scope(ns: str = "") -> MaintenanceScope:
 # Missing scope / namespace=None rejection
 # ---------------------------------------------------------------------------
 
-def test_search_facts_scope_wins_over_namespace(tmp_path):
-    """scope.namespace overrides the namespace parameter."""
+def test_search_facts_conflicting_scope_and_namespace_rejected(tmp_path):
+    """Conflicting namespace and scope.namespace raise ValueError instead of silently prioritizing scope."""
+    store = _make_store(tmp_path, "telegram:chat_A")
+    store.add_fact("delta fact in chat B", category="general", namespace="telegram:chat_B")
+    try:
+        with pytest.raises(ValueError, match="conflicting"):
+            store.search_facts(
+                "fact", namespace="telegram:chat_A", scope=_scope("telegram:chat_B")
+            )
+    finally:
+        store.close()
+
+
+def test_search_facts_matching_scope_and_namespace_accepted(tmp_path):
+    """Matching namespace and scope.namespace are accepted (scope wins, same value)."""
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("delta fact in chat B", category="general", namespace="telegram:chat_B")
     try:
         results = store.search_facts(
-            "fact", namespace="telegram:chat_A", scope=_scope("telegram:chat_B")
+            "fact", namespace="telegram:chat_B", scope=_scope("telegram:chat_B")
         )
         assert len(results) >= 1
-        assert any("chat B" in r["content"] for r in results)
         assert all(r["namespace"] == "telegram:chat_B" for r in results)
     finally:
         store.close()
@@ -617,5 +629,46 @@ def test_upsert_relationship_cross_namespace_rejected(tmp_path):
                 e1, e2, "mentions", namespace="telegram:chat_A",
                 source_fact_id=3, target_fact_id=None,
             )
+    finally:
+        store.close()
+
+
+# ---------------------------------------------------------------------------
+# Conflicting scope + namespace rejection (P0.4C.3)
+# ---------------------------------------------------------------------------
+
+
+def test_count_facts_conflicting_scope_and_namespace_rejected(tmp_path):
+    store = _make_store(tmp_path, "telegram:chat_A")
+    try:
+        with pytest.raises(ValueError, match="conflicting"):
+            store.count_facts(namespace="telegram:chat_A", scope=_scope("telegram:chat_B"))
+    finally:
+        store.close()
+
+
+def test_stats_conflicting_scope_and_namespace_rejected(tmp_path):
+    store = _make_store(tmp_path, "telegram:chat_A")
+    try:
+        with pytest.raises(ValueError, match="conflicting"):
+            store.stats(namespace="telegram:chat_A", scope=_scope("telegram:chat_B"))
+    finally:
+        store.close()
+
+
+def test_list_facts_conflicting_scope_and_namespace_rejected(tmp_path):
+    store = _make_store(tmp_path, "telegram:chat_A")
+    try:
+        with pytest.raises(ValueError, match="conflicting"):
+            store.list_facts(namespace="telegram:chat_A", scope=_scope("telegram:chat_B"))
+    finally:
+        store.close()
+
+
+def test_get_history_conflicting_scope_and_namespace_rejected(tmp_path):
+    store = _make_store(tmp_path, "telegram:chat_A")
+    try:
+        with pytest.raises(ValueError, match="conflicting"):
+            store.get_history(namespace="telegram:chat_A", scope=_scope("telegram:chat_B"))
     finally:
         store.close()

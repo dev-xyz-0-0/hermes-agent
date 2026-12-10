@@ -220,61 +220,12 @@ def resolve_scope(
     return RetrievalScope(source="provider", **base_kwargs)
 
 
-class LegacyNamespaceShim:
-    """Temporary backward-compatibility shim for the namespace=None transition.
-
-    During the transition window, old code that passes ``namespace=None`` or
-    ``namespace=""`` to store/retriever methods is still accepted but emits a
-    deprecation warning for ``None``. After the removal checkpoint,
-    ``namespace=None`` is rejected outright.
-
-    REMOVAL CHECKPOINT: Remove this shim and the ``namespace=None`` default
-    from all store/retriever methods after all internal callers pass a
-    :class:`RetrievalScope` instead (scheduled for P0.4C.1/C.2).
-    """
-
-    def __init__(self, *, enabled: bool = True, removal_version: str = "P0.4C"):
-        self.enabled = enabled
-        self.removal_version = removal_version
-
-    def resolve(self, namespace: str | None = None) -> str:
-        """Resolve a legacy namespace argument to a concrete namespace string.
-
-        - ``None`` -> ``""`` (default namespace), with deprecation warning
-        - ``""`` -> ``""`` (default namespace, no warning — already concrete)
-        - Any other string -> returned as-is
-        """
-        if namespace is None:
-            if self.enabled:
-                logger.warning(
-                    "DEPRECATED: namespace=None is deprecated and will be "
-                    "rejected in %s. Use a RetrievalScope or pass an explicit "
-                    "namespace string instead.",
-                    self.removal_version,
-                )
-            return ""
-        return namespace
-
-    def scope_from_legacy(
-        self, namespace: str | None = None, scope: RetrievalScope | None = None,
-    ) -> RetrievalScope:
-        """Return a :class:`RetrievalScope` from a legacy namespace argument.
-
-        If ``scope`` is given, it wins. Otherwise, ``namespace`` (possibly
-        None) is resolved through the shim and wrapped in a scope with
-        ``source="legacy"``. This is a transitional path only.
-        """
-        if scope is not None:
-            return scope
-        ns = self.resolve(namespace)
-        return RetrievalScope(namespace=ns, source="legacy")
-
 
 __all__ = [
     "RetrievalScope",
     "MaintenanceScope",
     "resolve_scope",
-    "LegacyNamespaceShim",
+
     "_sanitize_namespace",
     "_DEFAULT_SHARED_NAMESPACE",
     "_RESERVED_NAMESPACES",

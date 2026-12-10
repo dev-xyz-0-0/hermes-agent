@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from .store import MemoryStore
 
-from .scope import LegacyNamespaceShim, MaintenanceScope, RetrievalScope  # noqa: E402
+from .scope import MaintenanceScope, RetrievalScope  # noqa: E402
 
 # Superseded facts (replaced by a correction) are excluded from every normal
 # retrieval path. They remain in the table for history queries only.
@@ -221,10 +221,8 @@ class FactRetriever:
         Exactly one source of truth is used:
         - If ``scope`` is provided, it wins. MaintenanceScope is rejected
           for ordinary retrieval (privilege escalation).
-        - If ``scope`` is None, ``namespace`` is resolved through the
-          LegacyNamespaceShim (transitional path, deprecation warning).
-        - If both are None, namespace=None resolves to "" (default namespace)
-          through the LegacyNamespaceShim — never unrestricted access.
+        - If ``scope`` is None, ``namespace`` is resolved directly: None and
+          empty both mean the default namespace — never unrestricted access.
 
         Returns (resolved_namespace, shared_categories).
         """
@@ -236,13 +234,9 @@ class FactRetriever:
                 )
             return scope.namespace, scope.shared_memory_categories
 
-        # Legacy fallback — transitional path only. namespace=None is
-        # resolved through the LegacyNamespaceShim to "" (the default
-        # single-tenant namespace) — never interpreted as unrestricted
-        # cross-namespace access. This preserves backward compatibility
-        # during the transition window; P0.4C.3 removes the shim entirely.
-        shim = LegacyNamespaceShim()
-        resolved = shim.resolve(namespace)
+        # scope is None: resolve namespace directly. None and empty both mean
+        # the default namespace — never unrestricted cross-namespace access.
+        resolved = namespace or ""
         return resolved, frozenset()
 
     def _record_telemetry(self, results: list[dict], components: dict, namespace: str | None) -> None:

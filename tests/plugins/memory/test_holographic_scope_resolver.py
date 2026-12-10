@@ -14,7 +14,6 @@ from dataclasses import FrozenInstanceError
 from plugins.memory.holographic.scope import (
     MaintenanceScope,
     RetrievalScope,
-    LegacyNamespaceShim,
     _RESERVED_NAMESPACES,
     _sanitize_namespace,
     resolve_scope,
@@ -304,54 +303,6 @@ def test_resolve_scope_rejects_reserved_namespace_collision():
     with pytest.raises(ValueError):
         RetrievalScope(namespace="__shared__")
 
-
-# ---------------------------------------------------------------------------
-# LegacyNamespaceShim
-# ---------------------------------------------------------------------------
-
-def test_legacy_shim_resolves_none_to_default():
-    """namespace=None resolves to '' (default) with deprecation warning."""
-    shim = LegacyNamespaceShim(enabled=True)
-    result = shim.resolve(None)
-    assert result == ""
-
-
-def test_legacy_shim_resolves_empty_string_no_warning():
-    """namespace='' resolves to '' without warning."""
-    shim = LegacyNamespaceShim(enabled=True)
-    result = shim.resolve("")
-    assert result == ""
-
-
-def test_legacy_shim_resolves_concrete_namespace():
-    """A concrete namespace passes through unchanged."""
-    shim = LegacyNamespaceShim(enabled=True)
-    result = shim.resolve("telegram:chat_A")
-    assert result == "telegram:chat_A"
-
-
-def test_legacy_shim_scope_from_legacy_with_scope():
-    """If a scope is given, it wins over legacy namespace."""
-    shim = LegacyNamespaceShim()
-    scope = RetrievalScope(namespace="telegram:chat_A")
-    result = shim.scope_from_legacy(namespace=None, scope=scope)
-    assert result is scope
-
-
-def test_legacy_shim_scope_from_legacy_without_scope():
-    """Without a scope, legacy namespace is wrapped in a RetrievalScope."""
-    shim = LegacyNamespaceShim()
-    result = shim.scope_from_legacy(namespace=None)
-    assert isinstance(result, RetrievalScope)
-    assert result.namespace == ""
-    assert result.source == "legacy"
-
-
-def test_legacy_shim_disabled_still_resolves_none():
-    """Even when disabled, None resolves to '' (just no warning)."""
-    shim = LegacyNamespaceShim(enabled=False)
-    result = shim.resolve(None)
-    assert result == ""
 
 
 # ---------------------------------------------------------------------------

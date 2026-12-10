@@ -14,25 +14,32 @@ from pathlib import Path
 try:
     from . import holographic as hrr
     from .storage_policy import validate_atomic_fact
-    from .scope import MaintenanceScope, RetrievalScope, LegacyNamespaceShim
+    from .scope import MaintenanceScope, RetrievalScope
 except ImportError:
     import holographic as hrr  # type: ignore[no-redef]
     from storage_policy import validate_atomic_fact  # type: ignore[no-redef]
 
-_LEGACY_SHIM = LegacyNamespaceShim()
-
 
 def _resolve_store_namespace(namespace, scope, operation):
     # Resolve the namespace filter for a store operation.
-    # scope wins over namespace. MaintenanceScope is rejected for ordinary
-    # runtime reads/mutations. With no scope, namespace is used as-is (None
-    # keeps the all-namespaces contract; '' is the default namespace).
+    # ``scope`` wins over ``namespace`` when both agree. MaintenanceScope is
+    # rejected for ordinary runtime reads/mutations. With no scope, namespace
+    # is used as-is (None keeps the all-namespaces contract; '' is the default
+    # namespace). Passing *different* values for ``namespace`` and
+    # ``scope.namespace`` is a caller error and is rejected rather than
+    # silently prioritizing one.
     if scope is not None:
         if isinstance(scope, MaintenanceScope):
             raise ValueError(
                 'MaintenanceScope cannot be used for ordinary MemoryStore.%s(). '
                 'Use a RetrievalScope resolved from trusted runtime identity '
                 'instead, or a dedicated maintenance/raw-SQL path.' % (operation,)
+            )
+        if namespace is not None and namespace != scope.namespace:
+            raise ValueError(
+                'MemoryStore.%s() received conflicting namespace=%r and '
+                'scope.namespace=%r — pass one or the other, not both with '
+                'different values.' % (operation, namespace, scope.namespace)
             )
         return scope.namespace
     return namespace
