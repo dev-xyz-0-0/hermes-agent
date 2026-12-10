@@ -58,11 +58,11 @@ def test_long_multiline_unicode_json_fact_survives_sqlite_reopen_and_fts(tmp_pat
         assert row["content"] == content
         assert row["chars"] == len(content)
 
-        listed = reopened.list_facts(limit=10)
+        listed = reopened.list_facts(limit=10, namespace="")
         assert listed[0]["content"] == content
 
         results = FactRetriever(reopened, hrr_weight=0.0).search(
-            "roundtripsentinel", min_trust=0.0, limit=10,
+            "roundtripsentinel", min_trust=0.0, limit=10, namespace="",
         )
         assert results[0]["content"] == content
         assert results[0]["content"].endswith("final-marker: END-OF-FACT")

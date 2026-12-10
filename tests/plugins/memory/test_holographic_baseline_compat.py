@@ -205,7 +205,7 @@ class TestBaselineRegression:
         store = MemoryStore(db_path=tmp_path / "db.sqlite", hrr_dim=32)
         try:
             store.add_fact("FTS keyword search still works without numpy", category="general")
-            results = store.search_facts("keyword search", min_trust=0.0)
+            results = store.search_facts("keyword search", min_trust=0.0, namespace="")
             assert results
         finally:
             store.close()
@@ -214,8 +214,8 @@ class TestBaselineRegression:
         db_path, ids = current_schema_mixed_status_db
         store = MemoryStore(db_path=db_path, hrr_dim=32)
         try:
-            active = store.list_facts(limit=50)
-            history = store.get_history(limit=50)
+            active = store.list_facts(limit=50, namespace="")
+            history = store.get_history(limit=50, namespace="")
             assert any(f["fact_id"] == ids["active_id"] for f in active)
             assert all(f["fact_id"] != ids["superseded_id"] for f in active)
             assert any(f["fact_id"] == ids["superseded_id"] for f in history)

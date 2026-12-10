@@ -42,6 +42,11 @@ def _resolve_store_namespace(namespace, scope, operation):
                 'different values.' % (operation, namespace, scope.namespace)
             )
         return scope.namespace
+    if namespace is None:
+        raise ValueError(
+            'MemoryStore.%s() requires a namespace or RetrievalScope. '
+            'namespace=None is not interpreted as unrestricted access.' % (operation,)
+        )
     return namespace
 
 
@@ -1163,9 +1168,8 @@ class MemoryStore:
         descending. Also increments retrieval_count for matched facts.
         Superseded facts are excluded unless include_superseded=True (history).
 
-        namespace=None means "no namespace filter" — MemoryStore is
-        namespace-AWARE but not namespace-ENFORCING; HolographicMemoryProvider
-        is the trust boundary and always passes its own namespace explicitly.
+        A namespace or RetrievalScope is required -- namespace=None is not
+        interpreted as all-namespaces access.
         """
         with self._lock:
             namespace = _resolve_store_namespace(namespace, scope, 'search_facts')
@@ -1178,10 +1182,8 @@ class MemoryStore:
             if category is not None:
                 category_clause = "AND f.category = ?"
                 params.append(category)
-            namespace_clause = ""
-            if namespace is not None:
-                namespace_clause = "AND f.namespace = ?"
-                params.append(namespace)
+            namespace_clause = "AND f.namespace = ?"
+            params.append(namespace)
             status_clause = "" if include_superseded else "AND f.status != 'superseded'"
             params.append(limit)
 
@@ -1244,8 +1246,6 @@ class MemoryStore:
         """
         with self._lock:
             namespace = _resolve_store_namespace(namespace, scope, 'count_facts')
-            if namespace is None:
-                return int(self._conn.execute('SELECT COUNT(*) FROM facts').fetchone()[0])
             return int(self._conn.execute('SELECT COUNT(*) FROM facts WHERE namespace = ?', (namespace,)).fetchone()[0])
 
     def record_source(
@@ -1279,15 +1279,14 @@ class MemoryStore:
         """Return operational counts for the store.
 
         ``scope`` wins over ``namespace`` when both are given. ``MaintenanceScope``
-        is rejected for ordinary runtime reads. namespace=None (default) reports
-        across ALL namespaces, preserving the original contract for existing
-        callers/tests. Pass a namespace to scope every count to it.
+        is rejected for ordinary runtime reads. A namespace or RetrievalScope is
+        required -- namespace=None is not interpreted as all-namespaces access.
         """
         namespace = _resolve_store_namespace(namespace, scope, 'stats')
         with self._lock:
-            ns_clause = " WHERE namespace = ?" if namespace is not None else ""
-            ns_params = [namespace] if namespace is not None else []
-            ns_and = " AND namespace = ?" if namespace is not None else ""
+            ns_clause = " WHERE namespace = ?"
+            ns_params = [namespace]
+            ns_and = " AND namespace = ?"
 
             by_category = {
                 row["category"] or "general": row["count"]
@@ -1317,7 +1316,7 @@ class MemoryStore:
                         [min_trust] + ns_params,
                     ).fetchone()[0]
                 ),
-                "namespace": namespace if namespace is not None else "*",
+                "namespace": namespace,
                 "database": str(self.db_path),
             }
 
@@ -1520,6 +1519,9 @@ class MemoryStore:
 
         This is the only path that surfaces superseded content — normal
         search/list/prefetch never do.
+
+        A namespace or RetrievalScope is required -- namespace=None is not
+        interpreted as all-namespaces access.
         """
         namespace = _resolve_store_namespace(namespace, scope, 'get_history')
         with self._lock:
@@ -1528,10 +1530,8 @@ class MemoryStore:
             if category is not None:
                 category_clause = "AND category = ?"
                 params.append(category)
-            namespace_clause = ""
-            if namespace is not None:
-                namespace_clause = "AND namespace = ?"
-                params.append(namespace)
+            namespace_clause = "AND namespace = ?"
+            params.append(namespace)
             params.append(limit)
 
             sql = f"""
@@ -1703,9 +1703,10 @@ class MemoryStore:
         """Browse facts ordered by trust_score descending.
 
         ``scope`` wins over ``namespace`` when both are given. ``MaintenanceScope``
-        is rejected for ordinary runtime reads. Optionally filter by category
-        and minimum trust score. Superseded facts are excluded unless
-        include_superseded=True (history queries).
+        is rejected for ordinary runtime reads. A namespace or RetrievalScope is
+        required -- namespace=None is not interpreted as all-namespaces access.
+        Optionally filter by category and minimum trust score. Superseded facts
+        are excluded unless include_superseded=True (history queries).
         """
         namespace = _resolve_store_namespace(namespace, scope, 'list_facts')
         with self._lock:
@@ -1714,10 +1715,8 @@ class MemoryStore:
             if category is not None:
                 category_clause = "AND category = ?"
                 params.append(category)
-            namespace_clause = ""
-            if namespace is not None:
-                namespace_clause = "AND namespace = ?"
-                params.append(namespace)
+            namespace_clause = "AND namespace = ?"
+            params.append(namespace)
             status_clause = "" if include_superseded else "AND status != 'superseded'"
             params.append(limit)
 

@@ -54,70 +54,71 @@ def _scope(ns: str = "telegram:chat_A") -> RetrievalScope:
 # Missing scope / namespace=None resolution to default
 # ---------------------------------------------------------------------------
 
-def test_search_none_namespace_resolves_to_default(tmp_path):
-    """search() with namespace=None resolves to "" (default) without shim or warning.
+def test_search_none_namespace_without_scope_rejected(tmp_path):
+    """search() with namespace=None and no scope is rejected (fail closed).
 
-    namespace=None is accepted and resolved to the default namespace via
-    ``namespace or ""`` — never interpreted as unrestricted access.
-    No LegacyNamespaceShim and no deprecation warning are involved.
+    namespace=None is never interpreted as unrestricted or default-namespace
+    access. No LegacyNamespaceShim fallback is involved.
     """
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha fact in default ns", category="general", namespace="")
     retriever = _make_retriever(store)
     try:
-        results = retriever.search("alpha", namespace=None)
-        assert len(results) >= 1
-        assert any("alpha fact" in r["content"] for r in results)
+        with pytest.raises(ValueError, match="requires a namespace or RetrievalScope"):
+            retriever.search("alpha", namespace=None)
     finally:
         store.close()
 
 
-def test_probe_none_namespace_resolves_to_default(tmp_path):
-    """probe() with namespace=None resolves to "" (default) without shim or warning."""
+def test_probe_none_namespace_without_scope_rejected(tmp_path):
+    """probe() with namespace=None and no scope is rejected (fail closed).
+    """
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha probe target", category="general", namespace="")
     retriever = _make_retriever(store)
     try:
-        results = retriever.probe("alpha", namespace=None)
-        assert len(results) >= 1
+        with pytest.raises(ValueError, match="requires a namespace or RetrievalScope"):
+            retriever.probe("alpha", namespace=None)
     finally:
         store.close()
 
 
-def test_related_none_namespace_resolves_to_default(tmp_path):
-    """related() with namespace=None resolves to "" (default) without shim or warning."""
+def test_related_none_namespace_without_scope_rejected(tmp_path):
+    """related() with namespace=None and no scope is rejected (fail closed).
+    """
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha related target", category="general", namespace="")
     retriever = _make_retriever(store)
     try:
-        results = retriever.related("alpha", namespace=None)
-        assert len(results) >= 1
+        with pytest.raises(ValueError, match="requires a namespace or RetrievalScope"):
+            retriever.related("alpha", namespace=None)
     finally:
         store.close()
 
 
-def test_reason_none_namespace_resolves_to_default(tmp_path):
-    """reason() with namespace=None resolves to "" (default) without shim or warning."""
+def test_reason_none_namespace_without_scope_rejected(tmp_path):
+    """reason() with namespace=None and no scope is rejected (fail closed).
+    """
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha reason target", category="general", namespace="")
     retriever = _make_retriever(store)
     try:
-        results = retriever.reason(["alpha"], namespace=None)
-        assert len(results) >= 1
+        with pytest.raises(ValueError, match="requires a namespace or RetrievalScope"):
+            retriever.reason(["alpha"], namespace=None)
     finally:
         store.close()
 
 
-def test_contradict_none_namespace_resolves_to_default(tmp_path):
-    """contradict() with namespace=None resolves to "" (default) without shim or warning."""
+def test_contradict_none_namespace_without_scope_rejected(tmp_path):
+    """contradict() with namespace=None and no scope is rejected (fail closed).
+    """
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha contradict target A", category="general", namespace="telegram:chat_A")
     store.add_fact("alpha contradict target B", category="general", namespace="telegram:chat_A")
     retriever = _make_retriever(store)
     try:
-        # contradict may return empty if no contradiction detected — that's fine.
-        # The key is it resolves namespace=None to "" without raising ValueError.
-        retriever.contradict(namespace=None)
+        with pytest.raises(ValueError, match="requires a namespace or RetrievalScope"):
+            retriever.contradict(namespace=None)
     finally:
         store.close()
 
@@ -222,15 +223,15 @@ def test_legacy_empty_namespace_works_without_warning(tmp_path):
         store.close()
 
 
-def test_none_namespace_without_scope_resolves_to_default(tmp_path):
-    """namespace=None without scope resolves to default namespace (no shim, no warning)."""
+def test_none_namespace_without_scope_rejected(tmp_path):
+    """namespace=None without scope is rejected (fail closed, no default fallback).
+    """
     store = _make_store(tmp_path, "")
     store.add_fact("alpha default ns fact", category="general", namespace="")
     retriever = _make_retriever(store)
     try:
-        results = retriever.search("alpha", namespace=None)
-        assert len(results) >= 1
-        assert any("alpha default ns fact" in r["content"] for r in results)
+        with pytest.raises(ValueError, match="requires a namespace or RetrievalScope"):
+            retriever.search("alpha", namespace=None)
     finally:
         store.close()
 

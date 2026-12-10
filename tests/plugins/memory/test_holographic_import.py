@@ -28,11 +28,11 @@ def test_builtin_import_is_previewed_applied_and_idempotent(tmp_path, monkeypatc
 
     preview = provider.import_builtin_memories(apply=False)
     assert preview["counts"] == {"proposed": 2, "duplicates": 0, "rejected": 1, "imported": 0}
-    assert provider._store.list_facts(limit=20) == []
+    assert provider._store.list_facts(limit=20, scope=provider._retrieval_scope) == []
 
     applied = provider.import_builtin_memories(apply=True)
     assert applied["counts"]["imported"] == 2
-    assert {fact["category"] for fact in provider._store.list_facts(limit=20)} == {"user_pref", "general"}
+    assert {fact["category"] for fact in provider._store.list_facts(limit=20, scope=provider._retrieval_scope)} == {"user_pref", "general"}
 
     repeated = provider.import_builtin_memories(apply=True)
     assert repeated["counts"]["imported"] == 0
@@ -87,7 +87,7 @@ def test_import_failure_partway_through_rolls_back_everything(tmp_path, monkeypa
 
     # True rollback: zero facts persisted from this call, not just the
     # entries processed before the failure.
-    assert provider._store.list_facts(limit=20) == []
+    assert provider._store.list_facts(limit=20, scope=provider._retrieval_scope) == []
     provider.shutdown()
 
 
@@ -159,7 +159,7 @@ def test_import_preview_reports_near_duplicates(tmp_path, monkeypatch):
     dup = preview["duplicates"][0]
     assert dup.get("strategy") in {"token_overlap", "fuzzy_ngram", "exact"}
     assert dup.get("reason")
-    assert provider._store.list_facts(limit=20)  # unchanged; preview only
+    assert provider._store.list_facts(limit=20, scope=provider._retrieval_scope)  # unchanged; preview only
     provider.shutdown()
 
 

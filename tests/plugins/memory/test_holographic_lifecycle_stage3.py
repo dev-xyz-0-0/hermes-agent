@@ -143,7 +143,7 @@ def _init(provider: HolographicMemoryProvider, tmp_path: Path, **kwargs) -> Holo
 
 
 def _active_contents(provider: HolographicMemoryProvider) -> list[str]:
-    return [f["content"] for f in provider._store.list_facts(limit=50)]
+    return [f["content"] for f in provider._store.list_facts(limit=50, scope=provider._retrieval_scope)]
 
 
 def _integrity_ok(db_path: "str | Path") -> bool:
@@ -193,11 +193,11 @@ class TestT2CaptureAndPersist:
         provider = _make_provider(tmp_path, db_name="t2.db")
         _init(provider, tmp_path)
 
-        before = provider._store.count_facts()
+        before = provider._store.count_facts(scope=provider._retrieval_scope)
         provider.sync_turn("I use PostgreSQL for my Solana analytics project.", "Noted.")
-        after = provider._store.count_facts()
+        after = provider._store.count_facts(scope=provider._retrieval_scope)
 
-        active = provider._store.list_facts(limit=20)
+        active = provider._store.list_facts(limit=20, scope=provider._retrieval_scope)
         assert before == 0
         assert after == 1
         assert len(active) == 1
@@ -267,7 +267,7 @@ class TestT4DuplicatePrevention:
 
         provider.sync_turn("I use PostgreSQL for my Solana analytics project.", "ok")
         provider.sync_turn("I use PostgreSQL for my Solana analytics project.", "ok")
-        assert len(provider._store.list_facts(limit=20)) == 1
+        assert len(provider._store.list_facts(limit=20, scope=provider._retrieval_scope)) == 1
 
         provider.shutdown()
 
@@ -281,7 +281,7 @@ class TestT4DuplicatePrevention:
         provider.sync_turn("I use PostgreSQL for my Solana analytics project.", "ok", session_id="session-A")
         provider.sync_turn("I use PostgreSQL for my Solana analytics project.", "ok", session_id="session-B")
 
-        active = provider._store.list_facts(limit=20)
+        active = provider._store.list_facts(limit=20, scope=provider._retrieval_scope)
         assert len(active) == 1
         assert active[0]["retrieval_count"] >= 0  # second call matched existing row, didn't insert a dup
 
@@ -307,7 +307,7 @@ class TestT5CorrectionAndSupersession:
         assert not any("SQLite" in c for c in active)
         assert any("DuckDB" in c for c in active)
 
-        history = provider._store.get_history(limit=20)
+        history = provider._store.get_history(limit=20, scope=provider._retrieval_scope)
         assert any("SQLite" in h["content"] for h in history)
         assert history[0]["status"] == "superseded"
 
@@ -351,7 +351,7 @@ class TestT5CorrectionAndSupersession:
         assert not any("PostgreSQL" in c for c in after)
         assert any("ClickHouse" in c for c in after)
 
-        history = provider._store.get_history(limit=20)
+        history = provider._store.get_history(limit=20, scope=provider._retrieval_scope)
         assert any("PostgreSQL" in h["content"] for h in history)
         assert history[0]["status"] == "superseded"
 
@@ -420,7 +420,7 @@ class TestT7RestartPersistence:
         provider.sync_turn("Forget my favorite shell.", "ok")
 
         active_before = sorted(_active_contents(provider))
-        history_before = sorted(h["content"] for h in provider._store.get_history(limit=20))
+        history_before = sorted(h["content"] for h in provider._store.get_history(limit=20, scope=provider._retrieval_scope))
         db_path = Path(provider._store.db_path)
         provider.shutdown()
 
@@ -430,7 +430,7 @@ class TestT7RestartPersistence:
         _init(provider2, tmp_path)
 
         active_after = sorted(_active_contents(provider2))
-        history_after = sorted(h["content"] for h in provider2._store.get_history(limit=20))
+        history_after = sorted(h["content"] for h in provider2._store.get_history(limit=20, scope=provider2._retrieval_scope))
 
         assert active_after == active_before
         assert history_after == history_before
@@ -461,7 +461,7 @@ class TestT8ProjectScopedConsolidation:
         assert not any("SQLite" in c for c in active)
         assert len(active) == 2  # no cross-project supersession, no stray rows
 
-        history = provider._store.get_history(limit=20)
+        history = provider._store.get_history(limit=20, scope=provider._retrieval_scope)
         assert len(history) == 1
         assert "SQLite" in history[0]["content"]
 
@@ -539,7 +539,7 @@ class TestT10FailureHandling:
         _init(provider, tmp_path)
 
         provider.sync_turn("ok thanks", "you're welcome")  # low-signal chatter, no candidates
-        assert provider._store.count_facts() == 0
+        assert provider._store.count_facts(scope=provider._retrieval_scope) == 0
 
         provider.shutdown()
 
@@ -547,7 +547,7 @@ class TestT10FailureHandling:
         provider = _make_provider(tmp_path, db_name="t10b.db")
         _init(provider, tmp_path)
         provider.sync_turn("My favorite shell is fish.", "ok")
-        assert provider._store.count_facts() == 1
+        assert provider._store.count_facts(scope=provider._retrieval_scope) == 1
 
         from plugins.memory.holographic import capture as capture_module
 
@@ -557,8 +557,8 @@ class TestT10FailureHandling:
         monkeypatch.setattr(capture_module, "extract_candidates", _boom)
         # sync_turn must swallow the exception, not propagate it or corrupt state.
         provider.sync_turn("I use PostgreSQL for my Solana analytics project.", "ok", session_id="other-session")
-        assert provider._store.count_facts() == 1
-        assert provider._store.list_facts(limit=5)[0]["content"] == "My favorite shell is fish."
+        assert provider._store.count_facts(scope=provider._retrieval_scope) == 1
+        assert provider._store.list_facts(limit=5, scope=provider._retrieval_scope)[0]["content"] == "My favorite shell is fish."
 
         provider.shutdown()
 
@@ -593,7 +593,7 @@ class TestT10FailureHandling:
             )
         )
         assert "error" in result
-        assert provider._store.count_facts() == 0
+        assert provider._store.count_facts(scope=provider._retrieval_scope) == 0
 
         provider.shutdown()
 
@@ -632,7 +632,7 @@ class TestT11Concurrency:
         assert all(not t.is_alive() for t in threads)
 
         # Both connections see all committed rows (no locking failure dropped writes).
-        all_facts = store_a.list_facts(limit=50)
+        all_facts = store_a.list_facts(limit=50, namespace="")
         assert len(all_facts) == 10
         assert _integrity_ok(db_path) is True
 

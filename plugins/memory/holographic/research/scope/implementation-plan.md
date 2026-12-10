@@ -1,9 +1,9 @@
 # P0.4 — Implementation Plan
 
-**Status:** P0.4A (audit/design) complete. P0.4B (scope + resolver implementation) complete. P0.4C.1 (retriever-level scope enforcement) complete. P0.4C.2 (store-level scope enforcement) complete. P0.4C.3 (legacy shim removal) — COMPLETE.
+**Status:** P0.4A (audit/design) complete. P0.4B (scope + resolver implementation) complete. P0.4C.1 (retriever-level scope enforcement) complete. P0.4C.2 (store-level scope enforcement) complete. P0.4C.3 (legacy shim removal) — COMPLETE. P0.4C.3A (residual implicit scope fallback elimination) — COMPLETE.
 
 **Location:** `plugins/memory/holographic/research/scope/`
-**Companion documents:** `P0.4A-scope-audit.md`, `retrieval-scope-design.md`, `P0.4B-scope-resolver.md`, `P0.4C.1-retriever-report.md`, `P0.4C.2-store-report.md`, `P0.4C.3-strict-scope-report.md`
+**Companion documents:** `P0.4A-scope-audit.md`, `retrieval-scope-design.md`, `P0.4B-scope-resolver.md`, `P0.4C.1-retriever-report.md`, `P0.4C.2-store-report.md`, `P0.4C.3-strict-scope-report.md`, `P0.4C.3A-scope-resolver-report.md`
 
 ---
 
@@ -101,6 +101,23 @@ Remaining work after P0.4C.1:
 
 **Conclusion:** P0.4C.3 is complete. `LegacyNamespaceShim` fully removed. Strict scope enforcement across all `MemoryStore` and `FactRetriever` retrieval APIs. All 1,274 tests pass in both environments.
 
+### P0.4C.3A — Eliminate Residual Implicit Scope Fallback ✅ COMPLETE
+
+| Objective | Status | Evidence |
+|---|---|---|
+| O1 Remove residual `namespace=None` → `""` fallback from ordinary runtime retrieval | ✅ | `store.py` `_resolve_store_namespace()` raises `ValueError` on `namespace=None`; `retrieval.py` `_resolve_scope_params()` removes `namespace or ""` |
+| O2 Require valid `RetrievalScope` for all runtime-facing store/retriever reads | ✅ | All store read APIs and retriever methods require namespace/scope |
+| O3 `system_prompt_block()` uses explicitly resolved scope; fails closed if identity unavailable | ✅ | `__init__.py` — `count_facts(scope=self._retrieval_scope)`, minimal block on `None`/`MaintenanceScope` |
+| O4 Preserve authorized legacy empty-string namespace access | ✅ | `namespace=""` remains valid (default single-tenant, never unrestricted) |
+| O5 Preserve conflicting namespace rejection | ✅ | `_resolve_store_namespace()` rejects mismatched scope+namespace |
+| O6 Reject `MaintenanceScope` through ordinary runtime APIs | ✅ | `ValueError` raised for `MaintenanceScope` on ordinary reads/mutations |
+| O7 Audit and migrate remaining namespace-only runtime callers | ✅ | 190 mechanical call-site fixes across 18 test files |
+| O8 Reconcile test collection changes using actual collected test IDs | ✅ | 1274 total collected in both environments; matches P0.4C.3 baseline exactly |
+
+**Test results:** No NumPy: 1226 passed, 48 skipped (1274 total). NumPy: 1273 passed, 1 skipped (1274 total). Zero regressions vs P0.4C.3 baseline.
+
+**Ruff:** 2 pre-existing violations in `retrieval.py` only; 0 new violations; `git diff --check` clean.
+
 ---
 
 ## 3. Future Phases (P0.4D+)
@@ -139,9 +156,9 @@ git diff --check
 | `plugins/memory/holographic/research/scope/retrieval-scope-design.md` | ✅ Complete |
 | `plugins/memory/holographic/research/scope/implementation-plan.md` | ✅ Complete (this document) |
 | `plugins/memory/holographic/scope.py` | ✅ Complete (P0.4B) |
-| `plugins/memory/holographic/__init__.py` | ✅ Modified (P0.4B + P0.4C.1) |
-| `plugins/memory/holographic/retrieval.py` | ✅ Modified (P0.4C.1 + P0.4C.3) |
-| `plugins/memory/holographic/store.py` | ✅ Modified (P0.4C.2 + P0.4C.3) |
+| `plugins/memory/holographic/__init__.py` | ✅ Modified (P0.4B + P0.4C.1 + P0.4C.3A) |
+| `plugins/memory/holographic/retrieval.py` | ✅ Modified (P0.4C.1 + P0.4C.3 + P0.4C.3A) |
+| `plugins/memory/holographic/store.py` | ✅ Modified (P0.4C.2 + P0.4C.3 + P0.4C.3A) |
 | `tests/plugins/memory/test_holographic_scope_resolver.py` | ✅ Complete (P0.4B, 32 tests) |
 | `tests/plugins/memory/test_holographic_scope_retriever.py` | ✅ Complete (P0.4C.1 + P0.4C.3, 25 tests) |
 | `tests/plugins/memory/test_holographic_store_scope.py` | ✅ Complete (P0.4C.2 + P0.4C.3) |
@@ -153,6 +170,8 @@ git diff --check
 | `plugins/memory/holographic/research/scope/P0.4C.2-validation-results.json` | ✅ Complete |
 | `plugins/memory/holographic/research/scope/P0.4C.3-strict-scope-report.md` | ✅ Complete |
 | `plugins/memory/holographic/research/scope/P0.4C.3-validation-results.json` | ✅ Complete |
+| `plugins/memory/holographic/research/scope/P0.4C.3A-scope-resolver-report.md` | ✅ Complete |
+| `plugins/memory/holographic/research/scope/P0.4C.3A-validation-results.json` | ✅ Complete |
 | `tests/plugins/memory/test_holographic_store_scope.py` | ✅ Complete (40 tests) |
 
 ---

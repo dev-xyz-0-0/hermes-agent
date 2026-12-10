@@ -383,11 +383,11 @@ class TestDiagnostics:
         by _fact_problem()'s credential-shape check. The value is an obvious
         synthetic placeholder, not a real key."""
         p = _cli_provider(tmp_path, auto_capture="true")
-        before = len(p._store.list_facts(limit=100))
+        before = len(p._store.list_facts(limit=100, scope=p._retrieval_scope))
         p.sync_turn("I use sk-FAKE1234567890ABCDEFGHIJKLMNOP for my test project.", "ok")
         diag = json.loads(p.handle_tool_call("fact_store", {"action": "diagnostics"}))
         assert diag["metrics"]["capture_rejected"] >= 1
-        assert len(p._store.list_facts(limit=100)) == before
+        assert len(p._store.list_facts(limit=100, scope=p._retrieval_scope)) == before
         p.shutdown()
 
     def test_duplicate_candidate_updates_counter(self, tmp_path):
@@ -396,11 +396,11 @@ class TestDiagnostics:
         still classifies as a duplicate of the first fact."""
         p = _cli_provider(tmp_path, auto_capture="true")
         p.sync_turn("I use PostgreSQL for analytics.", "Got it.")
-        active_before = len(p._store.list_facts(limit=100))
+        active_before = len(p._store.list_facts(limit=100, scope=p._retrieval_scope))
         p.sync_turn("I use PostgreSQL for analytics, really.", "Got it.")
         diag = json.loads(p.handle_tool_call("fact_store", {"action": "diagnostics"}))
         assert diag["metrics"]["capture_duplicate"] >= 1
-        assert len(p._store.list_facts(limit=100)) == active_before
+        assert len(p._store.list_facts(limit=100, scope=p._retrieval_scope)) == active_before
         p.shutdown()
 
     def test_correction_updates_superseded_counter(self, tmp_path):
@@ -409,7 +409,7 @@ class TestDiagnostics:
         p.sync_turn("I've decided to switch my Solana analytics database to ClickHouse.", "Updated.")
         diag = json.loads(p.handle_tool_call("fact_store", {"action": "diagnostics"}))
         assert diag["metrics"]["consolidation_superseded"] >= 1
-        active = [f["content"] for f in p._store.list_facts(limit=20)]
+        active = [f["content"] for f in p._store.list_facts(limit=20, scope=p._retrieval_scope)]
         assert any("ClickHouse" in f for f in active)
         assert not any("PostgreSQL" in f for f in active)
         p.shutdown()
@@ -420,7 +420,7 @@ class TestDiagnostics:
         p.sync_turn("Forget my editor preference.", "Done.")
         diag = json.loads(p.handle_tool_call("fact_store", {"action": "diagnostics"}))
         assert diag["metrics"]["consolidation_forgotten"] >= 1
-        assert p._store.list_facts(limit=20) == []
+        assert p._store.list_facts(limit=20, scope=p._retrieval_scope) == []
         p.shutdown()
 
     def test_sqlite_failure_updates_error_counter(self, tmp_path):
@@ -540,7 +540,7 @@ class TestFactFeedback:
         fact_a = p._store.add_fact("User prefers dark mode", category="user_pref")
         fact_b = p._store.add_fact("User prefers tabs over spaces", category="user_pref")
         p.handle_tool_call("fact_feedback", {"fact_id": fact_a, "action": "unhelpful"})
-        facts = {f["fact_id"]: f["trust_score"] for f in p._store.list_facts(limit=20)}
+        facts = {f["fact_id"]: f["trust_score"] for f in p._store.list_facts(limit=20, scope=p._retrieval_scope)}
         assert facts[fact_b] == 0.5
         p.shutdown()
 
@@ -657,7 +657,7 @@ class TestBackupRestore:
         assert result.ok
 
         store = MemoryStore(db_path=db_path, hrr_dim=32)
-        assert any("dark mode" in f["content"] for f in store.list_facts(limit=10))
+        assert any("dark mode" in f["content"] for f in store.list_facts(limit=10, namespace=""))
         assert sqlite3.connect(db_path).execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         store.close()
 
@@ -676,7 +676,7 @@ class TestBackupRestore:
         assert result.reactivated_blocked == 1
 
         p.initialize(session_id="cli-sess", platform="cli", hermes_home=str(tmp_path))
-        active = [f["content"] for f in p._store.list_facts(limit=10)]
+        active = [f["content"] for f in p._store.list_facts(limit=10, scope=p._retrieval_scope)]
         assert "User prefers dark mode" not in active
         assert "User uses Python uv" in active
         p.shutdown()

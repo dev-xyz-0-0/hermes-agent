@@ -47,12 +47,18 @@ def _make_live(tmp_path, *, facts):
 
 
 def _fact_pairs(db_path: str) -> list[tuple[str, str]]:
-    """Return [(content, namespace)] for all active facts in db_path."""
-    store = MemoryStore(db_path=db_path, hrr_dim=32)
+    """Return [(content, namespace)] for all active facts in db_path.
+
+    Uses raw SQLite because test fixtures span multiple namespaces and
+    ordinary store reads now require an explicit namespace/scope.
+    """
+    conn = sqlite3.connect(db_path)
     try:
-        return [(f["content"], f["namespace"] or "") for f in store.list_facts(limit=100)]
+        return [(row[0], row[1] or "") for row in conn.execute(
+            "SELECT content, namespace FROM facts WHERE status = 'active'"
+        ).fetchall()]
     finally:
-        store.close()
+        conn.close()
 
 
 def _tombstone_pairs(db_path: str) -> set[tuple[str, str]]:
@@ -247,7 +253,7 @@ class TestRestoreApply:
         assert d["post_health"]["exit_code"] == diagnostics.EXIT_OK
 
         store = MemoryStore(db_path=live_path, hrr_dim=32)
-        contents = [f["content"] for f in store.list_facts(limit=10)]
+        contents = [f["content"] for f in store.list_facts(limit=10, namespace="")]
         store.close()
         assert "restored fact" in contents
         assert "old live fact" not in contents
@@ -276,7 +282,7 @@ class TestRestoreApply:
         assert result.to_dict()["reactivated_blocked"] == 1
 
         store = MemoryStore(db_path=live_path, hrr_dim=32)
-        contents = [f["content"] for f in store.list_facts(limit=10)]
+        contents = [f["content"] for f in store.list_facts(limit=10, namespace="")]
         store.close()
         assert "forget this fact" not in contents
         assert "keep this fact" in contents
@@ -292,7 +298,7 @@ class TestRestoreApply:
         assert result.to_dict()["safety_copy_path"] == ""
 
         store = MemoryStore(db_path=live_path, hrr_dim=32)
-        contents = [f["content"] for f in store.list_facts(limit=10)]
+        contents = [f["content"] for f in store.list_facts(limit=10, namespace="")]
         store.close()
         assert "fresh fact" in contents
 

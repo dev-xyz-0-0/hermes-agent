@@ -54,7 +54,7 @@ def test_auto_extract_string_false_is_false(tmp_path):
 
     provider.on_session_end([{"role": "user", "content": "I prefer dark mode."}])
 
-    assert provider._store.list_facts(limit=100) == []
+    assert provider._store.list_facts(limit=100, scope=provider._retrieval_scope) == []
 
 
 def test_prefetch_skips_chatter_and_low_coverage(tmp_path):
@@ -88,7 +88,7 @@ def test_write_firewall_rejects_secret(tmp_path):
     )
 
     assert "error" in result
-    assert provider._store.list_facts(limit=100) == []
+    assert provider._store.list_facts(limit=100, scope=provider._retrieval_scope) == []
 
 
 def test_recall_firewall_withholds_unsafe_legacy_fact(tmp_path):
@@ -151,4 +151,4 @@ def test_wal_failure_falls_back(monkeypatch, tmp_path):
 
     provider = _provider(tmp_path)
 
-    assert provider._store.count_facts() == 0
+    assert provider._store.count_facts(scope=provider._retrieval_scope) == 0

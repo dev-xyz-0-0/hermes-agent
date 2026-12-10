@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from plugins.memory.holographic import HolographicMemoryProvider
+from plugins.memory.holographic.scope import RetrievalScope
 
 
 class TestNumpyWarning:
@@ -22,6 +23,7 @@ class TestNumpyWarning:
         provider = HolographicMemoryProvider.__new__(HolographicMemoryProvider)
         provider._store = MagicMock()
         provider._hrr_available = True
+        provider._retrieval_scope = RetrievalScope(namespace="", source="provider")
         provider._store._conn.execute.return_value.fetchone.return_value = (5,)
 
         prompt = provider.system_prompt_block()
@@ -33,6 +35,7 @@ class TestNumpyWarning:
         provider = HolographicMemoryProvider.__new__(HolographicMemoryProvider)
         provider._store = MagicMock()
         provider._hrr_available = False
+        provider._retrieval_scope = RetrievalScope(namespace="", source="provider")
         provider._store._conn.execute.return_value.fetchone.return_value = (3,)
 
         prompt = provider.system_prompt_block()

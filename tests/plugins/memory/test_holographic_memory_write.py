@@ -57,7 +57,7 @@ class TestOnMemoryWriteAdd:
         provider = _make_provider(tmp_path)
         provider.on_memory_write("add", "memory", "")
 
-        facts = provider._store.list_facts(limit=100)
+        facts = provider._store.list_facts(limit=100, scope=provider._retrieval_scope)
         assert len(facts) == 0
 
 
@@ -167,7 +167,7 @@ class TestOnMemoryWriteRemove:
             "remove", "memory", "",
             metadata={"old_text": "Never existed"},
         )
-        assert len(provider._store.list_facts(limit=100)) == 0
+        assert len(provider._store.list_facts(limit=100, scope=provider._retrieval_scope)) == 0
 
     def test_remove_no_op_when_no_metadata(self, tmp_path):
         """Remove without old_text can't locate a fact — silent no-op."""
@@ -211,7 +211,7 @@ class TestEdgeCases:
     def test_unknown_action_is_silent_noop(self, tmp_path):
         provider = _make_provider(tmp_path)
         provider.on_memory_write("search", "memory", "content")
-        assert len(provider._store.list_facts(limit=100)) == 0
+        assert len(provider._store.list_facts(limit=100, scope=provider._retrieval_scope)) == 0
 
     def test_none_metadata_handled_gracefully_for_replace(self, tmp_path):
         provider = _make_provider(tmp_path)
@@ -281,7 +281,7 @@ def test_full_lifecycle_add_replace_remove(tmp_path):
         metadata={"old_text": "User likes neovim"},
     )
     assert provider._find_fact_id_by_content("User likes neovim") is None
-    assert len(provider._store.list_facts(limit=100)) == 0
+    assert len(provider._store.list_facts(limit=100, scope=provider._retrieval_scope)) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -409,7 +409,7 @@ class TestReplaceUniqueCollision:
         )
 
         # Should have exactly one fact ("Fact B"), not two
-        facts = provider._store.list_facts(limit=100)
+        facts = provider._store.list_facts(limit=100, scope=provider._retrieval_scope)
         assert len(facts) == 1
         assert facts[0]["content"] == "Fact B"
 

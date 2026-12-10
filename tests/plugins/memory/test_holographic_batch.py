@@ -371,7 +371,7 @@ class TestNamespaceIsolation:
     def test_namespace_none_is_rejected(self, store, retriever):
         with pytest.raises(ValueError):
             ingest_candidates_batch(
-                store, retriever, [_cand("x")], namespace=None, source=SourceContext(),
+                store, retriever, [_cand('x')], namespace=None, source=SourceContext(),
             )
 
     def test_isolation_blocked_refuses_to_run(self, store, retriever):
@@ -427,7 +427,7 @@ class TestTombstonePolicy:
         )
         assert _fact_count(store, "") == 0
 
-        tombstones = frozenset(store.get_tombstones(namespace=None))
+        tombstones = frozenset(store.get_tombstones(namespace=""))
         store.close()
         restore_result = backup_module.restore_backup(info.path, str(store.db_path), tombstones=tombstones)
         assert restore_result is not None

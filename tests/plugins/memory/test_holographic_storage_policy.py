@@ -124,7 +124,7 @@ def test_store_add_update_and_supersede_share_the_policy(tmp_path):
     oversized = _ascii_fact(MAX_ATOMIC_FACT_CHARS + 1)
     try:
         fact_id = store.add_fact(exact)
-        assert store.list_facts(limit=1)[0]["content"] == exact
+        assert store.list_facts(limit=1, namespace="")[0]["content"] == exact
 
         with pytest.raises(AtomicFactValidationError):
             store.add_fact(oversized)
@@ -496,8 +496,8 @@ def test_non_numpy_update_keeps_fts_and_entities_consistent_without_vectors(
         )[0]
         assert row["content"] == normalized
         assert row["hrr_vector"] is None
-        assert store.search_facts("Replacement", min_trust=0.0)[0]["fact_id"] == fact_id
-        assert store.search_facts("Initial", min_trust=0.0) == []
+        assert store.search_facts("Replacement", min_trust=0.0, namespace="")[0]["fact_id"] == fact_id
+        assert store.search_facts("Initial", min_trust=0.0, namespace="") == []
         assert store.read("SELECT * FROM memory_banks") == []
     finally:
         store.close()

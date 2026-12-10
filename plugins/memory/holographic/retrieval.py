@@ -234,8 +234,14 @@ class FactRetriever:
                 )
             return scope.namespace, scope.shared_memory_categories
 
-        # scope is None: resolve namespace directly. None and empty both mean
-        # the default namespace — never unrestricted cross-namespace access.
+        # scope is None: namespace is required — None is not interpreted as
+        # unrestricted cross-namespace access.
+        if namespace is None:
+            raise ValueError(
+                f"FactRetriever.{operation}() requires a namespace or "
+                "RetrievalScope. namespace=None is not interpreted as "
+                "unrestricted access."
+            )
         resolved = namespace or ""
         return resolved, frozenset()
 

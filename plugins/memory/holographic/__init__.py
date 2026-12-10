@@ -1051,8 +1051,14 @@ class HolographicMemoryProvider(MemoryProvider):
     def system_prompt_block(self) -> str:
         if not self._store:
             return ""
+        scope = getattr(self, "_retrieval_scope", None)
+        if scope is None or isinstance(scope, MaintenanceScope):
+            # Fail closed — no trusted runtime scope available for an
+            # ordinary read. Return a minimal block rather than risk
+            # an unscoped count.
+            return "# Holographic Memory\nActive. 0 facts stored."
         try:
-            total = self._store.count_facts()
+            total = self._store.count_facts(scope=scope)
             if not isinstance(total, int):
                 total = self._store._conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
         except Exception:

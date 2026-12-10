@@ -114,7 +114,7 @@ class TestSyncTurnCapture:
     def test_natural_statement_is_captured_without_fact_store_call(self, tmp_path):
         provider = _provider(tmp_path)
         provider.sync_turn("I'm using Python uv for my MCP projects.", "Got it.")
-        facts = [f["content"] for f in provider._store.list_facts(limit=20)]
+        facts = [f["content"] for f in provider._store.list_facts(limit=20, scope=provider._retrieval_scope)]
         assert any("uv" in f for f in facts)
 
     def test_assistant_authored_text_is_never_considered(self, tmp_path):
@@ -122,7 +122,7 @@ class TestSyncTurnCapture:
         preference in its own reply can't become a fact, structurally."""
         provider = _provider(tmp_path)
         provider.sync_turn("ok", "I prefer dark mode and use PostgreSQL for everything.")
-        assert provider._store.list_facts(limit=20) == []
+        assert provider._store.list_facts(limit=20, scope=provider._retrieval_scope) == []
 
     def test_hybrid_fallback_captures_ambiguous_user_statement(self, tmp_path, monkeypatch):
         seen_messages = []
@@ -144,7 +144,7 @@ class TestSyncTurnCapture:
             "I invented an assistant-only preference for pip.",
         )
         wait(list(provider._capture_futures), timeout=2)
-        facts = provider._store.list_facts(limit=20)
+        facts = provider._store.list_facts(limit=20, scope=provider._retrieval_scope)
         provider.shutdown()
 
         assert [fact["content"] for fact in facts] == ["User prefers uv for dependency management"]
@@ -162,20 +162,20 @@ class TestSyncTurnCapture:
     def test_secret_is_never_stored_even_if_syntactically_capturable(self, tmp_path):
         provider = _provider(tmp_path)
         provider.sync_turn("My API key is sk-proj-abc123def456ghi789jkl012.", "Noted.")
-        assert provider._store.list_facts(limit=20) == []
+        assert provider._store.list_facts(limit=20, scope=provider._retrieval_scope) == []
 
     def test_same_turn_processed_twice_is_one_logical_write(self, tmp_path):
         provider = _provider(tmp_path)
-        before = len(provider._store.list_facts(limit=100))
+        before = len(provider._store.list_facts(limit=100, scope=provider._retrieval_scope))
         provider.sync_turn("My favorite editor is Helix.", "Cool.")
         provider.sync_turn("My favorite editor is Helix.", "Cool.")  # replay
-        after = len(provider._store.list_facts(limit=100))
+        after = len(provider._store.list_facts(limit=100, scope=provider._retrieval_scope))
         assert after - before == 1
 
     def test_auto_capture_disabled_means_no_automatic_writes(self, tmp_path):
         provider = _provider(tmp_path, auto_capture="false")
         provider.sync_turn("I use Elixir for everything now.", "Cool.")
-        assert provider._store.list_facts(limit=20) == []
+        assert provider._store.list_facts(limit=20, scope=provider._retrieval_scope) == []
 
     def test_auto_capture_disabled_keeps_explicit_fact_store_working(self, tmp_path):
         provider = _provider(tmp_path, auto_capture="false")
@@ -233,7 +233,7 @@ class TestConsolidation:
         _apply(store, retriever, "My MCP projects use Python uv.")
         results = _apply(store, retriever, "My MCP projects use Python uv.")
         assert results[0].action == "ignored"
-        assert len(store.list_facts(limit=20)) == 1
+        assert len(store.list_facts(limit=20, namespace="")) == 1
 
     def test_paraphrase_does_not_create_a_redundant_active_fact(self, tmp_path):
         store, retriever = _store_and_retriever(tmp_path)
@@ -243,32 +243,32 @@ class TestConsolidation:
             "I prefer uv for Python MCP development.",
         ]:
             _apply(store, retriever, text)
-        assert len(store.list_facts(limit=20)) == 1
+        assert len(store.list_facts(limit=20, namespace="")) == 1
 
     def test_correction_supersedes_old_fact(self, tmp_path):
         store, retriever = _store_and_retriever(tmp_path)
         _apply(store, retriever, "My Solana analytics uses PostgreSQL.")
         _apply(store, retriever, "I've decided to switch my Solana analytics database to ClickHouse.")
 
-        active = [f["content"] for f in store.list_facts(limit=20)]
+        active = [f["content"] for f in store.list_facts(limit=20, namespace="")]
         assert not any("PostgreSQL" in f for f in active)
         assert any("ClickHouse" in f for f in active)
 
-        history = store.get_history()
+        history = store.get_history(namespace="")
         assert any("PostgreSQL" in f["content"] and f["status"] == "superseded" for f in history)
 
     def test_superseded_fact_not_returned_by_normal_search(self, tmp_path):
         store, retriever = _store_and_retriever(tmp_path)
         _apply(store, retriever, "My Solana analytics uses PostgreSQL.")
         _apply(store, retriever, "I've decided to switch my Solana analytics database to ClickHouse.")
-        results = retriever.search("PostgreSQL", min_trust=0.0)
+        results = retriever.search("PostgreSQL", min_trust=0.0, namespace="")
         assert results == []
 
     def test_different_projects_both_retained(self, tmp_path):
         store, retriever = _store_and_retriever(tmp_path)
         _apply(store, retriever, "Project Alpha uses PostgreSQL.")
         _apply(store, retriever, "Project Beta uses SQLite.")
-        active = {f["content"] for f in store.list_facts(limit=20)}
+        active = {f["content"] for f in store.list_facts(limit=20, namespace="")}
         assert active == {"Project Alpha uses PostgreSQL.", "Project Beta uses SQLite."}
 
     def test_ambiguous_same_scope_conflict_is_not_silently_overwritten(self, tmp_path):
@@ -278,7 +278,7 @@ class TestConsolidation:
         store, retriever = _store_and_retriever(tmp_path)
         _apply(store, retriever, "Project Alpha uses PostgreSQL.")
         _apply(store, retriever, "Project Alpha uses MySQL.")
-        active = {f["content"] for f in store.list_facts(limit=20)}
+        active = {f["content"] for f in store.list_facts(limit=20, namespace="")}
         assert "Project Alpha uses PostgreSQL." in active
         assert "Project Alpha uses MySQL." in active
 
@@ -291,11 +291,11 @@ class TestConsolidation:
         store, retriever = _store_and_retriever(tmp_path)
         _apply(store, retriever, "My Solana analytics uses PostgreSQL.")
         _apply(store, retriever, "I've decided to switch my Solana analytics database to ClickHouse.")
-        active_after_first = sorted(f["content"] for f in store.list_facts(limit=20))
+        active_after_first = sorted(f["content"] for f in store.list_facts(limit=20, namespace=""))
 
         # Re-apply the same correction again — must not blow up or duplicate.
         _apply(store, retriever, "I've decided to switch my Solana analytics database to ClickHouse.")
-        active_after_second = sorted(f["content"] for f in store.list_facts(limit=20))
+        active_after_second = sorted(f["content"] for f in store.list_facts(limit=20, namespace=""))
         assert active_after_first == active_after_second
 
     def test_correction_transaction_failure_leaves_original_fact_intact(self, tmp_path):
@@ -334,7 +334,7 @@ class TestConsolidation:
         ).fetchone()
         assert row["status"] == "active"
         assert row["content"] == "Solana analytics uses PostgreSQL"
-        assert len(store.list_facts(limit=20)) == 1
+        assert len(store.list_facts(limit=20, namespace="")) == 1
 
     def test_legacy_fact_without_new_metadata_is_still_searchable(self, tmp_path):
         """A fact added before status/confidence existed (simulated via the
@@ -342,7 +342,7 @@ class TestConsolidation:
         identically to a freshly captured one."""
         store, retriever = _store_and_retriever(tmp_path)
         store.add_fact("Legacy fact with no provenance", category="general")
-        assert len(retriever.search("Legacy fact", min_trust=0.0)) == 1
+        assert len(retriever.search("Legacy fact", min_trust=0.0, namespace="")) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -375,7 +375,7 @@ class TestConcurrency:
 
         assert not errors
         assert all(not t.is_alive() for t in threads)  # no deadlock
-        assert len(store.list_facts(limit=50)) == 1
+        assert len(store.list_facts(limit=50, namespace="")) == 1
 
 
 class TestForgetting:
@@ -383,8 +383,8 @@ class TestForgetting:
         store, retriever = _store_and_retriever(tmp_path)
         _apply(store, retriever, "My preferred editor is Vim.")
         _apply(store, retriever, "Forget my editor preference.")
-        assert store.list_facts(limit=20) == []
-        assert retriever.search("editor", min_trust=0.0) == []
+        assert store.list_facts(limit=20, namespace="") == []
+        assert retriever.search("editor", min_trust=0.0, namespace="") == []
 
     def test_forget_nonexistent_fact_is_safe_noop(self, tmp_path):
         store, retriever = _store_and_retriever(tmp_path)
@@ -396,7 +396,7 @@ class TestForgetting:
         _apply(store, retriever, "Project Alpha uses PostgreSQL.")
         _apply(store, retriever, "Project Beta uses SQLite.")
         _apply(store, retriever, "Forget Project Alpha's database choice.")
-        active = [f["content"] for f in store.list_facts(limit=20)]
+        active = [f["content"] for f in store.list_facts(limit=20, namespace="")]
         assert active == ["Project Beta uses SQLite."]
 
     def test_forget_survives_restart_with_same_db(self, tmp_path):
@@ -408,7 +408,7 @@ class TestForgetting:
         store1.close()
 
         store2 = MemoryStore(db_path=db_path, hrr_dim=32)
-        assert store2.list_facts(limit=20) == []
+        assert store2.list_facts(limit=20, namespace="") == []
         store2.close()
 
     def test_consolidation_disabled_skips_forget_instead_of_guessing(self, tmp_path):
@@ -417,7 +417,7 @@ class TestForgetting:
         provider.sync_turn("Forget my editor preference.", "ok")
         # Forgetting requires consolidation to find its target safely — with
         # it disabled, the fact is left untouched rather than guessed at.
-        assert len(provider._store.list_facts(limit=20)) == 1
+        assert len(provider._store.list_facts(limit=20, scope=provider._retrieval_scope)) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -467,7 +467,7 @@ class TestMigration:
         self._make_legacy_db(db_path)
 
         store = MemoryStore(db_path=db_path, hrr_dim=32)
-        facts = store.list_facts(limit=20)
+        facts = store.list_facts(limit=20, namespace="")
         assert len(facts) == 1
         assert facts[0]["content"] == "Legacy fact predates PR2"
         assert facts[0]["status"] == "active"  # backfilled by the migration
@@ -481,7 +481,7 @@ class TestMigration:
         store1.close()
         # Re-opening (migration runs again) must not error or duplicate columns.
         store2 = MemoryStore(db_path=db_path, hrr_dim=32)
-        assert len(store2.list_facts(limit=20)) == 1
+        assert len(store2.list_facts(limit=20, namespace="")) == 1
         store2.close()
 
     def test_new_facts_can_be_captured_after_migration(self, tmp_path):
@@ -491,7 +491,7 @@ class TestMigration:
         store = MemoryStore(db_path=db_path, hrr_dim=32)
         new_id = store.add_fact("Fresh fact after migration", category="general")
         assert new_id is not None
-        assert len(store.list_facts(limit=20)) == 2
+        assert len(store.list_facts(limit=20, namespace="")) == 2
         store.close()
 
 
@@ -547,5 +547,5 @@ class TestEndToEnd:
         mgr, provider = self._manager(tmp_path)
         for _ in range(5):
             mgr.sync_all("My MCP projects use Python uv.", "Noted.")
-        assert len(provider._store.list_facts(limit=20)) == 1
+        assert len(provider._store.list_facts(limit=20, scope=provider._retrieval_scope)) == 1
         mgr.shutdown_all()

@@ -76,7 +76,7 @@ class TestFTS5Sanitization:
     def test_hyphenated_query(self, store, retriever):
         """pve-01 should work without 'no such column' error."""
         store.add_fact("PVE-01 hardware: i5-13500T, IP 10.20.90.00", category="hardware", tags="pve-01")
-        results = retriever.search("pve-01", min_trust=0.0)
+        results = retriever.search("pve-01", min_trust=0.0, namespace="")
         assert len(results) >= 1
         assert "PVE-01" in results[0]["content"]
 
@@ -86,9 +86,9 @@ class TestFTS5Sanitization:
         store.add_fact("lxc-103 runs Ubuntu 24.04", tags="lxc-103")
         store.add_fact("gw-router handles VLAN trunking", tags="gw-router")
 
-        assert len(retriever.search("pihole-02", min_trust=0.0)) >= 1
-        assert len(retriever.search("lxc-103", min_trust=0.0)) >= 1
-        assert len(retriever.search("gw-router", min_trust=0.0)) >= 1
+        assert len(retriever.search("pihole-02", min_trust=0.0, namespace="")) >= 1
+        assert len(retriever.search("lxc-103", min_trust=0.0, namespace="")) >= 1
+        assert len(retriever.search("gw-router", min_trust=0.0, namespace="")) >= 1
 
     def test_special_fts5_operators(self, store, retriever):
         """Characters that are FTS5 operators: AND, OR, NOT, *, ^, :"""
@@ -97,13 +97,13 @@ class TestFTS5Sanitization:
         store.add_fact("NOT a drill, this is real")
 
         # These should not crash
-        results = retriever.search("C++", min_trust=0.0)
+        results = retriever.search("C++", min_trust=0.0, namespace="")
         assert isinstance(results, list)
 
-        results = retriever.search("search:elasticsearch", min_trust=0.0)
+        results = retriever.search("search:elasticsearch", min_trust=0.0, namespace="")
         assert isinstance(results, list)
 
-        results = retriever.search("NOT drill", min_trust=0.0)
+        results = retriever.search("NOT drill", min_trust=0.0, namespace="")
         assert isinstance(results, list)
 
     def test_sanitize_fts_query_modes(self):
@@ -124,12 +124,12 @@ class TestFTS5Sanitization:
 
     def test_empty_query(self, retriever):
         """Empty query should return empty results, not crash."""
-        assert retriever.search("", min_trust=0.0) == []
+        assert retriever.search("", min_trust=0.0, namespace="") == []
 
     def test_query_only_hyphens(self, store, retriever):
         """Query that is only hyphens/punctuation should not crash."""
         store.add_fact("some regular fact content here")
-        results = retriever.search("---", min_trust=0.0)
+        results = retriever.search("---", min_trust=0.0, namespace="")
         assert isinstance(results, list)  # may be empty, just don't crash
 
 
@@ -167,7 +167,7 @@ class TestFTS5Fuzzing:
         """None of these queries should crash the search."""
         store.add_fact("Regular fact about Python and Rust programming languages")
         store.add_fact("PVE-01 server at 10.20.90.00 running Proxmox")
-        results = retriever.search(query, min_trust=0.0)
+        results = retriever.search(query, min_trust=0.0, namespace="")
         assert isinstance(results, list)
 
 
@@ -189,7 +189,7 @@ class TestRetrievalCount:
         assert row["retrieval_count"] == 0
 
         # Search and find it
-        results = retriever.search("Python", min_trust=0.0)
+        results = retriever.search("Python", min_trust=0.0, namespace="")
         assert len(results) >= 1
 
         # Verify incremented
@@ -202,9 +202,9 @@ class TestRetrievalCount:
         """Multiple searches should keep incrementing."""
         store.add_fact("Rust is memory safe")
 
-        retriever.search("Rust", min_trust=0.0)
-        retriever.search("Rust", min_trust=0.0)
-        retriever.search("Rust", min_trust=0.0)
+        retriever.search("Rust", min_trust=0.0, namespace="")
+        retriever.search("Rust", min_trust=0.0, namespace="")
+        retriever.search("Rust", min_trust=0.0, namespace="")
 
         row = store._conn.execute(
             "SELECT retrieval_count FROM facts WHERE content LIKE '%Rust%'"
@@ -216,7 +216,7 @@ class TestRetrievalCount:
         fact_id = store.add_fact("Haskell is purely functional")
         store.add_fact("Rust is memory safe")
 
-        retriever.search("Rust", min_trust=0.0)
+        retriever.search("Rust", min_trust=0.0, namespace="")
 
         row = store._conn.execute(
             "SELECT retrieval_count FROM facts WHERE fact_id = ?", (fact_id,)
@@ -244,7 +244,7 @@ class TestAutoExtract:
 
     @staticmethod
     def _assert_fact(store, content, category):
-        facts = store.list_facts()
+        facts = store.list_facts(namespace="")
         assert len(facts) == 1
         assert facts[0]["content"] == content
         assert facts[0]["category"] == category
@@ -271,7 +271,7 @@ class TestAutoExtract:
         provider._auto_extract_facts([
             {"role": "user", "content": "I like that, sounds good"}
         ])
-        assert store.list_facts() == []
+        assert store.list_facts(namespace="") == []
 
     def test_decision_extraction(self, store):
         """'We decided to use PostgreSQL' should extract 'decided to use PostgreSQL'."""
@@ -320,7 +320,7 @@ class TestAutoExtract:
         provider._auto_extract_facts([
             {"role": "assistant", "content": "I prefer to use structured outputs"}
         ])
-        facts = store.list_facts()
+        facts = store.list_facts(namespace="")
         assert len(facts) == 0
 
     def test_short_messages_ignored(self, store):
@@ -329,7 +329,7 @@ class TestAutoExtract:
         provider._auto_extract_facts([
             {"role": "user", "content": "I prefer"}
         ])
-        facts = store.list_facts()
+        facts = store.list_facts(namespace="")
         assert len(facts) == 0
 
     @pytest.mark.parametrize("content", [
@@ -340,7 +340,7 @@ class TestAutoExtract:
     def test_non_fact_user_messages_ignored(self, store, content):
         provider = self._make_provider(store)
         provider._auto_extract_facts([{"role": "user", "content": content}])
-        assert store.list_facts() == []
+        assert store.list_facts(namespace="") == []
 
     @pytest.mark.parametrize("role", ["system", "tool", "assistant"])
     def test_non_user_roles_ignored(self, store, role):
@@ -348,7 +348,7 @@ class TestAutoExtract:
         provider._auto_extract_facts([
             {"role": role, "content": "I prefer structured outputs."}
         ])
-        assert store.list_facts() == []
+        assert store.list_facts(namespace="") == []
 
     def test_compaction_summary_ignored(self, store):
         provider = self._make_provider(store)
@@ -359,7 +359,7 @@ class TestAutoExtract:
                 "compacted to save context space.\nI prefer PostgreSQL."
             ),
         }])
-        assert store.list_facts() == []
+        assert store.list_facts(namespace="") == []
 
     def test_one_fact_per_message(self, store):
         """A single message should produce at most one fact."""
@@ -367,7 +367,7 @@ class TestAutoExtract:
         provider._auto_extract_facts([
             {"role": "user", "content": "I prefer Rust. We decided to use Rust. I always use Rust."}
         ])
-        facts = store.list_facts(category="user_pref")
+        facts = store.list_facts(category="user_pref", namespace="")
         # Should produce at most 1 fact for this message (first match wins)
         assert len([f for f in facts if "Rust" in f["content"]]) <= 1
         self._assert_fact(store, "Prefers Rust.", "user_pref")
@@ -379,7 +379,7 @@ class TestAutoExtract:
         provider._auto_extract_facts([
             {"role": "user", "content": f"I prefer {long_pref}"}
         ])
-        facts = store.list_facts()
+        facts = store.list_facts(namespace="")
         assert len(facts) == 1
         assert facts[0]["category"] == "user_pref"
         assert facts[0]["content"] == f"Prefers {long_pref}."
@@ -404,7 +404,7 @@ class TestAutoExtractLifecycle:
     ):
         provider = holographic_provider_factory(False)
         provider.on_session_end(self.message)
-        assert provider._store.list_facts() == []
+        assert provider._store.list_facts(scope=provider._retrieval_scope) == []
 
         # The setting gates automatic extraction only; explicit storage remains active.
         result = self._tool(
@@ -423,7 +423,7 @@ class TestAutoExtractLifecycle:
     ):
         provider = holographic_provider_factory(configured_value)
         provider.on_session_end(self.message)
-        assert provider._store.list_facts() == []
+        assert provider._store.list_facts(scope=provider._retrieval_scope) == []
 
     @pytest.mark.parametrize("configured_value", [True, "true", "True", "1"])
     def test_auto_extract_string_true_enables_extraction(
@@ -531,9 +531,11 @@ class TestNumpyWarning:
     def test_system_prompt_with_numpy(self):
         """With numpy available, system prompt should not show warning."""
         from plugins.memory.holographic import HolographicMemoryProvider
+        from plugins.memory.holographic.scope import RetrievalScope
         provider = HolographicMemoryProvider.__new__(HolographicMemoryProvider)
         provider._store = MagicMock()
         provider._hrr_available = True
+        provider._retrieval_scope = RetrievalScope(namespace="", source="provider")
         provider._store._conn.execute.return_value.fetchone.return_value = (5,)
 
         prompt = provider.system_prompt_block()
@@ -543,9 +545,11 @@ class TestNumpyWarning:
     def test_system_prompt_without_numpy(self):
         """Without numpy, system prompt should show degradation warning."""
         from plugins.memory.holographic import HolographicMemoryProvider
+        from plugins.memory.holographic.scope import RetrievalScope
         provider = HolographicMemoryProvider.__new__(HolographicMemoryProvider)
         provider._store = MagicMock()
         provider._hrr_available = False
+        provider._retrieval_scope = RetrievalScope(namespace="", source="provider")
         provider._store._conn.execute.return_value.fetchone.return_value = (3,)
 
         prompt = provider.system_prompt_block()

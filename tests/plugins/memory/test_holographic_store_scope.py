@@ -87,14 +87,14 @@ def test_search_facts_maintenance_scope_rejected(tmp_path):
         store.close()
 
 
-def test_search_facts_namespace_none_without_scope_means_all(tmp_path):
-    """namespace=None without scope searches all namespaces (transitional)."""
+def test_search_facts_namespace_none_without_scope_rejected(tmp_path):
+    """namespace=None without scope is rejected (fail closed).
+    """
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("epsilon in default ns", category="general", namespace="")
     try:
-        results = store.search_facts("fact", namespace=None)
-        # Should find facts across all namespaces (no namespace filter)
-        assert len(results) >= 2
+        with pytest.raises(ValueError, match="requires a namespace or RetrievalScope"):
+            store.search_facts("fact", namespace=None)
     finally:
         store.close()
 
@@ -107,8 +107,8 @@ def test_count_facts_with_scope(tmp_path):
         total = store.count_facts(scope=_scope("telegram:chat_A"))
         assert total == 2  # alpha + beta in chat_A
 
-        total_all = store.count_facts()
-        assert total_all == 4  # alpha + beta + gamma(shared) + extra across all namespaces
+        total_default = store.count_facts(namespace="")
+        assert total_default == 0  # default namespace holds none of these facts
     finally:
         store.close()
 
@@ -132,9 +132,9 @@ def test_stats_with_scope(tmp_path):
         assert s["namespace"] == "telegram:chat_A"
         assert s["facts"] == 2  # alpha + beta
 
-        s_all = store.stats()
-        assert s_all["namespace"] == "*"
-        assert s_all["facts"] == 4  # alpha + beta + gamma(shared) + extra
+        s_all = store.stats(namespace="")
+        assert s_all["namespace"] == ""
+        assert s_all["facts"] == 0  # default namespace holds none of these facts
     finally:
         store.close()
 

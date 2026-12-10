@@ -236,7 +236,7 @@ class TestLegacyFixturesMigrate:
     def test_fts_search_works_after_migration(self, pre_pr3_db):
         store = MemoryStore(db_path=pre_pr3_db, hrr_dim=32)
         try:
-            results = store.search_facts("Legacy fact")
+            results = store.search_facts("Legacy fact", namespace="")
             assert len(results) == 1
             assert "Legacy fact from before PR 3" in results[0]["content"]
         finally:
@@ -301,11 +301,11 @@ class TestHistoryAndProvenanceSurvive:
             ).fetchone()
             assert new_row["status"] == "active"
 
-            history = store.get_history()
+            history = store.get_history(namespace="")
             assert any(h["fact_id"] == ids["old_id"] and h["superseded_by"] == ids["new_id"] for h in history)
 
             # Normal listing/search never surfaces the superseded fact.
-            active_ids = {f["fact_id"] for f in store.list_facts(limit=100)}
+            active_ids = {f["fact_id"] for f in store.list_facts(limit=100, namespace="")}
             assert ids["old_id"] not in active_ids
             assert ids["new_id"] in active_ids
         finally:

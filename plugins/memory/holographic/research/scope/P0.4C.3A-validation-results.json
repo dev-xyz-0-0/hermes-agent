@@ -1,0 +1,112 @@
+{
+  "checkpoint": "P0.4C.3A — Eliminate Residual Implicit Scope Fallback",
+  "status": "PASS",
+  "environments": {
+    "no_numpy": {
+      "interpreter": "Python 3.13.18 (.venv)",
+      "numpy": false,
+      "hrr_available": false,
+      "full_suite": {
+        "passed": 1226,
+        "skipped": 48,
+        "total": 1274,
+        "test_paths": [
+          "tests/plugins/memory/",
+          "tests/agent/test_memory_input_provenance.py"
+        ]
+      },
+      "baseline_comparison": {
+        "p0_4c_3_baseline": "1226 passed, 48 skipped (1274 total)",
+        "current": "1226 passed, 48 skipped (1274 total)",
+        "delta": "0",
+        "justification": "Zero test regressions vs P0.4C.3 baseline."
+      }
+    },
+    "numpy": {
+      "interpreter": "Python 3.13.18 (.venv-holographic-numpy)",
+      "numpy": "2.4.4",
+      "hrr_available": true,
+      "full_suite": {
+        "passed": 1273,
+        "skipped": 1,
+        "total": 1274,
+        "test_paths": [
+          "tests/plugins/memory/",
+          "tests/agent/test_memory_input_provenance.py"
+        ]
+      },
+      "baseline_comparison": {
+        "p0_4c_3_baseline": "1273 passed, 1 skipped (1274 total)",
+        "current": "1273 passed, 1 skipped (1274 total)",
+        "delta": "0",
+        "justification": "Zero test regressions vs P0.4C.3 baseline."
+      }
+    }
+  },
+  "ruff": {
+    "scope": "Modified/new files only — no unrelated cleanup",
+    "files_checked": [
+      "plugins/memory/holographic/store.py",
+      "plugins/memory/holographic/retrieval.py",
+      "plugins/memory/holographic/__init__.py",
+      "plugins/memory/holographic/scope.py"
+    ],
+    "violations": [
+      {
+        "file": "plugins/memory/holographic/retrieval.py",
+        "line": 642,
+        "code": "F821",
+        "message": "Undefined name `np`",
+        "pre_existing": true,
+        "notes": "Not introduced by P0.4C.3A changes; outside scope to fix"
+      },
+      {
+        "file": "plugins/memory/holographic/retrieval.py",
+        "line": 762,
+        "code": "B905",
+        "message": "`zip()` without an explicit `strict=` parameter",
+        "pre_existing": true,
+        "notes": "Not introduced by P0.4C.3A changes; outside scope to fix"
+      }
+    ],
+    "total_violations": 2,
+    "total_pre_existing": 2,
+    "total_new": 0
+  },
+  "git_diff_check": {
+    "status": "clean",
+    "error_indicators": null
+  },
+  "failures_diagnosed_and_fixed": 7,
+  "test_files_modified": [
+    "tests/plugins/memory/test_holographic_baseline_compat.py",
+    "tests/plugins/memory/test_holographic_batch.py",
+    "tests/plugins/memory/test_holographic_capture.py",
+    "tests/plugins/memory/test_holographic_capture_hardening.py",
+    "tests/plugins/memory/test_holographic_fixes.py",
+    "tests/plugins/memory/test_holographic_foundation.py",
+    "tests/plugins/memory/test_holographic_import.py",
+    "tests/plugins/memory/test_holographic_lifecycle_stage3.py",
+    "tests/plugins/memory/test_holographic_memory_write.py",
+    "tests/plugins/memory/test_holographic_migrations.py",
+    "tests/plugins/memory/test_holographic_profiles.py",
+    "tests/plugins/memory/test_holographic_reliability_stage4.py",
+    "tests/plugins/memory/test_holographic_restore_maintenance.py",
+    "tests/plugins/memory/test_holographic_scope_retriever.py",
+    "tests/plugins/memory/test_holographic_storage_policy.py",
+    "tests/plugins/memory/test_holographic_store_scope.py",
+    "tests/plugins/memory/test_numpy_warning.py"
+  ],
+  "source_files_modified": [
+    "plugins/memory/holographic/store.py",
+    "plugins/memory/holographic/retrieval.py",
+    "plugins/memory/holographic/__init__.py"
+  ],
+  "synthetic_databases_only": true,
+  "no_production_changes": true,
+  "no_schema_migrations": true,
+  "no_new_dependencies": true,
+  "no_gateway_restart": true,
+  "no_commit": true,
+  "no_push": true
+}

@@ -285,13 +285,13 @@ def test_explicit_forget_and_unambiguous_correction(tmp_path):
     provider = _provider(tmp_path)
     provider.sync_turn("My Solana analytics uses PostgreSQL.", "ok")
     provider.sync_turn("I switched my Solana analytics from PostgreSQL to ClickHouse.", "ok")
-    facts = provider._store.list_facts(limit=20)
+    facts = provider._store.list_facts(limit=20, scope=provider._retrieval_scope)
     assert any("ClickHouse" in fact["content"] for fact in facts)
     assert not any("PostgreSQL" in fact["content"] for fact in facts)
 
     provider.sync_turn("My preferred editor is Vim.", "ok")
     provider.sync_turn("Forget my editor preference.", "ok")
-    assert not any("Vim" in fact["content"] for fact in provider._store.list_facts(limit=20))
+    assert not any("Vim" in fact["content"] for fact in provider._store.list_facts(limit=20, scope=provider._retrieval_scope))
     provider.shutdown()
 
 
@@ -311,7 +311,7 @@ def test_auxiliary_failure_is_fail_closed(tmp_path, monkeypatch, failure):
     provider = _provider(tmp_path, extraction_mode="hybrid")
     provider.sync_turn("The dependency manager of choice remains uv.", "ok")
     wait(list(provider._capture_futures), timeout=2)
-    assert provider._store.list_facts(limit=20) == []
+    assert provider._store.list_facts(limit=20, scope=provider._retrieval_scope) == []
     provider.shutdown()
 
 
@@ -324,7 +324,7 @@ def test_auxiliary_malformed_json_is_fail_closed(tmp_path, monkeypatch):
     provider = _provider(tmp_path, extraction_mode="hybrid")
     provider.sync_turn("The dependency manager of choice remains uv.", "ok")
     wait(list(provider._capture_futures), timeout=2)
-    assert provider._store.list_facts(limit=20) == []
+    assert provider._store.list_facts(limit=20, scope=provider._retrieval_scope) == []
     provider.shutdown()
 
 
