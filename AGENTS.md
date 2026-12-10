@@ -498,23 +498,30 @@ def profile_env(tmp_path, monkeypatch):
 
 ## Testing
 
+> **Note:** The default shell (/bin/sh) does not support `source`. Use .venv/bin/python directly
+> instead of `source venv/bin/activate && python ...`, or use `. venv/bin/activate` (POSIX-compatible).
+
 ```bash
 
-
-uv venv venv --python 3.11
-source venv/bin/activate
+# Create and activate venv (POSIX-compatible)
+uv venv .venv --python 3.11
+. .venv/bin/activate
 uv pip install -e ".[all,dev]"
-python -m pytest tests/ -q
 
-source venv/bin/activate
-python -m pytest tests/ -q          # Full suite (~3000 tests, ~3 min)
-python -m pytest tests/test_model_tools.py -q   # Toolset resolution
-python -m pytest tests/test_cli_init.py -q       # CLI config loading
-python -m pytest tests/gateway/ -q               # Gateway tests
-python -m pytest tests/tools/ -q                 # Tool-level tests
-python -m pytest tests/hermes_cli/test_api_key_providers.py -q                 # Tool-level tests
+# Run tests directly via .venv/bin/python (avoids `source` entirely)
+.venv/bin/python -m pytest tests/ -q          # Full suite (~3000 tests, ~3 min)
 
-python -m pytest tests/agent/test_auxiliary_client.py -q                 # Tool-level tests
+# Targeted test suites
+.venv/bin/python -m pytest tests/run_agent/ -q              # Agent / conversation loop
+.venv/bin/python -m pytest tests/run_agent/test_streaming.py -q   # Streaming + recovery classification
+.venv/bin/python -m pytest tests/agent/test_error_classifier.py -q  # Error classification
+.venv/bin/python -m pytest tests/test_model_tools.py -q   # Toolset resolution
+.venv/bin/python -m pytest tests/test_cli_init.py -q       # CLI config loading
+.venv/bin/python -m pytest tests/gateway/ -q               # Gateway tests
+.venv/bin/python -m pytest tests/tools/ -q                 # Tool-level tests
+.venv/bin/python -m pytest tests/hermes_cli/test_api_key_providers.py -q
+
+# Holographic memory plugins
 .venv/bin/python -m pytest \
   tests/plugins/memory/test_holographic_viewer*.py \
   tests/plugins/memory/test_holographic_mutation*.py -q
@@ -522,3 +529,18 @@ python -m pytest tests/agent/test_auxiliary_client.py -q                 # Tool-
 ```
 
 Always run the full suite before pushing changes.
+
+### Recovery Classification Testing (P0.1 / P0.1A)
+
+After changes to run_agent.py recovery/exception handling, run:
+
+```bash
+.venv/bin/python -m pytest tests/run_agent/test_streaming.py::TestRecoveryExceptionClassification -v
+.venv/bin/python -m pytest tests/run_agent/test_streaming.py -v
+.venv/bin/python -m pytest tests/run_agent/ tests/agent/test_error_classifier.py -q
+.venv/bin/python -m ruff check run_agent.py tests/run_agent/test_streaming.py
+```
+
+Expected: 48 streaming tests pass (20 recovery classification + 28 existing), 830 run_agent + error_classifier tests pass, 6 skipped.
+
+Ruff E402 import-order warnings in run_agent.py are pre-existing and not related to recovery changes.
