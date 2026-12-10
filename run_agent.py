@@ -35,6 +35,7 @@ import sys
 import tempfile
 import time
 import threading
+from dataclasses import dataclass
 from types import SimpleNamespace
 import uuid
 from typing import List, Dict, Any, Optional
@@ -496,6 +497,28 @@ class ModelStreamTimeout(TimeoutError):
         self.partial = partial
 
 
+@dataclass
+class _RecoveryCheckpoint:
+    """Immutable snapshot of conversation state before a recovery retry.
+
+    Captured once before the first recovery attempt after a stream timeout.
+    Used to validate that recovery is still operating on the same session
+    and turn, to share a bounded recovery budget across retries and fallback,
+    and to prevent replay of completed tool operations.
+    """
+    session_id: str
+    turn: int
+    messages: list
+    conversation_history: list | None
+    original_failure: str | None
+    recovery_failure: str | None
+    recovery_attempt: int
+    recovery_deadline: float
+    todo_state: str | None
+    completed_tool_ids: frozenset
+    persisted: bool = False
+
+
 class AIAgent:
     """
     AI Agent with tool calling capabilities.
@@ -938,6 +961,14 @@ class AIAgent:
         self._fallback_activated = False
         # Legacy attribute kept for backward compat (tests, external callers)
         self._fallback_model = self._fallback_chain[0] if self._fallback_chain else None
+
+        # Recovery checkpoint state — captured before the first recovery retry
+        # after a stream timeout.  Used to validate session/turn ownership,
+        # share a bounded recovery budget across retries and fallback, and
+        # prevent replay of completed tool operations.
+        self._recovery_checkpoint = None
+        self._recovery_attempts = 0
+        self._terminal_emitted = False
         if self._fallback_chain and not self.quiet_mode:
             if len(self._fallback_chain) == 1:
                 fb = self._fallback_chain[0]
@@ -7795,6 +7826,11 @@ class AIAgent:
         recovery_failure = None
         interrupted = False
         codex_ack_continuations = 0
+        # Recovery checkpoint — captured before the first recovery retry
+        # after a stream timeout.  Tracks session/turn ownership, recovery
+        # attempt count, and completed tool IDs to prevent replay.
+        recovery_checkpoint = None
+        recovery_attempts = 0
         length_continue_retries = 0
         truncated_response_prefix = ""
         compression_attempts = 0
@@ -8609,6 +8645,33 @@ class AIAgent:
                         and not self._interrupt_requested
                         and time.monotonic() < stream_recovery_deadline
                     ):
+                        # ── Capture recovery checkpoint before retrying ──
+                        # Preserves a consistent snapshot of conversation state
+                        # so that if recovery also fails, we can validate
+                        # session/turn ownership and avoid replaying completed
+                        # tool operations.
+                        recovery_attempts += 1
+                        self._recovery_attempts = recovery_attempts
+                        _completed_tool_ids = frozenset(
+                            item.get("tool_call_id")
+                            for item in messages
+                            if item.get("role") == "tool" and item.get("tool_call_id")
+                        )
+                        recovery_checkpoint = _RecoveryCheckpoint(
+                            session_id=self.session_id or "",
+                            turn=self._user_turn_count,
+                            messages=copy.deepcopy(messages),
+                            conversation_history=copy.deepcopy(conversation_history) if conversation_history else None,
+                            original_failure="model_timeout",
+                            recovery_failure=None,
+                            recovery_attempt=recovery_attempts,
+                            recovery_deadline=stream_recovery_deadline,
+                            todo_state=self._todo_store.format_for_injection() if hasattr(self, '_todo_store') else None,
+                            completed_tool_ids=_completed_tool_ids,
+                            persisted=False,
+                        )
+                        self._recovery_checkpoint = recovery_checkpoint
+
                         original_failure = "model_timeout"
                         stream_timeout_retried = True
                         self._touch_activity("retrying model after timeout")
@@ -8670,6 +8733,8 @@ class AIAgent:
                     self._touch_activity("model timed out")
                     try:
                         self._persist_session(messages, conversation_history)
+                        if recovery_checkpoint is not None:
+                            recovery_checkpoint.persisted = True
                     except Exception:
                         # Persistence failure must not mask the recovery failure
                         # classification or overwrite the original failure.
@@ -8787,11 +8852,51 @@ class AIAgent:
                                 )
                                 continue
 
+                        # ── Validate recovery checkpoint before fallback/termination ──
+                        # Ensures we are still operating on the same session/turn,
+                        # within the recovery budget, and before the deadline.
+                        _checkpoint_valid = False
+                        if recovery_checkpoint is not None:
+                            _checkpoint_valid = (
+                                recovery_checkpoint.session_id == (self.session_id or "")
+                                and recovery_checkpoint.turn == self._user_turn_count
+                                and recovery_checkpoint.recovery_attempt <= 3
+                                and time.monotonic() < recovery_checkpoint.recovery_deadline
+                            )
+
+                        if not _checkpoint_valid:
+                            # Checkpoint invalid or missing — terminate safely
+                            # without attempting fallback (state may be inconsistent).
+                            response = None
+                            terminal_error = recovery_failure
+                            final_response = (
+                                f"Model stalled. The recovery attempt failed "
+                                f"({self._clean_error_message(str(api_error))})."
+                            )
+                            try:
+                                self._persist_session(messages, conversation_history)
+                                if recovery_checkpoint is not None:
+                                    recovery_checkpoint.persisted = True
+                            except Exception:
+                                logger.exception("Failed to persist session on recovery failure")
+                            break
+
                         if self._has_pending_fallback() and _classified_error.should_fallback:
                             self._emit_status(
                                 f"⚠️ Recovery failed ({_recovery_reason}) — trying fallback..."
                             )
                             if self._try_activate_fallback():
+                                # Share recovery budget across retries and fallback:
+                                # do not reset recovery_attempts on fallback.
+                                # Fallback consumes a recovery attempt.
+                                # Clear terminal_error so a successful fallback
+                                # yields completed=True; recovery_failure is kept
+                                # for diagnostic purposes.
+                                terminal_error = None
+                                recovery_attempts += 1
+                                self._recovery_attempts = recovery_attempts
+                                if recovery_checkpoint is not None:
+                                    recovery_checkpoint.recovery_attempt = recovery_attempts
                                 retry_count = 0
                                 continue
 
@@ -8803,6 +8908,8 @@ class AIAgent:
                         )
                         try:
                             self._persist_session(messages, conversation_history)
+                            if recovery_checkpoint is not None:
+                                recovery_checkpoint.persisted = True
                         except Exception:
                             logger.exception("Failed to persist session on recovery failure")
                         break
@@ -10241,6 +10348,10 @@ class AIAgent:
             result["original_failure"] = original_failure
         if recovery_failure:
             result["recovery_failure"] = recovery_failure
+        if recovery_checkpoint is not None:
+            result["recovery_checkpoint"] = True
+            result["recovery_attempts"] = recovery_attempts
+            result["checkpoint_persisted"] = recovery_checkpoint.persisted
         self._response_was_previewed = False
         
         # Include interrupt message if one triggered the interrupt

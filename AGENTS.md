@@ -544,3 +544,37 @@ After changes to run_agent.py recovery/exception handling, run:
 Expected: 48 streaming tests pass (20 recovery classification + 28 existing), 830 run_agent + error_classifier tests pass, 6 skipped.
 
 Ruff E402 import-order warnings in run_agent.py are pre-existing and not related to recovery changes.
+
+### Checkpoint-Based Recovery Testing (P0.2)
+
+P0.2 adds bounded checkpoint-based recovery for retryable main-model failures. It reuses
+the `original_failure`/`recovery_failure` fields from P0.1/P0.1A and introduces a
+`_RecoveryCheckpoint` dataclass (in `run_agent.py`) that snapshots conversation state
+before a recovery retry.
+
+Key components:
+- `_RecoveryCheckpoint` — dataclass capturing session_id, turn, messages, conversation_history,
+  original_failure, recovery_failure, recovery_attempt, recovery_deadline, todo_state,
+  completed_tool_ids, and persisted flag.
+- Checkpoint capture — in `except ModelStreamTimeout`, before retrying after a stream timeout.
+- Checkpoint validation — in `except Exception` recovery path; validates session/turn ownership,
+  recovery attempt budget (<= 3), and deadline before allowing fallback.
+- Shared recovery budget — `recovery_attempts` is incremented on both retries and fallback,
+  never reset. Budget is bounded at 3 attempts.
+- `terminal_error` is cleared when fallback is activated so a successful fallback yields
+  `completed=True`; `recovery_failure` is retained for diagnostics.
+
+New test class: `TestCheckpointRecovery` (14 tests) in `tests/run_agent/test_streaming.py`.
+
+Run:
+```bash
+.venv/bin/python -m pytest tests/run_agent/test_streaming.py::TestCheckpointRecovery -v
+.venv/bin/python -m pytest tests/run_agent/test_streaming.py -v
+.venv/bin/python -m pytest tests/run_agent/ tests/agent/test_error_classifier.py -q
+.venv/bin/python -m ruff check run_agent.py tests/run_agent/test_streaming.py
+```
+
+Expected: 62 streaming tests pass (48 existing + 14 P0.2), 844 run_agent + error_classifier
+tests pass, 6 skipped.
+
+Ruff E402 import-order warnings in run_agent.py are pre-existing.

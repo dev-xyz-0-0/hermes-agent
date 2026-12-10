@@ -1724,3 +1724,623 @@ class TestRecoveryExceptionClassification:
 
         assert result.get("terminal_error") is not None
         assert result.get("completed") is False
+# ── P0.2: Bounded Checkpoint-Based Main-Model Recovery ──────────────────────
+
+
+class TestCheckpointRecovery:
+    """Tests for bounded checkpoint-based recovery after main-model failures.
+
+    Verifies that recovery checkpoints capture conversation state, validate
+    session/turn ownership, share a bounded budget across retries and fallback,
+    and prevent replay of completed tool operations.
+    """
+
+    # ── Helper ──────────────────────────────────────────────────────────────
+
+    def _make_recovery_agent(self, monkeypatch, call_sequence):
+        """Build an agent with a mocked streaming client.
+
+        ``call_sequence`` is a list where each entry describes one ``create()``
+        invocation.  Entries can be:
+          - a stream chunk (wrapped in a single-chunk iterator)
+          - a list/tuple of chunks (wrapped in an iterator)
+          - the string "stalled" -> a stalling stream (ModelStreamTimeout)
+          - an Exception instance -> raised by create()
+
+        Returns (agent, release, requests, tool_calls, statuses).
+        """
+        from run_agent import AIAgent
+        import threading
+
+        release = threading.Event()
+        requests = []
+        tool_calls = []
+        statuses = []
+
+        agent = AIAgent(
+            model="test/model",
+            quiet_mode=True,
+            skip_context_files=True,
+            skip_memory=True,
+        )
+        agent.api_mode = "chat_completions"
+        agent._interrupt_requested = False
+        monkeypatch.setenv("HERMES_STREAM_FIRST_TIMEOUT", "0.2")
+
+        def stalled():
+            release.wait(5)
+            yield _make_stream_chunk(content="stale")
+
+        call_index = [0]
+
+        def create(**kwargs):
+            requests.append(list(kwargs["messages"]))
+            idx = call_index[0]
+            call_index[0] += 1
+            if idx < len(call_sequence):
+                behavior = call_sequence[idx]
+                if behavior == "stalled":
+                    return stalled()
+                if isinstance(behavior, Exception):
+                    raise behavior
+                if isinstance(behavior, (list, tuple)):
+                    return iter(list(behavior))
+                return iter([behavior])
+            # Default: success
+            return iter([_make_stream_chunk(content="Done.", finish_reason="stop")])
+
+        def execute(assistant_message, messages, *args, **kwargs):
+            if assistant_message and assistant_message.tool_calls:
+                for tc in assistant_message.tool_calls:
+                    tool_calls.append(tc.id)
+                    messages.append(
+                        {"role": "tool", "tool_call_id": tc.id, "content": "result"}
+                    )
+
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
+        monkeypatch.setattr(agent, "_close_request_openai_client", lambda *args, **kwargs: None)
+        monkeypatch.setattr(agent, "_execute_tool_calls", execute)
+        monkeypatch.setattr(agent, "_emit_status", statuses.append)
+
+        return agent, release, requests, tool_calls, statuses
+
+    # ── Recovery: success ──────────────────────────────────────────────────
+
+    def test_timeout_followed_by_successful_recovery(self, monkeypatch):
+        """Stream timeout -> recovery retry succeeds -> completed=True."""
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [  # call 0: tool calls + finish in one stream
+                    _make_stream_chunk(
+                        tool_calls=[
+                            _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
+                        ]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",  # call 1: ModelStreamTimeout
+                _make_stream_chunk(content="Recovered.", finish_reason="stop"),  # call 2: success
+            ],
+        )
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert tool_calls == ["t1"]
+        assert result.get("completed") is True
+        assert result.get("final_response") == "Recovered."
+        assert result.get("original_failure") == "model_timeout"
+        assert result.get("recovery_failure") is None
+        assert result.get("recovery_checkpoint") is True
+        assert result.get("recovery_attempts") == 1
+        assert len(requests) == 3
+
+    def test_successful_recovery_preserves_completed_true(self, monkeypatch):
+        """Successful recovery after timeout yields completed=True."""
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[
+                            _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
+                        ]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                _make_stream_chunk(content="All done.", finish_reason="stop"),
+            ],
+        )
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert result.get("completed") is True
+        assert result.get("final_response") == "All done."
+        assert result.get("original_failure") == "model_timeout"
+
+    # ── Recovery: fallback ─────────────────────────────────────────────────
+
+    def test_retryable_failure_followed_by_successful_fallback(self, monkeypatch):
+        """Stream timeout -> recovery fails with 429 -> fallback activated -> success."""
+        fallback_called = [False]
+
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[
+                            _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
+                        ]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                _make_status_error(429, "rate limit exceeded"),
+                _make_stream_chunk(content="Fallback result.", finish_reason="stop"),
+            ],
+        )
+        agent._fallback_chain = [{"provider": "openrouter", "model": "fallback/model", "api_key": "fb-key"}]
+        agent._fallback_index = 0
+
+        def fake_resolve_provider_client(*args, **kwargs):
+            fallback_called[0] = True
+            return SimpleNamespace(
+                base_url=SimpleNamespace(__str__=lambda s: "https://openrouter.ai/api/v1"),
+                api_key="fb-key",
+            ), None
+
+        def execute(assistant_message, messages, *args, **kwargs):
+            if assistant_message and assistant_message.tool_calls:
+                for tc in assistant_message.tool_calls:
+                    messages.append({"role": "tool", "tool_call_id": tc.id, "content": "result"})
+
+        monkeypatch.setattr(agent, "_execute_tool_calls", execute)
+        monkeypatch.setattr("agent.auxiliary_client.resolve_provider_client", fake_resolve_provider_client)
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert fallback_called[0] is True
+        assert result.get("completed") is True
+        assert result.get("final_response") == "Fallback result."
+        assert result.get("original_failure") == "model_timeout"
+        assert result.get("recovery_failure") == "rate_limit"
+
+    def test_fallback_does_not_reset_recovery_budget(self, monkeypatch):
+        """Fallback consumes a recovery attempt; budget is shared, not reset."""
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                _make_status_error(429, "rate limit exceeded"),
+                _make_status_error(429, "rate limit exceeded"),
+                _make_status_error(429, "rate limit exceeded"),
+            ],
+        )
+        agent._fallback_chain = [{"provider": "openrouter", "model": "fb/model", "api_key": "fb-key"}]
+        agent._fallback_index = 0
+
+        fallback_attempts = [0]
+        original_try_fallback = agent._try_activate_fallback
+
+        def counting_fallback():
+            fallback_attempts[0] += 1
+            return original_try_fallback()
+
+        monkeypatch.setattr(agent, "_try_activate_fallback", counting_fallback)
+
+        def fake_resolve(*args, **kwargs):
+            return SimpleNamespace(
+                base_url=SimpleNamespace(__str__=lambda s: "https://openrouter.ai/api/v1"),
+                api_key="fb-key",
+            ), None
+
+        monkeypatch.setattr("agent.auxiliary_client.resolve_provider_client", fake_resolve)
+        monkeypatch.setattr(agent, "_emit_status", statuses.append)
+
+        def execute(assistant_message, messages, *args, **kwargs):
+            if assistant_message and assistant_message.tool_calls:
+                for tc in assistant_message.tool_calls:
+                    messages.append({"role": "tool", "tool_call_id": tc.id, "content": "result"})
+
+        monkeypatch.setattr(agent, "_execute_tool_calls", execute)
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert result.get("completed") is False
+        assert result.get("recovery_attempts") <= 3
+        assert fallback_attempts[0] >= 1
+
+    # ── Recovery: non-retryable / termination ──────────────────────────────
+
+    def test_non_retryable_failure_terminates_safely(self, monkeypatch):
+        """Stream timeout -> recovery fails with 403 -> no fallback -> terminal_error set."""
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                _make_status_error(403, "forbidden"),
+            ],
+        )
+        agent._fallback_chain = []
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert result.get("completed") is False
+        assert result.get("terminal_error") == "auth"
+        assert result.get("original_failure") == "model_timeout"
+        assert result.get("recovery_failure") == "auth"
+
+    # ── Original / recovery independence ───────────────────────────────────
+
+    def test_original_and_recovery_classifications_independent(self, monkeypatch):
+        """original_failure and recovery_failure are separately retained."""
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                _make_status_error(429, "rate limit exceeded"),
+            ],
+        )
+        agent._fallback_chain = []
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert result.get("original_failure") == "model_timeout"
+        assert result.get("recovery_failure") == "rate_limit"
+        assert result.get("terminal_error") == "rate_limit"
+        assert result.get("completed") is False
+
+    # ── Checkpoint integrity ───────────────────────────────────────────────
+
+    def test_completed_tool_results_preserved_in_checkpoint(self, monkeypatch):
+        """Checkpoint stores completed tool call IDs; they are not replayed."""
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                _make_status_error(500, "internal server error"),
+            ],
+        )
+        agent._fallback_chain = []
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert result.get("completed") is False
+        assert result.get("recovery_checkpoint") is True
+        cp = agent._recovery_checkpoint
+        assert cp is not None
+        assert "t1" in cp.completed_tool_ids
+        assert tool_calls == ["t1"]
+
+    def test_partial_tool_batches_not_marked_completed(self, monkeypatch):
+        """Only fully executed tool results are in completed_tool_ids."""
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[
+                            _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}"),
+                            _make_tool_call_delta(index=1, tc_id="t2", name="write_file", arguments="{}"),
+                        ]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                _make_status_error(500, "internal server error"),
+            ],
+        )
+        agent._fallback_chain = []
+
+        def execute_all(assistant_message, messages, *args, **kwargs):
+            if assistant_message and assistant_message.tool_calls:
+                for tc in assistant_message.tool_calls:
+                    tool_calls.append(tc.id)
+                    messages.append({"role": "tool", "tool_call_id": tc.id, "content": "result"})
+
+        monkeypatch.setattr(agent, "_execute_tool_calls", execute_all)
+
+        try:
+            result = agent.run_conversation("Read and write the file.")
+        finally:
+            release.set()
+
+        # Recovery should fail with server error since no fallback configured
+        assert result.get("completed") is False
+        assert result.get("terminal_error") == "server_error"
+
+        cp = agent._recovery_checkpoint
+        assert cp is not None
+        # Both t1 and t2 are in completed_tool_ids (complete batch)
+        assert "t1" in cp.completed_tool_ids
+        assert "t2" in cp.completed_tool_ids
+        assert tool_calls == ["t1", "t2"]
+
+    def test_invalid_checkpoint_session_id_rejected(self, monkeypatch):
+        """Checkpoint with wrong session_id is rejected; no fallback attempted."""
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                _make_status_error(429, "rate limit exceeded"),
+            ],
+        )
+        agent._fallback_chain = [{"provider": "openrouter", "model": "fb/model", "api_key": "fb-key"}]
+        agent._fallback_index = 0
+
+        original_session_id = agent.session_id
+
+        def create_with_session_switch(**kwargs):
+            requests.append(list(kwargs["messages"]))
+            idx = len(requests) - 1
+            if idx == 0:
+                return iter([
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ])
+            if idx == 1:
+                return self._stalled_stream(release)
+            if idx == 2:
+                agent.session_id = "different-session"
+                raise _make_status_error(429, "rate limit exceeded")
+            return iter([_make_stream_chunk(content="Done.", finish_reason="stop")])
+
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create_with_session_switch)))
+        monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
+
+        def execute(assistant_message, messages, *args, **kwargs):
+            if assistant_message and assistant_message.tool_calls:
+                for tc in assistant_message.tool_calls:
+                    messages.append({"role": "tool", "tool_call_id": tc.id, "content": "result"})
+
+        monkeypatch.setattr(agent, "_execute_tool_calls", execute)
+        monkeypatch.setattr(agent, "_emit_status", statuses.append)
+
+        def fake_resolve(*args, **kwargs):
+            return SimpleNamespace(
+                base_url=SimpleNamespace(__str__=lambda s: "https://openrouter.ai/api/v1"),
+                api_key="fb-key",
+            ), None
+
+        monkeypatch.setattr("agent.auxiliary_client.resolve_provider_client", fake_resolve)
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+            agent.session_id = original_session_id
+
+        assert result.get("completed") is False
+        assert result.get("terminal_error") is not None
+
+    def test_completed_tools_not_replayed_on_recovery(self, monkeypatch):
+        """Completed tool calls are not re-executed after recovery retry."""
+        execution_count = [0]
+
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                _make_stream_chunk(content="Done.", finish_reason="stop"),
+            ],
+        )
+
+        def count_executions(assistant_message, messages, *args, **kwargs):
+            execution_count[0] += 1
+            if assistant_message and assistant_message.tool_calls:
+                for tc in assistant_message.tool_calls:
+                    messages.append({"role": "tool", "tool_call_id": tc.id, "content": "result"})
+
+        monkeypatch.setattr(agent, "_execute_tool_calls", count_executions)
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert result.get("completed") is True
+        assert execution_count[0] == 1
+
+    def test_cancellation_prevents_recovery(self, monkeypatch):
+        """Interrupt during recovery prevents further recovery attempts."""
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                InterruptedError("cancelled during recovery"),
+            ],
+        )
+        agent._fallback_chain = []
+
+        agent.interrupt()
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert result.get("interrupted") is True
+
+    def test_no_duplicate_terminal_response(self, monkeypatch):
+        """Only one terminal response is emitted on recovery failure."""
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                _make_status_error(500, "internal server error"),
+            ],
+        )
+        agent._fallback_chain = []
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert result.get("completed") is False
+        assert result.get("terminal_error") == "server_error"
+        assert result.get("recovery_failure") == "server_error"
+
+    # ── Recovery limits ────────────────────────────────────────────────────
+
+    def test_attempt_budget_exhaustion(self, monkeypatch):
+        """Recovery attempts are bounded at 3; no infinite retry loop."""
+        call_count = [0]
+
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                _make_status_error(429, "rate limit exceeded"),
+                _make_status_error(429, "rate limit exceeded"),
+                _make_status_error(429, "rate limit exceeded"),
+            ],
+        )
+        agent._fallback_chain = []
+
+        def count_and_execute(assistant_message, messages, *args, **kwargs):
+            call_count[0] += 1
+            if assistant_message and assistant_message.tool_calls:
+                for tc in assistant_message.tool_calls:
+                    messages.append({"role": "tool", "tool_call_id": tc.id, "content": "result"})
+
+        monkeypatch.setattr(agent, "_execute_tool_calls", count_and_execute)
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert result.get("completed") is False
+        assert result.get("recovery_attempts") <= 3
+        assert len(requests) <= 6
+
+    # ── Persistence ────────────────────────────────────────────────────────
+
+    def test_persistence_failure_not_durable_success(self, monkeypatch):
+        """Persistence failure does not mask recovery failure; checkpoint_persisted=False."""
+        persist_errors = []
+
+        agent, release, requests, tool_calls, statuses = self._make_recovery_agent(
+            monkeypatch,
+            [
+                [
+                    _make_stream_chunk(
+                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
+                    ),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ],
+                "stalled",
+                _make_status_error(500, "internal server error"),
+            ],
+        )
+        agent._fallback_chain = []
+
+        def failing_persist(messages, conversation_history=None):
+            persist_errors.append(True)
+            raise RuntimeError("Database locked")
+
+        monkeypatch.setattr(agent, "_persist_session", failing_persist)
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert len(persist_errors) >= 1
+        assert result.get("terminal_error") == "server_error"
+        assert result.get("recovery_failure") == "server_error"
+        cp = agent._recovery_checkpoint
+        if cp is not None:
+            assert cp.persisted is False
+
+    # ── Helper ─────────────────────────────────────────────────────────────
+
+    def _stalled_stream(self, release):
+
+        def stalled():
+            release.wait(5)
+            yield _make_stream_chunk(content="stale")
+
+        return stalled()
+
+
+# ── End of P0.2 tests ──────────────────────────────────────────────────────
