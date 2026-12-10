@@ -17,10 +17,12 @@ from run_agent import _CompressionControl
 
 def _compressor():
     with patch("agent.context_compressor.get_model_context_length", return_value=100_000):
-        return ContextCompressor(
+        c = ContextCompressor(
             model="primary-model", provider="primary", quiet_mode=True,
             protect_first_n=2, protect_last_n=2,
         )
+    c.last_prompt_tokens = 90000  # above 50% of 100k threshold
+    return c
 
 
 def _messages():

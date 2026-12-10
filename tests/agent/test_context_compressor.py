@@ -111,6 +111,7 @@ class TestCompress:
         assert compressor.primary_attempt_status == "skipped"
 
     def test_no_compressible_middle_returns_unchanged_with_distinct_outcome(self, compressor):
+        compressor.last_prompt_tokens = 90000  # above 85% of 100k threshold
         msgs = self._make_messages(compressor.minimum_messages_to_compress)
         with patch.object(compressor, "_find_tail_cut_by_tokens", return_value=compressor.protect_first_n):
             result = compressor.compress(msgs)
@@ -126,6 +127,7 @@ class TestCompress:
 
     def test_compression_increments_count(self, compressor):
         msgs = self._make_messages(10)
+        compressor.last_prompt_tokens = 90000  # above 85% of 100k threshold
         with patch.object(compressor, "_generate_summary", return_value=f"{SUMMARY_PREFIX}\nvalid"):
             compressor.compress(msgs)
         assert compressor.compression_count == 1
@@ -306,6 +308,7 @@ class TestSafeSummaryValidation:
 
     def test_empty_and_provider_truncated_outputs_are_rejected(self):
         c = self._compressor()
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
         messages = self._messages()
         empty = SimpleNamespace(choices=[SimpleNamespace(
             finish_reason="stop", message=SimpleNamespace(content="   "),
@@ -324,6 +327,7 @@ class TestSafeSummaryValidation:
 
     def test_valid_short_summary_commits(self):
         c = self._compressor()
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
         messages = self._messages()
         response = SimpleNamespace(choices=[SimpleNamespace(
             finish_reason="stop", message=SimpleNamespace(content="Done."),
@@ -336,6 +340,7 @@ class TestSafeSummaryValidation:
 
     def test_context_overflow_has_one_bounded_recovery_then_preserves(self):
         c = self._compressor()
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
         messages = self._messages()
         error = Exception("maximum context length exceeded")
         with patch("agent.context_compressor.call_llm", side_effect=error) as call:
@@ -347,6 +352,7 @@ class TestSafeSummaryValidation:
 
     def test_reset_during_summary_rejects_stale_result(self):
         c = self._compressor()
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
         messages = self._messages()
         started = threading.Event()
         release = threading.Event()
@@ -372,6 +378,7 @@ class TestSafeSummaryValidation:
 
     def test_overlapping_attempt_only_newest_can_commit(self):
         c = self._compressor()
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
         messages = self._messages()
         first_started = threading.Event()
         release_first = threading.Event()
@@ -428,6 +435,7 @@ class TestCompressWithClient:
 
         with patch("agent.context_compressor.get_model_context_length", return_value=100000):
             c = ContextCompressor(model="test", quiet_mode=True, protect_first_n=2, protect_last_n=2)
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
 
         msgs = [{"role": "user" if i % 2 == 0 else "assistant", "content": f"msg {i}"} for i in range(10)]
         with patch("agent.context_compressor.call_llm", return_value=mock_response):
@@ -452,6 +460,7 @@ class TestCompressWithClient:
                 protect_first_n=3,
                 protect_last_n=4,
             )
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
 
         msgs = [
             {"role": "user", "content": "Could you address the reviewer comments in PR#71"},
@@ -495,6 +504,7 @@ class TestCompressWithClient:
 
         with patch("agent.context_compressor.get_model_context_length", return_value=100000):
             c = ContextCompressor(model="test", quiet_mode=True, protect_first_n=2, protect_last_n=2)
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
 
         # Last head message (index 1) is "assistant" → summary should be "user"
         msgs = [
@@ -523,6 +533,7 @@ class TestCompressWithClient:
 
         with patch("agent.context_compressor.get_model_context_length", return_value=100000):
             c = ContextCompressor(model="test", quiet_mode=True, protect_first_n=3, protect_last_n=2)
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
 
         # Last head message (index 2) is "user" → summary should be "assistant"
         msgs = [
@@ -552,6 +563,7 @@ class TestCompressWithClient:
 
         with patch("agent.context_compressor.get_model_context_length", return_value=100000):
             c = ContextCompressor(model="test", quiet_mode=True, protect_first_n=2, protect_last_n=2)
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
 
         # Head ends with tool (index 1), tail starts with user (index 6).
         # Default: tool → summary_role="user" → collides with tail.
@@ -591,6 +603,7 @@ class TestCompressWithClient:
 
         with patch("agent.context_compressor.get_model_context_length", return_value=100000):
             c = ContextCompressor(model="test", quiet_mode=True, protect_first_n=3, protect_last_n=3)
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
 
         # Head: [system, user, assistant]  →  last head = assistant
         # Tail: [user, assistant, user]    →  first tail = user
@@ -630,6 +643,7 @@ class TestCompressWithClient:
 
         with patch("agent.context_compressor.get_model_context_length", return_value=100000):
             c = ContextCompressor(model="test", quiet_mode=True, protect_first_n=2, protect_last_n=2)
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
 
         # Head: [system, user]        → last head = user
         # Tail: [assistant, user]     → first tail = assistant
@@ -667,6 +681,7 @@ class TestCompressWithClient:
 
         with patch("agent.context_compressor.get_model_context_length", return_value=100000):
             c = ContextCompressor(model="test", quiet_mode=True, protect_first_n=2, protect_last_n=2)
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
 
         # Head=assistant, Tail=assistant → summary_role="user", no collision
         msgs = [
@@ -695,6 +710,7 @@ class TestCompressWithClient:
                 protect_first_n=2,
                 protect_last_n=3,
             )
+        c.last_prompt_tokens = 90000  # above 50% of 100k threshold
 
         msgs = [
             {"role": "user", "content": "earlier 1"},

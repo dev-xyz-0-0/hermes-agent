@@ -922,6 +922,16 @@ Write only the summary body. Do not include any preamble or prefix."""
 
         display_tokens = current_tokens if current_tokens else self.last_prompt_tokens or estimate_messages_tokens_rough(messages)
 
+        # If below the compression threshold, preserve the transcript unchanged.
+        if display_tokens < self.threshold_tokens:
+            self._owned_update(
+                attempt, last_compaction_outcome="below_threshold",
+                primary_attempt_status="skipped", stall_detection_outcome="not_attempted",
+                commit_fence_state="unavailable", compression_cancellation_state="inactive",
+                transcript_outcome="preserved",
+            )
+            return original_messages
+
         # Phase 1: Prune old tool results (cheap, no LLM call)
         messages, pruned_count = self._prune_old_tool_results(
             messages, protect_tail_count=self.protect_last_n * 3,
