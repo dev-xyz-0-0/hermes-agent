@@ -1,7 +1,7 @@
 # `run_agent.py` Refactoring Progress
 
-**Primary Target:** `run_agent.py` (10,652 lines at Phase 0 baseline)  
-**Current Phase:** Phase 0 — Refactoring Baseline (**COMPLETE**)
+**Primary Target:** `run_agent.py` (10,652 lines at Phase 0 baseline; 10,608 lines after P1.1)
+**Current Phase:** Phase 1.1 — Codex Tool Conversion & Call Identity (**COMPLETE**)
 
 ---
 
@@ -21,6 +21,19 @@
   - `ruff check run_agent.py` → 43 pre-existing lint issues documented.
 - [x] **P0.5 — Compatibility tests**
   - Added `tests/run_agent/test_compatibility_surface.py` (12 passed, `ruff check` clean).
+- [x] **P1.0 — Codex Adapter Dependency Analysis**
+  - Synced CodeGraph and inventoried all 16 Codex/Responses symbols in `run_agent.py` (signatures, state deps, patch targets, callers, side effects, A/B/C/D classification).
+  - Inspected `agent/anthropic_adapter.py` conventions (stateless pure/injected helpers, zero `run_agent` imports).
+  - Saved extraction plan to `docs/refactoring/codex_adapter_plan.md`.
+  - Added characterization tests in `tests/run_agent/test_codex_adapter_characterization.py` (12 passed pre-extraction).
+- [x] **P1.1 — Codex Tool Conversion and Call Identity**
+  - Created `agent/codex_adapter.py` with `responses_tools`, `deterministic_call_id`, `split_responses_tool_id`, and `derive_responses_function_call_id` (no `run_agent` imports).
+  - Delegated `AIAgent._responses_tools`, `AIAgent._deterministic_call_id`, `AIAgent._split_responses_tool_id`, and `AIAgent._derive_responses_function_call_id` in `run_agent.py` while preserving signatures and `@staticmethod` decorators.
+  - Added extraction parity tests in `tests/run_agent/test_codex_adapter_characterization.py` (14 total tests).
+  - Validation:
+    - Codex & compatibility tests: `70 passed in 13.12s`.
+    - `HERMES_HOME=/tmp/hermes-test-home .venv/bin/python -m pytest tests/run_agent/ -q` → **782 passed, 6 skipped**.
+    - Import & circularity checks (`agent.codex_adapter` ↔ `run_agent`), `ruff check`, `git diff --check`, and `codegraph sync` all passed.
 
 ---
 
@@ -29,10 +42,13 @@
 - `docs/refactoring/run_agent_baseline.md`
 - `docs/refactoring/run_agent_compatibility.md`
 - `docs/refactoring/run_agent_progress.md`
+- `docs/refactoring/codex_adapter_plan.md`
 - `tests/run_agent/test_compatibility_surface.py`
+- `tests/run_agent/test_codex_adapter_characterization.py`
+- `agent/codex_adapter.py`
 
 ---
 
 ## Next Recommended Phase
 
-Ready for **Phase 1** (incremental extraction without changing `run_agent.py` compatibility surface). No implementation extraction was performed in Phase 0.
+Ready for **Phase 1.2** (Codex input conversion and preflight validation: `_chat_messages_to_responses_input`, `_preflight_codex_input_items`, `_preflight_codex_api_kwargs`).
