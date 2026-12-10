@@ -34,6 +34,11 @@ Useful tools:
 
 ## Development Environment
 
+Both environments confirmed:
+
+.venv: Python 3.13.18, no NumPy
+.venv-holographic-numpy: Python 3.13.18, NumPy 2.4.4
+
 ```bash
 source venv/bin/activate  # ALWAYS activate before running Python
 ```

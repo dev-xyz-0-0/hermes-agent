@@ -30,6 +30,12 @@ from . import capture, consolidation
 from . import holographic as hrr
 from . import telemetry as telemetry_module
 from .retrieval import FactRetriever
+from .scope import (
+    LegacyNamespaceShim,
+    MaintenanceScope,
+    RetrievalScope,
+    resolve_scope,
+)
 from .store import (
     FACT_UNAVAILABLE_MESSAGE,
     FactUnavailableError,
@@ -604,6 +610,21 @@ class HolographicMemoryProvider(MemoryProvider):
         self._profile_isolation = is_truthy_value(self._config.get("profile_isolation"), default=True)
         self._namespace = ""
         self._isolation_blocked = False
+
+        # P0.4B — trusted retrieval scope, resolved at initialize() time and
+        # re-resolved per tool call when identity may change.  self._namespace
+        # continues to be derived from self._retrieval_scope.namespace so all
+        # existing call sites work unchanged.
+        self._retrieval_scope: RetrievalScope | MaintenanceScope | None = None
+        self._legacy_shim = LegacyNamespaceShim()
+
+        # Shared relationship types — forward-looking config for relationship
+        # evidence scope enforcement (P0.4D). Defaults empty until wired.
+        raw_rel_types = self._config.get("shared_relationship_types", [])
+        if isinstance(raw_rel_types, str):
+            raw_rel_types = [c.strip() for c in raw_rel_types.split(",") if c.strip()]
+        self._shared_relationship_types = frozenset(str(c) for c in (raw_rel_types or []))
+
         self._diagnostics_enabled = is_truthy_value(self._config.get("diagnostics_enabled"), default=True)
         self._diagnostics_include_content = is_truthy_value(self._config.get("diagnostics_include_content"), default=False)
         self._shared_memory_enabled = is_truthy_value(self._config.get("shared_memory_enabled"), default=False)
@@ -908,18 +929,32 @@ class HolographicMemoryProvider(MemoryProvider):
         agent_context = str(kwargs.get("agent_context") or "")
         self._write_enabled = agent_context not in ("cron", "flush", "subagent")
 
-        self._namespace, self._isolation_blocked = self._resolve_namespace(
-            platform=self._platform,
-            chat_id=self._identity["chat_id"],
-            thread_id=self._identity["thread_id"],
-            agent_identity=str(kwargs.get("agent_identity") or ""),
-        )
-        if self._isolation_blocked:
+        # P0.4B — resolve the trusted RetrievalScope from runtime identity.
+        # Fail closed on RuntimeError (missing chat identity for multi-tenant
+        # platform, or reserved-namespace collision).
+        try:
+            self._retrieval_scope = resolve_scope(
+                platform=self._platform,
+                chat_id=self._identity["chat_id"],
+                thread_id=self._identity["thread_id"],
+                agent_identity=str(kwargs.get("agent_identity") or ""),
+                profile_isolation=self._profile_isolation,
+                shared_memory_enabled=self._shared_memory_enabled,
+                shared_memory_categories=self._shared_memory_categories,
+                shared_relationship_types=self._shared_relationship_types,
+                maintenance=False,
+            )
+            self._namespace = self._retrieval_scope.namespace
+            self._isolation_blocked = False
+        except RuntimeError as exc:
+            self._retrieval_scope = RetrievalScope(namespace="", source="provider")
+            self._namespace = ""
+            self._isolation_blocked = True
             logger.warning(
                 "holographic: platform=%r has no resolvable chat identity — "
                 "failing closed (no recall/capture/writes) rather than risk "
-                "mixing one chat's memory with another's. session_id=%r",
-                self._platform, session_id,
+                "mixing one chat's memory with another's. session_id=%r: %s",
+                self._platform, session_id, exc,
             )
 
         if self._extraction_mode == "llm":
@@ -1409,7 +1444,42 @@ class HolographicMemoryProvider(MemoryProvider):
     def get_tool_schemas(self) -> List[Dict[str, Any]]:
         return [FACT_STORE_SCHEMA, FACT_FEEDBACK_SCHEMA]
 
+    def _refresh_scope(self) -> None:
+        """Re-resolve the RetrievalScope from current runtime identity.
+
+        Called on each tool call so that a provider instance that outlives a
+        single chat/session (e.g. a long-lived gateway connector) picks up
+        identity changes.  If re-resolution fails (missing chat identity for
+        a multi-tenant platform, or reserved-namespace collision), the
+        provider fails closed.
+        """
+        try:
+            scope = resolve_scope(
+                platform=self._platform,
+                chat_id=self._identity["chat_id"],
+                thread_id=self._identity["thread_id"],
+                agent_identity=str(getattr(self, "_agent_identity", "") or ""),
+                profile_isolation=self._profile_isolation,
+                shared_memory_enabled=self._shared_memory_enabled,
+                shared_memory_categories=self._shared_memory_categories,
+                shared_relationship_types=self._shared_relationship_types,
+                maintenance=False,
+            )
+            self._retrieval_scope = scope
+            self._namespace = scope.namespace
+            self._isolation_blocked = False
+        except RuntimeError as exc:
+            self._retrieval_scope = RetrievalScope(namespace="", source="provider")
+            self._namespace = ""
+            self._isolation_blocked = True
+            logger.warning(
+                "holographic: scope refresh failed — failing closed: %s", exc,
+            )
+
     def handle_tool_call(self, tool_name: str, args: Dict[str, Any], **kwargs) -> str:
+        # Re-resolve scope on every tool call to pick up identity changes
+        # (e.g. a gateway connector reused across chats).
+        self._refresh_scope()
         if self._isolation_blocked:
             return tool_error(
                 "Holographic memory is unavailable for this session: no chat identity "
