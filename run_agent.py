@@ -2376,7 +2376,8 @@ class AIAgent:
 
     def _clean_error_message(self, error_msg: str) -> str:
         """
-        Clean up error messages for user display, removing HTML content and truncating.
+        Clean up error messages for user display, removing HTML content,
+        redacting API keys, and truncating.
         
         Args:
             error_msg: Raw error message from API or exception
@@ -2393,6 +2394,9 @@ class AIAgent:
             
         # Remove newlines and excessive whitespace
         cleaned = ' '.join(error_msg.split())
+        
+        # Redact API keys (sk- prefixed tokens: Anthropic, OpenAI, OpenRouter, etc.)
+        cleaned = re.sub(r'sk-[A-Za-z0-9_-]{8,}', 'sk-***-REDACTED', cleaned)
         
         # Truncate if too long
         if len(cleaned) > 150:
@@ -8601,11 +8605,35 @@ class AIAgent:
                                 break
                         continue
                     response = None
-                    terminal_error = "model_timeout"
-                    final_response = f"Model stalled ({error})."
-                    if error.partial:
-                        final_response += " The streamed response is incomplete."
+                    from agent.error_classifier import classify_api_error
+                    _classified_recovery = classify_api_error(
+                        error,
+                        provider=self.provider,
+                        model=self.model,
+                        approx_tokens=approx_tokens,
+                        context_length=getattr(self.context_compressor, "context_length", 200000),
+                        num_messages=len(api_messages),
+                    )
+                    _recovery_reason = _classified_recovery.reason.value
+                    if stream_timeout_retried:
+                        # Recovery failed — classify the recovery exception
+                        # separately from the original stream_timeout so that
+                        # auth, rate limit, server error, etc. are reported
+                        # accurately instead of being lumped under model_timeout.
+                        terminal_error = _recovery_reason
+                        final_response = (
+                            f"Model stalled. The recovery attempt failed "
+                            f"({self._clean_error_message(str(error))})."
+                        )
+                    else:
+                        # Original stream timeout — preserve the original
+                        # failure classification.
+                        terminal_error = "model_timeout"
+                        final_response = f"Model stalled ({error})."
+                        if error.partial:
+                            final_response += " The streamed response is incomplete."
                     self._touch_activity("model timed out")
+                    self._persist_session(messages, conversation_history)
                     break
 
                 except InterruptedError:
@@ -8624,18 +8652,112 @@ class AIAgent:
 
                 except Exception as api_error:
                     self._model_wait = None
+                    from agent.error_classifier import classify_api_error
+
+                    _classified_error = classify_api_error(
+                        api_error,
+                        provider=self.provider,
+                        model=self.model,
+                        approx_tokens=approx_tokens,
+                        context_length=getattr(self.context_compressor, "context_length", 200000),
+                        num_messages=len(api_messages),
+                    )
+                    status_code = _classified_error.status_code
+                    error_context = self._extract_api_error_context(api_error)
+                    _recovery_reason = _classified_error.reason.value
+
                     if stream_timeout_retried:
                         if thinking_spinner:
                             thinking_spinner.stop("")
                             thinking_spinner = None
                         if self.thinking_callback:
                             self.thinking_callback("")
-                        logger.warning("Model recovery attempt failed: %s", type(api_error).__name__)
+                        logger.warning(
+                            "Model recovery attempt failed: original=stream_timeout "
+                            "recovery=%s error_type=%s",
+                            _recovery_reason, type(api_error).__name__,
+                        )
+
+                        if self._interrupt_requested:
+                            self._vprint(
+                                f"{self.log_prefix}⚡ Interrupt detected during recovery, aborting.",
+                                force=True,
+                            )
+                            self._persist_session(messages, conversation_history)
+                            self.clear_interrupt()
+                            return {
+                                "final_response": "Operation interrupted during model recovery.",
+                                "messages": messages,
+                                "api_calls": api_call_count,
+                                "completed": False,
+                                "interrupted": True,
+                            }
+
+                        recovered_with_pool, has_retried_429 = self._recover_with_credential_pool(
+                            status_code=status_code,
+                            has_retried_429=has_retried_429,
+                            error_context=error_context,
+                        )
+                        if recovered_with_pool:
+                            continue
+
+                        if (
+                            self.api_mode == "codex_responses"
+                            and self.provider == "openai-codex"
+                            and status_code == 401
+                            and not codex_auth_retry_attempted
+                        ):
+                            codex_auth_retry_attempted = True
+                            if self._try_refresh_codex_client_credentials(force=True):
+                                self._vprint(
+                                    f"{self.log_prefix}🔐 Codex auth refreshed after 401. Retrying request...",
+                                    force=True,
+                                )
+                                continue
+                        if (
+                            self.api_mode == "chat_completions"
+                            and self.provider == "nous"
+                            and status_code == 401
+                            and not nous_auth_retry_attempted
+                        ):
+                            nous_auth_retry_attempted = True
+                            if self._try_refresh_nous_client_credentials(force=True):
+                                self._vprint(
+                                    f"{self.log_prefix}🔐 Nous agent key refreshed after 401. Retrying request...",
+                                    force=True,
+                                )
+                                continue
+                        if (
+                            self.api_mode == "anthropic_messages"
+                            and status_code == 401
+                            and hasattr(self, '_anthropic_api_key')
+                            and not anthropic_auth_retry_attempted
+                        ):
+                            anthropic_auth_retry_attempted = True
+                            from agent.anthropic_adapter import _is_oauth_token
+                            if self._try_refresh_anthropic_client_credentials():
+                                self._vprint(
+                                    f"{self.log_prefix}🔐 Anthropic credentials refreshed after 401. Retrying request...",
+                                    force=True,
+                                )
+                                continue
+
+                        if self._has_pending_fallback() and _classified_error.should_fallback:
+                            self._emit_status(
+                                f"⚠️ Recovery failed ({_recovery_reason}) — trying fallback..."
+                            )
+                            if self._try_activate_fallback():
+                                retry_count = 0
+                                continue
+
                         response = None
-                        terminal_error = "model_timeout"
-                        final_response = "Model stalled. The recovery attempt failed."
+                        terminal_error = _recovery_reason
+                        final_response = (
+                            f"Model stalled. The recovery attempt failed "
+                            f"({self._clean_error_message(str(api_error))})."
+                        )
+                        self._persist_session(messages, conversation_history)
                         break
-                    from agent.error_classifier import classify_api_error
 
                     # Stop spinner before printing error messages
                     if thinking_spinner:
@@ -8662,16 +8784,6 @@ class AIAgent:
                         # Surrogates weren't in messages — might be in system
                         # prompt or prefill.  Fall through to normal error path.
 
-                    _classified_error = classify_api_error(
-                        api_error,
-                        provider=self.provider,
-                        model=self.model,
-                        approx_tokens=approx_tokens,
-                        context_length=getattr(self.context_compressor, "context_length", 200000),
-                        num_messages=len(api_messages),
-                    )
-                    status_code = _classified_error.status_code
-                    error_context = self._extract_api_error_context(api_error)
                     recovered_with_pool, has_retried_429 = self._recover_with_credential_pool(
                         status_code=status_code,
                         has_retried_429=has_retried_429,
