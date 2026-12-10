@@ -2398,6 +2398,18 @@ class AIAgent:
         # Redact API keys (sk- prefixed tokens: Anthropic, OpenAI, OpenRouter, etc.)
         cleaned = re.sub(r'sk-[A-Za-z0-9_-]{8,}', 'sk-***-REDACTED', cleaned)
         
+        # Redact Bearer authorization tokens (generic tokens not starting with sk-)
+        cleaned = re.sub(r'Bearer\s+[A-Za-z0-9._-]{8,}', 'Bearer ***REDACTED', cleaned, flags=re.IGNORECASE)
+        
+        # Redact Authorization headers
+        cleaned = re.sub(r'Authorization:\s*[A-Za-z0-9._-]{8,}', 'Authorization: ***REDACTED', cleaned, flags=re.IGNORECASE)
+        
+        # Redact credentials embedded in URLs (user:pass@host or api_key@host)
+        cleaned = re.sub(r'://[^:/\s]+:[^@/\s]+@', '://***REDACTED:***REDACTED@', cleaned)
+        
+        # Redact API keys / tokens in query parameters
+        cleaned = re.sub(r'[?&](api_key|token|access_token|secret)=[A-Za-z0-9._-]+', r'=***REDACTED', cleaned, flags=re.IGNORECASE)
+        
         # Truncate if too long
         if len(cleaned) > 150:
             cleaned = cleaned[:150] + "..."
@@ -7779,6 +7791,8 @@ class AIAgent:
         api_call_count = 0
         final_response = None
         terminal_error = None
+        original_failure = None
+        recovery_failure = None
         interrupted = False
         codex_ack_continuations = 0
         length_continue_retries = 0
@@ -8213,8 +8227,25 @@ class AIAgent:
 
                     if response_invalid and stream_timeout_retried:
                         response = None
-                        terminal_error = "model_timeout"
-                        final_response = "Model stalled. The recovery attempt returned an invalid response."
+                        from agent.error_classifier import classify_api_error
+                        _classified_invalid = classify_api_error(
+                            ValueError("Malformed or empty provider response"),
+                            provider=self.provider,
+                            model=self.model,
+                            approx_tokens=approx_tokens,
+                            context_length=getattr(self.context_compressor, "context_length", 200000),
+                            num_messages=len(api_messages),
+                        )
+                        recovery_failure = _classified_invalid.reason.value
+                        terminal_error = recovery_failure
+                        final_response = (
+                            f"Model stalled. The recovery attempt returned an invalid response "
+                            f"({recovery_failure})."
+                        )
+                        try:
+                            self._persist_session(messages, conversation_history)
+                        except Exception:
+                            logger.exception("Failed to persist session on invalid recovery response")
                         break
                     if response_invalid:
                         # Stop spinner before printing error messages
@@ -8578,6 +8609,7 @@ class AIAgent:
                         and not self._interrupt_requested
                         and time.monotonic() < stream_recovery_deadline
                     ):
+                        original_failure = "model_timeout"
                         stream_timeout_retried = True
                         self._touch_activity("retrying model after timeout")
                         logger.warning("Retrying model request after %s using completed tool results", error)
@@ -8620,20 +8652,28 @@ class AIAgent:
                         # separately from the original stream_timeout so that
                         # auth, rate limit, server error, etc. are reported
                         # accurately instead of being lumped under model_timeout.
-                        terminal_error = _recovery_reason
+                        recovery_failure = _recovery_reason
+                        terminal_error = recovery_failure
                         final_response = (
                             f"Model stalled. The recovery attempt failed "
                             f"({self._clean_error_message(str(error))})."
                         )
                     else:
                         # Original stream timeout — preserve the original
-                        # failure classification.
-                        terminal_error = "model_timeout"
+                        # failure classification independently of any recovery
+                        # failure that may follow.
+                        original_failure = "model_timeout"
+                        terminal_error = original_failure
                         final_response = f"Model stalled ({error})."
                         if error.partial:
                             final_response += " The streamed response is incomplete."
                     self._touch_activity("model timed out")
-                    self._persist_session(messages, conversation_history)
+                    try:
+                        self._persist_session(messages, conversation_history)
+                    except Exception:
+                        # Persistence failure must not mask the recovery failure
+                        # classification or overwrite the original failure.
+                        logger.exception("Failed to persist session on stream timeout recovery")
                     break
 
                 except InterruptedError:
@@ -8667,6 +8707,8 @@ class AIAgent:
                     _recovery_reason = _classified_error.reason.value
 
                     if stream_timeout_retried:
+                        recovery_failure = _recovery_reason
+                        terminal_error = recovery_failure
                         if thinking_spinner:
                             thinking_spinner.stop("")
                             thinking_spinner = None
@@ -8683,10 +8725,13 @@ class AIAgent:
                                 f"{self.log_prefix}⚡ Interrupt detected during recovery, aborting.",
                                 force=True,
                             )
-                            self._persist_session(messages, conversation_history)
+                            try:
+                                self._persist_session(messages, conversation_history)
+                            except Exception:
+                                logger.exception("Persistence failed")
                             self.clear_interrupt()
                             return {
-                                "final_response": "Operation interrupted during model recovery.",
+                                                            "final_response": "Operation interrupted during model recovery.",
                                 "messages": messages,
                                 "api_calls": api_call_count,
                                 "completed": False,
@@ -8751,12 +8796,15 @@ class AIAgent:
                                 continue
 
                         response = None
-                        terminal_error = _recovery_reason
+                        terminal_error = recovery_failure
                         final_response = (
                             f"Model stalled. The recovery attempt failed "
                             f"({self._clean_error_message(str(api_error))})."
                         )
-                        self._persist_session(messages, conversation_history)
+                        try:
+                            self._persist_session(messages, conversation_history)
+                        except Exception:
+                            logger.exception("Failed to persist session on recovery failure")
                         break
 
                     # Stop spinner before printing error messages
@@ -8765,6 +8813,14 @@ class AIAgent:
                         thinking_spinner = None
                     if self.thinking_callback:
                         self.thinking_callback("")
+
+                    # When the original failure (not a recovery) produced this
+                    # exception, record its classification independently so the
+                    # original failure is not overwritten by a later recovery
+                    # failure.  Do NOT set terminal_error here — it must remain
+                    # None so that a successful retry still yields completed=True.
+                    if not stream_timeout_retried:
+                        original_failure = _classified_error.reason.value
 
                     # -----------------------------------------------------------
                     # Surrogate character recovery.  UnicodeEncodeError happens
@@ -9447,7 +9503,10 @@ class AIAgent:
             # the `response` variable is still None. Break out cleanly.
             if response is None:
                 print(f"{self.log_prefix}❌ All API retries exhausted with no successful response.")
-                self._persist_session(messages, conversation_history)
+                try:
+                    self._persist_session(messages, conversation_history)
+                except Exception:
+                    logger.exception("Failed to persist session after retries exhausted")
                 break
 
             try:
@@ -10118,7 +10177,10 @@ class AIAgent:
         self._cleanup_task_resources(effective_task_id)
 
         # Persist session to both JSON log and SQLite
-        self._persist_session(messages, conversation_history)
+        try:
+            self._persist_session(messages, conversation_history)
+        except Exception:
+            logger.exception("Failed to persist session after conversation completes")
 
 
         # Plugin hook: post_llm_call
@@ -10175,6 +10237,10 @@ class AIAgent:
         }
         if terminal_error:
             result["terminal_error"] = terminal_error
+        if original_failure:
+            result["original_failure"] = original_failure
+        if recovery_failure:
+            result["recovery_failure"] = recovery_failure
         self._response_was_previewed = False
         
         # Include interrupt message if one triggered the interrupt

@@ -878,6 +878,7 @@ def test_timeout_retry_reuses_completed_tool_result(monkeypatch, caplog, recover
         release.wait(5)
         yield _make_stream_chunk(content="stale")
 
+        requests = []
     def create(**kwargs):
         requests.append(list(kwargs["messages"]))
         if len(requests) == 1:
@@ -1034,6 +1035,7 @@ class TestRecoveryExceptionClassification:
             release.wait(5)
             yield _make_stream_chunk(content="stale")
 
+        requests = []
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
@@ -1118,6 +1120,7 @@ class TestRecoveryExceptionClassification:
             release.wait(5)
             yield _make_stream_chunk(content="stale")
 
+        requests = []
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
@@ -1164,6 +1167,7 @@ class TestRecoveryExceptionClassification:
             release.wait(5)
             yield _make_stream_chunk(content="stale")
 
+        requests = []
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
@@ -1215,6 +1219,7 @@ class TestRecoveryExceptionClassification:
             release.wait(5)
             yield _make_stream_chunk(content="stale")
 
+        requests = []
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             call_count[0] += 1
@@ -1270,6 +1275,7 @@ class TestRecoveryExceptionClassification:
             release.wait(5)
             yield _make_stream_chunk(content="stale")
 
+        requests = []
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
@@ -1324,6 +1330,7 @@ class TestRecoveryExceptionClassification:
             release.wait(5)
             yield _make_stream_chunk(content="stale")
 
+        requests = []
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
@@ -1377,6 +1384,7 @@ class TestRecoveryExceptionClassification:
             release.wait(5)
             yield _make_stream_chunk(content="stale")
 
+        requests = []
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
@@ -1408,3 +1416,311 @@ class TestRecoveryExceptionClassification:
         assert "sk-ant-api03-abcdef1234567890" not in final_response
         # Should be classified as auth error
         assert result.get("terminal_error") == "auth"
+
+    def test_original_and_recovery_failure_independently_accessible(self, monkeypatch):
+        """Verify original_failure and recovery_failure are separately retained."""
+        from run_agent import AIAgent
+        import threading
+
+        release = threading.Event()
+
+        agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
+        agent.api_mode = "chat_completions"
+        agent._interrupt_requested = False
+        monkeypatch.setenv("HERMES_STREAM_FIRST_TIMEOUT", "0.2")
+
+        def stalled():
+            release.wait(5)
+            yield _make_stream_chunk(content="stale")
+
+        requests = []
+        def create(**kwargs):
+            requests.append(list(kwargs["messages"]))
+            if len(requests) == 1:
+                return iter([
+                    _make_stream_chunk(tool_calls=[
+                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
+                    ]),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ])
+            if len(requests) == 2:
+                return stalled()
+            # Recovery fails with rate limit
+            raise _make_status_error(429, "rate limit exceeded")
+
+        def execute(assistant_message, messages, *args, **kwargs):
+            messages.append({"role": "tool", "tool_call_id": "t1", "content": "result"})
+
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
+        monkeypatch.setattr(agent, "_close_request_openai_client", lambda *args, **kwargs: None)
+        monkeypatch.setattr(agent, "_execute_tool_calls", execute)
+        monkeypatch.setattr(agent, "_has_pending_fallback", lambda: False)
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        # Original failure was model_timeout
+        assert result.get("original_failure") == "model_timeout"
+        # Recovery failure was rate_limit
+        assert result.get("recovery_failure") == "rate_limit"
+        # terminal_error reflects the recovery failure
+        assert result.get("terminal_error") == "rate_limit"
+
+    def test_bearer_token_redaction(self, monkeypatch):
+        """Bearer tokens are redacted in user-facing messages."""
+        from run_agent import AIAgent
+        import threading
+
+        release = threading.Event()
+
+        agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
+        agent.api_mode = "chat_completions"
+        agent._interrupt_requested = False
+        monkeypatch.setenv("HERMES_STREAM_FIRST_TIMEOUT", "0.2")
+
+        class _BearerLeakError(Exception):
+            def __init__(self):
+                super().__init__("Bearer hf_abc123def456ghi789jkl012mno345pqr678: unauthorized")
+                self.status_code = 401
+
+        def stalled():
+            release.wait(5)
+            yield _make_stream_chunk(content="stale")
+
+        requests = []
+        def create(**kwargs):
+            requests.append(list(kwargs["messages"]))
+            if len(requests) == 1:
+                return iter([
+                    _make_stream_chunk(tool_calls=[
+                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
+                    ]),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ])
+            if len(requests) == 2:
+                return stalled()
+            raise _BearerLeakError()
+
+        def execute(assistant_message, messages, *args, **kwargs):
+            messages.append({"role": "tool", "tool_call_id": "t1", "content": "result"})
+
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
+        monkeypatch.setattr(agent, "_close_request_openai_client", lambda *args, **kwargs: None)
+        monkeypatch.setattr(agent, "_execute_tool_calls", execute)
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        final_response = result.get("final_response", "")
+        assert "hf_abc123def456ghi789jkl012mno345pqr678" not in final_response
+        assert result.get("terminal_error") == "auth"
+
+    def test_url_credential_redaction(self, monkeypatch):
+        """Credentials embedded in URLs are redacted."""
+        from run_agent import AIAgent
+        import threading
+
+        release = threading.Event()
+
+        agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
+        agent.api_mode = "chat_completions"
+        agent._interrupt_requested = False
+        monkeypatch.setenv("HERMES_STREAM_FIRST_TIMEOUT", "0.2")
+
+        class _UrlLeakError(Exception):
+            def __init__(self):
+                super().__init__("Failed to connect to https://user:secretpass@internal.provider.com/v1")
+                self.status_code = None
+
+        def stalled():
+            release.wait(5)
+            yield _make_stream_chunk(content="stale")
+
+        requests = []
+        def create(**kwargs):
+            requests.append(list(kwargs["messages"]))
+            if len(requests) == 1:
+                return iter([
+                    _make_stream_chunk(tool_calls=[
+                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
+                    ]),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ])
+            if len(requests) == 2:
+                return stalled()
+            raise _UrlLeakError()
+
+        def execute(assistant_message, messages, *args, **kwargs):
+            messages.append({"role": "tool", "tool_call_id": "t1", "content": "result"})
+
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
+        monkeypatch.setattr(agent, "_close_request_openai_client", lambda *args, **kwargs: None)
+        monkeypatch.setattr(agent, "_execute_tool_calls", execute)
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        final_response = result.get("final_response", "")
+        assert "secretpass" not in final_response
+        assert "user:secretpass" not in final_response
+
+    def test_persistence_failure_does_not_mask_recovery_failure(self, monkeypatch):
+        """Persistence exceptions must not mask recovery failure classification."""
+        from run_agent import AIAgent
+        import threading
+
+        release = threading.Event()
+
+        agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
+        agent.api_mode = "chat_completions"
+        agent._interrupt_requested = False
+        monkeypatch.setenv("HERMES_STREAM_FIRST_TIMEOUT", "0.2")
+
+        persist_errors = []
+
+        def stalled():
+            release.wait(5)
+            yield _make_stream_chunk(content="stale")
+
+        requests = []
+        def create(**kwargs):
+            requests.append(list(kwargs["messages"]))
+            if len(requests) == 1:
+                return iter([
+                    _make_stream_chunk(tool_calls=[
+                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
+                    ]),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ])
+            if len(requests) == 2:
+                return stalled()
+            raise _make_status_error(500, "internal server error")
+
+        def execute(assistant_message, messages, *args, **kwargs):
+            messages.append({"role": "tool", "tool_call_id": "t1", "content": "result"})
+
+        def failing_persist(messages, conversation_history=None):
+            persist_errors.append(True)
+            raise RuntimeError("Database locked")
+
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
+        monkeypatch.setattr(agent, "_close_request_openai_client", lambda *args, **kwargs: None)
+        monkeypatch.setattr(agent, "_execute_tool_calls", execute)
+        monkeypatch.setattr(agent, "_persist_session", failing_persist)
+        monkeypatch.setattr(agent, "_has_pending_fallback", lambda: False)
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        # Persistence was attempted and failed
+        assert len(persist_errors) >= 1
+        # Recovery failure classification is NOT masked by persistence failure
+        assert result.get("terminal_error") == "server_error"
+        assert result.get("recovery_failure") == "server_error"
+        assert result.get("completed") is False
+
+    def test_missing_choices_explicitly_detected(self, monkeypatch):
+        """Response with missing choices attribute is explicitly detected as malformed."""
+        from run_agent import AIAgent
+        import threading
+
+        release = threading.Event()
+
+        agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
+        agent.api_mode = "chat_completions"
+        agent._interrupt_requested = False
+        monkeypatch.setenv("HERMES_STREAM_FIRST_TIMEOUT", "0.2")
+
+        def stalled():
+            release.wait(5)
+            yield _make_stream_chunk(content="stale")
+
+        requests = []
+        def create(**kwargs):
+            requests.append(list(kwargs["messages"]))
+            if len(requests) == 1:
+                return iter([
+                    _make_stream_chunk(tool_calls=[
+                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
+                    ]),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ])
+            if len(requests) == 2:
+                return stalled()
+            # Response with no 'choices' attribute at all
+            return SimpleNamespace(model="test/model")
+
+        def execute(assistant_message, messages, *args, **kwargs):
+            messages.append({"role": "tool", "tool_call_id": "t1", "content": "result"})
+
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
+        monkeypatch.setattr(agent, "_close_request_openai_client", lambda *args, **kwargs: None)
+        monkeypatch.setattr(agent, "_execute_tool_calls", execute)
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        # Malformed response should be classified, not crash
+        assert result.get("terminal_error") is not None
+        assert result.get("completed") is False
+
+    def test_empty_choices_explicitly_detected(self, monkeypatch):
+        """Response with empty choices list is explicitly detected as malformed."""
+        from run_agent import AIAgent
+        import threading
+
+        release = threading.Event()
+
+        agent = AIAgent(model="test/model", quiet_mode=True, skip_context_files=True, skip_memory=True)
+        agent.api_mode = "chat_completions"
+        agent._interrupt_requested = False
+        monkeypatch.setenv("HERMES_STREAM_FIRST_TIMEOUT", "0.2")
+
+        def stalled():
+            release.wait(5)
+            yield _make_stream_chunk(content="stale")
+
+        requests = []
+        def create(**kwargs):
+            requests.append(list(kwargs["messages"]))
+            if len(requests) == 1:
+                return iter([
+                    _make_stream_chunk(tool_calls=[
+                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
+                    ]),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ])
+            if len(requests) == 2:
+                return stalled()
+            return SimpleNamespace(choices=[], model="test/model")
+
+        def execute(assistant_message, messages, *args, **kwargs):
+            messages.append({"role": "tool", "tool_call_id": "t1", "content": "result"})
+
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
+        monkeypatch.setattr(agent, "_close_request_openai_client", lambda *args, **kwargs: None)
+        monkeypatch.setattr(agent, "_execute_tool_calls", execute)
+
+        try:
+            result = agent.run_conversation("Read the file.")
+        finally:
+            release.set()
+
+        assert result.get("terminal_error") is not None
+        assert result.get("completed") is False
