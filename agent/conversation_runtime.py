@@ -132,8 +132,6 @@ def initialize_conversation_turn(
         except Exception:
             pass
 
-    runtime.iteration_budget = IterationBudget(runtime.max_iterations)
-
     _msg_preview = (user_message[:80] + "...") if len(user_message) > 80 else user_message
     _msg_preview = _msg_preview.replace("\n", " ")
     _logger.info(
@@ -280,3 +278,103 @@ def finalize_conversation_turn(
         _logger.warning("on_session_end hook failed: %s", exc)
 
     return result
+
+
+class PostToolRuntime(Protocol):
+    """Narrow structural interface for post-tool execution, compaction, and logging."""
+
+    stream_delta_callback: Any
+    _stream_needs_break: bool
+    iteration_budget: IterationBudget
+    context_compressor: Any
+    _context_pressure_warned: bool
+    compression_enabled: bool
+    _session_messages: List[Dict[str, Any]]
+    _interrupt_requested: bool
+
+    def _execute_tool_calls(
+        self,
+        assistant_message: Any,
+        messages: List[Dict[str, Any]],
+        effective_task_id: str,
+        api_call_count: int = 0,
+    ) -> None: ...
+    def _emit_context_pressure(self, progress: float, compressor: Any) -> None: ...
+    def _compress_context(
+        self,
+        messages: List[Dict[str, Any]],
+        system_message: Optional[str],
+        *,
+        approx_tokens: int = 0,
+        task_id: Optional[str] = None,
+    ) -> tuple[List[Dict[str, Any]], Optional[str]]: ...
+    def _save_session_log(self, messages: List[Dict[str, Any]]) -> None: ...
+
+
+def coordinate_post_tool_execution(
+    runtime: PostToolRuntime,
+    *,
+    assistant_message: Any,
+    messages: List[Dict[str, Any]],
+    system_message: Optional[str],
+    active_system_prompt: Optional[str],
+    effective_task_id: str,
+    api_call_count: int,
+    estimate_messages_tokens_rough_fn: Callable[[List[Dict[str, Any]]], int],
+) -> tuple[List[Dict[str, Any]], Optional[str], bool, bool]:
+    """Execute tool batch, refund execute_code-only turns, run compaction if needed, and save session log.
+
+    Returns (messages, active_system_prompt, compressed, completed_tool_batch).
+    """
+    if runtime.stream_delta_callback:
+        try:
+            runtime.stream_delta_callback(None)
+        except Exception:
+            pass
+
+    tool_result_start = len(messages)
+    runtime._execute_tool_calls(assistant_message, messages, effective_task_id, api_call_count)
+    recorded_result_ids = {
+        item.get("tool_call_id")
+        for item in messages[tool_result_start:]
+        if item.get("role") == "tool"
+    }
+    tool_batch_recorded = all(
+        call.id in recorded_result_ids for call in assistant_message.tool_calls
+    )
+
+    runtime._stream_needs_break = True
+
+    _tc_names = {tc.function.name for tc in assistant_message.tool_calls}
+    if _tc_names == {"execute_code"}:
+        runtime.iteration_budget.refund()
+
+    _compressor = runtime.context_compressor
+    if _compressor.last_prompt_tokens > 0:
+        _real_tokens = (
+            _compressor.last_prompt_tokens
+            + _compressor.last_completion_tokens
+        )
+    else:
+        _real_tokens = estimate_messages_tokens_rough_fn(messages)
+
+    if _compressor.threshold_tokens > 0:
+        _compaction_progress = _real_tokens / _compressor.threshold_tokens
+        if _compaction_progress >= 0.85 and not runtime._context_pressure_warned:
+            runtime._context_pressure_warned = True
+            runtime._emit_context_pressure(_compaction_progress, _compressor)
+
+    compressed = False
+    if runtime.compression_enabled and _compressor.should_compress(_real_tokens):
+        messages, active_system_prompt = runtime._compress_context(
+            messages,
+            system_message,
+            approx_tokens=runtime.context_compressor.last_prompt_tokens,
+            task_id=effective_task_id,
+        )
+        compressed = True
+
+    runtime._session_messages = messages
+    runtime._save_session_log(messages)
+    completed_tool_batch = tool_batch_recorded and not runtime._interrupt_requested
+    return messages, active_system_prompt, compressed, completed_tool_batch

@@ -68,7 +68,7 @@ def test_initialize_conversation_turn_resets_counters_and_copies_history():
     assert msgs is not orig_history
     assert rt._user_turn_count == 1
     assert rt._invalid_tool_retries == 0
-    assert rt.iteration_budget.remaining == 12
+    assert rt.iteration_budget is None
     assert rt.calls[0:3] == ["safe_stdio", "restore_primary", "cleanup_dead"]
 
 
@@ -130,3 +130,64 @@ def test_finalize_conversation_turn_builds_result_and_clears_state():
     assert rt._response_was_previewed is False
     assert rt._stream_callback is None
     assert rt.cleared is True
+
+
+def test_coordinate_post_tool_execution_refunds_execute_code_and_saves_log():
+    from agent.conversation_runtime import coordinate_post_tool_execution
+    from agent.execution_state import IterationBudget
+
+    class _DummyCompressor:
+        last_prompt_tokens = 100
+        last_completion_tokens = 20
+        threshold_tokens = 1000
+
+        def should_compress(self, tokens):
+            return False
+
+    class _DummyPostToolRuntime:
+        stream_delta_callback = None
+        _stream_needs_break = False
+        iteration_budget = IterationBudget(5)
+        context_compressor = _DummyCompressor()
+        _context_pressure_warned = False
+        compression_enabled = True
+        _session_messages = []
+        _interrupt_requested = False
+
+        def __init__(self):
+            self.saved = False
+
+        def _execute_tool_calls(self, assistant_message, messages, effective_task_id, api_call_count=0):
+            messages.append({"role": "tool", "tool_call_id": "tc1", "content": "ok"})
+
+        def _emit_context_pressure(self, progress, compressor):
+            pass
+
+        def _compress_context(self, messages, system_message, *, approx_tokens=0, task_id=None):
+            return messages, system_message
+
+        def _save_session_log(self, messages):
+            self.saved = True
+
+    rt = _DummyPostToolRuntime()
+    rt.iteration_budget.consume()
+    assert rt.iteration_budget.remaining == 4
+
+    assistant_msg = SimpleNamespace(
+        tool_calls=[SimpleNamespace(id="tc1", function=SimpleNamespace(name="execute_code"))]
+    )
+    msgs, prompt, compressed, completed_batch = coordinate_post_tool_execution(
+        rt,
+        assistant_message=assistant_msg,
+        messages=[],
+        system_message="sys",
+        active_system_prompt="sys",
+        effective_task_id="t1",
+        api_call_count=1,
+        estimate_messages_tokens_rough_fn=lambda m: 50,
+    )
+    assert rt.iteration_budget.remaining == 5
+    assert rt._stream_needs_break is True
+    assert rt.saved is True
+    assert compressed is False
+    assert completed_batch is True

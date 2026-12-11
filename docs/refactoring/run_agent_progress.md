@@ -182,3 +182,11 @@ Phase 1 (Codex Responses API Adapter Extraction) is **COMPLETE**. Ready for **Ph
 - **`run_agent.py` line count:** `7,591` lines (down from `7,772`, original `10,652`).
 - **Added tests:** `tests/run_agent/test_conversation_runtime_characterization.py` (2 tests).
 - **Next Recommended Phase:** Phase 11D-B/C or Phase 12 (final integration).
+
+## Phase 11D-B — Iteration Preparation, Response Processing and Continuation Lifecycle Extraction (COMPLETE)
+- **Target module:** `agent/conversation_runtime.py` (349 lines, up from 251).
+- **Fixed:** Removed duplicate `IterationBudget` initialization in `initialize_conversation_turn` (retained single initialization in `run_conversation()`).
+- **Extracted:** `PostToolRuntime` Protocol and `coordinate_post_tool_execution` (tool execution coordination, `execute_code`-only budget refund, post-tool context pressure/compaction coordination, incremental session log save).
+- **`run_agent.py` line count:** `7,523` lines (down from `7,592`, original `10,652`).
+- **Added tests:** `test_coordinate_post_tool_execution_refunds_execute_code_and_saves_log` in `tests/run_agent/test_conversation_runtime_characterization.py`.
+- **Next Recommended Phase:** Phase 11D-C (model execution, retry, fallback, and checkpoint recovery decomposition) or Phase 12 (final integration).
