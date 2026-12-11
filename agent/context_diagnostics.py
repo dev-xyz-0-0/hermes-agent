@@ -41,6 +41,11 @@ class ContextSnapshot:
     pre_compression_tokens: Optional[int]
     post_compression_tokens: Optional[int]
     request_budget_valid: Optional[bool]
+    recovery_target_tokens: Optional[int]
+    fixed_request_overhead_tokens: Optional[int]
+    available_history_budget: Optional[int]
+    tail_budget: Optional[int]
+    infeasibility_reason: Optional[str]
     last_compaction_outcome: str
     measurement: ContextMeasurement
     pressure: ContextPressure
@@ -99,6 +104,11 @@ def snapshot_agent_context(
     pre_compression_tokens = getattr(compressor, "pre_compression_tokens", None)
     post_compression_tokens = getattr(compressor, "post_compression_tokens", None)
     request_budget_valid = getattr(compressor, "request_budget_valid", None)
+    recovery_target_tokens = getattr(compressor, "recovery_target_tokens", None)
+    fixed_request_overhead_tokens = getattr(compressor, "fixed_request_overhead_tokens", None)
+    available_history_budget = getattr(compressor, "available_history_budget", None)
+    tail_budget = getattr(compressor, "tail_budget_from_budget", None)
+    infeasibility_reason = getattr(compressor, "infeasibility_reason", None)
     last_compaction_outcome = str(getattr(compressor, "last_compaction_outcome", "unavailable") or "unavailable")
 
     used = _positive_int(getattr(compressor, "last_prompt_tokens", None))
@@ -168,6 +178,11 @@ def snapshot_agent_context(
         pre_compression_tokens=pre_compression_tokens,
         post_compression_tokens=post_compression_tokens,
         request_budget_valid=request_budget_valid,
+        recovery_target_tokens=recovery_target_tokens,
+        fixed_request_overhead_tokens=fixed_request_overhead_tokens,
+        available_history_budget=available_history_budget,
+        tail_budget=tail_budget,
+        infeasibility_reason=infeasibility_reason,
         last_compaction_outcome=last_compaction_outcome,
         measurement=measurement,
         pressure=calculate_context_pressure(used, window, threshold),
@@ -272,6 +287,11 @@ def render_context_diagnosis(
         if snapshot.post_compression_tokens
         else "Post-compression tokens: unavailable",
         f"Request budget valid: {'yes' if snapshot.request_budget_valid is True else 'no' if snapshot.request_budget_valid is False else 'unavailable'}",
+        f"Recovery target: {snapshot.recovery_target_tokens:,}" if snapshot.recovery_target_tokens else "Recovery target: unavailable",
+        f"Fixed overhead: {snapshot.fixed_request_overhead_tokens:,}" if snapshot.fixed_request_overhead_tokens else "Fixed overhead: unavailable",
+        f"Available history budget: {snapshot.available_history_budget:,}" if snapshot.available_history_budget else "Available history budget: unavailable",
+        f"Tail budget: {snapshot.tail_budget:,}" if snapshot.tail_budget else "Tail budget: unavailable",
+        f"Infeasibility: {snapshot.infeasibility_reason or 'none'}",
         f"Reset state: {reset_state or 'unknown'}",
         f"Anchor check: {anchor_status}",
         f"Warning owner: …{warning_owner}",

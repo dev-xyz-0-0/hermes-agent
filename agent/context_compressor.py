@@ -17,6 +17,7 @@ import logging
 import threading
 import time
 from contextvars import copy_context
+from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
@@ -57,6 +58,40 @@ _PRUNED_TOOL_PLACEHOLDER = "[Old tool output cleared to save context space]"
 # Chars per token rough estimate
 _CHARS_PER_TOKEN = 4
 _SUMMARY_FAILURE_COOLDOWN_SECONDS = 600
+
+# Initial recovery-target ratio: recovery_target = effective_threshold * 0.90
+RECOVERY_TARGET_RATIO = 0.90
+
+# Per-message serialization overhead (role tags, JSON punctuation, provider
+# tokenization variance) not captured by char-based rough estimators.
+_SERIALIZATION_OVERHEAD_PER_MESSAGE = 5
+
+
+@dataclass
+class CompressionBudget:
+    """Request-local compression budget breakdown.
+
+    All fields are token counts except boolean/string diagnostics.
+    """
+
+    configured_threshold: int
+    effective_threshold: int
+    provider_input_cap: Optional[int] = None
+    recovery_target: int = 0
+    fixed_request_overhead: int = 0
+    system_prompt_tokens: int = 0
+    tool_schema_tokens: int = 0
+    ephemeral_injection_tokens: int = 0
+    prefill_message_tokens: int = 0
+    serialization_overhead_tokens: int = 0
+    available_history_budget: int = 0
+    protected_head_tokens: int = 0
+    summary_allocation_tokens: int = 0
+    tail_budget: int = 0
+    infeasible: bool = False
+    infeasibility_reason: Optional[str] = None
+    estimated_reclaimed_tokens: int = 0
+    remaining_budget: int = 0
 
 
 class SummaryValidationError(RuntimeError):
@@ -167,6 +202,13 @@ class ContextCompressor:
         self.post_compression_tokens: Optional[int] = None
         self.request_budget_valid: Optional[bool] = None
         self.provider_preflight_cap: Optional[int] = None
+        self.recovery_target_tokens: Optional[int] = None
+        self.fixed_request_overhead_tokens: Optional[int] = None
+        self.available_history_budget: Optional[int] = None
+        self.protected_head_tokens: Optional[int] = None
+        self.summary_allocation_tokens: Optional[int] = None
+        self.tail_budget_from_budget: int = 0
+        self.infeasibility_reason: Optional[str] = None
 
         self.summary_model = summary_model_override or ""
 
@@ -717,6 +759,7 @@ Write only the summary body. Do not include any preamble or prefix."""
         messages: List[Dict[str, Any]],
         head_end: int,
         token_budget: int | None = None,
+        recovery_mode: bool = False,
     ) -> int:
         """Walk backward from the end of messages, accumulating tokens until
         the budget is reached. Returns the index where the tail starts.
@@ -725,11 +768,16 @@ Write only the summary body. Do not include any preamble or prefix."""
         derived from ``summary_target_ratio * context_length``, so it
         scales automatically with the model's context window.
 
-        Never cuts inside a tool_call/result group. Falls back to the old
-        ``protect_last_n`` if the budget would protect fewer messages.
+        When ``recovery_mode`` is True (request-local recovery budget is
+        active), ``protect_last_n`` is treated as a soft retention target
+        rather than a hard floor: the budget is the deciding factor, so a
+        tight budget may protect fewer than ``protect_last_n`` messages.
+
+        Never cuts inside a tool_call/result group.
         """
         if token_budget is None:
             token_budget = self.tail_token_budget
+            recovery_mode = False
         n = len(messages)
         min_tail = self.protect_last_n
         accumulated = 0
@@ -744,26 +792,106 @@ Write only the summary body. Do not include any preamble or prefix."""
                 if isinstance(tc, dict):
                     args = tc.get("function", {}).get("arguments", "")
                     msg_tokens += len(args) // _CHARS_PER_TOKEN
-            if accumulated + msg_tokens > token_budget and (n - i) >= min_tail:
+            if accumulated + msg_tokens > token_budget:
+                if not recovery_mode and (n - i) < min_tail:
+                    continue
                 break
             accumulated += msg_tokens
             cut_idx = i
 
-        # Ensure we protect at least protect_last_n messages
-        fallback_cut = n - min_tail
-        if cut_idx > fallback_cut:
-            cut_idx = fallback_cut
+        if not recovery_mode:
+            fallback_cut = n - min_tail
+            if cut_idx > fallback_cut:
+                cut_idx = fallback_cut
 
-        # If the token budget would protect everything (small conversations),
-        # fall back to the fixed protect_last_n approach so compression can
-        # still remove middle turns.
         if cut_idx <= head_end:
-            cut_idx = fallback_cut
+            cut_idx = n - min_tail if not recovery_mode else head_end + 1
 
-        # Align to avoid splitting tool groups
         cut_idx = self._align_boundary_backward(messages, cut_idx)
 
         return max(cut_idx, head_end + 1)
+
+    # ------------------------------------------------------------------
+    # Request-local compression budget
+    # ------------------------------------------------------------------
+
+    def _compute_request_budget(
+        self,
+        effective_threshold: int,
+        *,
+        system_prompt_tokens: int = 0,
+        tool_schema_tokens: int = 0,
+        ephemeral_injection_tokens: int = 0,
+        prefill_message_tokens: int = 0,
+        serialization_overhead_tokens: int = 0,
+        provider_input_cap: Optional[int] = None,
+    ) -> CompressionBudget:
+        """Compute the request-local compression budget.
+
+        Distinguishes the compression trigger threshold (effective_threshold,
+        already min(configured, provider_cap)) from the recovery target
+        (effective_threshold * RECOVERY_TARGET_RATIO).  The recovery target
+        is what compressed history must fit within.
+
+        fixed_request_overhead = system_prompt + tool_schemas +
+            ephemeral_injections + prefill_messages + serialization_overhead
+
+        available_history_budget = recovery_target - fixed_request_overhead
+
+        Returns a CompressionBudget with infeasible=True when the fixed
+        overhead already exceeds the recovery target, so callers can avoid
+        repeatedly invoking the summarizer on an impossible request.
+        """
+        recovery_target = int(effective_threshold * RECOVERY_TARGET_RATIO)
+
+        fixed_request_overhead = (
+            system_prompt_tokens + tool_schema_tokens + ephemeral_injection_tokens + prefill_message_tokens + serialization_overhead_tokens
+        )
+
+        available_history_budget = recovery_target - fixed_request_overhead
+
+        budget = CompressionBudget(
+            configured_threshold=self.threshold_tokens,
+            effective_threshold=effective_threshold,
+            provider_input_cap=provider_input_cap,
+            recovery_target=recovery_target,
+            fixed_request_overhead=fixed_request_overhead,
+            system_prompt_tokens=system_prompt_tokens,
+            tool_schema_tokens=tool_schema_tokens,
+            ephemeral_injection_tokens=ephemeral_injection_tokens,
+            prefill_message_tokens=prefill_message_tokens,
+            serialization_overhead_tokens=serialization_overhead_tokens,
+            available_history_budget=available_history_budget,
+        )
+
+        if available_history_budget <= 0:
+            budget.infeasible = True
+            budget.infeasibility_reason = (
+                "fixed_request_overhead="
+                + str(fixed_request_overhead)
+                + " exceeds recovery_target="
+                + str(recovery_target)
+                + " (effective_threshold="
+                + str(effective_threshold)
+                + ")"
+            )
+            logger.warning("Compression budget infeasible: %s", budget.infeasibility_reason)
+            return budget
+
+        summary_allocation = min(
+            self.max_summary_tokens,
+            max(_MIN_SUMMARY_TOKENS, available_history_budget // 4),
+        )
+        budget.summary_allocation_tokens = summary_allocation
+
+        budget.protected_head_tokens = 0
+
+        tail_budget = available_history_budget - summary_allocation
+        tail_budget = min(tail_budget, max(0, available_history_budget - _MIN_SUMMARY_TOKENS))
+        budget.tail_budget = tail_budget
+
+        budget.remaining_budget = tail_budget
+        return budget
 
     # ------------------------------------------------------------------
     # Main compression entry point
@@ -933,6 +1061,12 @@ Write only the summary body. Do not include any preamble or prefix."""
         attempt_control=None,
         stall_timeout: float = 30.0,
         effective_threshold_tokens: int | None = None,
+        system_prompt_tokens: int = 0,
+        tool_schema_tokens: int = 0,
+        ephemeral_injection_tokens: int = 0,
+        prefill_message_tokens: int = 0,
+        serialization_overhead_tokens: int = 0,
+        provider_input_cap: int | None = None,
     ) -> List[Dict[str, Any]]:
         """Compress conversation messages by summarizing middle turns.
 
@@ -948,13 +1082,51 @@ Write only the summary body. Do not include any preamble or prefix."""
         """
         # Validate the request-local threshold override before mutating state.
         effective_threshold = self.threshold_tokens
+        # Request-local recovery budget is only active when an explicit override
+        # (effective_threshold_tokens or provider_input_cap) is supplied.  Without
+        # an override, legacy tail-selection behaviour is preserved.
+        recovery_mode = effective_threshold_tokens is not None or provider_input_cap is not None
         if effective_threshold_tokens is not None:
             if type(effective_threshold_tokens) is not int or effective_threshold_tokens <= 0:
                 raise ValueError("effective_threshold_tokens must be a positive integer")
             effective_threshold = min(self.threshold_tokens, effective_threshold_tokens)
+        if provider_input_cap is not None:
+            effective_threshold = min(effective_threshold, provider_input_cap)
 
         original_messages = messages
         attempt = self._begin_logical_attempt()
+
+        # Compute the request-local compression budget (recovery mode only).
+        self._request_budget = None
+        if recovery_mode:
+            self._request_budget = self._compute_request_budget(
+                effective_threshold,
+                system_prompt_tokens=system_prompt_tokens,
+                tool_schema_tokens=tool_schema_tokens,
+                ephemeral_injection_tokens=ephemeral_injection_tokens,
+                prefill_message_tokens=prefill_message_tokens,
+                serialization_overhead_tokens=serialization_overhead_tokens,
+                provider_input_cap=provider_input_cap,
+            )
+            self.recovery_target_tokens = self._request_budget.recovery_target
+            self.fixed_request_overhead_tokens = self._request_budget.fixed_request_overhead
+            self.available_history_budget = self._request_budget.available_history_budget
+            self.protected_head_tokens = self._request_budget.protected_head_tokens
+            self.summary_allocation_tokens = self._request_budget.summary_allocation_tokens
+            self.tail_budget_from_budget = self._request_budget.tail_budget
+            self.infeasibility_reason = self._request_budget.infeasibility_reason
+
+            if self._request_budget.infeasible:
+                self._owned_update(
+                    attempt,
+                    last_compaction_outcome="budget_infeasible",
+                    primary_attempt_status="skipped",
+                    stall_detection_outcome="not_attempted",
+                    commit_fence_state="unavailable",
+                    compression_cancellation_state="inactive",
+                    transcript_outcome="preserved",
+                )
+                return original_messages
         n_messages = len(messages)
         if n_messages < self.minimum_messages_to_compress:
             if not self.quiet_mode:
@@ -1007,8 +1179,27 @@ Write only the summary body. Do not include any preamble or prefix."""
         compress_start = self.protect_first_n
         compress_start = self._align_boundary_forward(messages, compress_start)
 
-        # Use token-budget tail protection instead of fixed message count
-        compress_end = self._find_tail_cut_by_tokens(messages, compress_start)
+        # Use token-budget tail protection instead of fixed message count.
+        # When a request-local recovery budget is active, pass the derived
+        # tail budget so tail selection respects the recovery target, not
+        # the legacy configured-threshold budget.  Without recovery mode,
+        # token_budget=None preserves legacy behaviour (self.tail_token_budget).
+        tail_budget = None
+        if recovery_mode and self._request_budget is not None:
+            tail_budget = self._request_budget.tail_budget
+            if tail_budget > 0:
+                # Estimate protected-head tokens from the first protect_first_n messages.
+                head_msgs = messages[: self.protect_first_n]
+                self._request_budget.protected_head_tokens = estimate_messages_tokens_rough(head_msgs)
+                # Recompute tail budget accounting for protected head.
+                self._request_budget.tail_budget = max(
+                    0,
+                    self._request_budget.available_history_budget
+                    - self._request_budget.summary_allocation_tokens
+                    - self._request_budget.protected_head_tokens,
+                )
+                tail_budget = self._request_budget.tail_budget
+        compress_end = self._find_tail_cut_by_tokens(messages, compress_start, token_budget=tail_budget, recovery_mode=recovery_mode)
 
         if compress_start >= compress_end:
             self._owned_update(
@@ -1336,7 +1527,26 @@ Write only the summary body. Do not include any preamble or prefix."""
 
         compressed = self._sanitize_tool_pairs(compressed)
 
-        self.post_compression_tokens = estimate_messages_tokens_rough(compressed)
+        # Include tool schemas (and system prompt) in the post-compression
+        # anchor so it matches the provider-visible request estimate used
+        # by run_agent.py's request_budget_valid check.  Without this, the
+        # compressor under-counts by dropping tool-schema tokens, causing
+        # a false 'budget valid' reading.
+        self.post_compression_tokens = estimate_messages_tokens_rough(compressed) + tool_schema_tokens + system_prompt_tokens
+
+        # Request-budget validity: does the post-compression request fit
+        # within the recovery target?  Mirrors run_agent.py's check but
+        # uses the compressor-local budget so it is available even when
+        # run_agent.py does not overwrite it.
+        self.request_budget_valid = (
+            self.post_compression_tokens is not None
+            and self._request_budget is not None
+            and self.post_compression_tokens < self._request_budget.recovery_target
+        )
+        self.estimated_reclaimed_tokens = max(0, display_tokens - self.post_compression_tokens)
+        if self._request_budget is not None:
+            self._request_budget.estimated_reclaimed_tokens = self.estimated_reclaimed_tokens
+            self._request_budget.remaining_budget = max(0, self._request_budget.available_history_budget - self.post_compression_tokens)
 
         if not self.quiet_mode:
             new_estimate = estimate_messages_tokens_rough(compressed)

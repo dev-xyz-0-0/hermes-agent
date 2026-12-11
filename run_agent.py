@@ -62,7 +62,7 @@ else:
 
 
 # Import our tool system
-from agent.context_compressor import ContextCompressor
+from agent.context_compressor import _SERIALIZATION_OVERHEAD_PER_MESSAGE, ContextCompressor
 from agent.display import (
     KawaiiSpinner,
     _detect_tool_failure,
@@ -4245,6 +4245,12 @@ class AIAgent:
         manual: bool = False,
         continuation: list | None = None,
         effective_threshold_tokens: int | None = None,
+        system_prompt_tokens: int = 0,
+        tool_schema_tokens: int = 0,
+        ephemeral_injection_tokens: int = 0,
+        prefill_message_tokens: int = 0,
+        serialization_overhead_tokens: int = 0,
+        provider_input_cap: int | None = None,
     ) -> tuple:
         """Compress conversation context and split the session in SQLite.
 
@@ -4272,6 +4278,18 @@ class AIAgent:
 
         from agent.auxiliary_client import get_compression_stall_timeout
 
+        # Compute fixed request overhead for the request-local compression budget.
+        # These are API-call-time components that are not part of compressible
+        # history but count toward the provider input cap.
+        _tool_schema_tokens = 0
+        _tools = getattr(self, "tools", None)
+        if _tools:
+            _tool_schema_tokens = estimate_tokens_rough(str(_tools))
+        _prefill_messages = getattr(self, "prefill_messages", None) or []
+        _prefill_tokens = estimate_messages_tokens_rough(_prefill_messages) if _prefill_messages else 0
+        _sys_prompt_tokens = estimate_tokens_rough(system_message or "")
+        _serialization_overhead = len(messages) * _SERIALIZATION_OVERHEAD_PER_MESSAGE
+
         _compress_kwargs = dict(
             messages=messages,
             current_tokens=approx_tokens,
@@ -4280,9 +4298,16 @@ class AIAgent:
             fallback_routes=getattr(self, "_fallback_chain", None),
             attempt_control=getattr(self, "_compression_control", None),
             stall_timeout=get_compression_stall_timeout(),
+            system_prompt_tokens=_sys_prompt_tokens,
+            tool_schema_tokens=_tool_schema_tokens,
+            ephemeral_injection_tokens=ephemeral_injection_tokens,
+            prefill_message_tokens=_prefill_tokens,
+            serialization_overhead_tokens=_serialization_overhead,
         )
         if effective_threshold_tokens is not None:
             _compress_kwargs["effective_threshold_tokens"] = effective_threshold_tokens
+        if provider_input_cap is not None:
+            _compress_kwargs["provider_input_cap"] = provider_input_cap
         compressed = self.context_compressor.compress(**_compress_kwargs)
 
         if (
@@ -4353,7 +4378,14 @@ class AIAgent:
 
         # Update token estimate after compaction so pressure calculations
         # use the post-compression count, not the stale pre-compression one.
-        _compressed_est = estimate_tokens_rough(new_system_prompt) + estimate_messages_tokens_rough(compressed)
+        # Include tool schemas to match the provider-visible request estimate
+        # used by request_budget_valid — avoids the double-counting/mismatch
+        # where the compressor's anchor excluded tool schemas.
+        _compressed_est = estimate_request_tokens_rough(
+            compressed,
+            system_prompt=new_system_prompt,
+            tools=getattr(self, "tools", None),
+        )
         self.context_compressor.last_prompt_tokens = _compressed_est
         self.context_compressor.last_completion_tokens = 0
         self.context_compressor.last_prompt_tokens_source = "local_estimate"
@@ -5172,6 +5204,7 @@ class AIAgent:
                         task_id=effective_task_id,
                         continuation=continuation,
                         effective_threshold_tokens=cap,
+                        provider_input_cap=cap,
                     )
                     if new_messages is messages:
                         terminal_error = "context_recovery"
