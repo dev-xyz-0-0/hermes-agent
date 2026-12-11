@@ -28,8 +28,8 @@ from agent.auxiliary_client import (
     resolve_task_route,
 )
 from agent.model_metadata import (
-    get_model_context_length,
     estimate_messages_tokens_rough,
+    get_model_context_length,
 )
 
 logger = logging.getLogger(__name__)
@@ -121,7 +121,9 @@ class ContextCompressor:
         self.quiet_mode = quiet_mode
 
         self.context_length = get_model_context_length(
-            model, base_url=base_url, api_key=api_key,
+            model,
+            base_url=base_url,
+            api_key=api_key,
             config_context_length=config_context_length,
             provider=provider,
         )
@@ -132,7 +134,8 @@ class ContextCompressor:
         target_tokens = int(self.threshold_tokens * self.summary_target_ratio)
         self.tail_token_budget = target_tokens
         self.max_summary_tokens = min(
-            int(self.context_length * 0.05), _SUMMARY_TOKENS_CEILING,
+            int(self.context_length * 0.05),
+            _SUMMARY_TOKENS_CEILING,
         )
 
         if not quiet_mode:
@@ -140,10 +143,14 @@ class ContextCompressor:
                 "Context compressor initialized: model=%s context_length=%d "
                 "threshold=%d (%.0f%%) target_ratio=%.0f%% tail_budget=%d "
                 "provider=%s base_url=%s",
-                model, self.context_length, self.threshold_tokens,
-                threshold_percent * 100, self.summary_target_ratio * 100,
+                model,
+                self.context_length,
+                self.threshold_tokens,
+                threshold_percent * 100,
+                self.summary_target_ratio * 100,
                 self.tail_token_budget,
-                provider or "none", base_url or "none",
+                provider or "none",
+                base_url or "none",
             )
         self._context_probed = False  # True after a step-down from context error
 
@@ -285,7 +292,9 @@ class ContextCompressor:
     # ------------------------------------------------------------------
 
     def _prune_old_tool_results(
-        self, messages: List[Dict[str, Any]], protect_tail_count: int,
+        self,
+        messages: List[Dict[str, Any]],
+        protect_tail_count: int,
     ) -> tuple[List[Dict[str, Any]], int]:
         """Replace old tool result contents with a short placeholder.
 
@@ -383,8 +392,11 @@ class ContextCompressor:
         return "\n\n".join(parts)
 
     def _generate_summary(
-        self, turns_to_summarize: List[Dict[str, Any]], *,
-        bypass_cooldown: bool = False, attempt: Optional[int] = None,
+        self,
+        turns_to_summarize: List[Dict[str, Any]],
+        *,
+        bypass_cooldown: bool = False,
+        attempt: Optional[int] = None,
         progress: Optional[AuxiliaryRequestProgress] = None,
         defer_failure: bool = False,
     ) -> Optional[str]:
@@ -507,16 +519,16 @@ Write only the summary body. Do not include any preamble or prefix."""
             finish_reason = getattr(choice, "finish_reason", None)
             response_status = getattr(response, "status", None)
             incomplete = getattr(response, "incomplete_details", None)
-            metadata_available = bool(
-                finish_reason is not None or response_status is not None or incomplete is not None
-            )
-            incomplete_reason = (
-                incomplete.get("reason") if isinstance(incomplete, dict)
-                else getattr(incomplete, "reason", None)
-            )
+            metadata_available = bool(finish_reason is not None or response_status is not None or incomplete is not None)
+            incomplete_reason = incomplete.get("reason") if isinstance(incomplete, dict) else getattr(incomplete, "reason", None)
             if (
-                str(finish_reason or "").lower() in {
-                    "length", "max_tokens", "max_output_tokens", "incomplete", "content_filter",
+                str(finish_reason or "").lower()
+                in {
+                    "length",
+                    "max_tokens",
+                    "max_output_tokens",
+                    "incomplete",
+                    "content_filter",
                 }
                 or str(response_status or "").lower() == "incomplete"
                 or str(incomplete_reason or "").lower() in {"max_tokens", "max_output_tokens"}
@@ -524,12 +536,12 @@ Write only the summary body. Do not include any preamble or prefix."""
                 if defer_failure:
                     raise SummaryValidationError("truncated_output")
                 self._attempt_update(
-                        attempt,
-                        summary_completion_metadata_available=metadata_available,
-                        last_summary_failure="truncated_output",
-                        last_compaction_outcome="summary_failed",
-                        _summary_failure_cooldown_until=time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS,
-                    )
+                    attempt,
+                    summary_completion_metadata_available=metadata_available,
+                    last_summary_failure="truncated_output",
+                    last_compaction_outcome="summary_failed",
+                    _summary_failure_cooldown_until=time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS,
+                )
                 return None
             content = response.choices[0].message.content
             # Handle cases where content is not a string (e.g., dict from llama.cpp)
@@ -540,12 +552,12 @@ Write only the summary body. Do not include any preamble or prefix."""
                 if defer_failure:
                     raise SummaryValidationError("empty_output")
                 self._attempt_update(
-                        attempt,
-                        summary_completion_metadata_available=metadata_available,
-                        last_summary_failure="empty_output",
-                        last_compaction_outcome="summary_failed",
-                        _summary_failure_cooldown_until=time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS,
-                    )
+                    attempt,
+                    summary_completion_metadata_available=metadata_available,
+                    last_summary_failure="empty_output",
+                    last_compaction_outcome="summary_failed",
+                    _summary_failure_cooldown_until=time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS,
+                )
                 return None
             if not self._attempt_update(
                 attempt,
@@ -562,14 +574,13 @@ Write only the summary body. Do not include any preamble or prefix."""
             if defer_failure:
                 raise
             self._attempt_update(
-                    attempt,
-                    _summary_failure_cooldown_until=time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS,
-                    last_summary_failure=classify_summary_failure(e),
-                    last_compaction_outcome="summary_failed",
-                )
+                attempt,
+                _summary_failure_cooldown_until=time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS,
+                last_summary_failure=classify_summary_failure(e),
+                last_compaction_outcome="summary_failed",
+            )
             logging.warning(
-                "Failed to generate context summary: %s. "
-                "Further summary attempts paused for %d seconds.",
+                "Failed to generate context summary: %s. Further summary attempts paused for %d seconds.",
                 e,
                 _SUMMARY_FAILURE_COOLDOWN_SECONDS,
             )
@@ -581,7 +592,7 @@ Write only the summary body. Do not include any preamble or prefix."""
         text = (summary or "").strip()
         for prefix in (LEGACY_SUMMARY_PREFIX, SUMMARY_PREFIX):
             if text.startswith(prefix):
-                text = text[len(prefix):].lstrip()
+                text = text[len(prefix) :].lstrip()
                 break
         return f"{SUMMARY_PREFIX}\n{text}" if text else SUMMARY_PREFIX
 
@@ -628,10 +639,7 @@ Write only the summary body. Do not include any preamble or prefix."""
         # 1. Remove tool results whose call_id has no matching assistant tool_call
         orphaned_results = result_call_ids - surviving_call_ids
         if orphaned_results:
-            messages = [
-                m for m in messages
-                if not (m.get("role") == "tool" and m.get("tool_call_id") in orphaned_results)
-            ]
+            messages = [m for m in messages if not (m.get("role") == "tool" and m.get("tool_call_id") in orphaned_results)]
             if not self.quiet_mode:
                 logger.info("Compression sanitizer: removed %d orphaned tool result(s)", len(orphaned_results))
 
@@ -645,11 +653,13 @@ Write only the summary body. Do not include any preamble or prefix."""
                     for tc in msg.get("tool_calls") or []:
                         cid = self._get_tool_call_id(tc)
                         if cid in missing_results:
-                            patched.append({
-                                "role": "tool",
-                                "content": "[Result from earlier conversation — see context summary above]",
-                                "tool_call_id": cid,
-                            })
+                            patched.append(
+                                {
+                                    "role": "tool",
+                                    "content": "[Result from earlier conversation — see context summary above]",
+                                    "tool_call_id": cid,
+                                }
+                            )
             messages = patched
             if not self.quiet_mode:
                 logger.info("Compression sanitizer: added %d stub tool result(s)", len(missing_results))
@@ -695,7 +705,9 @@ Write only the summary body. Do not include any preamble or prefix."""
     # ------------------------------------------------------------------
 
     def _find_tail_cut_by_tokens(
-        self, messages: List[Dict[str, Any]], head_end: int,
+        self,
+        messages: List[Dict[str, Any]],
+        head_end: int,
         token_budget: int | None = None,
     ) -> int:
         """Walk backward from the end of messages, accumulating tokens until
@@ -791,9 +803,16 @@ Write only the summary body. Do not include any preamble or prefix."""
             pass
 
     def _run_monitored_summary(
-        self, turns: List[Dict[str, Any]], *, generation: int,
-        manual: bool, stall_timeout: float, control, fence,
-        route: Optional[dict] = None, detect_stall: bool = True,
+        self,
+        turns: List[Dict[str, Any]],
+        *,
+        generation: int,
+        manual: bool,
+        stall_timeout: float,
+        control,
+        fence,
+        route: Optional[dict] = None,
+        detect_stall: bool = True,
         progress: Optional[AuxiliaryRequestProgress] = None,
     ) -> SimpleNamespace:
         progress = progress or AuxiliaryRequestProgress()
@@ -804,13 +823,19 @@ Write only the summary body. Do not include any preamble or prefix."""
                 if route:
                     with pin_summary_route(route):
                         result["summary"] = self._generate_summary(
-                            turns, bypass_cooldown=manual, attempt=generation,
-                            progress=progress, defer_failure=True,
+                            turns,
+                            bypass_cooldown=manual,
+                            attempt=generation,
+                            progress=progress,
+                            defer_failure=True,
                         )
                 else:
                     result["summary"] = self._generate_summary(
-                        turns, bypass_cooldown=manual, attempt=generation,
-                        progress=progress, defer_failure=True,
+                        turns,
+                        bypass_cooldown=manual,
+                        attempt=generation,
+                        progress=progress,
+                        defer_failure=True,
                     )
             except BaseException as exc:
                 result["error"] = exc
@@ -819,7 +844,8 @@ Write only the summary body. Do not include any preamble or prefix."""
         # leaking to the detached worker or a concurrent compression.
         context = copy_context()
         thread = threading.Thread(
-            target=lambda: context.run(worker), daemon=True,
+            target=lambda: context.run(worker),
+            daemon=True,
             name=f"context-summary-{generation}",
         )
         thread.start()
@@ -827,21 +853,22 @@ Write only the summary body. Do not include any preamble or prefix."""
             if self._control_cancelled(control) or not self._control_valid(control, fence, generation):
                 progress.cancel()
                 return SimpleNamespace(summary=None, error=None, stalled=False, cancelled=True)
-            if (
-                detect_stall
-                and progress.supported is True
-                and time.monotonic() - progress.last_progress >= max(0.01, stall_timeout)
-            ):
+            if detect_stall and progress.supported is True and time.monotonic() - progress.last_progress >= max(0.01, stall_timeout):
                 revoked_generation = self._revoke_attempt(generation)
                 progress.cancel()
                 return SimpleNamespace(
-                    summary=None, error=None, stalled=True, cancelled=False,
+                    summary=None,
+                    error=None,
+                    stalled=True,
+                    cancelled=False,
                     generation=revoked_generation,
                 )
             progress.wait(min(0.1, max(0.01, stall_timeout)))
         return SimpleNamespace(
-            summary=result["summary"], error=result["error"],
-            stalled=False, cancelled=False,
+            summary=result["summary"],
+            error=result["error"],
+            stalled=False,
+            cancelled=False,
         )
 
     def _select_fallback_route(self, routes, primary_provider: str, primary_model: str) -> Optional[dict]:
@@ -860,7 +887,9 @@ Write only the summary body. Do not include any preamble or prefix."""
             api_key = str(candidate.get("api_key") or "").strip() or None
             try:
                 client, resolved_model = resolve_provider_client(
-                    provider, model=model, explicit_base_url=base_url,
+                    provider,
+                    model=model,
+                    explicit_base_url=base_url,
                     explicit_api_key=api_key,
                 )
             except Exception:
@@ -886,9 +915,16 @@ Write only the summary body. Do not include any preamble or prefix."""
         )
 
     def compress(
-        self, messages: List[Dict[str, Any]], current_tokens: int = None, *,
-        manual: bool = False, ownership_check=None, fallback_routes=None,
-        attempt_control=None, stall_timeout: float = 30.0,
+        self,
+        messages: List[Dict[str, Any]],
+        current_tokens: int = None,
+        *,
+        manual: bool = False,
+        ownership_check=None,
+        fallback_routes=None,
+        attempt_control=None,
+        stall_timeout: float = 30.0,
+        effective_threshold_tokens: int | None = None,
     ) -> List[Dict[str, Any]]:
         """Compress conversation messages by summarizing middle turns.
 
@@ -902,6 +938,13 @@ Write only the summary body. Do not include any preamble or prefix."""
         After compression, orphaned tool_call / tool_result pairs are cleaned
         up so the API never receives mismatched IDs.
         """
+        # Validate the request-local threshold override before mutating state.
+        effective_threshold = self.threshold_tokens
+        if effective_threshold_tokens is not None:
+            if type(effective_threshold_tokens) is not int or effective_threshold_tokens <= 0:
+                raise ValueError("effective_threshold_tokens must be a positive integer")
+            effective_threshold = min(self.threshold_tokens, effective_threshold_tokens)
+
         original_messages = messages
         attempt = self._begin_logical_attempt()
         n_messages = len(messages)
@@ -913,28 +956,35 @@ Write only the summary body. Do not include any preamble or prefix."""
                     self.minimum_messages_to_compress - 1,
                 )
             self._owned_update(
-                attempt, last_compaction_outcome="insufficient_messages",
-                primary_attempt_status="skipped", stall_detection_outcome="not_attempted",
-                commit_fence_state="unavailable", compression_cancellation_state="inactive",
+                attempt,
+                last_compaction_outcome="insufficient_messages",
+                primary_attempt_status="skipped",
+                stall_detection_outcome="not_attempted",
+                commit_fence_state="unavailable",
+                compression_cancellation_state="inactive",
                 transcript_outcome="preserved",
             )
             return messages
 
         display_tokens = current_tokens if current_tokens else self.last_prompt_tokens or estimate_messages_tokens_rough(messages)
 
-        # If below the compression threshold, preserve the transcript unchanged.
-        if display_tokens < self.threshold_tokens:
+        # If below the effective compression threshold, preserve the transcript unchanged.
+        if display_tokens < effective_threshold:
             self._owned_update(
-                attempt, last_compaction_outcome="below_threshold",
-                primary_attempt_status="skipped", stall_detection_outcome="not_attempted",
-                commit_fence_state="unavailable", compression_cancellation_state="inactive",
+                attempt,
+                last_compaction_outcome="below_threshold",
+                primary_attempt_status="skipped",
+                stall_detection_outcome="not_attempted",
+                commit_fence_state="unavailable",
+                compression_cancellation_state="inactive",
                 transcript_outcome="preserved",
             )
             return original_messages
 
         # Phase 1: Prune old tool results (cheap, no LLM call)
         messages, pruned_count = self._prune_old_tool_results(
-            messages, protect_tail_count=self.protect_last_n * 3,
+            messages,
+            protect_tail_count=self.protect_last_n * 3,
         )
         if pruned_count and not self.quiet_mode:
             logger.info("Pre-compression: pruned %d old tool result(s)", pruned_count)
@@ -948,9 +998,12 @@ Write only the summary body. Do not include any preamble or prefix."""
 
         if compress_start >= compress_end:
             self._owned_update(
-                attempt, last_compaction_outcome="no_compressible_middle",
-                primary_attempt_status="skipped", stall_detection_outcome="not_attempted",
-                commit_fence_state="unavailable", compression_cancellation_state="inactive",
+                attempt,
+                last_compaction_outcome="no_compressible_middle",
+                primary_attempt_status="skipped",
+                stall_detection_outcome="not_attempted",
+                commit_fence_state="unavailable",
+                compression_cancellation_state="inactive",
                 transcript_outcome="preserved",
             )
             return original_messages
@@ -982,12 +1035,16 @@ Write only the summary body. Do not include any preamble or prefix."""
         # Phase 3: Generate structured summary under a published commit fence.
         primary_progress = AuxiliaryRequestProgress()
         primary_fence = self._control_publish(
-            attempt_control, attempt, primary_progress.cancel,
+            attempt_control,
+            attempt,
+            primary_progress.cancel,
         )
         if primary_fence is None:
             self._owned_update(
-                attempt, last_compaction_outcome="fence_unavailable",
-                primary_attempt_status="failed", commit_fence_state="unavailable",
+                attempt,
+                last_compaction_outcome="fence_unavailable",
+                primary_attempt_status="failed",
+                commit_fence_state="unavailable",
                 compression_cancellation_state="inactive",
             )
             return original_messages
@@ -996,9 +1053,13 @@ Write only the summary body. Do not include any preamble or prefix."""
         # _run_monitored_summary owns its request progress bridge; publish a
         # cancellation closure that is rebound to that bridge by the control.
         run = self._run_monitored_summary(
-            turns_to_summarize, generation=attempt, manual=manual,
-            stall_timeout=stall_timeout, control=attempt_control,
-            fence=primary_fence, progress=primary_progress,
+            turns_to_summarize,
+            generation=attempt,
+            manual=manual,
+            stall_timeout=stall_timeout,
+            control=attempt_control,
+            fence=primary_fence,
+            progress=primary_progress,
         )
         summary = run.summary
         active_fence = primary_fence
@@ -1006,17 +1067,21 @@ Write only the summary body. Do not include any preamble or prefix."""
             self._owned_update(
                 attempt,
                 stall_detection_outcome=(
-                    "no_stall" if primary_progress.supported is True
-                    else "unsupported" if primary_progress.supported is False
+                    "no_stall"
+                    if primary_progress.supported is True
+                    else "unsupported"
+                    if primary_progress.supported is False
                     else "not_observed"
                 ),
             )
 
         if run.cancelled:
             self._owned_update(
-                attempt, primary_attempt_status="cancelled",
+                attempt,
+                primary_attempt_status="cancelled",
                 compression_cancellation_state="cancelled",
-                last_compaction_outcome="cancelled", transcript_outcome="preserved",
+                last_compaction_outcome="cancelled",
+                transcript_outcome="preserved",
             )
             self._control_clear(attempt_control, active_fence, attempt)
             return original_messages
@@ -1027,7 +1092,8 @@ Write only the summary body. Do not include any preamble or prefix."""
                 return original_messages
             attempt = run.generation
             self._owned_update(
-                attempt, primary_attempt_status="stalled",
+                attempt,
+                primary_attempt_status="stalled",
                 stall_detection_outcome="confirmed_stall",
                 commit_fence_state="revoked",
             )
@@ -1035,10 +1101,13 @@ Write only the summary body. Do not include any preamble or prefix."""
                 self._control_clear(attempt_control, active_fence, attempt)
                 return original_messages
             primary_provider, primary_model = resolve_task_route(
-                "compression", model=self.summary_model or None,
+                "compression",
+                model=self.summary_model or None,
             )
             route = self._select_fallback_route(
-                fallback_routes, primary_provider, primary_model or self.summary_model or self.model,
+                fallback_routes,
+                primary_provider,
+                primary_model or self.summary_model or self.model,
             )
             if route is None:
                 self._finalize_failure(attempt, "timeout", "fallback_unavailable")
@@ -1050,31 +1119,44 @@ Write only the summary body. Do not include any preamble or prefix."""
                 return original_messages
             fallback_progress = AuxiliaryRequestProgress()
             fallback_fence = self._control_publish(
-                attempt_control, fallback_generation, fallback_progress.cancel,
+                attempt_control,
+                fallback_generation,
+                fallback_progress.cancel,
                 expected=active_fence,
             )
             if fallback_fence is None:
                 self._finalize_failure(
-                    fallback_generation, "unknown", "fallback_fence_unavailable",
+                    fallback_generation,
+                    "unknown",
+                    "fallback_fence_unavailable",
                 )
                 return original_messages
             attempt = fallback_generation
             active_fence = fallback_fence
             self._owned_update(
-                attempt, fallback_attempted=True,
-                fallback_provider=route["provider"], fallback_model=route["model"],
-                last_fallback_outcome="running", commit_fence_state="active",
+                attempt,
+                fallback_attempted=True,
+                fallback_provider=route["provider"],
+                fallback_model=route["model"],
+                last_fallback_outcome="running",
+                commit_fence_state="active",
             )
             run = self._run_monitored_summary(
-                turns_to_summarize, generation=attempt, manual=True,
-                stall_timeout=stall_timeout, control=attempt_control,
-                fence=active_fence, route=route, detect_stall=True,
+                turns_to_summarize,
+                generation=attempt,
+                manual=True,
+                stall_timeout=stall_timeout,
+                control=attempt_control,
+                fence=active_fence,
+                route=route,
+                detect_stall=True,
                 progress=fallback_progress,
             )
             summary = run.summary
             if run.cancelled:
                 self._owned_update(
-                    attempt, last_fallback_outcome="cancelled",
+                    attempt,
+                    last_fallback_outcome="cancelled",
                     compression_cancellation_state="cancelled",
                     last_compaction_outcome="cancelled",
                 )
@@ -1088,9 +1170,7 @@ Write only the summary body. Do not include any preamble or prefix."""
                 return original_messages
             if run.error is not None:
                 classification = (
-                    run.error.classification
-                    if isinstance(run.error, SummaryValidationError)
-                    else classify_summary_failure(run.error)
+                    run.error.classification if isinstance(run.error, SummaryValidationError) else classify_summary_failure(run.error)
                 )
                 self._finalize_failure(attempt, classification, "fallback_failed")
                 self._owned_update(attempt, last_fallback_outcome="failed")
@@ -1099,13 +1179,12 @@ Write only the summary body. Do not include any preamble or prefix."""
             self._owned_update(attempt, last_fallback_outcome="succeeded")
         elif run.error is not None:
             classification = (
-                run.error.classification
-                if isinstance(run.error, SummaryValidationError)
-                else classify_summary_failure(run.error)
+                run.error.classification if isinstance(run.error, SummaryValidationError) else classify_summary_failure(run.error)
             )
             if classification == "summary_cooldown":
                 self._owned_update(
-                    attempt, last_compaction_outcome="summary_cooldown",
+                    attempt,
+                    last_compaction_outcome="summary_cooldown",
                     transcript_outcome="preserved",
                     compression_cancellation_state="inactive",
                 )
@@ -1115,12 +1194,15 @@ Write only the summary body. Do not include any preamble or prefix."""
                 recovery_generation = self._claim_recovery(attempt, new_generation=False)
                 if recovery_generation is not None:
                     self._owned_update(
-                        attempt, last_compaction_outcome="overflow_recovery_attempted",
+                        attempt,
+                        last_compaction_outcome="overflow_recovery_attempted",
                         primary_attempt_status="overflow_recovery",
                     )
                     recovery_progress = AuxiliaryRequestProgress()
                     recovery_fence = self._control_publish(
-                        attempt_control, attempt, recovery_progress.cancel,
+                        attempt_control,
+                        attempt,
+                        recovery_progress.cancel,
                         expected=active_fence,
                     )
                     if recovery_fence is None:
@@ -1128,9 +1210,13 @@ Write only the summary body. Do not include any preamble or prefix."""
                         return original_messages
                     active_fence = recovery_fence
                     run = self._run_monitored_summary(
-                        turns_to_summarize, generation=attempt, manual=True,
-                        stall_timeout=stall_timeout, control=attempt_control,
-                        fence=active_fence, detect_stall=True,
+                        turns_to_summarize,
+                        generation=attempt,
+                        manual=True,
+                        stall_timeout=stall_timeout,
+                        control=attempt_control,
+                        fence=active_fence,
+                        detect_stall=True,
                         progress=recovery_progress,
                     )
                     summary = run.summary
@@ -1174,7 +1260,7 @@ Write only the summary body. Do not include any preamble or prefix."""
         # Commit iterative state only after validation and ownership checks.
         summary_body = summary
         if summary_body.startswith(SUMMARY_PREFIX):
-            summary_body = summary_body[len(SUMMARY_PREFIX):].lstrip()
+            summary_body = summary_body[len(SUMMARY_PREFIX) :].lstrip()
         # Phase 4: Assemble compressed message list
         compressed = []
         for i in range(compress_start):
