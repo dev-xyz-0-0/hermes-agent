@@ -4251,6 +4251,7 @@ class AIAgent:
         prefill_message_tokens: int = 0,
         serialization_overhead_tokens: int = 0,
         provider_input_cap: int | None = None,
+        recovery_tail_ratio: float | None = None,
     ) -> tuple:
         """Compress conversation context and split the session in SQLite.
 
@@ -4308,6 +4309,8 @@ class AIAgent:
             _compress_kwargs["effective_threshold_tokens"] = effective_threshold_tokens
         if provider_input_cap is not None:
             _compress_kwargs["provider_input_cap"] = provider_input_cap
+        if recovery_tail_ratio is not None:
+            _compress_kwargs["recovery_tail_ratio"] = recovery_tail_ratio
         compressed = self.context_compressor.compress(**_compress_kwargs)
 
         if (
@@ -5008,6 +5011,7 @@ class AIAgent:
             }
 
         context_preflight_compacted = False
+        grok_compression_attempts = 0
         completed_tool_batch = False
         while api_call_count < self.max_iterations and self.iteration_budget.remaining > 0:
             # Reset per-turn checkpoint dedup so each iteration can take one snapshot
@@ -5170,11 +5174,11 @@ class AIAgent:
                     int(os.getenv("HERMES_GROK_CONTEXT_CAP", "120000")),
                 )
                 if cap > 0 and input_tokens >= cap:
-                    if context_preflight_compacted:
+                    if grok_compression_attempts >= 2:
                         terminal_error = "context_recovery"
                         final_response = "Context recovery could not fit this request within the model input budget."
                         break
-                    context_preflight_compacted = True
+                    grok_compression_attempts += 1
                     # Preserve the full active turn including completed tool pairs.
                     # A new conversation starts at a user-message boundary.
                     turn_start = next((idx for idx, item in enumerate(messages) if item is user_msg), None)
@@ -5205,6 +5209,7 @@ class AIAgent:
                         continuation=continuation,
                         effective_threshold_tokens=cap,
                         provider_input_cap=cap,
+                        recovery_tail_ratio=0.25 if grok_compression_attempts >= 2 else None,
                     )
                     if new_messages is messages:
                         terminal_error = "context_recovery"
@@ -5224,8 +5229,12 @@ class AIAgent:
                     compressor.post_compression_tokens = _post_tokens
                     compressor.request_budget_valid = _post_tokens < cap
                     continue
-            context_preflight_compacted = False
-
+            # Enforce candidate validation before publication: never dispatch
+            # an oversized request to the provider.
+            if grok_compression_attempts > 0 and compressor.request_budget_valid is False:
+                terminal_error = "context_recovery"
+                final_response = "Context recovery could not fit this request within the model input budget."
+            grok_compression_attempts = 0
             # Thinking spinner for quiet mode (animated during API call)
             thinking_spinner = None
 

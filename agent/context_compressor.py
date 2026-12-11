@@ -62,6 +62,11 @@ _SUMMARY_FAILURE_COOLDOWN_SECONDS = 600
 # Initial recovery-target ratio: recovery_target = effective_threshold * 0.90
 RECOVERY_TARGET_RATIO = 0.90
 
+# Recovery tail retention ratio: preferred tail = max_available * RECOVERY_TAIL_RATIO.
+# The maximum available allocation is NOT automatically the preferred retention target.
+# A second recovery pass can pass a smaller ratio to be more aggressive.
+RECOVERY_TAIL_RATIO = 0.50
+
 # Per-message serialization overhead (role tags, JSON punctuation, provider
 # tokenization variance) not captured by char-based rough estimators.
 _SERIALIZATION_OVERHEAD_PER_MESSAGE = 5
@@ -88,6 +93,8 @@ class CompressionBudget:
     protected_head_tokens: int = 0
     summary_allocation_tokens: int = 0
     tail_budget: int = 0
+    max_available_tail: int = 0
+    tail_retention_ratio: float = RECOVERY_TAIL_RATIO
     infeasible: bool = False
     infeasibility_reason: Optional[str] = None
     estimated_reclaimed_tokens: int = 0
@@ -825,6 +832,7 @@ Write only the summary body. Do not include any preamble or prefix."""
         prefill_message_tokens: int = 0,
         serialization_overhead_tokens: int = 0,
         provider_input_cap: Optional[int] = None,
+        tail_retention_ratio: float = RECOVERY_TAIL_RATIO,
     ) -> CompressionBudget:
         """Compute the request-local compression budget.
 
@@ -862,6 +870,7 @@ Write only the summary body. Do not include any preamble or prefix."""
             prefill_message_tokens=prefill_message_tokens,
             serialization_overhead_tokens=serialization_overhead_tokens,
             available_history_budget=available_history_budget,
+            tail_retention_ratio=tail_retention_ratio,
         )
 
         if available_history_budget <= 0:
@@ -884,13 +893,25 @@ Write only the summary body. Do not include any preamble or prefix."""
         )
         budget.summary_allocation_tokens = summary_allocation
 
+        # Maximum available tail after summary allocation (before head subtraction).
+        max_available_tail = available_history_budget - summary_allocation
+        budget.max_available_tail = max(0, max_available_tail)
+
+        # Preferred tail retention target: a fraction of max available, not the full max.
+        preferred_tail = int(max_available_tail * tail_retention_ratio)
+
+        # Never protect more tail than the legacy budget (ensures recovery is
+        # never less aggressive than normal compression).
+        budget.tail_budget = min(preferred_tail, self.tail_token_budget, max_available_tail)
+        budget.tail_budget = max(0, budget.tail_budget)
+
         budget.protected_head_tokens = 0
 
-        tail_budget = available_history_budget - summary_allocation
+        tail_budget = budget.tail_budget
         tail_budget = min(tail_budget, max(0, available_history_budget - _MIN_SUMMARY_TOKENS))
         budget.tail_budget = tail_budget
 
-        budget.remaining_budget = tail_budget
+        budget.remaining_budget = budget.tail_budget
         return budget
 
     # ------------------------------------------------------------------
@@ -1067,6 +1088,7 @@ Write only the summary body. Do not include any preamble or prefix."""
         prefill_message_tokens: int = 0,
         serialization_overhead_tokens: int = 0,
         provider_input_cap: int | None = None,
+        recovery_tail_ratio: float | None = None,
     ) -> List[Dict[str, Any]]:
         """Compress conversation messages by summarizing middle turns.
 
@@ -1107,6 +1129,7 @@ Write only the summary body. Do not include any preamble or prefix."""
                 prefill_message_tokens=prefill_message_tokens,
                 serialization_overhead_tokens=serialization_overhead_tokens,
                 provider_input_cap=provider_input_cap,
+                tail_retention_ratio=recovery_tail_ratio if recovery_tail_ratio is not None else RECOVERY_TAIL_RATIO,
             )
             self.recovery_target_tokens = self._request_budget.recovery_target
             self.fixed_request_overhead_tokens = self._request_budget.fixed_request_overhead
@@ -1127,6 +1150,14 @@ Write only the summary body. Do not include any preamble or prefix."""
                     transcript_outcome="preserved",
                 )
                 return original_messages
+        else:
+            self.recovery_target_tokens = None
+            self.fixed_request_overhead_tokens = None
+            self.available_history_budget = None
+            self.protected_head_tokens = None
+            self.summary_allocation_tokens = None
+            self.tail_budget_from_budget = 0
+            self.infeasibility_reason = None
         n_messages = len(messages)
         if n_messages < self.minimum_messages_to_compress:
             if not self.quiet_mode:
@@ -1511,6 +1542,8 @@ Write only the summary body. Do not include any preamble or prefix."""
                 _merge_summary_into_tail = False
             compressed.append(msg)
 
+        compressed = self._sanitize_tool_pairs(compressed)
+
         with self._attempt_lock:
             if attempt != self._attempt_generation:
                 self._control_clear(attempt_control, active_fence, attempt)
@@ -1524,8 +1557,6 @@ Write only the summary body. Do not include any preamble or prefix."""
             self.transcript_outcome = "committed"
 
         self._control_clear(attempt_control, active_fence, attempt)
-
-        compressed = self._sanitize_tool_pairs(compressed)
 
         # Include tool schemas (and system prompt) in the post-compression
         # anchor so it matches the provider-visible request estimate used
