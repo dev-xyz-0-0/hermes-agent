@@ -10,15 +10,19 @@ Auth supports:
   - Claude Code credentials (~/.claude.json or ~/.claude/.credentials.json) → Bearer auth
 """
 
+import asyncio
+import base64
 import copy
+import hashlib
 import json
 import logging
 import os
+import tempfile
 from pathlib import Path
 
 from hermes_constants import get_hermes_home
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 try:
     import anthropic as _anthropic_sdk
@@ -1372,3 +1376,188 @@ def normalize_anthropic_response(
         ),
         finish_reason,
     )
+
+
+def content_has_image_parts(content: Any) -> bool:
+    """Return True if *content* is a list containing image_url or input_image parts."""
+    if not isinstance(content, list):
+        return False
+    for part in content:
+        if isinstance(part, dict) and part.get("type") in {"image_url", "input_image"}:
+            return True
+    return False
+
+
+def materialize_data_url_for_vision(image_url: str) -> tuple[str, Optional[Path]]:
+    """Decode a data: image URL to a temporary file and return (str(path), path)."""
+    header, _, data = str(image_url or "").partition(",")
+    mime = "image/jpeg"
+    if header.startswith("data:"):
+        mime_part = header[len("data:"):].split(";", 1)[0].strip()
+        if mime_part.startswith("image/"):
+            mime = mime_part
+    suffix = {
+        "image/png": ".png",
+        "image/gif": ".gif",
+        "image/webp": ".webp",
+        "image/jpeg": ".jpg",
+        "image/jpg": ".jpg",
+    }.get(mime, ".jpg")
+    tmp = tempfile.NamedTemporaryFile(prefix="anthropic_image_", suffix=suffix, delete=False)
+    with tmp:
+        tmp.write(base64.b64decode(data))
+    path = Path(tmp.name)
+    return str(path), path
+
+
+def describe_image_for_anthropic_fallback(
+    image_url: str,
+    role: str,
+    *,
+    cache: Optional[Dict[str, str]] = None,
+    materialize_fn: Optional[Callable[[str], tuple[str, Optional[Path]]]] = None,
+) -> str:
+    """Describe an image via vision_analyze_tool for Anthropic compatibility."""
+    cache_key = hashlib.sha256(str(image_url or "").encode("utf-8")).hexdigest()
+    if cache is not None:
+        cached = cache.get(cache_key)
+        if cached:
+            return cached
+
+    role_label = {
+        "assistant": "assistant",
+        "tool": "tool result",
+    }.get(role, "user")
+    analysis_prompt = (
+        "Describe everything visible in this image in thorough detail. "
+        "Include any text, code, UI, data, objects, people, layout, colors, "
+        "and any other notable visual information."
+    )
+
+    vision_source = str(image_url or "")
+    cleanup_path: Optional[Path] = None
+    if vision_source.startswith("data:"):
+        _materialize = materialize_fn or materialize_data_url_for_vision
+        vision_source, cleanup_path = _materialize(vision_source)
+
+    description = ""
+    try:
+        from tools.vision_tools import vision_analyze_tool
+
+        result_json = asyncio.run(
+            vision_analyze_tool(image_url=vision_source, user_prompt=analysis_prompt)
+        )
+        result = json.loads(result_json) if isinstance(result_json, str) else {}
+        description = (result.get("analysis") or "").strip()
+    except Exception as e:
+        description = f"Image analysis failed: {e}"
+    finally:
+        if cleanup_path and cleanup_path.exists():
+            try:
+                cleanup_path.unlink()
+            except OSError:
+                pass
+
+    if not description:
+        description = "Image analysis failed."
+
+    note = f"[The {role_label} attached an image. Here's what it contains:\n{description}]"
+    if vision_source and not str(image_url or "").startswith("data:"):
+        note += (
+            f"\n[If you need a closer look, use vision_analyze with image_url: {vision_source}]"
+        )
+
+    if cache is not None:
+        cache[cache_key] = note
+    return note
+
+
+def preprocess_anthropic_content(
+    content: Any,
+    role: str,
+    *,
+    has_image_parts_fn: Optional[Callable[[Any], bool]] = None,
+    describe_image_fn: Optional[Callable[[str, str], str]] = None,
+) -> Any:
+    """Convert multimodal message content into Anthropic-compatible text."""
+    _has_images = has_image_parts_fn or content_has_image_parts
+    if not _has_images(content):
+        return content
+
+    _describe = describe_image_fn or describe_image_for_anthropic_fallback
+    text_parts: List[str] = []
+    image_notes: List[str] = []
+    for part in content:
+        if isinstance(part, str):
+            if part.strip():
+                text_parts.append(part.strip())
+            continue
+        if not isinstance(part, dict):
+            continue
+
+        ptype = part.get("type")
+        if ptype in {"text", "input_text"}:
+            text = str(part.get("text", "") or "").strip()
+            if text:
+                text_parts.append(text)
+            continue
+
+        if ptype in {"image_url", "input_image"}:
+            image_data = part.get("image_url", {})
+            image_url = image_data.get("url", "") if isinstance(image_data, dict) else str(image_data or "")
+            if image_url:
+                image_notes.append(_describe(image_url, role))
+            else:
+                image_notes.append("[An image was attached but no image source was available.]")
+            continue
+
+        text = str(part.get("text", "") or "").strip()
+        if text:
+            text_parts.append(text)
+
+    prefix = "\n\n".join(note for note in image_notes if note).strip()
+    suffix = "\n".join(text for text in text_parts if text).strip()
+    if prefix and suffix:
+        return f"{prefix}\n\n{suffix}"
+    if prefix:
+        return prefix
+    if suffix:
+        return suffix
+    return "[A multimodal message was converted to text for Anthropic compatibility.]"
+
+
+def prepare_anthropic_messages_for_api(
+    api_messages: list,
+    *,
+    has_image_parts_fn: Optional[Callable[[Any], bool]] = None,
+    preprocess_content_fn: Optional[Callable[[Any, str], Any]] = None,
+) -> list:
+    """Preprocess multimodal messages for Anthropic compatibility without mutating input."""
+    _has_images = has_image_parts_fn or content_has_image_parts
+    if not any(
+        isinstance(msg, dict) and _has_images(msg.get("content"))
+        for msg in api_messages
+    ):
+        return api_messages
+
+    _preprocess = preprocess_content_fn or preprocess_anthropic_content
+    transformed = copy.deepcopy(api_messages)
+    for msg in transformed:
+        if not isinstance(msg, dict):
+            continue
+        msg["content"] = _preprocess(
+            msg.get("content"),
+            str(msg.get("role", "user") or "user"),
+        )
+    return transformed
+
+
+def anthropic_preserve_dots(
+    provider: Optional[str] = None,
+    base_url: Optional[str] = None,
+) -> bool:
+    """True when using an anthropic-compatible endpoint that preserves dots in model names."""
+    if (provider or "").lower() in {"alibaba", "opencode-go"}:
+        return True
+    base = (base_url or "").lower()
+    return "dashscope" in base or "aliyuncs" in base or "opencode.ai/zen/go" in base

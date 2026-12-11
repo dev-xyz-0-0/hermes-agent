@@ -1,7 +1,7 @@
 # `run_agent.py` Refactoring Progress
 
-**Primary Target:** `run_agent.py` (10,652 lines at Phase 0 baseline; 9,826 lines after P1.5)
-**Current Phase:** Phase 1.5 — Integration & Acceptance (**COMPLETE**)
+**Primary Target:** `run_agent.py` (10,652 lines at Phase 0 baseline; 9,535 lines after P3.4)
+**Current Phase:** Phase 3.4 — Error Formatting & Diagnostics (**COMPLETE**)
 
 ---
 
@@ -69,6 +69,17 @@
   - `HERMES_HOME=/tmp/hermes-test-home uv run pytest tests/ -q` → **11499 passed, 38 skipped, 1 xfailed** (67 failed / 11 errors exclusively from sandbox GPG/git-worktree, offline DNS/network, and read-only `$HOME`/`.hermes` restrictions; zero failures in `tests/run_agent/` or Codex tests).
   - Updated `docs/refactoring/codex_adapter_plan.md` and `docs/refactoring/run_agent_progress.md`.
 
+- [x] **P2.0–P2.4 — Anthropic Vision and Content Preprocessing**
+  - Created `docs/refactoring/anthropic_adapter_plan.md` and `tests/run_agent/test_anthropic_vision_characterization.py` (`7 passed` pre-extraction).
+  - Extracted `content_has_image_parts`, `materialize_data_url_for_vision`, `describe_image_for_anthropic_fallback`, `preprocess_anthropic_content`, `prepare_anthropic_messages_for_api`, and `anthropic_preserve_dots` into `agent/anthropic_adapter.py` (with runtime `self._*` dispatch injection).
+  - Retained thin `AIAgent` delegates in `run_agent.py`.
+  - Validation: `143 passed in 28.39s` (Anthropic + compatibility + characterization suites), fresh-process imports (`OK1`, `OK2`), `ruff check`, `git diff --check`, and `codegraph sync` all passed.
+- [x] **P3.0–P3.4 — Error Formatting and Diagnostics**
+  - Created `docs/refactoring/error_formatting_plan.md` and `tests/run_agent/test_error_formatting_characterization.py` (`5 passed` pre-extraction).
+  - Created `agent/error_formatting.py` (276 lines, zero `run_agent` imports) with `summarize_api_error`, `mask_api_key_for_logs`, `clean_error_message`, `extract_api_error_context`, `usage_summary_for_api_request_hook`, and `dump_api_request_debug`.
+  - Retained thin `AIAgent` delegates in `run_agent.py`.
+  - Validation: `119 passed in 15.59s` (error formatting + `test_error_classifier.py` + `TestCheckpointRecovery` + compatibility), `806 passed, 6 skipped in 91.05s` (`tests/run_agent/`), fresh-process imports (`OK1`, `OK2`), `ruff check`, `git diff --check`, and `codegraph sync` all passed.
+
 ---
 
 ## Deliverables Created
@@ -77,9 +88,14 @@
 - `docs/refactoring/run_agent_compatibility.md`
 - `docs/refactoring/run_agent_progress.md`
 - `docs/refactoring/codex_adapter_plan.md`
+- `docs/refactoring/anthropic_adapter_plan.md`
+- `docs/refactoring/error_formatting_plan.md`
 - `tests/run_agent/test_compatibility_surface.py`
 - `tests/run_agent/test_codex_adapter_characterization.py`
+- `tests/run_agent/test_anthropic_vision_characterization.py`
+- `tests/run_agent/test_error_formatting_characterization.py`
 - `agent/codex_adapter.py`
+- `agent/error_formatting.py`
 
 ---
 

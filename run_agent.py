@@ -2359,174 +2359,38 @@ class AIAgent:
     
     @staticmethod
     def _summarize_api_error(error: Exception) -> str:
-        """Extract a human-readable one-liner from an API error.
+        """Extract a human-readable one-liner from an API error."""
+        from agent.error_formatting import summarize_api_error
 
-        Handles Cloudflare HTML error pages (502, 503, etc.) by pulling the
-        <title> tag instead of dumping raw HTML.  Falls back to a truncated
-        str(error) for everything else.
-        """
-        import re as _re
-        raw = str(error)
-
-        # Cloudflare / proxy HTML pages: grab the <title> for a clean summary
-        if "<!DOCTYPE" in raw or "<html" in raw:
-            m = _re.search(r"<title[^>]*>([^<]+)</title>", raw, _re.IGNORECASE)
-            title = m.group(1).strip() if m else "HTML error page (title not found)"
-            # Also grab Cloudflare Ray ID if present
-            ray = _re.search(r"Cloudflare Ray ID:\s*<strong[^>]*>([^<]+)</strong>", raw)
-            ray_id = ray.group(1).strip() if ray else None
-            status_code = getattr(error, "status_code", None)
-            parts = []
-            if status_code:
-                parts.append(f"HTTP {status_code}")
-            parts.append(title)
-            if ray_id:
-                parts.append(f"Ray {ray_id}")
-            return " — ".join(parts)
-
-        # JSON body errors from OpenAI/Anthropic SDKs
-        body = getattr(error, "body", None)
-        if isinstance(body, dict):
-            msg = body.get("error", {}).get("message") if isinstance(body.get("error"), dict) else body.get("message")
-            if msg:
-                status_code = getattr(error, "status_code", None)
-                prefix = f"HTTP {status_code}: " if status_code else ""
-                return f"{prefix}{msg[:300]}"
-
-        # Fallback: truncate the raw string but give more room than 200 chars
-        status_code = getattr(error, "status_code", None)
-        prefix = f"HTTP {status_code}: " if status_code else ""
-        return f"{prefix}{raw[:500]}"
+        return summarize_api_error(error)
 
     def _mask_api_key_for_logs(self, key: Optional[str]) -> Optional[str]:
-        if not key:
-            return None
-        if len(key) <= 12:
-            return "***"
-        return f"{key[:8]}...{key[-4:]}"
+        from agent.error_formatting import mask_api_key_for_logs
+
+        return mask_api_key_for_logs(key)
 
     def _clean_error_message(self, error_msg: str) -> str:
-        """
-        Clean up error messages for user display, removing HTML content,
-        redacting API keys, and truncating.
-        
-        Args:
-            error_msg: Raw error message from API or exception
-            
-        Returns:
-            Clean, user-friendly error message
-        """
-        if not error_msg:
-            return "Unknown error"
-            
-        # Remove HTML content (common with CloudFlare and gateway error pages)
-        if error_msg.strip().startswith('<!DOCTYPE html') or '<html' in error_msg:
-            return "Service temporarily unavailable (HTML error page returned)"
-            
-        # Remove newlines and excessive whitespace
-        cleaned = ' '.join(error_msg.split())
-        
-        # Redact API keys (sk- prefixed tokens: Anthropic, OpenAI, OpenRouter, etc.)
-        cleaned = re.sub(r'sk-[A-Za-z0-9_-]{8,}', 'sk-***-REDACTED', cleaned)
-        
-        # Redact Bearer authorization tokens (generic tokens not starting with sk-)
-        cleaned = re.sub(r'Bearer\s+[A-Za-z0-9._-]{8,}', 'Bearer ***REDACTED', cleaned, flags=re.IGNORECASE)
-        
-        # Redact Authorization headers
-        cleaned = re.sub(r'Authorization:\s*[A-Za-z0-9._-]{8,}', 'Authorization: ***REDACTED', cleaned, flags=re.IGNORECASE)
-        
-        # Redact credentials embedded in URLs (user:pass@host or api_key@host)
-        cleaned = re.sub(r'://[^:/\s]+:[^@/\s]+@', '://***REDACTED:***REDACTED@', cleaned)
-        
-        # Redact API keys / tokens in query parameters
-        cleaned = re.sub(r'[?&](api_key|token|access_token|secret)=[A-Za-z0-9._-]+', r'=***REDACTED', cleaned, flags=re.IGNORECASE)
-        
-        # Truncate if too long
-        if len(cleaned) > 150:
-            cleaned = cleaned[:150] + "..."
-            
-        return cleaned
+        """Clean up error messages for user display, removing HTML, redacting keys, and truncating."""
+        from agent.error_formatting import clean_error_message
+
+        return clean_error_message(error_msg)
 
     @staticmethod
     def _extract_api_error_context(error: Exception) -> Dict[str, Any]:
         """Extract structured rate-limit details from provider errors."""
-        context: Dict[str, Any] = {}
+        from agent.error_formatting import extract_api_error_context
 
-        body = getattr(error, "body", None)
-        payload = None
-        if isinstance(body, dict):
-            payload = body.get("error") if isinstance(body.get("error"), dict) else body
-        if isinstance(payload, dict):
-            reason = payload.get("code") or payload.get("error")
-            if isinstance(reason, str) and reason.strip():
-                context["reason"] = reason.strip()
-            message = payload.get("message") or payload.get("error_description")
-            if isinstance(message, str) and message.strip():
-                context["message"] = message.strip()
-            for key in ("resets_at", "reset_at"):
-                value = payload.get(key)
-                if value not in (None, ""):
-                    context["reset_at"] = value
-                    break
-            retry_after = payload.get("retry_after")
-            if retry_after not in (None, "") and "reset_at" not in context:
-                try:
-                    context["reset_at"] = time.time() + float(retry_after)
-                except (TypeError, ValueError):
-                    pass
-
-        response = getattr(error, "response", None)
-        headers = getattr(response, "headers", None)
-        if headers:
-            retry_after = headers.get("retry-after") or headers.get("Retry-After")
-            if retry_after and "reset_at" not in context:
-                try:
-                    context["reset_at"] = time.time() + float(retry_after)
-                except (TypeError, ValueError):
-                    pass
-            ratelimit_reset = headers.get("x-ratelimit-reset")
-            if ratelimit_reset and "reset_at" not in context:
-                context["reset_at"] = ratelimit_reset
-
-        if "message" not in context:
-            raw_message = str(error).strip()
-            if raw_message:
-                context["message"] = raw_message[:500]
-
-        if "reset_at" not in context:
-            message = context.get("message") or ""
-            if isinstance(message, str):
-                delay_match = re.search(r"quotaResetDelay[:\s\"]+(\\d+(?:\\.\\d+)?)(ms|s)", message, re.IGNORECASE)
-                if delay_match:
-                    value = float(delay_match.group(1))
-                    seconds = value / 1000.0 if delay_match.group(2).lower() == "ms" else value
-                    context["reset_at"] = time.time() + seconds
-                else:
-                    sec_match = re.search(
-                        r"retry\s+(?:after\s+)?(\d+(?:\.\d+)?)\s*(?:sec|secs|seconds|s\b)",
-                        message,
-                        re.IGNORECASE,
-                    )
-                    if sec_match:
-                        context["reset_at"] = time.time() + float(sec_match.group(1))
-
-        return context
+        return extract_api_error_context(error)
 
     def _usage_summary_for_api_request_hook(self, response: Any) -> Optional[Dict[str, Any]]:
         """Token buckets for ``post_api_request`` plugins (no raw ``response`` object)."""
-        if response is None:
-            return None
-        raw_usage = getattr(response, "usage", None)
-        if not raw_usage:
-            return None
-        from dataclasses import asdict
+        from agent.error_formatting import usage_summary_for_api_request_hook
 
-        cu = normalize_usage(raw_usage, provider=self.provider, api_mode=self.api_mode)
-        summary = asdict(cu)
-        summary.pop("raw_usage", None)
-        summary["prompt_tokens"] = cu.prompt_tokens
-        summary["total_tokens"] = cu.total_tokens
-        return summary
+        return usage_summary_for_api_request_hook(
+            response,
+            provider=self.provider,
+            api_mode=self.api_mode,
+        )
 
     def _dump_api_request_debug(
         self,
@@ -2535,80 +2399,24 @@ class AIAgent:
         reason: str,
         error: Optional[Exception] = None,
     ) -> Optional[Path]:
-        """
-        Dump a debug-friendly HTTP request record for the active inference API.
+        """Dump a debug-friendly HTTP request record for the active inference API."""
+        from agent.error_formatting import dump_api_request_debug
 
-        Captures the request body from api_kwargs (excluding transport-only keys
-        like timeout). Intended for debugging provider-side 4xx failures where
-        retries are not useful.
-        """
-        try:
-            body = copy.deepcopy(api_kwargs)
-            body.pop("timeout", None)
-            body = {k: v for k, v in body.items() if v is not None}
-
-            api_key = None
-            try:
-                api_key = getattr(self.client, "api_key", None)
-            except Exception as e:
-                logger.debug("Could not extract API key for debug dump: %s", e)
-
-            dump_payload: Dict[str, Any] = {
-                "timestamp": datetime.now().isoformat(),
-                "session_id": self.session_id,
-                "reason": reason,
-                "request": {
-                    "method": "POST",
-                    "url": f"{self.base_url.rstrip('/')}{'/responses' if self.api_mode == 'codex_responses' else '/chat/completions'}",
-                    "headers": {
-                        "Authorization": f"Bearer {self._mask_api_key_for_logs(api_key)}",
-                        "Content-Type": "application/json",
-                    },
-                    "body": body,
-                },
-            }
-
-            if error is not None:
-                error_info: Dict[str, Any] = {
-                    "type": type(error).__name__,
-                    "message": str(error),
-                }
-                for attr_name in ("status_code", "request_id", "code", "param", "type"):
-                    attr_value = getattr(error, attr_name, None)
-                    if attr_value is not None:
-                        error_info[attr_name] = attr_value
-
-                body_attr = getattr(error, "body", None)
-                if body_attr is not None:
-                    error_info["body"] = body_attr
-
-                response_obj = getattr(error, "response", None)
-                if response_obj is not None:
-                    try:
-                        error_info["response_status"] = getattr(response_obj, "status_code", None)
-                        error_info["response_text"] = response_obj.text
-                    except Exception as e:
-                        logger.debug("Could not extract error response details: %s", e)
-
-                dump_payload["error"] = error_info
-
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-            dump_file = self.logs_dir / f"request_dump_{self.session_id}_{timestamp}.json"
-            dump_file.write_text(
-                json.dumps(dump_payload, ensure_ascii=False, indent=2, default=str),
-                encoding="utf-8",
-            )
-
-            self._vprint(f"{self.log_prefix}🧾 Request debug dump written to: {dump_file}")
-
-            if env_var_enabled("HERMES_DUMP_REQUEST_STDOUT"):
-                print(json.dumps(dump_payload, ensure_ascii=False, indent=2, default=str))
-
-            return dump_file
-        except Exception as dump_error:
-            if self.verbose_logging:
-                logging.warning(f"Failed to dump API request debug payload: {dump_error}")
-            return None
+        return dump_api_request_debug(
+            api_kwargs,
+            reason=reason,
+            error=error,
+            session_id=self.session_id,
+            base_url=self.base_url,
+            api_mode=self.api_mode,
+            client=self.client,
+            logs_dir=self.logs_dir,
+            log_prefix=self.log_prefix,
+            verbose_logging=self.verbose_logging,
+            mask_api_key_fn=self._mask_api_key_for_logs,
+            vprint_fn=self._vprint,
+            env_var_enabled_fn=env_var_enabled,
+        )
 
     @staticmethod
     def _clean_session_content(content: str) -> str:
@@ -4885,154 +4693,55 @@ class AIAgent:
 
     @staticmethod
     def _content_has_image_parts(content: Any) -> bool:
-        if not isinstance(content, list):
-            return False
-        for part in content:
-            if isinstance(part, dict) and part.get("type") in {"image_url", "input_image"}:
-                return True
-        return False
+        from agent.anthropic_adapter import content_has_image_parts
+
+        return content_has_image_parts(content)
 
     @staticmethod
     def _materialize_data_url_for_vision(image_url: str) -> tuple[str, Optional[Path]]:
-        header, _, data = str(image_url or "").partition(",")
-        mime = "image/jpeg"
-        if header.startswith("data:"):
-            mime_part = header[len("data:"):].split(";", 1)[0].strip()
-            if mime_part.startswith("image/"):
-                mime = mime_part
-        suffix = {
-            "image/png": ".png",
-            "image/gif": ".gif",
-            "image/webp": ".webp",
-            "image/jpeg": ".jpg",
-            "image/jpg": ".jpg",
-        }.get(mime, ".jpg")
-        tmp = tempfile.NamedTemporaryFile(prefix="anthropic_image_", suffix=suffix, delete=False)
-        with tmp:
-            tmp.write(base64.b64decode(data))
-        path = Path(tmp.name)
-        return str(path), path
+        from agent.anthropic_adapter import materialize_data_url_for_vision
+
+        return materialize_data_url_for_vision(image_url)
 
     def _describe_image_for_anthropic_fallback(self, image_url: str, role: str) -> str:
-        cache_key = hashlib.sha256(str(image_url or "").encode("utf-8")).hexdigest()
-        cached = self._anthropic_image_fallback_cache.get(cache_key)
-        if cached:
-            return cached
+        from agent.anthropic_adapter import describe_image_for_anthropic_fallback
 
-        role_label = {
-            "assistant": "assistant",
-            "tool": "tool result",
-        }.get(role, "user")
-        analysis_prompt = (
-            "Describe everything visible in this image in thorough detail. "
-            "Include any text, code, UI, data, objects, people, layout, colors, "
-            "and any other notable visual information."
+        return describe_image_for_anthropic_fallback(
+            image_url,
+            role,
+            cache=self._anthropic_image_fallback_cache,
+            materialize_fn=self._materialize_data_url_for_vision,
         )
 
-        vision_source = str(image_url or "")
-        cleanup_path: Optional[Path] = None
-        if vision_source.startswith("data:"):
-            vision_source, cleanup_path = self._materialize_data_url_for_vision(vision_source)
-
-        description = ""
-        try:
-            from tools.vision_tools import vision_analyze_tool
-
-            result_json = asyncio.run(
-                vision_analyze_tool(image_url=vision_source, user_prompt=analysis_prompt)
-            )
-            result = json.loads(result_json) if isinstance(result_json, str) else {}
-            description = (result.get("analysis") or "").strip()
-        except Exception as e:
-            description = f"Image analysis failed: {e}"
-        finally:
-            if cleanup_path and cleanup_path.exists():
-                try:
-                    cleanup_path.unlink()
-                except OSError:
-                    pass
-
-        if not description:
-            description = "Image analysis failed."
-
-        note = f"[The {role_label} attached an image. Here's what it contains:\n{description}]"
-        if vision_source and not str(image_url or "").startswith("data:"):
-            note += (
-                f"\n[If you need a closer look, use vision_analyze with image_url: {vision_source}]"
-            )
-
-        self._anthropic_image_fallback_cache[cache_key] = note
-        return note
-
     def _preprocess_anthropic_content(self, content: Any, role: str) -> Any:
-        if not self._content_has_image_parts(content):
-            return content
+        from agent.anthropic_adapter import preprocess_anthropic_content
 
-        text_parts: List[str] = []
-        image_notes: List[str] = []
-        for part in content:
-            if isinstance(part, str):
-                if part.strip():
-                    text_parts.append(part.strip())
-                continue
-            if not isinstance(part, dict):
-                continue
-
-            ptype = part.get("type")
-            if ptype in {"text", "input_text"}:
-                text = str(part.get("text", "") or "").strip()
-                if text:
-                    text_parts.append(text)
-                continue
-
-            if ptype in {"image_url", "input_image"}:
-                image_data = part.get("image_url", {})
-                image_url = image_data.get("url", "") if isinstance(image_data, dict) else str(image_data or "")
-                if image_url:
-                    image_notes.append(self._describe_image_for_anthropic_fallback(image_url, role))
-                else:
-                    image_notes.append("[An image was attached but no image source was available.]")
-                continue
-
-            text = str(part.get("text", "") or "").strip()
-            if text:
-                text_parts.append(text)
-
-        prefix = "\n\n".join(note for note in image_notes if note).strip()
-        suffix = "\n".join(text for text in text_parts if text).strip()
-        if prefix and suffix:
-            return f"{prefix}\n\n{suffix}"
-        if prefix:
-            return prefix
-        if suffix:
-            return suffix
-        return "[A multimodal message was converted to text for Anthropic compatibility.]"
+        return preprocess_anthropic_content(
+            content,
+            role,
+            has_image_parts_fn=self._content_has_image_parts,
+            describe_image_fn=self._describe_image_for_anthropic_fallback,
+        )
 
     def _prepare_anthropic_messages_for_api(self, api_messages: list) -> list:
-        if not any(
-            isinstance(msg, dict) and self._content_has_image_parts(msg.get("content"))
-            for msg in api_messages
-        ):
-            return api_messages
+        from agent.anthropic_adapter import prepare_anthropic_messages_for_api
 
-        transformed = copy.deepcopy(api_messages)
-        for msg in transformed:
-            if not isinstance(msg, dict):
-                continue
-            msg["content"] = self._preprocess_anthropic_content(
-                msg.get("content"),
-                str(msg.get("role", "user") or "user"),
-            )
-        return transformed
+        return prepare_anthropic_messages_for_api(
+            api_messages,
+            has_image_parts_fn=self._content_has_image_parts,
+            preprocess_content_fn=self._preprocess_anthropic_content,
+        )
 
     def _anthropic_preserve_dots(self) -> bool:
         """True when using an anthropic-compatible endpoint that preserves dots in model names.
         Alibaba/DashScope keeps dots (e.g. qwen3.5-plus).
         OpenCode Go keeps dots (e.g. minimax-m2.7)."""
-        if (getattr(self, "provider", "") or "").lower() in {"alibaba", "opencode-go"}:
-            return True
-        base = (getattr(self, "base_url", "") or "").lower()
-        return "dashscope" in base or "aliyuncs" in base or "opencode.ai/zen/go" in base
+        from agent.anthropic_adapter import anthropic_preserve_dots
+
+        return anthropic_preserve_dots(
+            provider=getattr(self, "provider", ""),
+            base_url=getattr(self, "base_url", ""),
+        )
 
     def _build_api_kwargs(self, api_messages: list) -> dict:
         """Build the keyword arguments dict for the active API mode."""
