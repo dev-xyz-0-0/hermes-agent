@@ -57,9 +57,13 @@
 
 ---
 
-## 4. Incremental Extraction Phases
+## 4. Incremental Extraction Status (Phase 1 Complete)
 
-- **Phase 1.1 (Tool Conversion & Call Identity):** Extract `_responses_tools`, `_deterministic_call_id`, `_split_responses_tool_id`, `_derive_responses_function_call_id`.
-- **Phase 1.2 (Future):** Input conversion & preflight validation (`_chat_messages_to_responses_input`, `_preflight_codex_input_items`, `_preflight_codex_api_kwargs`).
-- **Phase 1.3 (Future):** Response normalization & stream backfill (`_extract_responses_message_text`, `_extract_responses_reasoning_text`, `_normalize_codex_response`, `_is_codex_none_output_parser_error`, `_backfill_codex_stream_response`).
-- **Keep on `AIAgent` (Phase 1.0 recommendation):** `_try_refresh_codex_client_credentials` (tightly coupled to `AIAgent` client lifecycle), and `_run_codex_stream` / `_run_codex_create_stream_fallback` unless explicitly scheduled for a streaming extraction phase.
+- **Phase 1.1 (Tool Conversion & Call Identity — DONE):** Extracted `responses_tools`, `deterministic_call_id`, `split_responses_tool_id`, `derive_responses_function_call_id`.
+- **Phase 1.2 (Response Extraction, Message Conversion & Normalization — DONE):** Extracted `extract_responses_message_text`, `extract_responses_reasoning_text`, `chat_messages_to_responses_input`, `_build_codex_tool_call`, `normalize_codex_response` (with runtime dispatch injection for polymorphic/monkeypatched helpers).
+- **Phase 1.3 (Request Preflight — DONE):** Extracted `preflight_codex_input_items`, `preflight_codex_api_kwargs`.
+- **Phase 1.4 (Streaming & Fallback — DONE):** Extracted `is_codex_none_output_parser_error`, `backfill_codex_stream_response`, `run_codex_stream`, `run_codex_create_stream_fallback`.
+- **Remaining in `run_agent.py` (by design):**
+  - `_try_refresh_codex_client_credentials` — tightly coupled to `AIAgent` client lifecycle (`self.api_key`, `self.base_url`, `self._client_kwargs`, `self._replace_primary_openai_client`).
+  - `_looks_like_codex_intermediate_ack` — small heuristic in `run_conversation` calling `self._strip_think_blocks`.
+  - `_codex_incomplete_retries` / `_codex_stream_options` / `_codex_streamed_text_parts` — `AIAgent` per-turn/stream state.

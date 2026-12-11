@@ -1,7 +1,7 @@
 # `run_agent.py` Refactoring Progress
 
-**Primary Target:** `run_agent.py` (10,652 lines at Phase 0 baseline; 10,608 lines after P1.1; 10,349 lines after P1.2)
-**Current Phase:** Phase 1.2C — Codex Response Normalization (**COMPLETE**)
+**Primary Target:** `run_agent.py` (10,652 lines at Phase 0 baseline; 9,826 lines after P1.5)
+**Current Phase:** Phase 1.5 — Integration & Acceptance (**COMPLETE**)
 
 ---
 
@@ -59,6 +59,16 @@
   - Extracted `run_codex_stream` into `agent/codex_adapter.py` with runtime injection for all `self._*` callbacks and helpers.
   - Retained thin `AIAgent._run_codex_stream` delegate; Codex and streaming suites passed (`132 passed in 17.21s`), `ruff check` and `codegraph sync` passed.
 
+- [x] **P1.4C — Create-Stream Fallback**
+  - Extracted `run_codex_create_stream_fallback` into `agent/codex_adapter.py` with runtime injection for `ensure_client_fn`, `preflight_api_kwargs_fn`, and `backfill_fn`.
+  - Retained thin `AIAgent._run_codex_create_stream_fallback` delegate in `run_agent.py`.
+  - Verified `TestCheckpointRecovery` (`14 passed in 7.63s`) and combined streaming/Codex/compatibility suites (`144 passed in 12.59s`).
+- [x] **P1.5 — Integration and Acceptance**
+  - Verified fresh-process imports in both orders (`import agent.codex_adapter, run_agent` and `import run_agent, agent.codex_adapter`), `py_compile`, `ruff check` (`agent/codex_adapter.py` & `test_codex_adapter_characterization.py` clean; `run_agent.py` unchanged at 43 pre-existing issues), `git diff --check` clean, and `codegraph sync` (`225 nodes` synced).
+  - `HERMES_HOME=/tmp/hermes-test-home uv run pytest tests/run_agent/ -q` → **794 passed, 6 skipped in 60.22s**.
+  - `HERMES_HOME=/tmp/hermes-test-home uv run pytest tests/ -q` → **11499 passed, 38 skipped, 1 xfailed** (67 failed / 11 errors exclusively from sandbox GPG/git-worktree, offline DNS/network, and read-only `$HOME`/`.hermes` restrictions; zero failures in `tests/run_agent/` or Codex tests).
+  - Updated `docs/refactoring/codex_adapter_plan.md` and `docs/refactoring/run_agent_progress.md`.
+
 ---
 
 ## Deliverables Created
@@ -75,4 +85,4 @@
 
 ## Next Recommended Phase
 
-Ready for **Phase 1.3** (Codex preflight validation and stream backfill: `_preflight_codex_input_items`, `_preflight_codex_api_kwargs`, `_is_codex_none_output_parser_error`, `_backfill_codex_stream_response`).
+Phase 1 (Codex Responses API Adapter Extraction) is **COMPLETE**. Ready for **Phase 2** when scheduled.
