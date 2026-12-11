@@ -1222,13 +1222,16 @@ Write only the summary body. Do not include any preamble or prefix."""
                 # Estimate protected-head tokens from the first protect_first_n messages.
                 head_msgs = messages[: self.protect_first_n]
                 self._request_budget.protected_head_tokens = estimate_messages_tokens_rough(head_msgs)
-                # Recompute tail budget accounting for protected head.
-                self._request_budget.tail_budget = max(
+                # Account for protected head, but never exceed the ratio-based
+                # preferred tail from the request budget.  The maximum available
+                # allocation is NOT automatically the preferred retention target.
+                max_tail_after_head = max(
                     0,
                     self._request_budget.available_history_budget
                     - self._request_budget.summary_allocation_tokens
                     - self._request_budget.protected_head_tokens,
                 )
+                self._request_budget.tail_budget = max(0, min(self._request_budget.tail_budget, max_tail_after_head))
                 tail_budget = self._request_budget.tail_budget
         compress_end = self._find_tail_cut_by_tokens(messages, compress_start, token_budget=tail_budget, recovery_mode=recovery_mode)
 

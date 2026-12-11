@@ -634,68 +634,109 @@ class TestAcceptanceTests:
         assert len(result) < len(history)
 
     def test_h2_real_compressor_measurable_token_reduction(self):
-        """H2: Real compressor produces measurable token reduction."""
+        """H2: Real compressor produces measurable token reduction.
+
+        Both pre- and post-compression estimates use the same production
+        request estimator with identical fixed request overhead (system +
+        tool schemas), so the comparison is apples-to-apples.
+        """
         c = _make_compressor(context_length=500_000, threshold_percent=0.50)
         c.threshold_tokens = 250_000
 
-        messages = _make_tool_history(100, chars_per_result=4000)  # 204 messages > 25 minimum; pre_est > 100K cap triggers compression
-        pre_est = estimate_request_tokens_rough(messages)
+        system_prompt_tokens = 1_000
+        tool_schema_tokens = 5_000
+        fixed_overhead = system_prompt_tokens + tool_schema_tokens
+
+        messages = _make_tool_history(100, chars_per_result=4000)  # 204 messages > 25 minimum
+        pre_est = estimate_request_tokens_rough(messages) + fixed_overhead
         c.last_prompt_tokens = pre_est
+
+        effective_threshold = 100_000
+        recovery_target = int(effective_threshold * RECOVERY_TARGET_RATIO)  # 90_000
 
         with patch.object(c, "_generate_summary", return_value=SUMMARY_PREFIX + "\nsummary"):
             result = c.compress(
                 messages,
                 current_tokens=pre_est,
-                effective_threshold_tokens=100_000,
-                provider_input_cap=100_000,
-                system_prompt_tokens=1_000,
-                tool_schema_tokens=5_000,
+                effective_threshold_tokens=effective_threshold,
+                provider_input_cap=effective_threshold,
+                system_prompt_tokens=system_prompt_tokens,
+                tool_schema_tokens=tool_schema_tokens,
             )
 
-        post_est = estimate_request_tokens_rough(result) + 5_000 + 1_000
+        post_est = estimate_request_tokens_rough(result) + fixed_overhead
+        assert pre_est >= effective_threshold, f"pre {pre_est:,} must trigger compression (>= {effective_threshold:,})"
         assert post_est < pre_est, f"Post {post_est:,} must be < pre {pre_est:,}"
+        assert post_est < effective_threshold, f"Post {post_est:,} must be < effective threshold {effective_threshold:,}"
+        assert post_est <= recovery_target, f"Post {post_est:,} must be <= recovery target {recovery_target:,}"
+        assert c._request_budget is not None
+        assert c.post_compression_tokens == post_est
 
     def test_h3_first_candidate_oversized_second_valid(self):
         """H3: First candidate oversized, second candidate valid (via more
-        aggressive tail ratio on second pass)."""
+        aggressive tail ratio on second pass).
+
+        A long mocked summary pushes the first candidate past the recovery
+        target; the second pass uses a smaller tail ratio (0.25 vs 0.50)
+        which retains fewer tail tokens and brings the candidate under the
+        target.
+        """
         c = _make_compressor(context_length=500_000, threshold_percent=0.50)
         c.threshold_tokens = 250_000
 
-        messages = _make_history(60, chars_per_msg=1500)  # Above 25 minimum
+        # Long mocked summary (~15K tokens) to push the first candidate past
+        # the recovery target.
+        long_summary = SUMMARY_PREFIX + "\n" + "x" * 60_000
+
+        messages = _make_history(25, chars_per_msg=3000)  # Above 25 minimum
         c.last_prompt_tokens = 300_000
 
+        effective_threshold = 45_000
+        recovery_target = int(effective_threshold * RECOVERY_TARGET_RATIO)  # 40_500
+        fixed_overhead = 5_000 + 10_000  # system + tools
+
         # First attempt with default tail ratio (0.50)
-        with patch.object(c, "_generate_summary", return_value=SUMMARY_PREFIX + "\nfirst"):
+        with patch.object(c, "_generate_summary", return_value=long_summary):
             result1 = c.compress(
                 messages,
                 current_tokens=300_000,
-                effective_threshold_tokens=120_000,
-                provider_input_cap=120_000,
+                effective_threshold_tokens=effective_threshold,
+                provider_input_cap=effective_threshold,
                 system_prompt_tokens=5_000,
                 tool_schema_tokens=10_000,
                 recovery_tail_ratio=0.50,
             )
 
-        post1 = estimate_request_tokens_rough(result1) + 10_000 + 5_000
-        first_oversized = post1 >= 108_000  # Above recovery target
+        post1 = estimate_request_tokens_rough(result1) + fixed_overhead
+        first_oversized = post1 > recovery_target
+        first_tail_budget = c._request_budget.tail_budget if c._request_budget else 0
 
-        # Second attempt with more aggressive tail ratio (0.25)
-        input_for_second = result1 if not first_oversized else messages
-        tokens_for_second = post1 if first_oversized else 300_000
-        with patch.object(c, "_generate_summary", return_value=SUMMARY_PREFIX + "\nsecond"):
+        assert first_oversized, f"First candidate {post1:,} must exceed recovery target {recovery_target:,}"
+        # First oversized candidate must not be budget-valid (not published).
+        assert c.request_budget_valid is False, "First oversized candidate must not be budget-valid"
+
+        # Second attempt with more aggressive tail ratio (0.25 < 0.50)
+        with patch.object(c, "_generate_summary", return_value=long_summary):
             result2 = c.compress(
-                input_for_second,
-                current_tokens=tokens_for_second,
-                effective_threshold_tokens=120_000,
-                provider_input_cap=120_000,
+                messages,
+                current_tokens=300_000,
+                effective_threshold_tokens=effective_threshold,
+                provider_input_cap=effective_threshold,
                 system_prompt_tokens=5_000,
                 tool_schema_tokens=10_000,
                 recovery_tail_ratio=0.25,
             )
 
-        post2 = estimate_request_tokens_rough(result2) + 10_000 + 5_000
-        # Either first was already valid, or second is more aggressive (or equal)
-        assert post2 <= post1 or not first_oversized, "Second pass must not be less aggressive"
+        post2 = estimate_request_tokens_rough(result2) + fixed_overhead
+        second_tail_budget = c._request_budget.tail_budget if c._request_budget else 0
+
+        # Second pass uses a more aggressive retention policy (smaller tail).
+        assert second_tail_budget < first_tail_budget, f"Second tail budget {second_tail_budget:,} must be < first {first_tail_budget:,}"
+        # Second candidate is more aggressive (fewer or equal tokens).
+        assert post2 <= post1, f"Second candidate {post2:,} must be <= first {post1:,}"
+        # Second candidate satisfies the recovery target (published).
+        assert post2 <= recovery_target, f"Second candidate {post2:,} must be <= recovery target {recovery_target:,}"
+        assert c.request_budget_valid is True, "Second candidate must be budget-valid"
 
     def test_h4_both_candidates_oversized_durable_state_preserved(self):
         """H4: Both candidates oversized — original durable state preserved."""
@@ -828,10 +869,55 @@ class TestAcceptanceTests:
         validated = estimate_request_tokens_rough(result, system_prompt=system_prompt, tools=tools)
         compressor_est = c.post_compression_tokens
 
-        # Compressor's estimate should match provider-visible estimate
-        # (within estimation method differences)
+        # Compressor's estimate should match provider-visible estimate.
+        # Both derive from estimate_messages_tokens_rough(result) plus the
+        # same system/tool overhead; only integer-division rounding may differ.
         assert compressor_est is not None
         assert compressor_est > 0
+        msg = "compressor_est must match validated estimate (rounding only)"
+        assert abs(compressor_est - validated) <= 2, msg
+
+    def test_h9_negative_additional_content_exceeds_cap(self):
+        """H9-negative: Additional request content that would push the final
+        request above the cap must be rejected (request_budget_valid False)."""
+        c = _make_compressor(context_length=500_000, threshold_percent=0.50)
+        c.threshold_tokens = 250_000
+
+        messages = _make_history(30, chars_per_msg=1000)  # Above 25 minimum
+        system_prompt = "System: " * 400
+        tools = [{"name": f"t{i}", "description": "d" * 100} for i in range(20)]
+
+        c.last_prompt_tokens = 150_000
+
+        with patch.object(c, "_generate_summary", return_value=SUMMARY_PREFIX + "\nsummary"):
+            result = c.compress(
+                messages,
+                current_tokens=150_000,
+                effective_threshold_tokens=120_000,
+                provider_input_cap=120_000,
+                system_prompt_tokens=len(system_prompt) // 4,
+                tool_schema_tokens=len(str(tools)) // 4,
+            )
+
+        # The validated request must satisfy the cap.
+        validated = estimate_request_tokens_rough(result, system_prompt=system_prompt, tools=tools)
+        cap = 120_000
+        assert validated < cap, f"Validated request {validated:,} must be under cap {cap:,}"
+        assert c.request_budget_valid is True
+
+        # Negative: inflate system prompt so the same compressed messages
+        # would push the final request above the cap.
+        bloated_system_prompt_tokens = cap + 10_000  # alone exceeds cap
+        bloated_validated = estimate_request_tokens_rough(result, system_prompt="z" * (bloated_system_prompt_tokens * 4), tools=tools)
+        assert bloated_validated >= cap, "Bloat must push request above cap"
+        # The compressor's budget-aware check must flag this as infeasible.
+        budget = c._compute_request_budget(
+            120_000,
+            system_prompt_tokens=bloated_system_prompt_tokens,
+            tool_schema_tokens=len(str(tools)) // 4,
+            provider_input_cap=120_000,
+        )
+        assert budget.infeasible is True, "Bloated overhead must be flagged infeasible"
 
     def test_h10_no_oversized_grok_request_reaches_dispatch(self):
         """H10: No oversized Grok request reaches provider dispatch."""
