@@ -3890,207 +3890,106 @@ class AIAgent:
 
     # ── Provider fallback ──────────────────────────────────────────────────
 
+    def _apply_fallback_runtime_state(
+        self,
+        *,
+        model: str,
+        provider: str,
+        base_url: str,
+        api_mode: str,
+        api_key: str,
+        client: Any,
+        client_kwargs: dict,
+        use_prompt_caching: bool,
+        anthropic_api_key: Any = None,
+        anthropic_base_url: Any = None,
+        anthropic_client: Any = None,
+        is_anthropic_oauth: Any = None,
+    ) -> None:
+        self.model = model
+        self.provider = provider
+        self.base_url = base_url
+        self.api_mode = api_mode
+        self.api_key = api_key
+        self.client = client
+        self._client_kwargs = client_kwargs
+        self._use_prompt_caching = use_prompt_caching
+        self._fallback_activated = True
+        if api_mode == "anthropic_messages":
+            self._anthropic_api_key = anthropic_api_key
+            self._anthropic_base_url = anthropic_base_url
+            self._anthropic_client = anthropic_client
+            self._is_anthropic_oauth = is_anthropic_oauth
+
+    def _apply_restored_primary_state(
+        self,
+        *,
+        model: str,
+        provider: str,
+        base_url: str,
+        api_mode: str,
+        api_key: str,
+        client_kwargs: dict,
+        use_prompt_caching: bool,
+        client: Any,
+        anthropic_api_key: Any = None,
+        anthropic_base_url: Any = None,
+        anthropic_client: Any = None,
+        is_anthropic_oauth: Any = None,
+    ) -> None:
+        self.model = model
+        self.provider = provider
+        self.base_url = base_url
+        self.api_mode = api_mode
+        self.api_key = api_key
+        self._client_kwargs = client_kwargs
+        self._use_prompt_caching = use_prompt_caching
+        self.client = client
+        if api_mode == "anthropic_messages":
+            self._anthropic_api_key = anthropic_api_key
+            self._anthropic_base_url = anthropic_base_url
+            self._anthropic_client = anthropic_client
+            self._is_anthropic_oauth = is_anthropic_oauth
+        self._fallback_activated = False
+        self._fallback_index = 0
+
     def _try_activate_fallback(self) -> bool:
-        """Switch to the next fallback model/provider in the chain.
+        """Switch to the next fallback model/provider in the chain."""
+        from agent.fallback_runtime import try_activate_fallback
 
-        Called when the current model is failing after retries.  Swaps the
-        OpenAI client, model slug, and provider in-place so the retry loop
-        can continue with the new backend.  Advances through the chain on
-        each call; returns False when exhausted.
+        return try_activate_fallback(
+            fallback_chain=self._fallback_chain,
+            get_fallback_index_fn=lambda: self._fallback_index,
+            set_fallback_index_fn=lambda i: setattr(self, "_fallback_index", i),
+            get_model_fn=lambda: self.model,
+            apply_runtime_state_fn=self._apply_fallback_runtime_state,
+            is_direct_openai_url_fn=self._is_direct_openai_url,
+            context_compressor=getattr(self, "context_compressor", None),
+            emit_status_fn=self._emit_status,
+        )
 
-        Uses the centralized provider router (resolve_provider_client) for
-        auth resolution and client construction — no duplicated provider→key
-        mappings.
-        """
-        if self._fallback_index >= len(self._fallback_chain):
-            return False
-
-        fb = self._fallback_chain[self._fallback_index]
-        self._fallback_index += 1
-        fb_provider = (fb.get("provider") or "").strip().lower()
-        fb_model = (fb.get("model") or "").strip()
-        if not fb_provider or not fb_model:
-            return self._try_activate_fallback()  # skip invalid, try next
-
-        # Use centralized router for client construction.
-        # raw_codex=True because the main agent needs direct responses.stream()
-        # access for Codex providers.
-        try:
-            from agent.auxiliary_client import resolve_provider_client
-            # Pass base_url and api_key from fallback config so custom
-            # endpoints (e.g. Ollama Cloud) resolve correctly instead of
-            # falling through to OpenRouter defaults.
-            fb_base_url_hint = (fb.get("base_url") or "").strip() or None
-            fb_api_key_hint = (fb.get("api_key") or "").strip() or None
-            # For Ollama Cloud endpoints, pull OLLAMA_API_KEY from env
-            # when no explicit key is in the fallback config.
-            if fb_base_url_hint and "ollama.com" in fb_base_url_hint.lower() and not fb_api_key_hint:
-                fb_api_key_hint = os.getenv("OLLAMA_API_KEY") or None
-            fb_client, _ = resolve_provider_client(
-                fb_provider, model=fb_model, raw_codex=True,
-                explicit_base_url=fb_base_url_hint,
-                explicit_api_key=fb_api_key_hint)
-            if fb_client is None:
-                logging.warning(
-                    "Fallback to %s failed: provider not configured",
-                    fb_provider)
-                return self._try_activate_fallback()  # try next in chain
-
-            # Determine api_mode from provider / base URL
-            fb_api_mode = "chat_completions"
-            fb_base_url = str(fb_client.base_url)
-            if fb_provider == "openai-codex":
-                fb_api_mode = "codex_responses"
-            elif fb_provider == "anthropic" or fb_base_url.rstrip("/").lower().endswith("/anthropic"):
-                fb_api_mode = "anthropic_messages"
-            elif self._is_direct_openai_url(fb_base_url):
-                fb_api_mode = "codex_responses"
-
-            old_model = self.model
-            self.model = fb_model
-            self.provider = fb_provider
-            self.base_url = fb_base_url
-            self.api_mode = fb_api_mode
-            self._fallback_activated = True
-
-            if fb_api_mode == "anthropic_messages":
-                # Build native Anthropic client instead of using OpenAI client
-                from agent.anthropic_adapter import build_anthropic_client, resolve_anthropic_token, _is_oauth_token
-                effective_key = (fb_client.api_key or resolve_anthropic_token() or "") if fb_provider == "anthropic" else (fb_client.api_key or "")
-                self.api_key = effective_key
-                self._anthropic_api_key = effective_key
-                self._anthropic_base_url = getattr(fb_client, "base_url", None)
-                self._anthropic_client = build_anthropic_client(effective_key, self._anthropic_base_url)
-                self._is_anthropic_oauth = _is_oauth_token(effective_key)
-                self.client = None
-                self._client_kwargs = {}
-            else:
-                # Swap OpenAI client and config in-place
-                self.api_key = fb_client.api_key
-                self.client = fb_client
-                self._client_kwargs = {
-                    "api_key": fb_client.api_key,
-                    "base_url": fb_base_url,
-                }
-
-            # Re-evaluate prompt caching for the new provider/model
-            is_native_anthropic = fb_api_mode == "anthropic_messages"
-            self._use_prompt_caching = (
-                ("openrouter" in fb_base_url.lower() and "claude" in fb_model.lower())
-                or is_native_anthropic
-            )
-
-            # Update context compressor limits for the fallback model.
-            # Without this, compression decisions use the primary model's
-            # context window (e.g. 200K) instead of the fallback's (e.g. 32K),
-            # causing oversized sessions to overflow the fallback.
-            if hasattr(self, 'context_compressor') and self.context_compressor:
-                from agent.model_metadata import get_model_context_length
-                fb_context_length = get_model_context_length(
-                    self.model, base_url=self.base_url,
-                    api_key=self.api_key, provider=self.provider,
-                )
-                self.context_compressor.model = self.model
-                self.context_compressor.base_url = self.base_url
-                self.context_compressor.api_key = self.api_key
-                self.context_compressor.provider = self.provider
-                self.context_compressor.context_length = fb_context_length
-                self.context_compressor.threshold_tokens = int(
-                    fb_context_length * self.context_compressor.threshold_percent
-                )
-
-            self._emit_status(
-                f"🔄 Primary model failed — switching to fallback: "
-                f"{fb_model} via {fb_provider}"
-            )
-            logging.info(
-                "Fallback activated: %s → %s (%s)",
-                old_model, fb_model, fb_provider,
-            )
-            return True
-        except Exception as e:
-            logging.error("Failed to activate fallback %s: %s", fb_model, e)
-            return self._try_activate_fallback()  # try next in chain
-        
     def _has_pending_fallback(self) -> bool:
-        """Whether a fallback provider is actually available to switch to.
+        """Whether a fallback provider is actually available to switch to."""
+        from agent.fallback_runtime import has_pending_fallback
 
-        Used to gate user-facing "trying fallback..." status so we don't
-        announce a fallback that will never be attempted (the user has no
-        fallback chain configured).  Mirrors the early-return guard in
-        ``try_activate_fallback`` (#35314, #17446).
-        """
-        chain = getattr(self, "_fallback_chain", None) or []
-        index = getattr(self, "_fallback_index", 0)
-        return index < len(chain)
-        
-        
+        return has_pending_fallback(
+            getattr(self, "_fallback_chain", None),
+            getattr(self, "_fallback_index", 0),
+        )
 
     # ── Per-turn primary restoration ─────────────────────────────────────
 
     def _restore_primary_runtime(self) -> bool:
-        """Restore the primary runtime at the start of a new turn.
+        """Restore the primary runtime at the start of a new turn."""
+        from agent.fallback_runtime import restore_primary_runtime
 
-        In long-lived CLI sessions a single AIAgent instance spans multiple
-        turns.  Without restoration, one transient failure pins the session
-        to the fallback provider for every subsequent turn.  Calling this at
-        the top of ``run_conversation()`` makes fallback turn-scoped.
-
-        The gateway creates a fresh agent per message so this is a no-op
-        there (``_fallback_activated`` is always False at turn start).
-        """
-        if not self._fallback_activated:
-            return False
-
-        rt = self._primary_runtime
-        try:
-            # ── Core runtime state ──
-            self.model = rt["model"]
-            self.provider = rt["provider"]
-            self.base_url = rt["base_url"]           # setter updates _base_url_lower
-            self.api_mode = rt["api_mode"]
-            self.api_key = rt["api_key"]
-            self._client_kwargs = dict(rt["client_kwargs"])
-            self._use_prompt_caching = rt["use_prompt_caching"]
-
-            # ── Rebuild client for the primary provider ──
-            if self.api_mode == "anthropic_messages":
-                from agent.anthropic_adapter import build_anthropic_client
-                self._anthropic_api_key = rt["anthropic_api_key"]
-                self._anthropic_base_url = rt["anthropic_base_url"]
-                self._anthropic_client = build_anthropic_client(
-                    rt["anthropic_api_key"], rt["anthropic_base_url"],
-                )
-                self._is_anthropic_oauth = rt["is_anthropic_oauth"]
-                self.client = None
-            else:
-                self.client = self._create_openai_client(
-                    dict(rt["client_kwargs"]),
-                    reason="restore_primary",
-                    shared=True,
-                )
-
-            # ── Restore context compressor state ──
-            cc = self.context_compressor
-            cc.model = rt["compressor_model"]
-            cc.base_url = rt["compressor_base_url"]
-            cc.api_key = rt["compressor_api_key"]
-            cc.provider = rt["compressor_provider"]
-            cc.context_length = rt["compressor_context_length"]
-            cc.threshold_tokens = rt["compressor_threshold_tokens"]
-
-            # ── Reset fallback chain for the new turn ──
-            self._fallback_activated = False
-            self._fallback_index = 0
-
-            logging.info(
-                "Primary runtime restored for new turn: %s (%s)",
-                self.model, self.provider,
-            )
-            return True
-        except Exception as e:
-            logging.warning("Failed to restore primary runtime: %s", e)
-            return False
+        return restore_primary_runtime(
+            fallback_activated=self._fallback_activated,
+            primary_runtime=self._primary_runtime,
+            create_openai_client_fn=self._create_openai_client,
+            apply_restored_state_fn=self._apply_restored_primary_state,
+            context_compressor=getattr(self, "context_compressor", None),
+        )
 
     # Which error types indicate a transient transport failure worth
     # one more attempt with a rebuilt client / connection pool.

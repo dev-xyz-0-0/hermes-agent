@@ -134,3 +134,10 @@ Phase 1 (Codex Responses API Adapter Extraction) is **COMPLETE**. Ready for **Ph
 - **P10:** Remaining tool execution orchestration
 - **P11:** Conversation lifecycle decomposition
 - **P12:** Final integration and optimization
+
+## Phase 8 — Provider Fallback Runtime Extraction (COMPLETE)
+- **Target module:** `agent/fallback_runtime.py` (`229` lines)
+- **run_agent.py:** `8,943` -> `8,842` lines
+- **Extracted symbols:** `has_pending_fallback`, `try_activate_fallback`, `restore_primary_runtime`
+- **Tests:** `tests/run_agent/` -> `833 passed, 6 skipped` (including 3 new characterization tests in `tests/run_agent/test_fallback_runtime_characterization.py`).
+- **Checks:** `ruff check`, `git diff --check`, `codegraph sync`, and fresh-process import checks in both orders all passed.
