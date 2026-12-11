@@ -166,3 +166,11 @@ Phase 1 (Codex Responses API Adapter Extraction) is **COMPLETE**. Ready for **Ph
 - **`run_agent.py` line count:** `8,274` lines (down from `8,825`, original `10,652`).
 - **Validation:** `tests/run_agent/` (`837 passed, 6 skipped`), `ruff check agent/streaming.py` (0 errors), fresh-process imports in both orders, `git diff --check`, `codegraph sync`.
 - **Next Recommended Phase:** Phase 11C–11D (deferred tool orchestration extraction) or Phase 12 (final integration).
+
+## Phase 11C — Complete Deferred Tool Execution Orchestration (COMPLETE)
+- **Target module:** `agent/tool_executor.py` (925 lines, up from 300), `docs/refactoring/tool_orchestration_plan.md`.
+- **Extracted:** `ToolExecutionRuntime` Protocol (25 attributes, 7 methods), `execute_tool_calls_concurrent`, `execute_tool_calls_sequential`.
+- **Retained on AIAgent:** Thin compatibility delegates for `_execute_tool_calls_concurrent` and `_execute_tool_calls_sequential`.
+- **`run_agent.py` line count:** `7,772` lines (down from `8,274`, original `10,652`).
+- **Added tests:** `test_tool_execution_runtime_sequential_and_concurrent_doubles` in `tests/run_agent/test_tool_executor_characterization.py`; `test_streaming_runtime_direct_component_invocation` in `tests/run_agent/test_streaming_characterization.py`.
+- **Next Recommended Phase:** Phase 11D (conversation lifecycle decomposition) or Phase 12 (final integration).

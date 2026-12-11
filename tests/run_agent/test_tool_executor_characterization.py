@@ -214,3 +214,105 @@ def test_build_cancelled_tool_message_and_parse_args():
     assert parse_tool_call_arguments('{"a": 1}') == {"a": 1}
     assert parse_tool_call_arguments("not-json") == {}
     assert parse_tool_call_arguments("[1, 2]") == {}
+
+
+def test_tool_execution_runtime_sequential_and_concurrent_doubles():
+    """Verify ToolExecutionRuntime works with a lightweight test double without AIAgent."""
+    import threading
+    from types import SimpleNamespace
+    from agent.tool_executor import execute_tool_calls_concurrent, execute_tool_calls_sequential
+
+    class _DummyCheckpointMgr:
+        enabled = False
+
+    class _DummySubdirHints:
+        def check_tool_call(self, name, args):
+            return ""
+
+    class _DummyRuntime:
+        def __init__(self):
+            self._interrupt_requested = False
+            self.log_prefix = ""
+            self._turns_since_memory = 5
+            self._iters_since_skill = 3
+            self._checkpoint_mgr = _DummyCheckpointMgr()
+            self.quiet_mode = True
+            self.verbose_logging = False
+            self.log_prefix_chars = 80
+            self.tool_progress_callback = None
+            self.tool_start_callback = None
+            self.tool_complete_callback = None
+            self._current_tool = None
+            self._subdirectory_hints = _DummySubdirHints()
+            self.max_iterations = 10
+            self._print_fn = print
+            self._todo_store = None
+            self._session_db = None
+            self.session_id = "s1"
+            self._memory_store = None
+            self.clarify_callback = None
+            self._delegate_spinner = None
+            self._memory_manager = None
+            self.valid_tool_names = []
+            self.tool_delay = 0.0
+            self.invoked = []
+
+        def _invoke_tool(self, function_name, function_args, effective_task_id, tool_call_id):
+            self.invoked.append((function_name, tool_call_id))
+            if function_name == "slow":
+                threading.Event().wait(0.02)
+            return f"ok:{tool_call_id}"
+
+        def _should_start_quiet_spinner(self):
+            return False
+
+        def _safe_print(self, message):
+            pass
+
+        def _touch_activity(self, label):
+            pass
+
+        def _get_budget_warning(self, api_call_count):
+            return None
+
+        def _vprint(self, message, force=False):
+            pass
+
+        def _notify_memory_provider_of_write(self, function_args, function_result):
+            pass
+
+    rt = _DummyRuntime()
+    tcs = [
+        SimpleNamespace(id="c1", function=SimpleNamespace(name="slow", arguments="{}")),
+        SimpleNamespace(id="c2", function=SimpleNamespace(name="fast", arguments="{}")),
+    ]
+    msg = SimpleNamespace(tool_calls=tcs)
+    messages = []
+    execute_tool_calls_concurrent(
+        rt, msg, messages, "task1", 1,
+        build_tool_preview_fn=lambda n, a: n,
+        detect_tool_failure_fn=lambda n, r: (False, None),
+        get_cute_tool_message_fn=lambda n, a, d, result=None: n,
+        maybe_persist_tool_result_fn=lambda content, tool_name, tool_use_id, env: content,
+        enforce_turn_budget_fn=lambda msgs, env: None,
+        get_active_env_fn=lambda tid: None,
+    )
+    assert [m["tool_call_id"] for m in messages] == ["c1", "c2"]
+    assert [m["content"] for m in messages] == ["ok:c1", "ok:c2"]
+
+    # Sequential interrupt skips remaining calls
+    rt._interrupt_requested = True
+    seq_messages = []
+    execute_tool_calls_sequential(
+        rt, msg, seq_messages, "task1", 1,
+        build_tool_preview_fn=lambda n, a: n,
+        detect_tool_failure_fn=lambda n, r: (False, None),
+        get_cute_tool_message_fn=lambda n, a, d, result=None: n,
+        get_tool_emoji_fn=lambda n: "🔧",
+        handle_function_call_fn=lambda *a, **kw: "ok",
+        maybe_persist_tool_result_fn=lambda content, tool_name, tool_use_id, env: content,
+        enforce_turn_budget_fn=lambda msgs, env: None,
+        get_active_env_fn=lambda tid: None,
+    )
+    assert len(seq_messages) == 2
+    assert "cancelled" in seq_messages[0]["content"].lower()

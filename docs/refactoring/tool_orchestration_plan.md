@@ -1,10 +1,9 @@
-# Phase 10: Remaining Tool Execution Orchestration Plan (`agent/tool_executor.py`)
+# Phase 10 & 11C — Tool Orchestration Extraction Plan
 
-## Assessment & Decision: PARTIAL
-- **Extracted to `agent/tool_executor.py`:**
-  - `build_cancelled_tool_message(tool_call)` — shared cancellation message builder used by both sequential and concurrent execution.
-  - `parse_tool_call_arguments(raw_arguments)` — shared JSON argument parser/normalizer.
-- **Retained on `AIAgent` (`run_agent.py`):**
-  - `_execute_tool_calls_concurrent` and `_execute_tool_calls_sequential` remain on `AIAgent` because they directly mutate `self._turns_since_memory`, `self._iters_since_skill`, `self._checkpoint_mgr`, `self._interrupt_requested` (live reads), `self.tool_progress_callback`, `self._vprint`, and spinner/display state. Extracting them wholesale would require passing a generic context object or dozens of callbacks, which would be a thin wrapper without meaningful architectural separation.
-- **Deferred from Phase 9:**
-  - `_run_stream_attempt` and `_interruptible_api_call` remain deferred to P11/technical debt.
+## Completed in Phase 10
+- `build_cancelled_tool_message` and `parse_tool_call_arguments` extracted to `agent/tool_executor.py`.
+
+## Completed in Phase 11C
+- `ToolExecutionRuntime` Protocol defined in `agent/tool_executor.py` (25 attributes, 7 methods; non-runtime-checkable, per-call lifetime).
+- `execute_tool_calls_concurrent` (relocated from `AIAgent._execute_tool_calls_concurrent`, 217 lines) and `execute_tool_calls_sequential` (relocated from `AIAgent._execute_tool_calls_sequential`, 332 lines) extracted to `agent/tool_executor.py`.
+- `AIAgent._execute_tool_calls_concurrent` and `AIAgent._execute_tool_calls_sequential` retained as thin compatibility delegates injecting `time_mod`, `logger_obj`, `random_mod`, `kawaii_spinner_cls`, `build_tool_preview_fn`, `detect_tool_failure_fn`, `get_cute_tool_message_fn`, `get_tool_emoji_fn`, `handle_function_call_fn`, `maybe_persist_tool_result_fn`, `enforce_turn_budget_fn`, `get_active_env_fn`, and `max_tool_workers` at invocation time.
