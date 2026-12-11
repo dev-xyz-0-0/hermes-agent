@@ -160,6 +160,14 @@ class ContextCompressor:
         self.last_prompt_tokens_source = "unavailable"
         self.last_prompt_tokens_observed_at: float | None = None
 
+        # Request-local compression diagnostics (reset each compress() call).
+        self.effective_threshold_tokens: Optional[int] = None
+        self.compression_trigger_source: Optional[str] = None
+        self.pre_compression_tokens: Optional[int] = None
+        self.post_compression_tokens: Optional[int] = None
+        self.request_budget_valid: Optional[bool] = None
+        self.provider_preflight_cap: Optional[int] = None
+
         self.summary_model = summary_model_override or ""
 
         # Stores the previous compaction summary for iterative updates
@@ -968,6 +976,12 @@ Write only the summary body. Do not include any preamble or prefix."""
 
         display_tokens = current_tokens if current_tokens else self.last_prompt_tokens or estimate_messages_tokens_rough(messages)
 
+        # Track request-local compression diagnostics for observability.
+        self.effective_threshold_tokens = effective_threshold
+        self.pre_compression_tokens = display_tokens
+        self.post_compression_tokens = None
+        self.request_budget_valid = None
+
         # If below the effective compression threshold, preserve the transcript unchanged.
         if display_tokens < effective_threshold:
             self._owned_update(
@@ -1012,9 +1026,11 @@ Write only the summary body. Do not include any preamble or prefix."""
 
         if not self.quiet_mode:
             logger.info(
-                "Context compression triggered (%d tokens >= %d threshold)",
+                "Context compression triggered (%d tokens >= %d effective threshold; configured=%d trigger=%s)",
                 display_tokens,
+                effective_threshold,
                 self.threshold_tokens,
+                self.compression_trigger_source or "unknown",
             )
             logger.info(
                 "Model context limit: %d tokens (%.0f%% = %d)",
@@ -1319,6 +1335,8 @@ Write only the summary body. Do not include any preamble or prefix."""
         self._control_clear(attempt_control, active_fence, attempt)
 
         compressed = self._sanitize_tool_pairs(compressed)
+
+        self.post_compression_tokens = estimate_messages_tokens_rough(compressed)
 
         if not self.quiet_mode:
             new_estimate = estimate_messages_tokens_rough(compressed)

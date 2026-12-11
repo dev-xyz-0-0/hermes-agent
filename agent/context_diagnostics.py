@@ -7,10 +7,7 @@ from typing import Any, Literal, Optional, Sequence
 
 from agent.model_metadata import estimate_request_tokens_rough
 
-
-MeasurementProvenance = Literal[
-    "provider_usage", "anchored_estimate", "local_estimate", "unavailable"
-]
+MeasurementProvenance = Literal["provider_usage", "anchored_estimate", "local_estimate", "unavailable"]
 
 
 @dataclass(frozen=True)
@@ -38,6 +35,13 @@ class ContextSnapshot:
     context_window_tokens: Optional[int]
     threshold_tokens: Optional[int]
     threshold_percent: Optional[float]
+    effective_threshold_tokens: Optional[int]
+    provider_preflight_cap: Optional[int]
+    compression_trigger_source: Optional[str]
+    pre_compression_tokens: Optional[int]
+    post_compression_tokens: Optional[int]
+    request_budget_valid: Optional[bool]
+    last_compaction_outcome: str
     measurement: ContextMeasurement
     pressure: ContextPressure
     compression_count: int
@@ -88,6 +92,15 @@ def snapshot_agent_context(
     threshold_percent = _positive_float(getattr(compressor, "threshold_percent", None))
     compression_count = max(0, _int_or_zero(getattr(compressor, "compression_count", 0)))
 
+    # Request-local compression diagnostics (reset each compress() call; unavailable if not observed).
+    effective_threshold = getattr(compressor, "effective_threshold_tokens", None)
+    provider_preflight_cap = getattr(compressor, "provider_preflight_cap", None)
+    compression_trigger_source = getattr(compressor, "compression_trigger_source", None)
+    pre_compression_tokens = getattr(compressor, "pre_compression_tokens", None)
+    post_compression_tokens = getattr(compressor, "post_compression_tokens", None)
+    request_budget_valid = getattr(compressor, "request_budget_valid", None)
+    last_compaction_outcome = str(getattr(compressor, "last_compaction_outcome", "unavailable") or "unavailable")
+
     used = _positive_int(getattr(compressor, "last_prompt_tokens", None))
     source = getattr(compressor, "last_prompt_tokens_source", "unavailable")
     observed_at = getattr(compressor, "last_prompt_tokens_observed_at", None)
@@ -96,12 +109,15 @@ def snapshot_agent_context(
     anchored = None
     if messages is not None:
         from agent.usage_anchor import anchored_context_tokens, model_identity
+
         for candidate in (
             getattr(agent, "_turn_base_usage_anchor", None),
             getattr(agent, "_usage_anchor", None),
         ):
             anchored = anchored_context_tokens(
-                list(messages), candidate, session_id=session_key,
+                list(messages),
+                candidate,
+                session_id=session_key,
                 model_key=model_identity(agent),
             )
             if anchored is not None:
@@ -110,9 +126,7 @@ def snapshot_agent_context(
     if anchored is not None:
         used, has_estimated_delta, observed_at = anchored
         provenance = "anchored_estimate" if has_estimated_delta else "provider_usage"
-        limitations.append(
-            "Provider usage is bound to a validated transcript prefix; only appended messages are estimated."
-        )
+        limitations.append("Provider usage is bound to a validated transcript prefix; only appended messages are estimated.")
     elif used is not None and source in ("provider_usage", "local_estimate"):
         provenance: MeasurementProvenance = source
         if source == "provider_usage":
@@ -148,6 +162,13 @@ def snapshot_agent_context(
         context_window_tokens=window,
         threshold_tokens=threshold,
         threshold_percent=threshold_percent,
+        effective_threshold_tokens=effective_threshold,
+        provider_preflight_cap=provider_preflight_cap,
+        compression_trigger_source=compression_trigger_source,
+        pre_compression_tokens=pre_compression_tokens,
+        post_compression_tokens=post_compression_tokens,
+        request_budget_valid=request_budget_valid,
+        last_compaction_outcome=last_compaction_outcome,
         measurement=measurement,
         pressure=calculate_context_pressure(used, window, threshold),
         compression_count=compression_count,
@@ -171,21 +192,27 @@ def render_context_diagnosis(
 
     anchor_status = "UNKNOWN — no usage anchor is available"
     if messages is not None:
-        from agent.usage_anchor import validate_usage_anchor, model_identity
+        from agent.usage_anchor import model_identity, validate_usage_anchor
+
         candidates = (
             getattr(agent, "_turn_base_usage_anchor", None),
             getattr(agent, "_usage_anchor", None),
         )
         present = [candidate for candidate in candidates if isinstance(candidate, dict)]
         if present:
-            valid = any(validate_usage_anchor(
-                candidate, list(messages), session_id=session_id,
-                model_key=model_identity(agent),
-            ) for candidate in present)
+            valid = any(
+                validate_usage_anchor(
+                    candidate,
+                    list(messages),
+                    session_id=session_id,
+                    model_key=model_identity(agent),
+                )
+                for candidate in present
+            )
             anchor_status = (
                 "PASS — anchor belongs to this session and transcript prefix"
-                if valid else
-                "FAIL — anchor is stale or belongs to another session/model"
+                if valid
+                else "FAIL — anchor is stale or belongs to another session/model"
             )
 
     warning_status = "UNKNOWN — no warning metadata is available"
@@ -204,6 +231,7 @@ def render_context_diagnosis(
     compressor = getattr(agent, "context_compressor", None)
     cooldown_until = float(getattr(compressor, "_summary_failure_cooldown_until", 0.0) or 0.0)
     import time
+
     cooldown_remaining = max(0, int(cooldown_until - time.monotonic()))
     summary_failure = str(getattr(compressor, "last_summary_failure", "") or "none")
     compaction_outcome = str(getattr(compressor, "last_compaction_outcome", "") or "unavailable")
@@ -230,6 +258,20 @@ def render_context_diagnosis(
         f"Active turn: {'yes' if turn_active else 'no'}",
         f"Measurement: {snapshot.measurement.provenance} ({freshness})",
         f"Compaction threshold: {threshold:,}" if threshold else "Compaction threshold: unavailable",
+        f"Effective threshold: {snapshot.effective_threshold_tokens:,}"
+        if snapshot.effective_threshold_tokens
+        else "Effective threshold: unavailable",
+        f"Provider preflight cap: {snapshot.provider_preflight_cap:,}"
+        if snapshot.provider_preflight_cap
+        else "Provider preflight cap: unavailable",
+        f"Compression trigger: {snapshot.compression_trigger_source or 'unavailable'}",
+        f"Pre-compression tokens: {snapshot.pre_compression_tokens:,}"
+        if snapshot.pre_compression_tokens
+        else "Pre-compression tokens: unavailable",
+        f"Post-compression tokens: {snapshot.post_compression_tokens:,}"
+        if snapshot.post_compression_tokens
+        else "Post-compression tokens: unavailable",
+        f"Request budget valid: {'yes' if snapshot.request_budget_valid is True else 'no' if snapshot.request_budget_valid is False else 'unavailable'}",
         f"Reset state: {reset_state or 'unknown'}",
         f"Anchor check: {anchor_status}",
         f"Warning owner: …{warning_owner}",
@@ -240,7 +282,8 @@ def render_context_diagnosis(
         f"Primary attempt: {getattr(compressor, 'primary_attempt_status', 'unavailable')}",
         f"Stall detection: {getattr(compressor, 'stall_detection_outcome', 'unavailable')}",
         f"Fallback attempted: {'yes' if getattr(compressor, 'fallback_attempted', False) else 'no'}",
-        "Fallback route: " + (
+        "Fallback route: "
+        + (
             f"{getattr(compressor, 'fallback_provider', '')}/{getattr(compressor, 'fallback_model', '')}"
             if getattr(compressor, "fallback_provider", None) and getattr(compressor, "fallback_model", None)
             else "unavailable"
@@ -252,10 +295,13 @@ def render_context_diagnosis(
         f"Last fallback outcome: {getattr(compressor, 'last_fallback_outcome', 'unavailable')}",
         f"Transcript: {getattr(compressor, 'transcript_outcome', 'unavailable')}",
         f"Holographic recall: {memory_summary}",
-        "Summary completion metadata: " + (
-            "available" if completion_metadata is True else
-            "unavailable; truncation cannot be inferred" if completion_metadata is False else
-            "not observed"
+        "Summary completion metadata: "
+        + (
+            "available"
+            if completion_metadata is True
+            else "unavailable; truncation cannot be inferred"
+            if completion_metadata is False
+            else "not observed"
         ),
     ]
     return "\n".join(lines)[:max_chars]

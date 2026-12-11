@@ -5162,6 +5162,9 @@ class AIAgent:
                             ):
                                 break
                             continuation = tail
+                    # Record compression trigger source and provider preflight cap for diagnostics.
+                    compressor.compression_trigger_source = "grok_preflight"
+                    compressor.provider_preflight_cap = cap
                     new_messages, new_prompt = self._compress_context(
                         messages,
                         system_message,
@@ -5178,6 +5181,15 @@ class AIAgent:
                     conversation_history = None
                     api_call_count -= 1
                     self.iteration_budget.refund()
+                    # Re-estimate the full rebuilt request (system prompt + compressed messages + tool schemas)
+                    # so diagnostics record whether the post-compression request fits within the provider cap.
+                    _post_tokens = estimate_request_tokens_rough(
+                        messages,
+                        system_prompt=active_system_prompt or "",
+                        tools=self.tools,
+                    )
+                    compressor.post_compression_tokens = _post_tokens
+                    compressor.request_budget_valid = _post_tokens < cap
                     continue
             context_preflight_compacted = False
 
