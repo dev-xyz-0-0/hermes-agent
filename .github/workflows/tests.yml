@@ -32,16 +32,19 @@ jobs:
       - name: Install Python 3.11
         run: uv python install 3.11
 
-      # ✅ Cache uv + virtual environment
-      - name: Cache uv + venv
+      # ✅ Cache uv (wheel cache only — never cache .venv, which can restore a
+      #    stale non-editable run_agent.py copy that shadows the source tree and
+      #    breaks module-identity assertions such as `AIAgent is run_agent.AIAgent`)
+      - name: Cache uv
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cache/uv
-            .venv
+          path: ~/.cache/uv
           key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
           restore-keys: |
             uv-${{ runner.os }}-
+
+      - name: Start from a clean virtual environment
+        run: rm -rf .venv
 
       - name: Sync dependencies (uv-native)
         run: uv sync --all-extras --dev
