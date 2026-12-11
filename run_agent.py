@@ -6106,7 +6106,7 @@ class AIAgent:
                         self.session_id or "none",
                         self.platform or "agent",
                         self._client_log_context(),
-                        _error_summary,
+                        str(api_error),
                     )
 
                     _provider = getattr(self, "provider", "unknown")

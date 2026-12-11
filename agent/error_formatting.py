@@ -23,9 +23,8 @@ def summarize_api_error(error: Exception) -> str:
     """Extract a human-readable one-liner from an API error.
 
     Handles Cloudflare HTML error pages (502, 503, etc.) by pulling the
-    <title> tag instead of dumping raw HTML. Falls back to a truncated
-    str(error) for everything else.
-    """
+    <title> tag instead of dumping raw HTML. Falls back to str(error)
+    for everything else."""
     raw = str(error)
 
     # Cloudflare / proxy HTML pages: grab the <title> for a clean summary
@@ -51,12 +50,12 @@ def summarize_api_error(error: Exception) -> str:
         if msg:
             status_code = getattr(error, "status_code", None)
             prefix = f"HTTP {status_code}: " if status_code else ""
-            return f"{prefix}{msg[:300]}"
+            return f"{prefix}{msg}"
 
-    # Fallback: truncate the raw string but give more room than 200 chars
+    # Fallback: return the full raw string
     status_code = getattr(error, "status_code", None)
     prefix = f"HTTP {status_code}: " if status_code else ""
-    return f"{prefix}{raw[:500]}"
+    return f"{prefix}{raw}"
 
 
 def mask_api_key_for_logs(key: Optional[str]) -> Optional[str]:
@@ -69,7 +68,7 @@ def mask_api_key_for_logs(key: Optional[str]) -> Optional[str]:
 
 
 def clean_error_message(error_msg: str) -> str:
-    """Clean up error messages for user display, removing HTML, redacting keys, and truncating."""
+    """Clean up error messages for user display, removing HTML and redacting keys."""
     if not error_msg:
         return "Unknown error"
 
@@ -94,10 +93,6 @@ def clean_error_message(error_msg: str) -> str:
 
     # Redact API keys / tokens in query parameters
     cleaned = re.sub(r"[?&](api_key|token|access_token|secret)=[A-Za-z0-9._-]+", r" =***REDACTED", cleaned, flags=re.IGNORECASE)
-
-    # Truncate if too long
-    if len(cleaned) > 150:
-        cleaned = cleaned[:150] + "..."
 
     return cleaned
 
