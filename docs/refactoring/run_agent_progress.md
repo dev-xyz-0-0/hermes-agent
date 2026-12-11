@@ -158,3 +158,11 @@ Phase 1 (Codex Responses API Adapter Extraction) is **COMPLETE**. Ready for **Ph
 - **Deferred technical debt:** `_run_stream_attempt` and `_interruptible_api_call` (from Phase 9) remain on `AIAgent` for P11.
 - **Tests:** `tests/run_agent/` -> `837 passed, 6 skipped` (including 1 new characterization test in `tests/run_agent/test_tool_executor_characterization.py`).
 - **Checks:** `ruff check`, `git diff --check`, `codegraph sync`, and fresh-process import checks in both orders all passed.
+
+## Phase 11A–11B — Stateful Runtime Interfaces and Deferred Streaming Extraction (COMPLETE)
+- **Target modules:** `agent/streaming.py`, `docs/refactoring/runtime_interfaces_plan.md`, `docs/refactoring/streaming_plan.md`.
+- **Extracted:** `StreamingRuntime` Protocol, `run_stream_attempt` (full `_run_stream_attempt` implementation).
+- **Retained on AIAgent:** `_interruptible_api_call` (58 lines) due to `inspect.getsource(AIAgent._interruptible_api_call)` assertions in `TestAnthropicInterruptHandler`.
+- **`run_agent.py` line count:** `8,274` lines (down from `8,825`, original `10,652`).
+- **Validation:** `tests/run_agent/` (`837 passed, 6 skipped`), `ruff check agent/streaming.py` (0 errors), fresh-process imports in both orders, `git diff --check`, `codegraph sync`.
+- **Next Recommended Phase:** Phase 11C–11D (deferred tool orchestration extraction) or Phase 12 (final integration).
