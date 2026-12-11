@@ -174,3 +174,11 @@ Phase 1 (Codex Responses API Adapter Extraction) is **COMPLETE**. Ready for **Ph
 - **`run_agent.py` line count:** `7,772` lines (down from `8,274`, original `10,652`).
 - **Added tests:** `test_tool_execution_runtime_sequential_and_concurrent_doubles` in `tests/run_agent/test_tool_executor_characterization.py`; `test_streaming_runtime_direct_component_invocation` in `tests/run_agent/test_streaming_characterization.py`.
 - **Next Recommended Phase:** Phase 11D (conversation lifecycle decomposition) or Phase 12 (final integration).
+
+## Phase 11D-A — Conversation Lifecycle Characterization, Initialization and Finalization (COMPLETE)
+- **Target module:** `agent/conversation_runtime.py` (251 lines), `docs/refactoring/conversation_runtime_plan.md`.
+- **Extracted:** `ConversationInitRuntime` Protocol, `ConversationFinalizeRuntime` Protocol, `initialize_conversation_turn`, `finalize_conversation_turn`.
+- **Retained in `run_conversation()`:** Main execution, retry, and checkpoint recovery loop.
+- **`run_agent.py` line count:** `7,591` lines (down from `7,772`, original `10,652`).
+- **Added tests:** `tests/run_agent/test_conversation_runtime_characterization.py` (2 tests).
+- **Next Recommended Phase:** Phase 11D-B/C or Phase 12 (final integration).
