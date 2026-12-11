@@ -11,5 +11,5 @@ Provides subcommands for:
 - hermes cron          - Manage cron jobs
 """
 
-__version__ = "0.10.12"
-__release_date__ = "2026.12.11"
+__version__ = "0.11.0"
+__release_date__ = "2026.12.11.2"
