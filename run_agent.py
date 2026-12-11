@@ -166,55 +166,14 @@ def _install_safe_stdio() -> None:
             setattr(sys, stream_name, _SafeWriter(stream))
 
 
-class IterationBudget:
-    """Thread-safe iteration counter for an agent.
-
-    Each agent (parent or subagent) gets its own ``IterationBudget``.
-    The parent's budget is capped at ``max_iterations`` (default 90).
-    Each subagent gets an independent budget capped at
-    ``delegation.max_iterations`` (default 50) — this means total
-    iterations across parent + subagents can exceed the parent's cap.
-    Users control the per-subagent limit via ``delegation.max_iterations``
-    in config.yaml.
-
-    ``execute_code`` (programmatic tool calling) iterations are refunded via
-    :meth:`refund` so they don't eat into the budget.
-    """
-
-    def __init__(self, max_total: int):
-        self.max_total = max_total
-        self._used = 0
-        self._lock = threading.Lock()
-
-    def consume(self) -> bool:
-        """Try to consume one iteration.  Returns True if allowed."""
-        with self._lock:
-            if self._used >= self.max_total:
-                return False
-            self._used += 1
-            return True
-
-    def refund(self) -> None:
-        """Give back one iteration (e.g. for execute_code turns)."""
-        with self._lock:
-            if self._used > 0:
-                self._used -= 1
-
-    @property
-    def used(self) -> int:
-        return self._used
-
-    @property
-    def remaining(self) -> int:
-        with self._lock:
-            return max(0, self.max_total - self._used)
-
-
-class _CompressionFence:
-    def __init__(self, session_id: str, generation: int):
-        self.session_id = session_id
-        self.generation = generation
-        self.active = True
+from agent.execution_state import (
+    IterationBudget,
+    _CompressionFence,
+    _RecoveryCheckpoint,
+    build_conversation_result,
+    build_recovery_checkpoint,
+    compute_completion_status,
+)
 
 
 class _CompressionControl:
@@ -446,26 +405,7 @@ class ModelStreamTimeout(TimeoutError):
         self.partial = partial
 
 
-@dataclass
-class _RecoveryCheckpoint:
-    """Immutable snapshot of conversation state before a recovery retry.
-
-    Captured once before the first recovery attempt after a stream timeout.
-    Used to validate that recovery is still operating on the same session
-    and turn, to share a bounded recovery budget across retries and fallback,
-    and to prevent replay of completed tool operations.
-    """
-    session_id: str
-    turn: int
-    messages: list
-    conversation_history: list | None
-    original_failure: str | None
-    recovery_failure: str | None
-    recovery_attempt: int
-    recovery_deadline: float
-    todo_state: str | None
-    completed_tool_ids: frozenset
-    persisted: bool = False
+# _RecoveryCheckpoint imported from agent.execution_state
 
 
 class AIAgent:
@@ -7118,23 +7058,16 @@ class AIAgent:
                         # tool operations.
                         recovery_attempts += 1
                         self._recovery_attempts = recovery_attempts
-                        _completed_tool_ids = frozenset(
-                            item.get("tool_call_id")
-                            for item in messages
-                            if item.get("role") == "tool" and item.get("tool_call_id")
-                        )
-                        recovery_checkpoint = _RecoveryCheckpoint(
+                        recovery_checkpoint = build_recovery_checkpoint(
                             session_id=self.session_id or "",
                             turn=self._user_turn_count,
-                            messages=copy.deepcopy(messages),
-                            conversation_history=copy.deepcopy(conversation_history) if conversation_history else None,
+                            messages=messages,
+                            conversation_history=conversation_history,
                             original_failure="model_timeout",
                             recovery_failure=None,
                             recovery_attempt=recovery_attempts,
                             recovery_deadline=stream_recovery_deadline,
                             todo_state=self._todo_store.format_for_injection() if hasattr(self, '_todo_store') else None,
-                            completed_tool_ids=_completed_tool_ids,
-                            persisted=False,
                         )
                         self._recovery_checkpoint = recovery_checkpoint
 
@@ -8741,7 +8674,9 @@ class AIAgent:
             final_response = self._handle_max_iterations(messages, api_call_count)
         
         # Determine if conversation completed successfully
-        completed = final_response is not None and api_call_count < self.max_iterations and terminal_error is None
+        completed = compute_completion_status(
+            final_response, api_call_count, self.max_iterations, terminal_error
+        )
 
         # Save trajectory if enabled
         self._save_trajectory(messages, user_message, completed)
@@ -8783,41 +8718,35 @@ class AIAgent:
                 break
 
         # Build result with interrupt info if applicable
-        result = {
-            "final_response": final_response,
-            "last_reasoning": last_reasoning,
-            "messages": messages,
-            "api_calls": api_call_count,
-            "completed": completed,
-            "partial": False,  # True only when stopped due to invalid tool calls
-            "interrupted": interrupted,
-            "response_previewed": getattr(self, "_response_was_previewed", False),
-            "model": self.model,
-            "provider": self.provider,
-            "base_url": self.base_url,
-            "input_tokens": self.session_input_tokens,
-            "output_tokens": self.session_output_tokens,
-            "cache_read_tokens": self.session_cache_read_tokens,
-            "cache_write_tokens": self.session_cache_write_tokens,
-            "reasoning_tokens": self.session_reasoning_tokens,
-            "prompt_tokens": self.session_prompt_tokens,
-            "completion_tokens": self.session_completion_tokens,
-            "total_tokens": self.session_total_tokens,
-            "last_prompt_tokens": getattr(self.context_compressor, "last_prompt_tokens", 0) or 0,
-            "estimated_cost_usd": self.session_estimated_cost_usd,
-            "cost_status": self.session_cost_status,
-            "cost_source": self.session_cost_source,
-        }
-        if terminal_error:
-            result["terminal_error"] = terminal_error
-        if original_failure:
-            result["original_failure"] = original_failure
-        if recovery_failure:
-            result["recovery_failure"] = recovery_failure
-        if recovery_checkpoint is not None:
-            result["recovery_checkpoint"] = True
-            result["recovery_attempts"] = recovery_attempts
-            result["checkpoint_persisted"] = recovery_checkpoint.persisted
+        result = build_conversation_result(
+            final_response=final_response,
+            last_reasoning=last_reasoning,
+            messages=messages,
+            api_call_count=api_call_count,
+            completed=completed,
+            interrupted=interrupted,
+            response_previewed=getattr(self, "_response_was_previewed", False),
+            model=self.model,
+            provider=self.provider,
+            base_url=self.base_url,
+            session_input_tokens=self.session_input_tokens,
+            session_output_tokens=self.session_output_tokens,
+            session_cache_read_tokens=self.session_cache_read_tokens,
+            session_cache_write_tokens=self.session_cache_write_tokens,
+            session_reasoning_tokens=self.session_reasoning_tokens,
+            session_prompt_tokens=self.session_prompt_tokens,
+            session_completion_tokens=self.session_completion_tokens,
+            session_total_tokens=self.session_total_tokens,
+            last_prompt_tokens=getattr(self.context_compressor, "last_prompt_tokens", 0) or 0,
+            session_estimated_cost_usd=self.session_estimated_cost_usd,
+            session_cost_status=self.session_cost_status,
+            session_cost_source=self.session_cost_source,
+            terminal_error=terminal_error,
+            original_failure=original_failure,
+            recovery_failure=recovery_failure,
+            recovery_checkpoint=recovery_checkpoint,
+            recovery_attempts=recovery_attempts,
+        )
         self._response_was_previewed = False
         
         # Include interrupt message if one triggered the interrupt

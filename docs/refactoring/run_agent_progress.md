@@ -113,3 +113,10 @@
 ## Next Recommended Phase
 
 Phase 1 (Codex Responses API Adapter Extraction) is **COMPLETE**. Ready for **Phase 2** when scheduled.
+
+## Phase 6 — Execution State and Recovery Helpers Extraction (COMPLETE)
+- **Target module:** `agent/execution_state.py` (`204` lines)
+- **run_agent.py:** `9,118` -> `9,047` lines
+- **Extracted symbols:** `IterationBudget`, `_CompressionFence`, `_RecoveryCheckpoint`, `compute_completion_status`, `build_conversation_result`, `collect_completed_tool_ids`, `build_recovery_checkpoint`
+- **Tests:** `tests/run_agent/` -> `826 passed, 6 skipped` (including 8 new characterization tests in `tests/run_agent/test_execution_state_characterization.py` and all 14 `TestCheckpointRecovery` tests).
+- **Checks:** `ruff check`, `git diff --check`, `codegraph sync`, and fresh-process import checks in both orders all passed.
