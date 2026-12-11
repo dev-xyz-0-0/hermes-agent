@@ -5706,8 +5706,10 @@ class AIAgent:
                         # tool operations.
                         recovery_attempts += 1
                         self._recovery_attempts = recovery_attempts
-                        recovery_checkpoint = build_recovery_checkpoint(
-                            session_id=self.session_id or "",
+                        from agent.recovery_runtime import capture_recovery_checkpoint
+
+                        recovery_checkpoint = capture_recovery_checkpoint(
+                            session_id=self.session_id,
                             turn=self._user_turn_count,
                             messages=messages,
                             conversation_history=conversation_history,
@@ -5715,7 +5717,7 @@ class AIAgent:
                             recovery_failure=None,
                             recovery_attempt=recovery_attempts,
                             recovery_deadline=stream_recovery_deadline,
-                            todo_state=self._todo_store.format_for_injection() if hasattr(self, '_todo_store') else None,
+                            todo_store=getattr(self, "_todo_store", None),
                         )
                         self._recovery_checkpoint = recovery_checkpoint
 
@@ -5902,14 +5904,14 @@ class AIAgent:
                         # ── Validate recovery checkpoint before fallback/termination ──
                         # Ensures we are still operating on the same session/turn,
                         # within the recovery budget, and before the deadline.
-                        _checkpoint_valid = False
-                        if recovery_checkpoint is not None:
-                            _checkpoint_valid = (
-                                recovery_checkpoint.session_id == (self.session_id or "")
-                                and recovery_checkpoint.turn == self._user_turn_count
-                                and recovery_checkpoint.recovery_attempt <= 3
-                                and time.monotonic() < recovery_checkpoint.recovery_deadline
-                            )
+                        from agent.recovery_runtime import is_recovery_checkpoint_valid
+
+                        _checkpoint_valid = is_recovery_checkpoint_valid(
+                            recovery_checkpoint,
+                            session_id=self.session_id,
+                            user_turn_count=self._user_turn_count,
+                            time_mod=time,
+                        )
 
                         if not _checkpoint_valid:
                             # Checkpoint invalid or missing — terminate safely

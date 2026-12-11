@@ -190,3 +190,11 @@ Phase 1 (Codex Responses API Adapter Extraction) is **COMPLETE**. Ready for **Ph
 - **`run_agent.py` line count:** `7,523` lines (down from `7,592`, original `10,652`).
 - **Added tests:** `test_coordinate_post_tool_execution_refunds_execute_code_and_saves_log` in `tests/run_agent/test_conversation_runtime_characterization.py`.
 - **Next Recommended Phase:** Phase 11D-C (model execution, retry, fallback, and checkpoint recovery decomposition) or Phase 12 (final integration).
+
+## Phase 11D-C — Model Execution, Checkpoint Recovery and Remaining Conversation Lifecycle Decomposition (COMPLETE)
+- **Target module:** `agent/recovery_runtime.py` (57 lines), `docs/refactoring/recovery_runtime_plan.md`.
+- **Extracted:** `is_recovery_checkpoint_valid`, `capture_recovery_checkpoint`.
+- **Retained in `run_conversation()`:** Main model execution, retry, fallback, and checkpoint recovery loop (keeps `break`/`continue`/`return` edges, `original_failure`/`recovery_failure`/`terminal_error` transitions, and `try/finally` boundaries directly auditable).
+- **`run_agent.py` line count:** `7,521` lines (down from `7,523`, original `10,652`).
+- **Added tests:** `tests/run_agent/test_recovery_runtime_characterization.py`.
+- **Next Recommended Phase:** Phase 12 (final integration and optimization).
