@@ -4950,15 +4950,13 @@ class AIAgent:
         tool_calls = assistant_message.tool_calls
         num_tools = len(tool_calls)
 
+        from agent.tool_executor import build_cancelled_tool_message, parse_tool_call_arguments
+
         # ── Pre-flight: interrupt check ──────────────────────────────────
         if self._interrupt_requested:
             print(f"{self.log_prefix}⚡ Interrupt: skipping {num_tools} tool call(s)")
             for tc in tool_calls:
-                messages.append({
-                    "role": "tool",
-                    "content": f"[Tool execution cancelled — {tc.function.name} was skipped due to user interrupt]",
-                    "tool_call_id": tc.id,
-                })
+                messages.append(build_cancelled_tool_message(tc))
             return
 
         # ── Parse args + pre-execution bookkeeping ───────────────────────
@@ -4972,12 +4970,7 @@ class AIAgent:
             elif function_name == "skill_manage":
                 self._iters_since_skill = 0
 
-            try:
-                function_args = json.loads(tool_call.function.arguments)
-            except json.JSONDecodeError:
-                function_args = {}
-            if not isinstance(function_args, dict):
-                function_args = {}
+            function_args = parse_tool_call_arguments(tool_call.function.arguments)
 
             # Checkpoint for file-mutating tools
             if function_name in ("write_file", "patch") and self._checkpoint_mgr.enabled:
@@ -5172,17 +5165,13 @@ class AIAgent:
             # If the user sent "stop" during a previous tool's execution,
             # do NOT start any more tools -- skip them all immediately.
             if self._interrupt_requested:
+                from agent.tool_executor import build_cancelled_tool_message
+
                 remaining_calls = assistant_message.tool_calls[i-1:]
                 if remaining_calls:
                     self._vprint(f"{self.log_prefix}⚡ Interrupt: skipping {len(remaining_calls)} tool call(s)", force=True)
                 for skipped_tc in remaining_calls:
-                    skipped_name = skipped_tc.function.name
-                    skip_msg = {
-                        "role": "tool",
-                        "content": f"[Tool execution cancelled — {skipped_name} was skipped due to user interrupt]",
-                        "tool_call_id": skipped_tc.id,
-                    }
-                    messages.append(skip_msg)
+                    messages.append(build_cancelled_tool_message(skipped_tc))
                 break
 
             function_name = tool_call.function.name

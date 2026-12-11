@@ -149,3 +149,12 @@ Phase 1 (Codex Responses API Adapter Extraction) is **COMPLETE**. Ready for **Ph
 - **Retained on `AIAgent`:** `_run_stream_attempt` and `_interruptible_api_call` (own live worker threads, `threading.Event`s, shared closure dicts, and live `self._interrupt_requested` reads).
 - **Tests:** `tests/run_agent/` -> `836 passed, 6 skipped` (including 3 new characterization tests in `tests/run_agent/test_streaming_characterization.py`).
 - **Checks:** `ruff check`, `git diff --check`, `codegraph sync`, and fresh-process import checks in both orders all passed.
+
+## Phase 10 — Remaining Tool Execution Orchestration Extraction (PARTIAL)
+- **Target module:** `agent/tool_executor.py` (`279` -> `300` lines)
+- **run_agent.py:** `8,836` -> `8,825` lines
+- **Extracted symbols:** `build_cancelled_tool_message`, `parse_tool_call_arguments`
+- **Retained on `AIAgent`:** `_execute_tool_calls_sequential` and `_execute_tool_calls_concurrent` (own `self._turns_since_memory`, `self._iters_since_skill`, `self._checkpoint_mgr`, `self._interrupt_requested`, `self.tool_progress_callback`, `self._vprint`, and spinner/display state).
+- **Deferred technical debt:** `_run_stream_attempt` and `_interruptible_api_call` (from Phase 9) remain on `AIAgent` for P11.
+- **Tests:** `tests/run_agent/` -> `837 passed, 6 skipped` (including 1 new characterization test in `tests/run_agent/test_tool_executor_characterization.py`).
+- **Checks:** `ruff check`, `git diff --check`, `codegraph sync`, and fresh-process import checks in both orders all passed.

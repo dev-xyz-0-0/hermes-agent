@@ -277,3 +277,24 @@ def execute_tool_calls(
         )
     finally:
         set_executing_fn(False)
+
+
+def build_cancelled_tool_message(tool_call: Any) -> dict:
+    """Build the standard tool-result message for an interrupted tool call."""
+    return {
+        "role": "tool",
+        "content": (
+            f"[Tool execution cancelled — {tool_call.function.name} "
+            "was skipped due to user interrupt]"
+        ),
+        "tool_call_id": tool_call.id,
+    }
+
+
+def parse_tool_call_arguments(raw_arguments: Any) -> dict:
+    """Parse tool-call JSON arguments, returning {} on malformed or non-dict input."""
+    try:
+        parsed = json.loads(raw_arguments)
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}

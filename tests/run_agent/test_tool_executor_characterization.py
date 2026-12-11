@@ -198,3 +198,19 @@ class TestBatchExecutionCharacterization:
 
         assert routes == [("seq", True), ("conc", True)]
         assert agent._executing_tools is False
+
+
+def test_build_cancelled_tool_message_and_parse_args():
+    from types import SimpleNamespace
+    from agent.tool_executor import build_cancelled_tool_message, parse_tool_call_arguments
+
+    tc = SimpleNamespace(id="tc-99", function=SimpleNamespace(name="terminal"))
+    msg = build_cancelled_tool_message(tc)
+    assert msg == {
+        "role": "tool",
+        "content": "[Tool execution cancelled — terminal was skipped due to user interrupt]",
+        "tool_call_id": "tc-99",
+    }
+    assert parse_tool_call_arguments('{"a": 1}') == {"a": 1}
+    assert parse_tool_call_arguments("not-json") == {}
+    assert parse_tool_call_arguments("[1, 2]") == {}
