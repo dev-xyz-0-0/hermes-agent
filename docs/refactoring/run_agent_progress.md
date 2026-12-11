@@ -120,3 +120,17 @@ Phase 1 (Codex Responses API Adapter Extraction) is **COMPLETE**. Ready for **Ph
 - **Extracted symbols:** `IterationBudget`, `_CompressionFence`, `_RecoveryCheckpoint`, `compute_completion_status`, `build_conversation_result`, `collect_completed_tool_ids`, `build_recovery_checkpoint`
 - **Tests:** `tests/run_agent/` -> `826 passed, 6 skipped` (including 8 new characterization tests in `tests/run_agent/test_execution_state_characterization.py` and all 14 `TestCheckpointRecovery` tests).
 - **Checks:** `ruff check`, `git diff --check`, `codegraph sync`, and fresh-process import checks in both orders all passed.
+
+## Phase 7 — Provider Client Lifecycle Management Extraction (COMPLETE)
+- **Target module:** `agent/client_lifecycle.py` (`218` lines)
+- **run_agent.py:** `9,047` -> `8,943` lines
+- **Extracted symbols:** `replace_primary_openai_client`, `ensure_primary_openai_client`, `cleanup_dead_connections`, `try_refresh_codex_client_credentials`, `try_refresh_nous_client_credentials`
+- **Tests:** `tests/run_agent/` -> `830 passed, 6 skipped` (including 4 new characterization tests in `tests/run_agent/test_client_lifecycle_characterization.py`).
+- **Checks:** `ruff check`, `git diff --check`, `codegraph sync`, and fresh-process import checks in both orders all passed.
+
+## Next Recommended Phase
+- **P8:** Provider fallback runtime
+- **P9:** Streaming and interruptible API execution
+- **P10:** Remaining tool execution orchestration
+- **P11:** Conversation lifecycle decomposition
+- **P12:** Final integration and optimization

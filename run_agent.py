@@ -2882,107 +2882,39 @@ class AIAgent:
             )
 
     def _replace_primary_openai_client(self, *, reason: str) -> bool:
-        with self._openai_client_lock():
-            old_client = getattr(self, "client", None)
-            try:
-                new_client = self._create_openai_client(self._client_kwargs, reason=reason, shared=True)
-            except Exception as exc:
-                logger.warning(
-                    "Failed to rebuild shared OpenAI client (%s) %s error=%s",
-                    reason,
-                    self._client_log_context(),
-                    exc,
-                )
-                return False
-            self.client = new_client
-        self._close_openai_client(old_client, reason=f"replace:{reason}", shared=True)
-        return True
+        from agent.client_lifecycle import replace_primary_openai_client
+
+        return replace_primary_openai_client(
+            reason=reason,
+            lock=self._openai_client_lock(),
+            get_client_fn=lambda: getattr(self, "client", None),
+            set_client_fn=lambda c: setattr(self, "client", c),
+            create_client_fn=self._create_openai_client,
+            close_client_fn=self._close_openai_client,
+            client_kwargs=self._client_kwargs,
+            log_context_fn=self._client_log_context,
+        )
 
     def _ensure_primary_openai_client(self, *, reason: str) -> Any:
-        with self._openai_client_lock():
-            client = getattr(self, "client", None)
-            if client is not None and not self._is_openai_client_closed(client):
-                return client
+        from agent.client_lifecycle import ensure_primary_openai_client
 
-        logger.warning(
-            "Detected closed shared OpenAI client; recreating before use (%s) %s",
-            reason,
-            self._client_log_context(),
+        return ensure_primary_openai_client(
+            reason=reason,
+            lock=self._openai_client_lock(),
+            get_client_fn=lambda: getattr(self, "client", None),
+            is_closed_fn=self._is_openai_client_closed,
+            replace_client_fn=self._replace_primary_openai_client,
+            log_context_fn=self._client_log_context,
         )
-        if not self._replace_primary_openai_client(reason=f"recreate_closed:{reason}"):
-            raise RuntimeError("Failed to recreate closed OpenAI client")
-        with self._openai_client_lock():
-            return self.client
 
     def _cleanup_dead_connections(self) -> bool:
-        """Detect and clean up dead TCP connections on the primary client.
+        """Detect and clean up dead TCP connections on the primary client."""
+        from agent.client_lifecycle import cleanup_dead_connections
 
-        Inspects the httpx connection pool for sockets in unhealthy states
-        (CLOSE-WAIT, errors).  If any are found, force-closes all sockets
-        and rebuilds the primary client from scratch.
-
-        Returns True if dead connections were found and cleaned up.
-        """
-        client = getattr(self, "client", None)
-        if client is None:
-            return False
-        try:
-            http_client = getattr(client, "_client", None)
-            if http_client is None:
-                return False
-            transport = getattr(http_client, "_transport", None)
-            if transport is None:
-                return False
-            pool = getattr(transport, "_pool", None)
-            if pool is None:
-                return False
-            connections = (
-                getattr(pool, "_connections", None)
-                or getattr(pool, "_pool", None)
-                or []
-            )
-            dead_count = 0
-            for conn in list(connections):
-                # Check for connections that are idle but have closed sockets
-                stream = (
-                    getattr(conn, "_network_stream", None)
-                    or getattr(conn, "_stream", None)
-                )
-                if stream is None:
-                    continue
-                sock = getattr(stream, "_sock", None)
-                if sock is None:
-                    sock = getattr(stream, "stream", None)
-                    if sock is not None:
-                        sock = getattr(sock, "_sock", None)
-                if sock is None:
-                    continue
-                # Probe socket health with a non-blocking recv peek
-                import socket as _socket
-                try:
-                    sock.setblocking(False)
-                    data = sock.recv(1, _socket.MSG_PEEK | _socket.MSG_DONTWAIT)
-                    if data == b"":
-                        dead_count += 1
-                except BlockingIOError:
-                    pass  # No data available — socket is healthy
-                except OSError:
-                    dead_count += 1
-                finally:
-                    try:
-                        sock.setblocking(True)
-                    except OSError:
-                        pass
-            if dead_count > 0:
-                logger.warning(
-                    "Found %d dead connection(s) in client pool — rebuilding client",
-                    dead_count,
-                )
-                self._replace_primary_openai_client(reason="dead_connection_cleanup")
-                return True
-        except Exception as exc:
-            logger.debug("Dead connection check error: %s", exc)
-        return False
+        return cleanup_dead_connections(
+            client=getattr(self, "client", None),
+            replace_client_fn=self._replace_primary_openai_client,
+        )
 
     def _create_request_openai_client(self, *, reason: str, max_retries=None) -> Any:
         from unittest.mock import Mock
@@ -3078,69 +3010,33 @@ class AIAgent:
             backfill_fn=self._backfill_codex_stream_response,
         )
 
+    def _update_client_credentials(self, api_key: str, base_url: str) -> None:
+        self.api_key = api_key
+        self.base_url = base_url
+
     def _try_refresh_codex_client_credentials(self, *, force: bool = True) -> bool:
-        if self.api_mode != "codex_responses" or self.provider != "openai-codex":
-            return False
+        from agent.client_lifecycle import try_refresh_codex_client_credentials
 
-        try:
-            from hermes_cli.auth import resolve_codex_runtime_credentials
-
-            creds = resolve_codex_runtime_credentials(force_refresh=force)
-        except Exception as exc:
-            logger.debug("Codex credential refresh failed: %s", exc)
-            return False
-
-        api_key = creds.get("api_key")
-        base_url = creds.get("base_url")
-        if not isinstance(api_key, str) or not api_key.strip():
-            return False
-        if not isinstance(base_url, str) or not base_url.strip():
-            return False
-
-        self.api_key = api_key.strip()
-        self.base_url = base_url.strip().rstrip("/")
-        self._client_kwargs["api_key"] = self.api_key
-        self._client_kwargs["base_url"] = self.base_url
-
-        if not self._replace_primary_openai_client(reason="codex_credential_refresh"):
-            return False
-
-        return True
+        return try_refresh_codex_client_credentials(
+            force=force,
+            api_mode=self.api_mode,
+            provider=self.provider,
+            client_kwargs=self._client_kwargs,
+            update_credentials_fn=self._update_client_credentials,
+            replace_client_fn=self._replace_primary_openai_client,
+        )
 
     def _try_refresh_nous_client_credentials(self, *, force: bool = True) -> bool:
-        if self.api_mode != "chat_completions" or self.provider != "nous":
-            return False
+        from agent.client_lifecycle import try_refresh_nous_client_credentials
 
-        try:
-            from hermes_cli.auth import resolve_nous_runtime_credentials
-
-            creds = resolve_nous_runtime_credentials(
-                min_key_ttl_seconds=max(60, int(os.getenv("HERMES_NOUS_MIN_KEY_TTL_SECONDS", "1800"))),
-                timeout_seconds=float(os.getenv("HERMES_NOUS_TIMEOUT_SECONDS", "15")),
-                force_mint=force,
-            )
-        except Exception as exc:
-            logger.debug("Nous credential refresh failed: %s", exc)
-            return False
-
-        api_key = creds.get("api_key")
-        base_url = creds.get("base_url")
-        if not isinstance(api_key, str) or not api_key.strip():
-            return False
-        if not isinstance(base_url, str) or not base_url.strip():
-            return False
-
-        self.api_key = api_key.strip()
-        self.base_url = base_url.strip().rstrip("/")
-        self._client_kwargs["api_key"] = self.api_key
-        self._client_kwargs["base_url"] = self.base_url
-        # Nous requests should not inherit OpenRouter-only attribution headers.
-        self._client_kwargs.pop("default_headers", None)
-
-        if not self._replace_primary_openai_client(reason="nous_credential_refresh"):
-            return False
-
-        return True
+        return try_refresh_nous_client_credentials(
+            force=force,
+            api_mode=self.api_mode,
+            provider=self.provider,
+            client_kwargs=self._client_kwargs,
+            update_credentials_fn=self._update_client_credentials,
+            replace_client_fn=self._replace_primary_openai_client,
+        )
 
     def _try_refresh_anthropic_client_credentials(self) -> bool:
         if self.api_mode != "anthropic_messages" or not hasattr(self, "_anthropic_api_key"):
