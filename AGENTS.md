@@ -5,31 +5,45 @@ Instructions for AI coding assistants and developers working on the hermes-agent
 
 ## CodeGraph Usage
 
-Use CodeGraph first for codebase understanding.
+Use CodeGraph first for codebase understanding. Before editing:
 
-Before editing:
 1. Check relevant symbols, callers, imports, and dependencies using CodeGraph.
 2. Trace the execution path before proposing a fix.
 3. Read only the files needed for the task.
 4. Prefer small, targeted patches.
 
-Useful commands:
+### Terminal CLI (available)
+
+The `codegraph` CLI is installed and works in this project. Run it from the project root:
+
+| Command | Purpose |
+|---------|---------|
+| `codegraph status` | Show index stats, pending changes, and whether re-indexing is recommended |
+| `codegraph sync` | Incrementally sync changed files into the index (fast) |
+| `codegraph index` | Full rebuild of the index (slower; only when `status` recommends it) |
+
+Example workflow before making changes:
 
 ```bash
 codegraph status
-codegraph init -i
+codegraph sync
+```
 
-Use the CodeGraph MCP tools first when available.
+`sync` is preferred for day-to-day work — it only processes changed files. Use `index` only when `status` reports the index was built by an earlier version or is otherwise stale.
+
+### MCP tools (also available)
+
+Use the CodeGraph MCP tools first when available, falling back to the terminal CLI if MCP is not accessible:
 
 Primary tool:
-- mcp__codegraph.codegraph_context
+- `mcp__codegraph.codegraph_context`
 
 Useful tools:
-- mcp__codegraph.codegraph_search
-- mcp__codegraph.codegraph_callers
-- mcp__codegraph.codegraph_callees
-- mcp__codegraph.codegraph_impact
-- mcp__codegraph.codegraph_trace
+- `mcp__codegraph.codegraph_search`
+- `mcp__codegraph.codegraph_callers`
+- `mcp__codegraph.codegraph_callees`
+- `mcp__codegraph.codegraph_impact`
+- `mcp__codegraph.codegraph_trace`
 
 
 ## Development Environment

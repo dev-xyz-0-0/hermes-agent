@@ -1,7 +1,7 @@
 # `run_agent.py` Refactoring Progress
 
-**Primary Target:** `run_agent.py` (10,652 lines at Phase 0 baseline; 9,535 lines after P3.4)
-**Current Phase:** Phase 3.4 — Error Formatting & Diagnostics (**COMPLETE**)
+**Primary Target:** `run_agent.py` (10,652 lines at Phase 0 baseline; 9,118 lines after P5.5)
+**Current Phase:** Phase 5.5 — Tool Execution & Parallelism Engine (**COMPLETE**)
 
 ---
 
@@ -79,6 +79,17 @@
   - Created `agent/error_formatting.py` (276 lines, zero `run_agent` imports) with `summarize_api_error`, `mask_api_key_for_logs`, `clean_error_message`, `extract_api_error_context`, `usage_summary_for_api_request_hook`, and `dump_api_request_debug`.
   - Retained thin `AIAgent` delegates in `run_agent.py`.
   - Validation: `119 passed in 15.59s` (error formatting + `test_error_classifier.py` + `TestCheckpointRecovery` + compatibility), `806 passed, 6 skipped in 91.05s` (`tests/run_agent/`), fresh-process imports (`OK1`, `OK2`), `ruff check`, `git diff --check`, and `codegraph sync` all passed.
+- [x] **P4.0–P4.6 — Session and Trajectory Persistence Extraction**
+  - Created `docs/refactoring/session_persistence_plan.md` and `tests/run_agent/test_session_persistence_characterization.py` (`4 passed` pre-extraction).
+  - Extracted `clean_session_content`, `get_messages_up_to_last_assistant`, `format_tools_for_system_message`, and `convert_to_trajectory_format` into `agent/trajectory.py` (221 lines).
+  - Created `agent/session_persistence.py` (144 lines, zero `run_agent` imports) with `apply_persist_user_message_override`, `flush_messages_to_session_db`, and `save_session_log` (with `atomic_write_fn=atomic_json_write` resolved at invocation time).
+  - Retained thin `AIAgent` delegates and `_persist_session` orchestration in `run_agent.py`.
+  - Validation: `35 passed in 6.04s` (targeted persistence/checkpoint/compatibility/memory), `810 passed, 6 skipped in 77.44s` (`tests/run_agent/`), fresh-process imports (`OK1`, `OK2`), `ruff check`, `git diff --check`, and `codegraph sync` all passed.
+- [x] **P5.0–P5.5 — Tool Execution and Parallelism Engine Extraction**
+  - Created `docs/refactoring/tool_executor_plan.md` and `tests/run_agent/test_tool_executor_characterization.py` (`8 passed` pre-extraction).
+  - Created `agent/tool_executor.py` (279 lines, zero `run_agent` imports) with `is_destructive_command`, `extract_parallel_scope_path`, `paths_overlap`, `should_parallelize_tool_batch`, `notify_memory_provider_of_write`, `invoke_tool`, and `execute_tool_calls`.
+  - Retained thin `run_agent` exports/delegates and kept `_execute_tool_calls_sequential` and `_execute_tool_calls_concurrent` on `AIAgent` to preserve display/spinner/checkpoint/budget state ownership.
+  - Validation: `39 passed in 7.21s` (targeted tool executor, compatibility, `TestCheckpointRecovery`, memory), `818 passed, 6 skipped in 84.72s` (`tests/run_agent/`), fresh-process imports (`OK1`, `OK2`), `ruff check`, `git diff --check`, and `codegraph sync` all passed.
 
 ---
 
