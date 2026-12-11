@@ -141,3 +141,11 @@ Phase 1 (Codex Responses API Adapter Extraction) is **COMPLETE**. Ready for **Ph
 - **Extracted symbols:** `has_pending_fallback`, `try_activate_fallback`, `restore_primary_runtime`
 - **Tests:** `tests/run_agent/` -> `833 passed, 6 skipped` (including 3 new characterization tests in `tests/run_agent/test_fallback_runtime_characterization.py`).
 - **Checks:** `ruff check`, `git diff --check`, `codegraph sync`, and fresh-process import checks in both orders all passed.
+
+## Phase 9 — Streaming and Interruptible API Execution Extraction (COMPLETE)
+- **Target module:** `agent/streaming.py` (`46` lines)
+- **run_agent.py:** `8,842` -> `8,836` lines
+- **Extracted symbols:** `ModelStreamTimeout` (re-exported in `run_agent.py`), `interruptible_streaming_api_call`
+- **Retained on `AIAgent`:** `_run_stream_attempt` and `_interruptible_api_call` (own live worker threads, `threading.Event`s, shared closure dicts, and live `self._interrupt_requested` reads).
+- **Tests:** `tests/run_agent/` -> `836 passed, 6 skipped` (including 3 new characterization tests in `tests/run_agent/test_streaming_characterization.py`).
+- **Checks:** `ruff check`, `git diff --check`, `codegraph sync`, and fresh-process import checks in both orders all passed.

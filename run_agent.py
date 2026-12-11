@@ -399,10 +399,7 @@ def _strip_budget_warnings_from_history(messages: list) -> None:
 # =========================================================================
 
 
-class ModelStreamTimeout(TimeoutError):
-    def __init__(self, reason: str, partial: bool):
-        super().__init__(reason)
-        self.partial = partial
+from agent.streaming import ModelStreamTimeout
 
 
 # _RecoveryCheckpoint imported from agent.execution_state
@@ -3305,20 +3302,17 @@ class AIAgent:
         Falls back to _interruptible_api_call on provider errors indicating
         streaming is not supported.
         """
-        if self.api_mode == "codex_responses":
-            self._codex_stream_options = {
-                "on_first_delta": on_first_delta,
-                "recovery_deadline": recovery_deadline,
-                "attempt": attempt,
-            }
-            try:
-                return self._interruptible_api_call(api_kwargs)
-            finally:
-                self._codex_stream_options = {}
+        from agent.streaming import interruptible_streaming_api_call
 
-        return self._run_stream_attempt(
-            api_kwargs, on_first_delta=on_first_delta,
-            recovery_deadline=recovery_deadline, attempt=attempt,
+        return interruptible_streaming_api_call(
+            api_kwargs,
+            api_mode=self.api_mode,
+            on_first_delta=on_first_delta,
+            recovery_deadline=recovery_deadline,
+            attempt=attempt,
+            set_codex_stream_options_fn=lambda opts: setattr(self, "_codex_stream_options", opts),
+            interruptible_api_call_fn=self._interruptible_api_call,
+            run_stream_attempt_fn=self._run_stream_attempt,
         )
 
     def _run_stream_attempt(
