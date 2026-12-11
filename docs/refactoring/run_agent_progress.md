@@ -198,3 +198,9 @@ Phase 1 (Codex Responses API Adapter Extraction) is **COMPLETE**. Ready for **Ph
 - **`run_agent.py` line count:** `7,521` lines (down from `7,523`, original `10,652`).
 - **Added tests:** `tests/run_agent/test_recovery_runtime_characterization.py`.
 - **Next Recommended Phase:** Phase 12 (final integration and optimization).
+
+## Phase 12 — Final Integration, Hardening and Architectural Cleanup (COMPLETE)
+- **Final `run_agent.py` line count:** `7,525` lines (original `10,652`, -29.36%).
+- **Extracted modules:** 12 `agent/*.py` modules (5,978 lines total, 0 Ruff errors, 0 reverse imports).
+- **Deliverables:** `docs/refactoring/final_architecture_review.md`, `docs/refactoring/final_refactoring_report.md`.
+- **Release Readiness:** Behavioral Compatibility **GO**, Architecture **GO**, Merge Readiness **GO**, Full Regression / Production **CONDITIONAL GO** (sandboxed environment).
