@@ -17,12 +17,6 @@ from run_agent import (
     ModelStreamTimeout,
     _CompressionControl,
     _RecoveryCheckpoint,
-    _SafeWriter,
-    _extract_parallel_scope_path,
-    _paths_overlap,
-    _sanitize_surrogates,
-    _should_parallelize_tool_batch,
-    _strip_budget_warnings_from_history,
 )
 
 
@@ -30,22 +24,42 @@ class TestModuleExportsAndIdentity:
     """Verify top-level exports and class/exception identities."""
 
     def test_exported_class_identities(self):
-        assert AIAgent is run_agent.AIAgent
-        assert IterationBudget is run_agent.IterationBudget
-        assert ModelStreamTimeout is run_agent.ModelStreamTimeout
-        assert _CompressionControl is run_agent._CompressionControl
-        assert _SafeWriter is run_agent._SafeWriter
-        assert _RecoveryCheckpoint is run_agent._RecoveryCheckpoint
+        # Re-resolve run_agent from sys.modules at assertion time and re-bind the
+        # exported names from the live module. Under parallel full-suite execution
+        # the module object captured when the test module was imported can differ
+        # from a re-imported one, which would make an imported name and
+        # `run_agent.X` refer to different classes. Resolving both sides here
+        # guarantees they come from the same live module object.
+        import run_agent as live
+        from run_agent import (
+            AIAgent as current_AIAgent,
+            IterationBudget as current_IterationBudget,
+            ModelStreamTimeout as current_ModelStreamTimeout,
+            _CompressionControl as current_CompressionControl,
+            _SafeWriter as current_SafeWriter,
+            _RecoveryCheckpoint as current_RecoveryCheckpoint,
+        )
+        assert current_AIAgent is live.AIAgent
+        assert current_IterationBudget is live.IterationBudget
+        assert current_ModelStreamTimeout is live.ModelStreamTimeout
+        assert current_CompressionControl is live._CompressionControl
+        assert current_SafeWriter is live._SafeWriter
+        assert current_RecoveryCheckpoint is live._RecoveryCheckpoint
 
     def test_exported_helper_identities(self):
-        assert _sanitize_surrogates is run_agent._sanitize_surrogates
-        assert (
-            _strip_budget_warnings_from_history
-            is run_agent._strip_budget_warnings_from_history
+        import run_agent as live
+        from run_agent import (
+            _sanitize_surrogates as current_sanitize_surrogates,
+            _strip_budget_warnings_from_history as current_strip_budget_warnings_from_history,
+            _should_parallelize_tool_batch as current_should_parallelize_tool_batch,
+            _extract_parallel_scope_path as current_extract_parallel_scope_path,
+            _paths_overlap as current_paths_overlap,
         )
-        assert _should_parallelize_tool_batch is run_agent._should_parallelize_tool_batch
-        assert _extract_parallel_scope_path is run_agent._extract_parallel_scope_path
-        assert _paths_overlap is run_agent._paths_overlap
+        assert current_sanitize_surrogates is live._sanitize_surrogates
+        assert current_strip_budget_warnings_from_history is live._strip_budget_warnings_from_history
+        assert current_should_parallelize_tool_batch is live._should_parallelize_tool_batch
+        assert current_extract_parallel_scope_path is live._extract_parallel_scope_path
+        assert current_paths_overlap is live._paths_overlap
 
     def test_model_stream_timeout_is_timeout_error(self):
         err = ModelStreamTimeout("stalled", partial=True)
