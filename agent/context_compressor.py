@@ -1119,9 +1119,13 @@ Write only the summary body. Do not include any preamble or prefix."""
         attempt = self._begin_logical_attempt()
 
         # Compute the request-local compression budget (recovery mode only).
-        self._request_budget = None
+        # The budget is a local, attempt-local CompressionBudget so an older
+        # attempt cannot read a newer attempt's budget.  self._request_budget is
+        # retained only as a generation-guarded diagnostic snapshot; all
+        # downstream planning uses the local `budget`.
+        budget = None
         if recovery_mode:
-            self._request_budget = self._compute_request_budget(
+            budget = self._compute_request_budget(
                 effective_threshold,
                 system_prompt_tokens=system_prompt_tokens,
                 tool_schema_tokens=tool_schema_tokens,
@@ -1131,15 +1135,20 @@ Write only the summary body. Do not include any preamble or prefix."""
                 provider_input_cap=provider_input_cap,
                 tail_retention_ratio=recovery_tail_ratio if recovery_tail_ratio is not None else RECOVERY_TAIL_RATIO,
             )
-            self.recovery_target_tokens = self._request_budget.recovery_target
-            self.fixed_request_overhead_tokens = self._request_budget.fixed_request_overhead
-            self.available_history_budget = self._request_budget.available_history_budget
-            self.protected_head_tokens = self._request_budget.protected_head_tokens
-            self.summary_allocation_tokens = self._request_budget.summary_allocation_tokens
-            self.tail_budget_from_budget = self._request_budget.tail_budget
-            self.infeasibility_reason = self._request_budget.infeasibility_reason
+            # Publish diagnostics under this attempt's generation ownership.
+            self._owned_update(
+                attempt,
+                recovery_target_tokens=budget.recovery_target,
+                fixed_request_overhead_tokens=budget.fixed_request_overhead,
+                available_history_budget=budget.available_history_budget,
+                protected_head_tokens=budget.protected_head_tokens,
+                summary_allocation_tokens=budget.summary_allocation_tokens,
+                tail_budget_from_budget=budget.tail_budget,
+                infeasibility_reason=budget.infeasibility_reason,
+                _request_budget=budget,
+            )
 
-            if self._request_budget.infeasible:
+            if budget.infeasible:
                 self._owned_update(
                     attempt,
                     last_compaction_outcome="budget_infeasible",
@@ -1151,13 +1160,17 @@ Write only the summary body. Do not include any preamble or prefix."""
                 )
                 return original_messages
         else:
-            self.recovery_target_tokens = None
-            self.fixed_request_overhead_tokens = None
-            self.available_history_budget = None
-            self.protected_head_tokens = None
-            self.summary_allocation_tokens = None
-            self.tail_budget_from_budget = 0
-            self.infeasibility_reason = None
+            self._owned_update(
+                attempt,
+                recovery_target_tokens=None,
+                fixed_request_overhead_tokens=None,
+                available_history_budget=None,
+                protected_head_tokens=None,
+                summary_allocation_tokens=None,
+                tail_budget_from_budget=0,
+                infeasibility_reason=None,
+                _request_budget=None,
+            )
         n_messages = len(messages)
         if n_messages < self.minimum_messages_to_compress:
             if not self.quiet_mode:
@@ -1216,23 +1229,29 @@ Write only the summary body. Do not include any preamble or prefix."""
         # the legacy configured-threshold budget.  Without recovery mode,
         # token_budget=None preserves legacy behaviour (self.tail_token_budget).
         tail_budget = None
-        if recovery_mode and self._request_budget is not None:
-            tail_budget = self._request_budget.tail_budget
+        if recovery_mode and budget is not None:
+            tail_budget = budget.tail_budget
             if tail_budget > 0:
                 # Estimate protected-head tokens from the first protect_first_n messages.
                 head_msgs = messages[: self.protect_first_n]
-                self._request_budget.protected_head_tokens = estimate_messages_tokens_rough(head_msgs)
+                budget.protected_head_tokens = estimate_messages_tokens_rough(head_msgs)
                 # Account for protected head, but never exceed the ratio-based
                 # preferred tail from the request budget.  The maximum available
                 # allocation is NOT automatically the preferred retention target.
                 max_tail_after_head = max(
                     0,
-                    self._request_budget.available_history_budget
-                    - self._request_budget.summary_allocation_tokens
-                    - self._request_budget.protected_head_tokens,
+                    budget.available_history_budget - budget.summary_allocation_tokens - budget.protected_head_tokens,
                 )
-                self._request_budget.tail_budget = max(0, min(self._request_budget.tail_budget, max_tail_after_head))
-                tail_budget = self._request_budget.tail_budget
+                budget.tail_budget = max(0, min(budget.tail_budget, max_tail_after_head))
+                tail_budget = budget.tail_budget
+                # Publish the head-aware tail budget as a diagnostic snapshot
+                # under this attempt's generation ownership.
+                self._owned_update(
+                    attempt,
+                    protected_head_tokens=budget.protected_head_tokens,
+                    tail_budget_from_budget=budget.tail_budget,
+                    _request_budget=budget,
+                )
         compress_end = self._find_tail_cut_by_tokens(messages, compress_start, token_budget=tail_budget, recovery_mode=recovery_mode)
 
         if compress_start >= compress_end:
@@ -1573,14 +1592,18 @@ Write only the summary body. Do not include any preamble or prefix."""
         # uses the compressor-local budget so it is available even when
         # run_agent.py does not overwrite it.
         self.request_budget_valid = (
-            self.post_compression_tokens is not None
-            and self._request_budget is not None
-            and self.post_compression_tokens < self._request_budget.recovery_target
+            self.post_compression_tokens is not None and budget is not None and self.post_compression_tokens < budget.recovery_target
         )
         self.estimated_reclaimed_tokens = max(0, display_tokens - self.post_compression_tokens)
-        if self._request_budget is not None:
-            self._request_budget.estimated_reclaimed_tokens = self.estimated_reclaimed_tokens
-            self._request_budget.remaining_budget = max(0, self._request_budget.available_history_budget - self.post_compression_tokens)
+        if budget is not None:
+            budget.estimated_reclaimed_tokens = self.estimated_reclaimed_tokens
+            budget.remaining_budget = max(0, budget.available_history_budget - self.post_compression_tokens)
+            # Publish the final diagnostic snapshot under this attempt's
+            # generation ownership so a stale attempt cannot overwrite it.
+            self._owned_update(
+                attempt,
+                _request_budget=budget,
+            )
 
         if not self.quiet_mode:
             new_estimate = estimate_messages_tokens_rough(compressed)

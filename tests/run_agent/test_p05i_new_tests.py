@@ -99,15 +99,31 @@ class TestSQLitePersistenceFailure:
             {"role": "user", "content": "How are you?"},
         ]
 
-        def failing_create(*args, **kwargs):
-            raise sqlite3.OperationalError("database is locked")
+        # The atomic split inserts the child session directly inside one
+        # transaction (it no longer calls db.create_session separately).  Inject
+        # the failure at that INSERT so the rollback semantics are still
+        # exercised — child creation failure must preserve identity and leave no
+        # orphan.
+        class _FailingCreateConn:
+            def __init__(self, real_conn):
+                self._real = real_conn
+
+            def execute(self, *args, **kwargs):
+                sql = str(args[0]) if args else ""
+                if sql.strip().upper().startswith("INSERT"):
+                    raise sqlite3.OperationalError("simulated create_session failure: database is locked")
+                return self._real.execute(*args, **kwargs)
+
+            def __getattr__(self, name):
+                return getattr(self._real, name)
+
+        db._conn = _FailingCreateConn(db._conn)
 
         with (
             patch.object(agent.context_compressor, "compress", return_value=compressed_messages),
             patch("agent.usage_anchor.install_usage_anchor"),
             patch.object(agent, "_invalidate_system_prompt"),
             patch.object(agent, "_build_system_prompt", return_value="system prompt"),
-            patch.object(db, "create_session", side_effect=failing_create),
         ):
             result, new_prompt = agent._compress_context(
                 messages,
@@ -157,6 +173,217 @@ class TestSQLitePersistenceFailure:
         assert new_session["parent_session_id"] == original_session_id
         orig = db.get_session(original_session_id)
         assert orig["ended_at"] is not None
+
+
+# ===========================================================================
+# P0.6A: Atomic SQLite session publication (failure injection)
+# ===========================================================================
+
+
+class TestAtomicSessionPublication:
+    """P0.6A: The session split (create child + end parent + title + system
+    prompt) must publish atomically. A failure at any point rolls back the
+    whole transaction: no orphaned child, no ended parent, runtime identity
+    unchanged."""
+
+    def _make_agent_with_session_db(self, tmp_path):
+        os.environ["OPENROUTER_API_KEY"] = "test-key"
+        db_path = tmp_path / "test.db"
+        from hermes_state import SessionDB
+
+        db = SessionDB(db_path=db_path)
+
+        with (
+            patch("run_agent.get_tool_definitions", return_value=[]),
+            patch("run_agent.check_toolset_requirements", return_value={}),
+            patch("run_agent.OpenAI"),
+            patch(
+                "agent.context_compressor.get_model_context_length",
+                return_value=500_000,
+            ),
+        ):
+            from run_agent import AIAgent
+
+            agent = AIAgent(
+                model="test/model",
+                quiet_mode=True,
+                session_db=db,
+                session_id="original-session",
+                skip_context_files=True,
+                skip_memory=True,
+            )
+        return agent, db
+
+    def _fail_on_sql(self, db, fragment):
+        """Wrap db._conn so execute() raises sqlite3.OperationalError when a
+        statement contains *fragment*, letting earlier statements pass.  Commit
+        / rollback are delegated to the real connection so _execute_write's
+        transaction semantics are exercised for real."""
+
+        class _FailingConn:
+            def __init__(self, real_conn, frag):
+                self._real = real_conn
+                self._frag = frag
+
+            def execute(self, *args, **kwargs):
+                sql = str(args[0]) if args else ""
+                if self._frag.lower() in sql.lower():
+                    raise sqlite3.OperationalError("simulated failure: " + self._frag)
+                return self._real.execute(*args, **kwargs)
+
+            def __getattr__(self, name):
+                return getattr(self._real, name)
+
+        db._conn = _FailingConn(db._conn, fragment)
+
+    def _child_rows(self, db, parent_session_id):
+        return db._conn.execute("SELECT id FROM sessions WHERE parent_session_id = ?", (parent_session_id,)).fetchall()
+
+    def test_mid_split_failure_rolls_back_no_orphan(self, tmp_path):
+        """Failure ending the parent (after child created) must roll back the
+        child too — no orphaned session, identity unchanged."""
+        agent, db = self._make_agent_with_session_db(tmp_path)
+        original_session_id = agent.session_id
+        assert db.get_session(original_session_id) is not None
+
+        compressed_messages = [
+            {"role": "user", "content": "[CONTEXT COMPACTION] Summary"},
+            {"role": "user", "content": "Next step?"},
+        ]
+        messages = [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Hi!"},
+            {"role": "user", "content": "How are you?"},
+        ]
+
+        self._fail_on_sql(db, "SET ended_at")
+
+        with (
+            patch.object(agent.context_compressor, "compress", return_value=compressed_messages),
+            patch("agent.usage_anchor.install_usage_anchor"),
+            patch.object(agent, "_invalidate_system_prompt"),
+            patch.object(agent, "_build_system_prompt", return_value="system prompt"),
+        ):
+            try:
+                agent._compress_context(messages, "System prompt", effective_threshold_tokens=120_000, provider_input_cap=120_000)
+            except sqlite3.OperationalError:
+                pass  # Expected — the simulated failure propagates
+
+        # Identity must be unchanged (runtime never switched).
+        assert agent.session_id == original_session_id, "session_id leaked after mid-split failure"
+
+        # No orphaned child session may exist.
+        assert self._child_rows(db, original_session_id) == [], "Orphaned child sessions after rollback"
+
+        # Original session must NOT be marked ended.
+        orig = db.get_session(original_session_id)
+        assert orig is not None and orig["ended_at"] is None, "Original session must not be ended after rollback"
+
+        # Integrity check must still pass.
+        integrity = db._conn.execute("PRAGMA integrity_check").fetchone()[0]
+        assert integrity == "ok", f"integrity_check failed: {integrity}"
+
+    def test_title_failure_rolls_back(self, tmp_path):
+        """Failure updating the child title rolls back the entire split."""
+        agent, db = self._make_agent_with_session_db(tmp_path)
+        original_session_id = agent.session_id
+        # The original session must carry a title so run_agent.py computes a
+        # non-None new_title and actually executes the "SET title =" statement
+        # inside the atomic split. Without a title, no title statement runs and
+        # the failure injection never triggers.
+        assert db.set_session_title(original_session_id, "Original Title")
+
+        compressed_messages = [
+            {"role": "user", "content": "[CONTEXT COMPACTION] Summary"},
+        ]
+        messages = [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Hi!"},
+        ]
+
+        self._fail_on_sql(db, "SET title =")
+
+        with (
+            patch.object(agent.context_compressor, "compress", return_value=compressed_messages),
+            patch("agent.usage_anchor.install_usage_anchor"),
+            patch.object(agent, "_invalidate_system_prompt"),
+            patch.object(agent, "_build_system_prompt", return_value="system prompt"),
+        ):
+            try:
+                agent._compress_context(messages, "System prompt", effective_threshold_tokens=120_000, provider_input_cap=120_000)
+            except sqlite3.OperationalError:
+                pass
+
+        assert agent.session_id == original_session_id
+        assert self._child_rows(db, original_session_id) == [], "Orphaned child sessions after title failure"
+        orig = db.get_session(original_session_id)
+        assert orig is not None and orig["ended_at"] is None
+
+    def test_system_prompt_failure_rolls_back(self, tmp_path):
+        """Failure updating the child system prompt rolls back the entire split."""
+        agent, db = self._make_agent_with_session_db(tmp_path)
+        original_session_id = agent.session_id
+
+        compressed_messages = [
+            {"role": "user", "content": "[CONTEXT COMPACTION] Summary"},
+        ]
+        messages = [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Hi!"},
+        ]
+
+        self._fail_on_sql(db, "SET system_prompt =")
+
+        with (
+            patch.object(agent.context_compressor, "compress", return_value=compressed_messages),
+            patch("agent.usage_anchor.install_usage_anchor"),
+            patch.object(agent, "_invalidate_system_prompt"),
+            patch.object(agent, "_build_system_prompt", return_value="system prompt"),
+        ):
+            try:
+                agent._compress_context(messages, "System prompt", effective_threshold_tokens=120_000, provider_input_cap=120_000)
+            except sqlite3.OperationalError:
+                pass
+
+        assert agent.session_id == original_session_id
+        assert self._child_rows(db, original_session_id) == [], "Orphaned child sessions after system-prompt failure"
+        orig = db.get_session(original_session_id)
+        assert orig is not None and orig["ended_at"] is None
+
+    def test_successful_split_integrity_ok(self, tmp_path):
+        """Successful atomic split leaves integrity_check ok and lineage intact."""
+        agent, db = self._make_agent_with_session_db(tmp_path)
+        original_session_id = agent.session_id
+
+        compressed_messages = [
+            {"role": "user", "content": "[CONTEXT COMPACTION] Summary"},
+            {"role": "user", "content": "Next step?"},
+        ]
+        messages = [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Hi!"},
+            {"role": "user", "content": "How are you?"},
+        ]
+
+        with (
+            patch.object(agent.context_compressor, "compress", return_value=compressed_messages),
+            patch("agent.usage_anchor.install_usage_anchor"),
+            patch.object(agent, "_invalidate_system_prompt"),
+            patch.object(agent, "_build_system_prompt", return_value="system prompt"),
+        ):
+            result, new_prompt = agent._compress_context(
+                messages, "System prompt", effective_threshold_tokens=120_000, provider_input_cap=120_000
+            )
+
+        assert agent.session_id != original_session_id
+        new_session = db.get_session(agent.session_id)
+        assert new_session is not None
+        assert new_session["parent_session_id"] == original_session_id
+        orig = db.get_session(original_session_id)
+        assert orig["ended_at"] is not None
+
+        integrity = db._conn.execute("PRAGMA integrity_check").fetchone()[0]
+        assert integrity == "ok", f"integrity_check failed: {integrity}"
 
 
 # ===========================================================================

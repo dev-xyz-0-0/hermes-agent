@@ -4353,32 +4353,36 @@ class AIAgent:
 
         if self._session_db:
             try:
-                # Propagate title to the new session with auto-numbering
-                old_title = self._session_db.get_session_title(self.session_id)
                 old_session_id = self.session_id
-                # Create the new session BEFORE ending the old one.  If
-                # creation fails, self.session_id is unchanged and the old
-                # session remains active — no orphaned/ended session.
+                old_title = self._session_db.get_session_title(old_session_id)
                 new_session_id = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
                 new_session_log_file = self.logs_dir / f"session_{new_session_id}.json"
-                self._session_db.create_session(
-                    session_id=new_session_id,
-                    source=self.platform or os.environ.get("HERMES_SESSION_SOURCE", "cli"),
-                    model=self.model,
-                    parent_session_id=old_session_id,
-                )
-                # Only now end the old session and switch to the new one.
-                self._session_db.end_session(old_session_id, "compression")
-                self.session_id = new_session_id
-                self.session_log_file = new_session_log_file
-                # Auto-number the title for the continuation session
+                source = self.platform or os.environ.get("HERMES_SESSION_SOURCE", "cli")
+                # Propagate title to the new session with auto-numbering
+                new_title = None
                 if old_title:
                     try:
                         new_title = self._session_db.get_next_title_in_lineage(old_title)
-                        self._session_db.set_session_title(self.session_id, new_title)
                     except (ValueError, Exception) as e:
-                        logger.debug("Could not propagate title on compression: %s", e)
-                self._session_db.update_system_prompt(self.session_id, new_system_prompt)
+                        logger.debug("Could not compute next title on compression: %s", e)
+                # Atomic publication: create child session, end parent, and
+                # update title/system prompt all inside one SQLite transaction.
+                # Only switch the runtime session identity after the commit is
+                # durable — a failure here rolls back everything and leaves the
+                # original session active (no orphaned/ended session).
+                self._session_db.split_session_for_compression(
+                    old_session_id=old_session_id,
+                    new_session_id=new_session_id,
+                    source=source,
+                    model=self.model,
+                    parent_session_id=old_session_id,
+                    system_prompt=new_system_prompt,
+                    title=new_title,
+                    end_reason="compression",
+                )
+                # Commit succeeded — now it is safe to switch identity.
+                self.session_id = new_session_id
+                self.session_log_file = new_session_log_file
                 # Reset flush cursor — new session starts with no messages written
                 self._last_flushed_db_idx = 0
             except Exception as e:
