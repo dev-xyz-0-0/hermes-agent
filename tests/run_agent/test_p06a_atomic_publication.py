@@ -16,6 +16,8 @@ import os
 import sqlite3
 from unittest.mock import patch
 
+from hermes_state import SessionDB
+
 # ---------------------------------------------------------------------------
 # Helpers (local copies to keep this file self-contained)
 # ---------------------------------------------------------------------------
@@ -341,3 +343,248 @@ class TestPostCommitState:
 
         integrity = db._conn.execute("PRAGMA integrity_check").fetchone()[0]
         assert integrity == "ok", f"integrity_check failed: {integrity}"
+
+
+# ===========================================================================
+# P0.6C: Compressed transcript persistence inside the atomic split (C1)
+# ===========================================================================
+
+
+class TestCompressedTranscriptPersistence:
+    """The committed split must durably persist the full compressed transcript
+    inside the same transaction as child creation + parent termination."""
+
+    def test_successful_split_persists_compressed_transcript(self, tmp_path):
+        agent, db = _make_agent_with_session_db(tmp_path)
+        original_session_id = agent.session_id
+
+        messages = [
+            {"role": "user", "content": "Please run the query."},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{"function": {"name": "sql", "arguments": "SELECT 1"}}],
+            },
+            {"role": "tool", "tool_call_id": "tc-1", "content": '{"rows": 1}'},
+            {"role": "user", "content": "What comes next?"},
+        ]
+
+        compressed = [
+            {"role": "user", "content": "[CONTEXT COMPACTION] Summary of earlier work."},
+            *messages,
+        ]
+
+        with (
+            patch.object(agent.context_compressor, "compress", return_value=compressed),
+            patch("agent.usage_anchor.install_usage_anchor"),
+            patch.object(agent, "_invalidate_system_prompt"),
+            patch.object(agent, "_build_system_prompt", return_value="Compacted system prompt"),
+        ):
+            result, new_prompt = agent._compress_context(
+                messages,
+                "System prompt",
+                effective_threshold_tokens=120_000,
+                provider_input_cap=120_000,
+            )
+
+        assert agent.session_id != original_session_id
+        new_session_id = agent.session_id
+
+        stored = db.get_messages(new_session_id)
+        assert len(stored) == len(compressed), f"expected {len(compressed)} stored messages, got {len(stored)}"
+        stored_pairs = [(m["role"], m.get("content")) for m in stored]
+        expected_pairs = [(m["role"], m.get("content")) for m in compressed]
+        assert stored_pairs == expected_pairs, "persisted transcript must match the compressed messages in order"
+
+        tool_msgs = [m for m in stored if m.get("tool_calls") or m.get("role") == "tool"]
+        assert len(tool_msgs) >= 2, "tool call and tool result messages must be preserved"
+
+        parent = db.get_session(original_session_id)
+        assert parent["ended_at"] is not None
+        child = db.get_session(new_session_id)
+        assert child["parent_session_id"] == original_session_id
+        assert child["system_prompt"] == "Compacted system prompt"
+
+        integrity = db._conn.execute("PRAGMA integrity_check").fetchone()[0]
+        assert integrity == "ok"
+
+    def test_message_insertion_failure_rolls_back_child_and_parent(self, tmp_path):
+        """Failure while persisting compressed messages must roll back the
+        whole split: no child, parent stays active, runtime identity unchanged."""
+        agent, db = _make_agent_with_session_db(tmp_path)
+        original_session_id = agent.session_id
+
+        messages = [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Hi!"},
+            {"role": "user", "content": "How are you?"},
+        ]
+
+        _fail_on_sql(db, "INSERT INTO messages")
+
+        try:
+            _compress_successfully(agent, messages)
+        except sqlite3.OperationalError:
+            pass
+
+        orig = db.get_session(original_session_id)
+        assert orig is not None and orig["ended_at"] is None, "Parent session must not be ended after message-insert rollback"
+
+        children = db._conn.execute("SELECT id FROM sessions WHERE parent_session_id = ?", (original_session_id,)).fetchall()
+        assert children == [], "No child session after message-insert rollback"
+
+        assert agent.session_id == original_session_id
+
+        integrity = db._conn.execute("PRAGMA integrity_check").fetchone()[0]
+        assert integrity == "ok", f"integrity_check failed: {integrity}"
+
+    def test_fts_consistency_after_committed_split(self, tmp_path):
+        """FTS5 mirror rows must match the messages table after a committed split."""
+        agent, db = _make_agent_with_session_db(tmp_path)
+        original_session_id = agent.session_id
+
+        messages = [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Hi!"},
+            {"role": "user", "content": "How are you?"},
+        ]
+        compressed = [
+            {"role": "user", "content": "[CONTEXT COMPACTION] alpha bravo charlie"},
+            *messages,
+        ]
+
+        with (
+            patch.object(agent.context_compressor, "compress", return_value=compressed),
+            patch("agent.usage_anchor.install_usage_anchor"),
+            patch.object(agent, "_invalidate_system_prompt"),
+            patch.object(agent, "_build_system_prompt", return_value="Prompt"),
+        ):
+            agent._compress_context(
+                messages,
+                "System prompt",
+                effective_threshold_tokens=120_000,
+                provider_input_cap=120_000,
+            )
+
+        new_session_id = agent.session_id
+
+        stored = db.get_messages(new_session_id)
+        fts_count = db._conn.execute(
+            """
+            SELECT count(*) FROM messages_fts f
+            JOIN messages m ON m.id = f.rowid
+            WHERE m.session_id = ?
+            """,
+            (new_session_id,),
+        ).fetchone()[0]
+        assert fts_count == len(stored), "FTS mirror must contain one row per persisted message"
+
+        hits = db.search_messages("alpha bravo charlie")
+        assert any(h["session_id"] == new_session_id for h in hits), "Compressed transcript must be discoverable via FTS"
+
+        integrity = db._conn.execute("PRAGMA integrity_check").fetchone()[0]
+        assert integrity == "ok"
+
+    def test_flush_cursor_prevents_duplicate_compressed_messages(self, tmp_path):
+        """After the split, _flush_messages_to_session_db() must not rewrite
+        the already-persisted compressed messages (no duplicates)."""
+        agent, db = _make_agent_with_session_db(tmp_path)
+        messages = [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Hi!"},
+            {"role": "user", "content": "How are you?"},
+        ]
+        compressed = [
+            {"role": "user", "content": "[CONTEXT COMPACTION] Summary"},
+            *messages,
+        ]
+
+        result, _ = _compress_successfully(agent, messages)
+        new_session_id = agent.session_id
+
+        agent._flush_messages_to_session_db(result, conversation_history=[])
+
+        stored = db.get_messages(new_session_id)
+        assert len(stored) == len(result), "Flush must not duplicate already-persisted compressed messages"
+
+        integrity = db._conn.execute("PRAGMA integrity_check").fetchone()[0]
+        assert integrity == "ok"
+
+    def test_sqlite_split_failure_preserves_original_session_identity(self, tmp_path):
+        """When the SQLite split fails, the runtime must keep the original
+        active session and not publish an orphaned child."""
+        agent, db = _make_agent_with_session_db(tmp_path)
+        original_session_id = agent.session_id
+
+        messages = [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Hi!"},
+            {"role": "user", "content": "How are you?"},
+        ]
+
+        _fail_on_sql(db, "INSERT INTO sessions")
+
+        try:
+            _compress_successfully(agent, messages)
+        except sqlite3.OperationalError:
+            pass
+
+        assert agent.session_id == original_session_id
+
+        parent = db.get_session(original_session_id)
+        assert parent["ended_at"] is None
+        children = db._conn.execute("SELECT id FROM sessions WHERE parent_session_id = ?", (original_session_id,)).fetchall()
+        assert children == []
+
+        integrity = db._conn.execute("PRAGMA integrity_check").fetchone()[0]
+        assert integrity == "ok"
+
+    def test_restart_reconciliation_after_committed_split(self, tmp_path):
+        """After a committed split, a fresh SessionDB handle (simulating a
+        restart) must see the ended parent, the child with its transcript, and
+        valid lineage."""
+        db_path = tmp_path / "test.db"
+        agent, db = _make_agent_with_session_db(tmp_path)
+        original_session_id = agent.session_id
+
+        messages = [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Hi!"},
+            {"role": "user", "content": "How are you?"},
+        ]
+        compressed = [
+            {"role": "user", "content": "[CONTEXT COMPACTION] restart-safe summary"},
+            *messages,
+        ]
+
+        with (
+            patch.object(agent.context_compressor, "compress", return_value=compressed),
+            patch("agent.usage_anchor.install_usage_anchor"),
+            patch.object(agent, "_invalidate_system_prompt"),
+            patch.object(agent, "_build_system_prompt", return_value="Prompt"),
+        ):
+            agent._compress_context(
+                messages,
+                "System prompt",
+                effective_threshold_tokens=120_000,
+                provider_input_cap=120_000,
+            )
+
+        new_session_id = agent.session_id
+
+        db2 = SessionDB(db_path=db_path)
+        try:
+            parent2 = db2.get_session(original_session_id)
+            assert parent2["ended_at"] is not None, "Parent must remain ended across restart"
+
+            child2 = db2.get_session(new_session_id)
+            assert child2 is not None
+            assert child2["parent_session_id"] == original_session_id
+
+            stored_after_restart = db2.get_messages(new_session_id)
+            assert len(stored_after_restart) == len(compressed), "Compressed transcript must survive restart"
+
+            integrity = db2._conn.execute("PRAGMA integrity_check").fetchone()[0]
+            assert integrity == "ok"
+        finally:
+            db2._conn.close()

@@ -407,6 +407,69 @@ class SessionDB:
 
         self._execute_write(_do)
 
+    # ── Internal: insert a single message row on an open connection ─────────
+
+    def _insert_message_row(self, conn, session_id: str, msg: dict) -> int:
+        """Insert one message row and update session counters on *conn*.
+
+        Caller must already hold the write transaction (no BEGIN/COMMIT here).
+        Serializes structured fields inline so the entire batch can be written
+        inside a single transaction with the session split.
+        """
+        reasoning_details_json = json.dumps(msg.get("reasoning_details")) if msg.get("reasoning_details") else None
+        codex_items_json = json.dumps(msg.get("codex_reasoning_items")) if msg.get("codex_reasoning_items") else None
+
+        tool_calls_list = None
+        tool_calls_json = None
+        if hasattr(msg, "tool_calls") and msg.tool_calls:
+            tool_calls_list = [{"name": tc.function.name, "arguments": tc.function.arguments} for tc in msg.tool_calls]
+        elif isinstance(msg.get("tool_calls"), list):
+            tool_calls_list = msg["tool_calls"]
+
+        tool_calls_json = json.dumps(tool_calls_list) if tool_calls_list else None
+
+        num_tool_calls = 0
+        if tool_calls_list:
+            num_tool_calls = len(tool_calls_list) if isinstance(tool_calls_list, list) else 1
+
+        role = msg.get("role", "unknown")
+        cursor = conn.execute(
+            """INSERT INTO messages (session_id, role, content, tool_call_id,
+               tool_calls, tool_name, timestamp, token_count, finish_reason,
+               reasoning, reasoning_details, codex_reasoning_items)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                session_id,
+                role,
+                msg.get("content"),
+                msg.get("tool_call_id"),
+                tool_calls_json,
+                msg.get("tool_name"),
+                time.time(),
+                msg.get("token_count"),
+                msg.get("finish_reason"),
+                msg.get("reasoning") if role == "assistant" else None,
+                reasoning_details_json,
+                codex_items_json,
+            ),
+        )
+        msg_id = cursor.lastrowid
+
+        if num_tool_calls > 0:
+            conn.execute(
+                """UPDATE sessions SET message_count = message_count + 1,
+                   tool_call_count = tool_call_count + ? WHERE id = ?""",
+                (num_tool_calls, session_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE sessions SET message_count = message_count + 1 WHERE id = ?",
+                (session_id,),
+            )
+        return msg_id
+
+    # ── Session split for compression ───────────────────────────────────────
+
     def split_session_for_compression(
         self,
         old_session_id,
@@ -417,8 +480,16 @@ class SessionDB:
         system_prompt=None,
         title=None,
         end_reason="compression",
+        messages=None,
     ):
-        """Atomically split a session for context compression in one transaction."""
+        """Atomically split a session for context compression in one transaction.
+
+        If *messages* is provided, the compressed messages are persisted inside
+        the same SQLite transaction as the child-session creation, parent
+        termination, title, and system-prompt updates.  This guarantees that a
+        committed split always includes the full compressed transcript — there
+        is no crash window where the child session exists with zero messages.
+        """
         parent_session_id = parent_session_id or old_session_id
 
         def _do(conn):
@@ -442,6 +513,12 @@ class SessionDB:
                 conn.execute("UPDATE sessions SET title = ? WHERE id = ?", (title, new_session_id))
             if system_prompt is not None:
                 conn.execute("UPDATE sessions SET system_prompt = ? WHERE id = ?", (system_prompt, new_session_id))
+            # Persist the compressed transcript inside the same transaction.
+            # On success the child session already has its full message history;
+            # on failure everything rolls back and the parent stays active.
+            if messages is not None:
+                for msg in messages:
+                    self._insert_message_row(conn, new_session_id, msg)
 
         self._execute_write(_do)
         return new_session_id

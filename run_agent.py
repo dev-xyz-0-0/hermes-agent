@@ -4365,11 +4365,12 @@ class AIAgent:
                         new_title = self._session_db.get_next_title_in_lineage(old_title)
                     except (ValueError, Exception) as e:
                         logger.debug("Could not compute next title on compression: %s", e)
-                # Atomic publication: create child session, end parent, and
-                # update title/system prompt all inside one SQLite transaction.
-                # Only switch the runtime session identity after the commit is
-                # durable — a failure here rolls back everything and leaves the
-                # original session active (no orphaned/ended session).
+                # Atomic publication: create child session, end parent, persist
+                # the compressed transcript, and update title/system prompt all
+                # inside one SQLite transaction.  Only switch the runtime
+                # session identity after the commit is durable — a failure here
+                # rolls back everything and leaves the original session active
+                # (no orphaned/ended session, no child without messages).
                 self._session_db.split_session_for_compression(
                     old_session_id=old_session_id,
                     new_session_id=new_session_id,
@@ -4379,12 +4380,16 @@ class AIAgent:
                     system_prompt=new_system_prompt,
                     title=new_title,
                     end_reason="compression",
+                    messages=compressed,
                 )
                 # Commit succeeded — now it is safe to switch identity.
                 self.session_id = new_session_id
                 self.session_log_file = new_session_log_file
-                # Reset flush cursor — new session starts with no messages written
-                self._last_flushed_db_idx = 0
+                # The compressed transcript is already durably persisted in the
+                # child session.  Set the flush cursor past it so subsequent
+                # _flush_messages_to_session_db() calls do not rewrite those
+                # messages (which would create duplicates).
+                self._last_flushed_db_idx = len(compressed)
             except Exception as e:
                 logger.warning("Session DB compression split failed — new session will NOT be indexed: %s", e)
 
