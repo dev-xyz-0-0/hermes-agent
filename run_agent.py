@@ -4355,17 +4355,22 @@ class AIAgent:
             try:
                 # Propagate title to the new session with auto-numbering
                 old_title = self._session_db.get_session_title(self.session_id)
-                self._session_db.end_session(self.session_id, "compression")
                 old_session_id = self.session_id
-                self.session_id = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
-                # Update session_log_file to point to the new session's JSON file
-                self.session_log_file = self.logs_dir / f"session_{self.session_id}.json"
+                # Create the new session BEFORE ending the old one.  If
+                # creation fails, self.session_id is unchanged and the old
+                # session remains active — no orphaned/ended session.
+                new_session_id = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+                new_session_log_file = self.logs_dir / f"session_{new_session_id}.json"
                 self._session_db.create_session(
-                    session_id=self.session_id,
+                    session_id=new_session_id,
                     source=self.platform or os.environ.get("HERMES_SESSION_SOURCE", "cli"),
                     model=self.model,
                     parent_session_id=old_session_id,
                 )
+                # Only now end the old session and switch to the new one.
+                self._session_db.end_session(old_session_id, "compression")
+                self.session_id = new_session_id
+                self.session_log_file = new_session_log_file
                 # Auto-number the title for the continuation session
                 if old_title:
                     try:
