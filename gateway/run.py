@@ -467,7 +467,7 @@ def _resolve_hermes_bin() -> Optional[list[str]]:
 # between a /model switch and the next message.  These providers must be
 # re-resolved on every message so the established token-refresh lifecycle runs
 # and authentication failures identify the correct provider.
-_OAUTH_PROVIDERS = frozenset({"openai-codex", "xai-oauth"})
+_OAUTH_PROVIDERS = frozenset({"openai-codex", "xai-oauth", "anthropic", "nous"})
 
 
 class GatewayRunner:

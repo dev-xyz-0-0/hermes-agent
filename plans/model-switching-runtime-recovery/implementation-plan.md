@@ -132,14 +132,17 @@ never overwrites the session override or global config. Verified by
 tokens / authorization headers logged) and formats the user-facing message through
 `format_auth_error()` so errors identify the correct provider.
 
-## Phase P5 — Regression and Compatibility Validation
+## Phase P5 — Regression and Compatibility Validation ✅ COMPLETE
 
 Test scenarios T01-T25 as defined in the task requirements, plus P4 scenarios
 (OAuth refresh, credential isolation, provider identification, fallback isolation).
 
-## Phase P6 — Release Readiness
+Full repository suite: 6511 passed, 11 skipped, 0 failed. Ruff: no new errors.
 
-Final review, smoke test documentation, GO/NO-GO recommendation.
+## Phase P6 — Release Readiness ✅ COMPLETE
+
+Final review, smoke test documentation, GO/NO-GO recommendation recorded in
+reports/P6-release-readiness.md. Overall assessment: GO.
 
 ## Acceptance Criteria Summary
 

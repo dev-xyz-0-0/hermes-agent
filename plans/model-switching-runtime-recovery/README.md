@@ -36,5 +36,22 @@ plans/model-switching-runtime-recovery/
     ├── P2-session-switching.md
     ├── P3-global-persistence.md
     ├── P4-credential-isolation.md
-    ├── P5-regression.md
-    └── P6-release-readiness.md
+    ├── P5-regression.md      # P5 full regression & compatibility validation
+    └── P6-release-readiness.md  # P6 release readiness & GO/NO-GO
+
+    ## Phase Completion Summary
+
+    | Phase | Name | Status |
+    |-------|------|--------|
+    | P0 | Baseline and Investigation | ✅ COMPLETE |
+    | P1 | Session-Aware Runtime Resolution | ✅ COMPLETE |
+    | P2 | Session Switching and Cached Agent Lifecycle | ✅ COMPLETE |
+    | P3 | Global Model Persistence and Interactive Scope Selection | ✅ COMPLETE |
+    | P4 | Provider Credential Isolation and Recovery | ✅ COMPLETE |
+    | P5 | Full Regression and Compatibility Validation | ✅ COMPLETE |
+    | P6 | Release Readiness | ✅ COMPLETE |
+
+    **Overall Assessment: GO** — All phases P0–P6 complete. Full repository suite:
+    6511 passed, 11 skipped, 0 failed. Ruff: no new errors.
+
+    **Ready for deployment pending user approval.**

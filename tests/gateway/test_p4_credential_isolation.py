@@ -1,12 +1,12 @@
 """P4 regression tests: provider credential isolation and OAuth lifecycle.
 
 Covers the incident scenario where a session explicitly switched to a healthy
-provider (NVIDIA / Gemini / Codex) must not be blocked by authentication
-failures from the unrelated default Codex provider.
+provider (NVIDIA / Gemini / Codex / Anthropic / Nous) must not be blocked by
+authentication failures from the unrelated default Codex provider.
 
 Scenarios:
-- P4.2: A non-empty but expired OAuth access token (Codex / xAI) still runs the
-  established refresh lifecycle; the default provider is never authenticated.
+- P4.2: A non-empty but expired OAuth access token (Codex / xAI / Anthropic / Nous)
+  still runs the established refresh lifecycle; the default provider is never authenticated.
 - P4.1: Re-resolved runtime fields are provider-consistent — no Codex pool /
   key leaking into a NVIDIA override, and vice versa.
 - P4.4: Authentication failures identify the correct provider (not the default).
@@ -153,6 +153,94 @@ class TestOAuthOverrideRefreshesExpiredToken:
         assert captured["requested"] == "xai-oauth"
         assert runtime["provider"] == "xai-oauth"
         assert runtime["api_key"] == "refreshed-xai-access-token"
+
+    def test_anthropic_oauth_override_independent_of_codex(self, monkeypatch):
+        """Anthropic OAuth override is resolved independently of the default Codex provider."""
+        runner = _make_runner()
+        session_key = "telegram:user5:chat5"
+
+        runner._session_model_overrides[session_key] = {
+            "model": "claude-3-5-sonnet",
+            "provider": "anthropic",
+            "api_key": "expired-anthropic-access-token",
+            "base_url": "https://api.anthropic.com",
+            "api_mode": "anthropic_messages",
+        }
+
+        monkeypatch.setattr(
+            "gateway.run._resolve_gateway_model",
+            lambda cfg=None: "openai-codex/gpt-5.6-sol",
+        )
+
+        failing_auth = _failing_default_auth()
+        monkeypatch.setattr("gateway.run._resolve_runtime_agent_kwargs", failing_auth)
+
+        captured = {}
+
+        def _anthropic_provider(*, requested=None, explicit_api_key=None, explicit_base_url=None):
+            captured["requested"] = requested
+            return {
+                "provider": "anthropic",
+                "api_key": "refreshed-anthropic-access-token",
+                "base_url": "https://api.anthropic.com",
+                "api_mode": "anthropic_messages",
+            }
+
+        monkeypatch.setattr("hermes_cli.runtime_provider.resolve_runtime_provider", _anthropic_provider)
+
+        model, runtime = runner._resolve_session_agent_runtime(
+            session_key=session_key,
+            user_config=_default_codex_config(),
+        )
+
+        assert failing_auth.calls == [], "Default provider auth must not be invoked"
+        assert captured["requested"] == "anthropic"
+        assert runtime["provider"] == "anthropic"
+        assert runtime["api_key"] == "refreshed-anthropic-access-token"
+
+    def test_nous_oauth_override_independent_of_codex(self, monkeypatch):
+        """Nous OAuth override is resolved independently of the default Codex provider."""
+        runner = _make_runner()
+        session_key = "telegram:user6:chat6"
+
+        runner._session_model_overrides[session_key] = {
+            "model": "nous/hermes",
+            "provider": "nous",
+            "api_key": "expired-nous-access-token",
+            "base_url": "https://api.nous.com/v1",
+            "api_mode": "chat_completions",
+        }
+
+        monkeypatch.setattr(
+            "gateway.run._resolve_gateway_model",
+            lambda cfg=None: "openai-codex/gpt-5.6-sol",
+        )
+
+        failing_auth = _failing_default_auth()
+        monkeypatch.setattr("gateway.run._resolve_runtime_agent_kwargs", failing_auth)
+
+        captured = {}
+
+        def _nous_provider(*, requested=None, explicit_api_key=None, explicit_base_url=None):
+            captured["requested"] = requested
+            return {
+                "provider": "nous",
+                "api_key": "refreshed-nous-access-token",
+                "base_url": "https://api.nous.com/v1",
+                "api_mode": "chat_completions",
+            }
+
+        monkeypatch.setattr("hermes_cli.runtime_provider.resolve_runtime_provider", _nous_provider)
+
+        model, runtime = runner._resolve_session_agent_runtime(
+            session_key=session_key,
+            user_config=_default_codex_config(),
+        )
+
+        assert failing_auth.calls == [], "Default provider auth must not be invoked"
+        assert captured["requested"] == "nous"
+        assert runtime["provider"] == "nous"
+        assert runtime["api_key"] == "refreshed-nous-access-token"
 
 
 # ---------------------------------------------------------------------------
