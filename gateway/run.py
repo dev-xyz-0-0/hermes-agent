@@ -4213,6 +4213,25 @@ class GatewayRunner:
                             "api_mode": result.api_mode,
                         }
 
+                        # Persist to config if --global
+                        _global_save_ok = False
+                        if is_global:
+                            try:
+                                cfg = _load_gateway_config()
+                                model_cfg = cfg.setdefault("model", {})
+                                model_cfg["default"] = result.new_model
+                                model_cfg["provider"] = result.target_provider
+                                if result.base_url:
+                                    model_cfg["base_url"] = result.base_url
+                                if result.api_mode:
+                                    model_cfg["api_mode"] = result.api_mode
+                                from hermes_cli.config import save_config
+
+                                save_config(cfg)
+                                _global_save_ok = True
+                            except Exception as e:
+                                logger.warning("Failed to persist model switch: %s", e)
+
                         # Build confirmation text
                         plabel = result.provider_label or result.target_provider
                         lines = [f"Model switched to `{result.new_model}`"]
@@ -4226,7 +4245,13 @@ class GatewayRunner:
                             if mi.has_cost_data():
                                 lines.append(f"Cost: {mi.format_cost()}")
                             lines.append(f"Capabilities: {mi.format_capabilities()}")
-                        lines.append("_(session only — use `/model <name> --global` to persist)_")
+                        if is_global:
+                            if _global_save_ok:
+                                lines.append("Saved to config.yaml (global default)")
+                            else:
+                                lines.append("⚠️ Failed to save to config.yaml — session-only switch applied.")
+                        else:
+                            lines.append("_(session only — use `/model <name> --global` to persist)_")
                         return "\n".join(lines)
 
                     metadata = {"thread_id": source.thread_id} if source.thread_id else None
