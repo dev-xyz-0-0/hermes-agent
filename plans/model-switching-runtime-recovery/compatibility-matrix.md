@@ -2,19 +2,19 @@
 
 ## Provider Coverage
 
-| Provider | Auth Type | Credential Pool | Session Override Support | Global Persist | Cross-Provider Switch |
-|----------|-----------|-----------------|-------------------------|----------------|----------------------|
-| OpenAI Codex | OAuth (refresh) | Yes (codex pool) | Yes | Yes | Yes (evict + reconstruct) |
-| OpenAI-compatible | API key | Yes | Yes | Yes | Yes |
-| NVIDIA | API key | Yes | Yes | Yes | Yes |
-| Gemini | OAuth/API key | Yes | Yes | Yes | Yes |
-| xAI | OAuth/API key | Yes | Yes | Yes | Yes |
-| Anthropic | OAuth/API key | Yes | Yes | Yes | Yes |
-| OpenRouter | API key | Yes (primary) | Yes | Yes | Yes |
-| Custom endpoints | API key | Yes | Yes | Yes | Yes |
-| Local providers | None/API key | Variable | Yes | Yes | Yes |
-| Copilot-ACP | External process | No | Yes | Yes | Yes |
-| Nous | OAuth | No | Yes | Yes | Yes |
+| Provider | Auth Type | Credential Pool | Session Override Support | Global Persist (fields) | Cross-Provider Switch |
+|----------|-----------|-----------------|-------------------------|------------------------|----------------------|
+| OpenAI Codex | OAuth (refresh) | Yes (codex pool) | Yes | default, provider, base_url, api_mode | Yes (evict + reconstruct) |
+| OpenAI-compatible | API key | Yes | Yes | default, provider, base_url, api_mode | Yes |
+| NVIDIA | API key | Yes | Yes | default, provider, base_url, api_mode | Yes |
+| Gemini | OAuth/API key | Yes | Yes | default, provider, base_url, api_mode | Yes |
+| xAI | OAuth/API key | Yes | Yes | default, provider, base_url, api_mode | Yes |
+| Anthropic | OAuth/API key | Yes | Yes | default, provider, base_url, api_mode | Yes |
+| OpenRouter | API key | Yes (primary) | Yes | default, provider, base_url, api_mode | Yes |
+| Custom endpoints | API key | Yes | Yes | default, provider, base_url, api_mode | Yes |
+| Local providers | None/API key | Variable | Yes | default, provider, base_url, api_mode | Yes |
+| Copilot-ACP | External process | No | Yes | default, provider, base_url, api_mode | Yes |
+| Nous | OAuth | No | Yes | default, provider, base_url, api_mode | Yes |
 
 ## Test Coverage by Provider
 
@@ -29,8 +29,22 @@
 | T07 (same-provider switch) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | T08 (cross-provider switch) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | T09 (cached agent old creds) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| P3.1 (global persists api_mode) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| P3.1 (no API key persisted) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| P3.1 (save failure reported) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| P3.3 (/new clears override) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| P3.3 (session-only no save) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| P4.1 (NVIDIA override no Codex fields) | — | ✅ mocked | — | — | — | — | — | — |
+| P4.2 (Codex OAuth expired token refreshed) | ✅ mocked | — | — | — | — | — | — | — |
+| P4.2 (xAI OAuth override independent) | — | — | — | ✅ mocked | — | — | — | — |
+| P4.2 (OAuth refresh failure identifies provider) | ✅ mocked | — | — | — | — | — | — | — |
+| P4.3 (Codex 429→xAI 402→NVIDIA switch) | ✅ mocked | ✅ mocked | — | ✅ mocked | — | — | — | — |
 
 All provider tests use mocked implementations — no real credentials or network.
+
+P3 tests (test_p3_regression.py) verify persistence behavior for all providers via mocked switch_model results.
+
+P4 tests (test_p4_credential_isolation.py) verify OAuth refresh, credential isolation, provider identification, and fallback isolation via mocked provider resolution.
 
 ## Existing Test Compatibility
 

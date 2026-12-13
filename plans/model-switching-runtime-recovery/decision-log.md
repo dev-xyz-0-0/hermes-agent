@@ -44,10 +44,88 @@
 
 **Risk:** None.
 
-## D0.6 — Defer interactive global switching (P3.3)
+## D0.6 — Implement interactive global scope selection (P3.2) ✅ IMPLEMENTED
 
-**Decision:** The interactive global scope selection feature is deferred to a future PR.
+**Decision:** Implement interactive global scope selection in the Telegram model picker.
 
-**Rationale:** It's a new feature, not required for the core fix. The existing `--global` flag on `/model` already supports global persistence.
+**Changes:**
+- _on_model_selected() accepts is_global parameter (default False)
+- Telegram picker: mm: callback shows scope dialog instead of immediately switching
+- New ms:session and ms:global callbacks execute the pending switch
+- New _build_scope_keyboard() builds the scope selection UI
 
-**Risk:** None — doesn't block the fix.
+**Rationale:** Users need an explicit way to make a model the global default from the interactive picker.
+
+**Risk:** Low — scope selection is additive; typed /model unchanged. Session-only remains the safe default.
+
+## D3.1 — Use _load_gateway_config() instead of raw open() for persistence
+
+**Decision:** Replace raw open(config_path) with _load_gateway_config() in the global persistence block.
+
+**Rationale:** Consistency with the rest of the gateway, which uses _load_gateway_config() for reading config.yaml. Handles missing files and YAML errors gracefully.
+
+**Risk:** None — functionally equivalent for valid config files.
+
+## D3.2 — Persist api_mode in global model config
+
+**Decision:** Add api_mode to the persisted model configuration alongside default, provider, base_url.
+
+**Rationale:** api_mode is a critical provider-specific field (e.g., codex_responses, chat_completions, anthropic_messages). Without it, a global switch to a provider with a different api_mode could reuse the wrong mode after restart.
+
+**Risk:** Low — api_mode is already returned by switch_model() and stored in session overrides; persisting it is consistent.
+
+## D3.3 — Never persist API keys or OAuth tokens
+
+**Decision:** api_key from ModelSwitchResult is excluded from persisted config.
+
+**Rationale:** Security — API keys and OAuth tokens must never be written to config.yaml. They are resolved at runtime via resolve_runtime_provider() or stored in session overrides (in-memory only).
+
+**Risk:** None — already excluded in the original code; now explicitly documented.
+
+## D3.4 — Report save failure accurately
+
+**Decision:** When save_config() fails, show failure message instead of success message.
+
+**Rationale:** Users must know when global persistence failed. The session-only switch still succeeds.
+
+**Risk:** None — improves user transparency without changing behavior.
+
+## D4.1 — Re-resolve OAuth session overrides per message ✅ IMPLEMENTED
+
+**Decision:** When a session override's provider is an OAuth provider
+(`openai-codex`, `xai-oauth`), resolve credentials fresh via
+`resolve_runtime_provider(requested=provider)` rather than returning the cached
+`api_key` directly.
+
+**Rationale:** A non-empty cached OAuth access token is not proof it is still
+valid — it can expire between a `/model` switch and the next message. Re-running
+`resolve_codex_runtime_credentials()` / `resolve_xai_oauth_runtime_credentials()`
+invokes the established refresh lifecycle and makes auth failures identify the
+correct provider.
+
+**Risk:** Low — static API-key providers (NVIDIA, Gemini, ...) keep the cached
+bundle because their key may live only in the session override and re-resolution
+would lose it.
+
+## D4.2 — No new diagnostics subsystem ✅ IMPLEMENTED
+
+**Decision:** Enhance the existing `_run_agent` auth-failure path to log the
+failing provider + auth code (no secrets) and format the user message through
+`format_auth_error()`.
+
+**Rationale:** Project constraint: "Avoid introducing a new diagnostics subsystem
+for this task." Use existing logging infrastructure; never log API keys / OAuth
+tokens / authorization headers.
+
+**Risk:** None.
+
+## D4.3 — Do not modify `run_agent.py` fallback/recovery ✅ IMPLEMENTED
+
+**Decision:** Leave fallback state (`_fallback_activated`, `_primary_runtime`)
+turn-scoped in `run_agent.py`; the gateway only passes provider-consistent
+runtime to `AIAgent`.
+
+**Rationale:** P4 scope is provider credential isolation at resolution time.
+Fallback/recovery budgets remain bounded and unchanged.
+
+**Risk:** None — zero changes to `run_agent.py`.

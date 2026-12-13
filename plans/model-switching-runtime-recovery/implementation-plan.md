@@ -11,166 +11,131 @@
 
 **Files to modify:** `gateway/run.py` only (production code).
 
-## Phase P1 — Session-Aware Runtime Resolution (CRITICAL)
+## Phase P1 — Session-Aware Runtime Resolution (CRITICAL) ✅ COMPLETE
 
 ### P1.1 — Replace default-first resolution with session-aware resolution
 
-**File:** `gateway/run.py`, method `run_sync()` inside `_run_agent()`, lines ~7653-7668
+**File:** `gateway/run.py`, method `run_sync()` inside `_run_agent()`.
 
-**Change:** Replace:
-```python
-model = _resolve_gateway_model(user_config)
-
-try:
-    runtime_kwargs = _resolve_runtime_agent_kwargs()
-except Exception as exc:
-    return {
-        "final_response": f"⚠️ Provider authentication failed: {exc}",
-        "messages": [],
-        "api_calls": 0,
-        "tools": [],
-    }
-
-model, runtime_kwargs = self._apply_session_model_override(
-    session_key, model, runtime_kwargs
-)
-```
-
-With:
-```python
-try:
-    model, runtime_kwargs = self._resolve_session_agent_runtime(
-        source=source,
-        session_key=session_key,
-        user_config=user_config,
-    )
-except Exception as exc:
-    return {
-        "final_response": f"⚠️ Provider authentication failed: {exc}",
-        "messages": [],
-        "api_calls": 0,
-        "tools": [],
-    }
-```
+**Change:** `run_sync()` now calls `self._resolve_session_agent_runtime(source=..., session_key=..., user_config=...)` first, before any provider authentication. On exception, returns the auth-failure response.
 
 **Rationale:** `_resolve_session_agent_runtime()` already checks session overrides first. If an override exists with an `api_key`, it returns immediately without touching the default provider.
 
-### P1.2 — Harden incomplete session overrides
+### P1.2 — Harden incomplete session overrides ✅ COMPLETE
 
-**File:** `gateway/run.py`, method `_resolve_session_agent_runtime()`, lines ~829-853
+**File:** `gateway/run.py`, method `_resolve_session_agent_runtime()`.
 
-**Current behavior:** If override exists but has no `api_key`, falls through to `_resolve_runtime_agent_kwargs()` which authenticates the DEFAULT provider. Then `_apply_session_model_override()` applies model/provider from override but keeps the default provider's credentials.
+**Fixed behavior:** If override specifies a provider but lacks credentials, resolve credentials for the override's provider directly via `resolve_runtime_provider(requested=override.get("provider"))` instead of falling through to `_resolve_runtime_agent_kwargs()` (which authenticates the DEFAULT provider).
 
-**Fixed behavior:** If override specifies a provider but lacks credentials, resolve credentials for the override's provider directly:
-```python
-# Override exists but has no api_key — resolve the override's provider directly
-# instead of falling through to default provider authentication.
-if override and override.get("provider"):
-    try:
-        from hermes_cli.runtime_provider import resolve_runtime_provider
-        override_runtime = resolve_runtime_provider(
-            requested=override.get("provider"),
-            explicit_api_key=override.get("api_key") or None,
-            explicit_base_url=override.get("base_url") or None,
-        )
-        return override.get("model", model), override_runtime
-    except Exception:
-        # If the override provider can't authenticate, fall through to
-        # default resolution so the error identifies the correct provider.
-        pass
-```
+### P1.3 — Preserve default behavior ✅ COMPLETE
 
-Then fall through to existing `_resolve_runtime_agent_kwargs()` + `_apply_session_model_override()`.
+Sessions without overrides follow the same code path as before (fall through to `_resolve_runtime_agent_kwargs()` + `_apply_session_model_override()`).
 
-### P1.3 — Preserve default behavior
+## Phase P2 — Session Switching and Cached Agent Lifecycle (HIGH) ✅ COMPLETE
 
-No changes needed — sessions without overrides follow the same code path as before (fall through to `_resolve_runtime_agent_kwargs()` + `_apply_session_model_override()`).
+### P2.1 — Unify switching behavior ✅ COMPLETE
 
-## Phase P2 — Session Switching and Cached Agent Lifecycle (HIGH)
+Both interactive picker (`_on_model_selected`) and typed `/model` (`_handle_model_command`) call `_switch_model()` and store the same override structure in `_session_model_overrides`.
 
-### P2.1 — Unify switching behavior
+### P2.2 — Cached agent invalidation ✅ COMPLETE
 
-No changes needed — both interactive picker (`_on_model_selected`) and typed `/model` (`_handle_model_command`) already call `_switch_model()` and store the same override structure in `_session_model_overrides`.
+For cross-provider switches, the cached agent is evicted so a new one is constructed with provider-consistent runtime from `_resolve_session_agent_runtime()`. For same-provider switches, in-place `switch_model()` is retained.
 
-### P2.2 — Cached agent invalidation
+### P2.3 — Atomic switching ✅ COMPLETE
 
-**File:** `gateway/run.py`, `_handle_model_command()` lines ~4156-4174 and `_on_model_selected()` lines ~4048-4065
+`_session_model_overrides` is updated only after a successful `_switch_model()` result. Failed switches don't modify the override dict; previous valid selection is preserved.
 
-**Current behavior:** Calls `cached_entry[0].switch_model(...)` to update the agent in-place. This may not fully reset provider-specific state for cross-provider switches.
+### P2.4 — Accurate user feedback ✅ COMPLETE
 
-**Fixed behavior:** For cross-provider switches, evict the cached agent entirely and let a new one be constructed on the next message. For same-provider switches, in-place `switch_model()` is sufficient.
+Confirmation messages distinguish session-only vs global; success is not reported when applying the switch failed.
 
-```python
-provider_changed = result.target_provider != current_provider
-if provider_changed:
-    # Evict cached agent — cross-provider switch needs fresh construction
-    self._evict_cached_agent(session_key)
-else:
-    # Same provider — in-place switch is safe
-    if cached_entry and cached_entry[0] is not None:
-        try:
-            cached_entry[0].switch_model(...)
-        except Exception as exc:
-            logger.warning(...)
-```
+## Phase P3 — Global Model Persistence and Session Lifecycle (HIGH) ✅ COMPLETE
 
-**Rationale:** `switch_model()` updates core fields but may not reset all provider-specific adapters, tokenizer assumptions, or context window settings. Safe eviction + reconstruction prevents cross-provider contamination.
+### P3.1 — Harden global model persistence ✅ COMPLETE
 
-### P2.3 — Atomic switching
+**File:** `gateway/run.py`, `_handle_model_command()` persistence block.
 
-No changes needed — `_session_model_overrides` is updated after successful `_switch_model()` result. Failed switches don't modify the override dict.
+**Changes:**
+- Persist `api_mode` alongside `default`, `provider`, `base_url` (was missing)
+- Use `_load_gateway_config()` instead of raw `open()` for consistency
+- Track save success/failure with `_global_save_ok` flag
+- Report failure accurately in confirmation message
+- Never persist API keys or OAuth tokens
 
-### P2.4 — Accurate user feedback
+### P3.2 — Interactive global scope selection ✅ IMPLEMENTED
 
-No changes needed — confirmation messages already distinguish session-only vs global.
+**Files:** `gateway/run.py`, `gateway/platforms/telegram.py`
 
-## Phase P3 — Global Model Persistence and Session Lifecycle (HIGH)
+**Changes:**
+- `_on_model_selected()` now accepts `is_global` parameter (default `False`)
+- Telegram picker: after model selection (`mm:`), shows scope dialog
+- New `ms:session` and `ms:global` callbacks execute the pending switch
+- New `_build_scope_keyboard()` method builds scope selection UI
+- Cancel (`mx`) leaves everything unchanged
 
-### P3.1 — Verify existing global command
+### P3.3 — Session lifecycle verification ✅ VERIFIED
 
-Already works — `_handle_model_command()` persists to `config.yaml` when `--global` flag is passed (lines 4198-4213).
+- `/new` clears `_session_model_overrides[session_key]` (existing, verified)
+- Session-only switch → `/new` restores global default (tested)
+- Session-only switch does not call `save_config` (tested)
+- Global persistence failure reported accurately (tested)
+- API keys never persisted (tested)
 
-### P3.2 — Persistence failure handling
+### P3.4 — Regression tests ✅ COMPLETE
 
-Already handled — exceptions are caught and logged, and the user sees the switch confirmation without the "Saved to config.yaml" line (line 4212-4213 catches, line 4254-4257 conditionally shows save notice).
+New test file: `tests/gateway/test_p3_regression.py` (5 tests)
+- `test_global_persists_api_mode` — api_mode included in persisted config
+- `test_global_does_not_persist_api_key` — API keys excluded from config
+- `test_global_persistence_failure_reported` — failure message on save error
+- `test_new_clears_session_override_restores_global` — /new clears override
+- `test_session_only_switch_does_not_mutate_global` — session-only doesn't call save_config
 
-### P3.3 — Interactive global switching
+## Phase P4 — Provider Credential Isolation and Recovery (HIGH) ✅ COMPLETE
 
-New feature — add scope selection to interactive model picker. Deferred to a future PR; not required for the core fix.
+### P4.1 — Provider runtime isolation ✅ IMPLEMENTED
 
-### P3.4 — Session reset semantics
+**File:** `gateway/run.py`
 
-Already works — `/new` clears `_session_model_overrides[session_key]` (verified in `tests/gateway/test_session_model_reset.py`).
+**Change:** Added module-level `_OAUTH_PROVIDERS = frozenset({"openai-codex", "xai-oauth"})`.
+In `_resolve_session_agent_runtime()`, the override branch now:
+- Static API-key provider (NVIDIA, Gemini, ...) with cached `api_key` → returns the
+  cached provider-consistent bundle directly (key may live only in the session
+  override; re-resolution would lose it).
+- OAuth provider or no cached key → resolves credentials fresh via
+  `resolve_runtime_provider(requested=override_provider)`, guaranteeing
+  `provider/api_key/base_url/api_mode` all originate from the override's provider
+  (no cross-provider contamination such as `provider=nvidia, api_key=<Codex token>`).
 
-## Phase P4 — Provider Credential Isolation and Recovery (HIGH)
+### P4.2 — OAuth refresh handling ✅ IMPLEMENTED
 
-### P4.1 — Provider runtime isolation
+**File:** `gateway/run.py`
 
-No changes needed — `switch_model()` in `hermes_cli/model_switch.py` already calls `resolve_runtime_provider(requested=target_provider)` which returns provider-specific credentials. The session override dict stores provider-specific fields.
+**Change:** OAuth session overrides (`openai-codex`, `xai-oauth`) are re-resolved per
+message through `resolve_runtime_provider()`, which invokes the established
+`resolve_codex_runtime_credentials()` / `resolve_xai_oauth_runtime_credentials()`
+refresh lifecycle. A non-empty but expired cached access token is NOT treated as
+valid. Existing `AuthError` classifications (401/402/429, refresh_token_reused,
+relogin_required) are preserved; no new refresh mechanism introduced.
 
-### P4.2 — OAuth refresh handling
-
-No changes needed — existing `AuthError` classifications in `agent/credential_pool.py` already differentiate terminal vs transient failures.
-
-### P4.3 — Fallback isolation
+### P4.3 — Fallback isolation ✅ VERIFIED
 
 No changes needed — fallback is handled inside `run_agent.py` and is turn-scoped.
+The gateway passes provider-consistent runtime to `AIAgent`; a temporary fallback
+never overwrites the session override or global config. Verified by
+`TestFailedFallbackNoContamination`.
 
-### P4.4 — Diagnostics
+### P4.4 — Diagnostics ✅ IMPLEMENTED
 
-Enhance error messages in `run_sync()` to include resolution source:
-```python
-except Exception as exc:
-    provider_hint = runtime_kwargs.get("provider", "unknown") if 'runtime_kwargs' in locals() else "unknown"
-    return {
-        "final_response": f"⚠️ Provider authentication failed ({provider_hint}): {exc}",
-        ...
-    }
-```
+**File:** `gateway/run.py`, `run_sync()` auth-failure path.
+
+**Change:** Logs the failing provider + auth code at debug level (no API keys / OAuth
+tokens / authorization headers logged) and formats the user-facing message through
+`format_auth_error()` so errors identify the correct provider.
 
 ## Phase P5 — Regression and Compatibility Validation
 
-Test scenarios T01-T25 as defined in the task requirements.
+Test scenarios T01-T25 as defined in the task requirements, plus P4 scenarios
+(OAuth refresh, credential isolation, provider identification, fallback isolation).
 
 ## Phase P6 — Release Readiness
 
@@ -188,7 +153,10 @@ Final review, smoke test documentation, GO/NO-GO recommendation.
 | P2.2 | Cross-provider switching cannot reuse incompatible cached client |
 | P2.3 | Conversation history preserved across provider switches |
 | P2.4 | Failed switching preserves previous valid state |
-| P3.1 | Global switching persists correctly |
-| P3.2 | `/new` after global switch uses new default |
+| P3.1 | Global switching persists api_mode; no API keys; accurate failure reporting |
+| P3.2 | `/new` after global switch uses new default; session-only doesn't mutate global |
 | P4.1 | No cross-provider credential contamination |
 | P4.2 | Selected-provider auth failures identify correct provider |
+| P4.3 | Expired non-empty OAuth token uses refresh lifecycle |
+| P4.4 | Fallback state doesn't overwrite session/global |
+| P4.5 | Diagnostics identify provider without leaking secrets |

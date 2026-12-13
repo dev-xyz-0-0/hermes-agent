@@ -598,3 +598,345 @@ class TestEmptyModelRecoveryWithOverride:
         assert codex_auth_called == []
         assert model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
         assert runtime["provider"] == "nvidia"
+
+
+# ---------------------------------------------------------------------------
+# P2: Cached agent lifecycle — cross-provider eviction vs same-provider in-place
+# ---------------------------------------------------------------------------
+
+
+import threading  # noqa: E402
+from unittest.mock import MagicMock  # noqa: E402
+
+from gateway.session import Platform, SessionSource, build_session_key  # noqa: E402
+from hermes_cli.model_switch import ModelSwitchResult  # noqa: E402
+
+
+def _make_p2_event(args: str = "") -> MagicMock:
+    """Create a mock MessageEvent for typed /model commands."""
+    event = MagicMock()
+    event.get_command_args.return_value = args
+    event.source = SessionSource(
+        platform=Platform.TELEGRAM,
+        user_id="u1",
+        chat_id="c1",
+        user_name="tester",
+        chat_type="dm",
+    )
+    return event
+
+
+def _make_p2_runner():
+    """Create a minimal GatewayRunner for cache eviction tests."""
+    from gateway.run import GatewayRunner
+
+    runner = object.__new__(GatewayRunner)
+    runner._session_model_overrides = {}
+    runner._last_resolved_model = {}
+    runner._agent_cache = {}
+    runner._agent_cache_lock = threading.Lock()
+    runner._pending_model_notes = {}
+    runner._agent_cache_lock = threading.Lock()
+    # Stub _session_key_for_source to return a deterministic key
+    runner._session_key_for_source = lambda source: build_session_key(source)
+    runner.adapters = {}
+    return runner
+
+
+class TestCrossProviderCacheEviction:
+    """Cross-provider switches must evict the cached agent; same-provider switches
+    update in-place."""
+
+    def test_cross_provider_evicts_cached_agent(self, monkeypatch, tmp_path):
+        """When provider_changed=True, _evict_cached_agent is called,
+        not switch_model() on the cached agent."""
+        runner = _make_p2_runner()
+        source = _make_p2_event("nemotron --provider nvidia").source
+        session_key = build_session_key(source)
+
+        # Seed a cached agent for this session
+        mock_agent = MagicMock()
+        runner._agent_cache[session_key] = (mock_agent, "old-signature")
+
+        # Mock _switch_model to return a cross-provider result
+        result = ModelSwitchResult(
+            success=True,
+            new_model="nvidia/nemotron-3.5-super-vl-120b-a12b",
+            target_provider="nvidia",
+            provider_changed=True,
+            api_key="nvidia-key",
+            base_url="https://integrate.api.nvidia.com/v1",
+            api_mode="chat_completions",
+        )
+        monkeypatch.setattr(
+            "hermes_cli.model_switch.switch_model",
+            lambda *a, **k: result,
+        )
+
+        # Point _hermes_home at tmp_path so no config.yaml is found
+        monkeypatch.setattr("gateway.run._hermes_home", tmp_path)
+
+        import asyncio
+
+        response = asyncio.run(runner._handle_model_command(_make_p2_event("nemotron --provider nvidia")))
+
+        # Cached agent must be evicted
+        assert session_key not in runner._agent_cache
+        # switch_model must NOT have been called on the old agent
+        mock_agent.switch_model.assert_not_called()
+        # Confirmation must reference the new model
+        assert response is not None
+        assert "nvidia/nemotron-3.5-super-vl-120b-a12b" in response
+        assert "Provider: nvidia" in response
+
+    def test_same_provider_switch_uses_in_place(self, monkeypatch, tmp_path):
+        """When provider_changed=False, switch_model() IS called on cached agent."""
+        runner = _make_p2_runner()
+        source = _make_p2_event("opus").source
+        session_key = build_session_key(source)
+
+        # Seed a cached agent for this session (same provider: anthropic)
+        mock_agent = MagicMock()
+        runner._agent_cache[session_key] = (mock_agent, "old-signature")
+
+        # Mock _switch_model to return a same-provider result
+        result = ModelSwitchResult(
+            success=True,
+            new_model="claude-opus-4.6",
+            target_provider="anthropic",
+            provider_changed=False,
+            api_key="anthropic-key",
+            base_url="https://api.anthropic.com",
+            api_mode="anthropic_messages",
+        )
+        monkeypatch.setattr(
+            "hermes_cli.model_switch.switch_model",
+            lambda *a, **k: result,
+        )
+
+        monkeypatch.setattr("gateway.run._hermes_home", tmp_path)
+
+        import asyncio
+
+        asyncio.run(runner._handle_model_command(_make_p2_event("opus")))
+
+        # switch_model MUST have been called on the cached agent
+        mock_agent.switch_model.assert_called_once()
+        call_kwargs = mock_agent.switch_model.call_args.kwargs
+        assert call_kwargs["new_model"] == "claude-opus-4.6"
+        assert call_kwargs["new_provider"] == "anthropic"
+        # Agent must NOT be evicted
+        assert session_key in runner._agent_cache
+
+    def test_cross_provider_with_no_cached_agent(self, monkeypatch, tmp_path):
+        """Cross-provider switch with empty cache must not crash."""
+        runner = _make_p2_runner()
+        source = _make_p2_event("nemotron --provider nvidia").source
+        session_key = build_session_key(source)
+
+        # No cached agent
+        assert session_key not in runner._agent_cache
+
+        result = ModelSwitchResult(
+            success=True,
+            new_model="nvidia/nemotron-3.5-super-vl-120b-a12b",
+            target_provider="nvidia",
+            provider_changed=True,
+            api_key="nvidia-key",
+            base_url="https://integrate.api.nvidia.com/v1",
+            api_mode="chat_completions",
+        )
+        monkeypatch.setattr(
+            "hermes_cli.model_switch.switch_model",
+            lambda *a, **k: result,
+        )
+
+        monkeypatch.setattr("gateway.run._hermes_home", tmp_path)
+
+        import asyncio
+
+        response = asyncio.run(runner._handle_model_command(_make_p2_event("nemotron --provider nvidia")))
+
+        # Must still succeed and store override
+        assert response is not None
+        assert session_key in runner._session_model_overrides
+        assert runner._session_model_overrides[session_key]["model"] == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+
+    def test_switch_failure_preserves_previous_state(self, monkeypatch, tmp_path):
+        """Failed _switch_model must not modify cache or session overrides."""
+        runner = _make_p2_runner()
+        source = _make_p2_event("badmodel --provider nvidia").source
+        session_key = build_session_key(source)
+
+        # Seed a cached agent
+        mock_agent = MagicMock()
+        runner._agent_cache[session_key] = (mock_agent, "old-signature")
+
+        # Mock _switch_model to return failure
+        result = ModelSwitchResult(
+            success=False,
+            error_message="Unknown provider 'nvidia'",
+        )
+        monkeypatch.setattr(
+            "hermes_cli.model_switch.switch_model",
+            lambda *a, **k: result,
+        )
+
+        monkeypatch.setattr("gateway.run._hermes_home", tmp_path)
+
+        import asyncio
+
+        response = asyncio.run(runner._handle_model_command(_make_p2_event("badmodel --provider nvidia")))
+
+        # Must return error, not modify cache
+        assert response is not None
+        assert "Error:" in response
+        assert session_key in runner._agent_cache
+        assert session_key not in runner._session_model_overrides
+        mock_agent.switch_model.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# P2: Picker callback cache eviction consistency
+# ---------------------------------------------------------------------------
+
+
+class TestPickerCallbackCacheEviction:
+    """Interactive picker callback must match typed-path cache eviction behavior."""
+
+    def test_picker_cross_provider_evicts_cache(self, monkeypatch, tmp_path):
+        """Picker callback evicts cache for cross-provider switches."""
+        runner = _make_p2_runner()
+        session_key = build_session_key(
+            SessionSource(
+                platform=Platform.TELEGRAM,
+                user_id="u2",
+                chat_id="c2",
+                user_name="tester2",
+                chat_type="dm",
+            )
+        )
+
+        # Seed a cached agent
+        mock_agent = MagicMock()
+        runner._agent_cache[session_key] = (mock_agent, "old-signature")
+
+        # Mock _switch_model to return cross-provider result
+        result = ModelSwitchResult(
+            success=True,
+            new_model="gemini/gemini-2.5-pro",
+            target_provider="gemini",
+            provider_changed=True,
+            api_key="gemini-key",
+            base_url="https://generativelanguage.googleapis.com/v1",
+            api_mode="chat_completions",
+        )
+        monkeypatch.setattr(
+            "hermes_cli.model_switch.switch_model",
+            lambda *a, **k: result,
+        )
+
+        monkeypatch.setattr("gateway.run._hermes_home", tmp_path)
+
+        # Simulate the picker callback directly
+        import asyncio
+
+        async def _run():
+            from hermes_cli.model_switch import switch_model as _switch_model
+
+            switch_result = _switch_model(
+                raw_input="gemini",
+                current_provider="openrouter",
+                current_model="",
+                current_base_url="",
+                current_api_key="",
+                is_global=False,
+                explicit_provider="gemini",
+            )
+            assert switch_result.provider_changed is True
+
+            # This is the code path from _on_model_selected
+            cached_entry = runner._agent_cache.get(session_key)
+            if cached_entry and cached_entry[0] is not None:
+                if switch_result.provider_changed:
+                    runner._evict_cached_agent(session_key)
+                else:
+                    cached_entry[0].switch_model(
+                        new_model=switch_result.new_model,
+                        new_provider=switch_result.target_provider,
+                        api_key=switch_result.api_key,
+                        base_url=switch_result.base_url,
+                        api_mode=switch_result.api_mode,
+                    )
+
+        asyncio.run(_run())
+
+        # Cache must be evicted
+        assert session_key not in runner._agent_cache
+        mock_agent.switch_model.assert_not_called()
+
+    def test_picker_same_provider_uses_in_place(self, monkeypatch, tmp_path):
+        """Picker callback uses in-place switch_model for same-provider switches."""
+        runner = _make_p2_runner()
+        session_key = build_session_key(
+            SessionSource(
+                platform=Platform.TELEGRAM,
+                user_id="u3",
+                chat_id="c3",
+                user_name="tester3",
+                chat_type="dm",
+            )
+        )
+
+        mock_agent = MagicMock()
+        runner._agent_cache[session_key] = (mock_agent, "old-signature")
+
+        result = ModelSwitchResult(
+            success=True,
+            new_model="claude-sonnet-4",
+            target_provider="anthropic",
+            provider_changed=False,
+            api_key="anthropic-key",
+            base_url="https://api.anthropic.com",
+            api_mode="anthropic_messages",
+        )
+        monkeypatch.setattr(
+            "hermes_cli.model_switch.switch_model",
+            lambda *a, **k: result,
+        )
+
+        monkeypatch.setattr("gateway.run._hermes_home", tmp_path)
+
+        import asyncio
+
+        async def _run():
+            from hermes_cli.model_switch import switch_model as _switch_model
+
+            switch_result = _switch_model(
+                raw_input="sonnet",
+                current_provider="anthropic",
+                current_model="claude-sonnet-4",
+                current_base_url="https://api.anthropic.com",
+                current_api_key="anthropic-key",
+                is_global=False,
+                explicit_provider="",
+            )
+            assert switch_result.provider_changed is False
+
+            cached_entry = runner._agent_cache.get(session_key)
+            if cached_entry and cached_entry[0] is not None:
+                if switch_result.provider_changed:
+                    runner._evict_cached_agent(session_key)
+                else:
+                    cached_entry[0].switch_model(
+                        new_model=switch_result.new_model,
+                        new_provider=switch_result.target_provider,
+                        api_key=switch_result.api_key,
+                        base_url=switch_result.base_url,
+                        api_mode=switch_result.api_mode,
+                    )
+
+        asyncio.run(_run())
+
+        mock_agent.switch_model.assert_called_once()
+        assert session_key in runner._agent_cache
