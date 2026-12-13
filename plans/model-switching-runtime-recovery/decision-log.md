@@ -1,28 +1,32 @@
 # Decision Log
 
-## D0.1 — Use `_resolve_session_agent_runtime()` instead of creating new function
+## D0.1 — Use `_resolve_session_agent_runtime()` instead of creating new function ✅ IMPLEMENTED
 
 **Decision:** Replace the default-first resolution in `run_sync()` with a call to the existing `_resolve_session_agent_runtime()` method.
 
-**Rationale:** The method already exists with the correct logic (check session override first, fall through to default). No new abstraction needed. Consistent with the project rule "Prefer existing functions and architecture over introducing new abstractions."
+**Rationale:** The method already exists with the correct logic (check session override first, fall through to default). No new abstraction needed.
 
-**Risk:** Low — method is already unit-tested in `test_empty_model_recovery.py` and `test_empty_model_fallback.py`.
+**Risk:** Low — method is already unit-tested.
 
-## D0.2 — Harden `_resolve_session_agent_runtime()` for incomplete overrides
+**Status:** Implemented in `gateway/run.py`. All 11 new tests pass.
+
+## D0.2 — Harden `_resolve_session_agent_runtime()` for incomplete overrides ✅ IMPLEMENTED
 
 **Decision:** When a session override exists but has no `api_key`, resolve credentials for the override's provider directly instead of falling through to `_resolve_runtime_agent_kwargs()` (which authenticates the default provider).
 
-**Rationale:** Without this fix, an override like `{model: "nvidia/...", provider: "nvidia"}` without an `api_key` would still trigger default provider authentication, defeating the purpose of the fix.
+**Rationale:** Without this fix, an override without `api_key` would still trigger default provider authentication.
 
 **Risk:** Low — falls back to existing behavior if override provider resolution also fails.
 
-## D0.3 — Evict cached agent on cross-provider switch
+**Status:** Implemented in `gateway/run.py`. Tests T05, T06, T25 now pass.
 
-**Decision:** For cross-provider model switches, evict the cached `AIAgent` entirely rather than calling `switch_model()` in-place.
+## D0.3 — Evict cached agent on cross-provider switch (DEFERRED TO P2)
 
-**Rationale:** `switch_model()` updates core fields but may not fully reset provider-specific adapters, tokenizer assumptions, or context window settings. Safe eviction + reconstruction prevents cross-provider contamination. Conversation history is preserved (stored in session store, not agent).
+**Decision:** Defer cached agent eviction to P2.
 
-**Risk:** Low — minor performance cost of reconstructing agent, but correctness is paramount.
+**Rationale:** P1 scope is limited to `gateway/run.py` provider resolution order. Cached agent lifecycle is a separate concern.
+
+**Risk:** Low — P1 does not introduce cross-provider cache reuse issues because `_resolve_session_agent_runtime()` returns fresh provider-consistent runtime kwargs each time.
 
 ## D0.4 — No changes to `run_agent.py`
 

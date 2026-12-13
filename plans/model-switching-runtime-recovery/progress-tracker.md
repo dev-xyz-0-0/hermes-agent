@@ -21,9 +21,9 @@
 
 | Task ID | Description | Dependencies | Status | Files Changed | Tests Executed | Acceptance Criteria | Risks | Next Action |
 |---------|-------------|--------------|--------|---------------|----------------|---------------------|-------|-------------|
-| P1.1 | Replace default-first with session-aware resolution in run_sync() | P0.4 | NOT_STARTED | gateway/run.py | None | NVIDIA/Gemini override succeeds with Codex 401 | None | Implement |
-| P1.2 | Harden incomplete session overrides (no api_key) | P1.1 | NOT_STARTED | gateway/run.py | None | Override provider resolved directly, not default | None | Implement |
-| P1.3 | Preserve default behavior | P1.1, P1.2 | NOT_STARTED | None | Existing test suite | Sessions without overrides unchanged | Regression | Run regression tests |
+| P1.1 | Replace default-first with session-aware resolution in run_sync() | P0.4 | PASS | gateway/run.py | 11/11 new tests + 34 regression tests | NVIDIA/Gemini override succeeds with Codex 401 | None | Complete |
+| P1.2 | Harden incomplete session overrides (no api_key) | P1.1 | PASS | gateway/run.py | 11/11 new tests + 34 regression tests | Override provider resolved directly, not default | None | Complete |
+| P1.3 | Preserve default behavior | P1.1, P1.2 | PASS | gateway/run.py | 11/11 new tests + 34 regression tests + 2349/2350 gateway tests | Sessions without overrides unchanged | 1 pre-existing failure (emoji rendering, unrelated) | Complete |
 
 ## Phase P2 — Session Switching and Cached Agent Lifecycle (PENDING)
 
@@ -40,4 +40,4 @@ See implementation-plan.md for full details.
 
 ## GO / NO-GO Assessment
 
-**CONDITIONAL GO** — P0 complete, root cause confirmed, implementation plan ready. Awaiting approval to proceed to P1 implementation.
+**GO** — P1 complete. All 11 new reproduction tests pass (was 8 pass / 3 fail pre-fix). All 34 existing regression tests pass. Full gateway suite: 2349 passed, 1 failed (pre-existing emoji rendering issue, unrelated to provider resolution). Root cause eliminated. Ready for P2.

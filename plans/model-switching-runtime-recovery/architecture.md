@@ -61,30 +61,12 @@ _run_agent() → run_sync()   [thread pool]
 Response from NVIDIA
 ```
 
-## Component Changes Required
+## Component Changes (COMPLETED — P1)
 
-### 1. `gateway/run.py` — `run_sync()` (lines 7653-7668)
+### 1. `gateway/run.py` — `run_sync()` ✅ DONE
 
-**Before:**
-```python
-model = _resolve_gateway_model(user_config)
+Replaced default-first resolution with `_resolve_session_agent_runtime()`:
 
-try:
-    runtime_kwargs = _resolve_runtime_agent_kwargs()
-except Exception as exc:
-    return {
-        "final_response": f"⚠️ Provider authentication failed: {exc}",
-        "messages": [],
-        "api_calls": 0,
-        "tools": [],
-    }
-
-model, runtime_kwargs = self._apply_session_model_override(
-    session_key, model, runtime_kwargs
-)
-```
-
-**After:**
 ```python
 try:
     model, runtime_kwargs = self._resolve_session_agent_runtime(
@@ -101,15 +83,17 @@ except Exception as exc:
     }
 ```
 
-### 2. `gateway/run.py` — `_resolve_session_agent_runtime()` (lines 799-897)
+### 2. `gateway/run.py` — `_resolve_session_agent_runtime()` ✅ DONE
 
-**Current behavior:** If override has no `api_key`, falls through to `_resolve_runtime_agent_kwargs()` which authenticates the DEFAULT provider. This is wrong for P1.2.
+When override has no `api_key` but has a `provider`, resolve the override's provider
+via `resolve_runtime_provider(requested=override.get("provider"))` instead of
+falling through to `_resolve_runtime_agent_kwargs()` (which authenticates the
+DEFAULT provider).
 
-**Fixed behavior:** If override specifies a provider but has no `api_key`, resolve credentials for the override's provider directly (not the default).
+### 3. `gateway/run.py` — `_handle_model_command` (DEFERRED TO P2)
 
-### 3. `gateway/run.py` — `_handle_model_command` (lines 4156-4174)
-
-The in-place `switch_model()` call on cached agent should be supplemented with cache eviction for cross-provider switches, since `switch_model()` may not fully reset all provider-specific state (base URL, API mode, client type, etc.).
+The in-place `switch_model()` call on cached agent should be supplemented with
+cache eviction for cross-provider switches. Deferred to P2 per scope restrictions.
 
 ## Compatibility Considerations
 

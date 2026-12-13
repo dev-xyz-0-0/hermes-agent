@@ -833,8 +833,22 @@ class GatewayRunner:
                     override_runtime.get("provider"),
                 )
                 return override_model, override_runtime
-            # Override exists but has no api_key — fall through to env-based
-            # resolution and apply model/provider from the override on top.
+            # Override exists but has no api_key — resolve the override's
+            # provider directly, not the default provider.
+            if override and override.get("provider"):
+                from hermes_cli.runtime_provider import resolve_runtime_provider
+                runtime = resolve_runtime_provider(
+                    requested=override.get("provider"),
+                )
+                override_runtime = {
+                    "provider": runtime.get("provider"),
+                    "api_key": runtime.get("api_key"),
+                    "base_url": runtime.get("base_url"),
+                    "api_mode": runtime.get("api_mode"),
+                }
+                model = override.get("model", model)
+                return model, override_runtime
+            # Otherwise fall through to env-based resolution.
             logger.debug(
                 "Session model override (no api_key, fallback): session=%s config_model=%s override_model=%s",
                 (resolved_session_key or "")[:30], model, override_model,
@@ -7650,10 +7664,12 @@ class GatewayRunner:
             except Exception:
                 pass
 
-            model = _resolve_gateway_model(user_config)
-
             try:
-                runtime_kwargs = _resolve_runtime_agent_kwargs()
+                model, runtime_kwargs = self._resolve_session_agent_runtime(
+                    source=source,
+                    session_key=session_key,
+                    user_config=user_config,
+                )
             except Exception as exc:
                 return {
                     "final_response": f"⚠️ Provider authentication failed: {exc}",
@@ -7661,11 +7677,6 @@ class GatewayRunner:
                     "api_calls": 0,
                     "tools": [],
                 }
-
-            # /model overrides take precedence over config.yaml defaults.
-            model, runtime_kwargs = self._apply_session_model_override(
-                session_key, model, runtime_kwargs
-            )
             pr = self._provider_routing
             reasoning_config = self._load_reasoning_config()
             self._reasoning_config = reasoning_config
