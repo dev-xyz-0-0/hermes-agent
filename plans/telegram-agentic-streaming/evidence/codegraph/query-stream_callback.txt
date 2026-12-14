@@ -1,0 +1,65 @@
+
+Search Results for "stream_callback":
+
+function    stream_callback
+  cli.py:6713
+  (delta: str)
+
+method      test_stream_callback_set
+  tests/run_agent/test_streaming.py:723
+  (self)
+
+function    _safe_cb
+  tools/voice_mode.py:341
+  ()
+
+function    _callback
+  tools/voice_mode.py:252
+  (indata, frames, time_info, status)
+
+method      chat
+  run_agent.py:7505
+  (self, message: str, stream_callback: Optional[callable] = None) -> str
+
+class       TestStreamCallbackNonStreamingProvider
+  tests/run_agent/test_run_agent.py:3477
+
+function    initialize_conversation_turn
+  agent/conversation_runtime.py:85
+  (
+    runtime: ConversationInitRuntime,
+    *,
+    user_message: str,
+    conversation_history: Optional[List[Dict[str, Any]]],
+    task_id: Optional[str],
+    stream_callback: Optional[Callable[..., Any]],
+    persist_user_message: Optional[str],
+    install_safe_stdio_fn: Callable[[], None],
+    sanitize_surrogates_fn: Callable[[str], str],
+    strip_budget_warnings_fn: Callable[[List[Dict[str, Any]]], None],
+    logger_obj: Any = None,
+) -> tuple[str, Optional[str], str, List[Dict[str, Any]]]
+
+method      run_conversation
+  run_agent.py:4760
+  (
+        self,
+        user_message: str,
+        system_message: str = None,
+        conversation_history: List[Dict[str, Any]] = None,
+        task_id: str = None,
+        stream_callback: Optional[callable] = None,
+        persist_user_message: Optional[str] = None,
+    ) -> Dict[str, Any]
+
+method      _interruptible_streaming_api_call
+  run_agent.py:3308
+  (
+        self,
+        api_kwargs: dict,
+        *,
+        on_first_delta: callable = None,
+        recovery_deadline=None,
+        attempt=1,
+    )
+

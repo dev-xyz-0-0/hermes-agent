@@ -7472,12 +7472,66 @@ class GatewayRunner:
         from gateway.config import Platform
 
         tool_progress_enabled = progress_mode != "off" and source.platform != Platform.WEBHOOK
+        # C v1.2: enhanced agentic progress surfaces (tool.completed chat lines,
+        # tool_gen preparing, live reasoning snippets) are Telegram-scoped for
+        # this release. Pre-C v1 tool.started progress remains platform-wide.
+        # Task-runtime bookkeeping for /status is unaffected.
+        _agentic_progress = tool_progress_enabled and source.platform == Platform.TELEGRAM
 
         # Queue for progress messages (thread-safe)
         progress_queue = queue.Queue() if tool_progress_enabled else None
         last_tool = [None]  # Mutable container for tracking in closure
         last_progress_msg = [None]  # Track last message for dedup
         repeat_count = [0]  # How many times the same message repeated
+        # Live reasoning throttle state (only used when display.show_reasoning).
+        # Scoped per turn (local closures) so concurrent sessions never share it.
+        _reasoning_buf = [""]
+        _reasoning_last_emit = [0.0]
+        _reasoning_emitted_len = [0]  # bytes of buf already surfaced
+        _REASONING_EMIT_INTERVAL = 1.5
+        _REASONING_BUF_MAX = 4000  # hard cap; keeps memory bounded under long CoT
+
+        def _enqueue_progress(msg: str, *, allow_dedup: bool = True) -> None:
+            """Put a user-visible progress line on the queue with optional dedup."""
+            if not progress_queue or not msg:
+                return
+            if allow_dedup and msg == last_progress_msg[0]:
+                repeat_count[0] += 1
+                progress_queue.put(("__dedup__", msg, repeat_count[0]))
+                return
+            last_progress_msg[0] = msg
+            repeat_count[0] = 0
+            progress_queue.put(msg)
+
+        def _emit_reasoning_progress(*, force: bool = False) -> None:
+            """Surface a throttled 💭 snippet from the accumulated reasoning buffer.
+
+            *force* flushes any unseen tail after the model turn ends so the last
+            fragment is not stranded behind the 1.5s throttle window.
+            """
+            if not _agentic_progress or not progress_queue:
+                return
+            if not getattr(self, "_show_reasoning", False):
+                return
+            buf = _reasoning_buf[0]
+            if not buf or len(buf) <= _reasoning_emitted_len[0]:
+                return
+            now = time.monotonic()
+            if not force and now - _reasoning_last_emit[0] < _REASONING_EMIT_INTERVAL:
+                return
+            snippet = buf.strip()
+            if not snippet:
+                return
+            lines = snippet.splitlines()
+            tail = (lines[-1] if lines else snippet).strip()
+            if not tail:
+                return
+            if len(tail) > 120:
+                tail = "…" + tail[-119:]
+            _reasoning_last_emit[0] = now
+            _reasoning_emitted_len[0] = len(buf)
+            # Never collapse distinct thoughts into ×N counters.
+            _enqueue_progress(f"💭 {tail}", allow_dedup=False)
 
         def progress_callback(event_type: str, tool_name: str = None, preview: str = None, args: dict = None, **kwargs):
             """Callback invoked by agent on tool lifecycle events."""
@@ -7508,8 +7562,37 @@ class GatewayRunner:
             if not progress_queue:
                 return
 
-            # Only act on tool.started events (ignore tool.completed, reasoning.available, etc.)
-            if event_type not in ("tool.started",):
+            # Ignore internal / subagent plumbing events in chat progress.
+            if event_type in ("_thinking", "reasoning.available"):
+                return
+            if tool_name and str(tool_name).startswith("_"):
+                return
+
+            from agent.display import get_tool_emoji
+
+            # tool.completed → compact success/failure line (C v1 agentic progress).
+            # Telegram-only for this release — other platforms keep pre-C v1
+            # started-only chat progress while still updating task runtime above.
+            if event_type == "tool.completed":
+                if not _agentic_progress:
+                    return
+                failed = bool(kwargs.get("is_error"))
+                duration = kwargs.get("duration")
+                mark = "❌" if failed else "✅"
+                label = tool_name or "tool"
+                dur_s = ""
+                if isinstance(duration, (int, float)) and duration >= 0:
+                    if duration < 10:
+                        dur_s = f" · {duration:.1f}s"
+                    else:
+                        dur_s = f" · {duration:.0f}s"
+                # Completed lines are always enqueued (no "new"-mode suppression):
+                # users need the done/fail signal even when the same tool repeats.
+                _enqueue_progress(f"{mark} {label}{dur_s}", allow_dedup=False)
+                return
+
+            # Only tool.started (and Telegram completed above) render as chat progress.
+            if event_type != "tool.started":
                 return
 
             # "new" mode: only report when tool changes
@@ -7518,8 +7601,6 @@ class GatewayRunner:
             last_tool[0] = tool_name
 
             # Build progress message with primary argument preview
-            from agent.display import get_tool_emoji
-
             emoji = get_tool_emoji(tool_name, default="⚙️")
 
             # Verbose mode: show detailed arguments, respects tool_preview_length
@@ -7539,7 +7620,7 @@ class GatewayRunner:
                     msg = f'{emoji} {tool_name}: "{preview}"'
                 else:
                     msg = f"{emoji} {tool_name}..."
-                progress_queue.put(msg)
+                _enqueue_progress(msg)
                 return
 
             # "all" / "new" modes: short preview, respects tool_preview_length
@@ -7559,16 +7640,44 @@ class GatewayRunner:
             # Dedup: collapse consecutive identical progress messages.
             # Common with execute_code where models iterate with the same
             # code (same boilerplate imports → identical previews).
-            if msg == last_progress_msg[0]:
-                repeat_count[0] += 1
-                # Update the last line in progress_lines with a counter
-                # via a special "dedup" queue message.
-                progress_queue.put(("__dedup__", msg, repeat_count[0]))
-                return
-            last_progress_msg[0] = msg
-            repeat_count[0] = 0
+            _enqueue_progress(msg)
 
-            progress_queue.put(msg)
+        def _tool_gen_callback_sync(tool_name: str) -> None:
+            """Notify chat that the model is generating tool-call arguments.
+
+            Telegram-only agentic surface. Gated by streaming + tool progress
+            (same idea as the CLI preparing line so long write_file/arg payloads
+            do not look frozen).
+            """
+            if not _agentic_progress or not progress_queue:
+                return
+            if not tool_name or str(tool_name).startswith("_"):
+                return
+            from agent.display import get_tool_emoji
+
+            emoji = get_tool_emoji(tool_name, default="⚡")
+            _enqueue_progress(f"⏳ {emoji} preparing {tool_name}…")
+
+        def _reasoning_callback_sync(text: str) -> None:
+            """Optional live reasoning snippets when display.show_reasoning is on.
+
+            Telegram-only agentic surface. Heavily throttled: messaging platforms
+            cannot absorb token-rate reasoning edits. Full reasoning may still be
+            prepended post-hoc on the final response. Buffer is hard-capped.
+            """
+            if not _agentic_progress or not text or not progress_queue:
+                return
+            if not getattr(self, "_show_reasoning", False):
+                return
+            # Bound memory under long chain-of-thought streams.
+            combined = _reasoning_buf[0] + text
+            if len(combined) > _REASONING_BUF_MAX:
+                combined = combined[-_REASONING_BUF_MAX:]
+                # Cap shrinks the prefix; clamp the emitted cursor so future
+                # force-flush still sees remaining unseen tail as new content.
+                _reasoning_emitted_len[0] = min(_reasoning_emitted_len[0], len(combined))
+            _reasoning_buf[0] = combined
+            _emit_reasoning_progress(force=False)
 
         # Background task to send progress messages
         # Accumulates tool lines into a single message that gets edited.
@@ -7971,6 +8080,13 @@ class GatewayRunner:
             agent.status_callback = _status_callback_sync
             agent.clarify_callback = _clarify_callback_sync
             agent.reasoning_config = reasoning_config
+            # C v1 agentic progress: optional live reasoning + tool-arg generation.
+            # Telegram-scoped for this release (_agentic_progress). Mirrors CLI
+            # gating (show_reasoning / streaming_enabled) without a new event bus.
+            # Unset when flags/platform off so cached agents do not retain stale
+            # consumers across turns. Post-hoc reasoning prepend remains global.
+            agent.reasoning_callback = _reasoning_callback_sync if (getattr(self, "_show_reasoning", False) and _agentic_progress) else None
+            agent.tool_gen_callback = _tool_gen_callback_sync if (_stream_delta_cb is not None and _agentic_progress) else None
 
             # Background review delivery — send "💾 Memory updated" etc. to user
             def _bg_review_send(message: str) -> None:
@@ -8097,6 +8213,12 @@ class GatewayRunner:
             finally:
                 unregister_gateway_notify(_approval_session_key)
                 reset_current_session_key(_approval_session_token)
+                # C v1.1: flush any trailing live-reasoning fragment stranded
+                # behind the throttle window so the last CoT line is not lost.
+                try:
+                    _emit_reasoning_progress(force=True)
+                except Exception:
+                    logger.debug("reasoning final flush failed", exc_info=True)
             result_holder[0] = result
 
             # Signal the stream consumer that the agent is done

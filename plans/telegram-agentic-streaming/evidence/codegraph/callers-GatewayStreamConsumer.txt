@@ -1,0 +1,43 @@
+
+Callers of "GatewayStreamConsumer" (13):
+
+class GatewayStreamConsumer (python) — gateway/stream_consumer.py:44
+function    run_sync [instantiates]
+  gateway/run.py:7799
+
+method      test_fallback_final_splits_long_continuation_without_dropping_text [instantiates]
+  tests/gateway/test_stream_consumer.py:387
+
+method      test_stream_with_media_tag [instantiates]
+  tests/gateway/test_stream_consumer.py:150
+
+method      test_multiple_segment_breaks [instantiates]
+  tests/gateway/test_stream_consumer.py:283
+
+method      test_segment_break_no_text_before [instantiates]
+  tests/gateway/test_stream_consumer.py:222
+
+method      test_first_send_strips_media [instantiates]
+  tests/gateway/test_stream_consumer.py:95
+
+method      test_already_sent_stays_true_after_segment [instantiates]
+  tests/gateway/test_stream_consumer.py:309
+
+method      test_segment_break_removes_cursor [instantiates]
+  tests/gateway/test_stream_consumer.py:245
+
+method      test_media_only_skips_send [instantiates]
+  tests/gateway/test_stream_consumer.py:131
+
+method      test_edit_failure_sends_only_unsent_tail_at_finish [instantiates]
+  tests/gateway/test_stream_consumer.py:329
+
+method      test_segment_break_creates_new_message [instantiates]
+  tests/gateway/test_stream_consumer.py:190
+
+method      test_segment_break_clears_failed_edit_fallback_state [instantiates]
+  tests/gateway/test_stream_consumer.py:359
+
+method      test_edit_strips_media [instantiates]
+  tests/gateway/test_stream_consumer.py:111
+

@@ -1,0 +1,62 @@
+
+Search Results for "progress_callback":
+
+function    progress_callback
+  gateway/run.py:7482
+  (event_type: str, tool_name: str = None, preview: str = None, args: dict = None, **kwargs)
+
+function    _build_child_progress_callback
+  tools/delegate_tool.py:116
+  (task_index: int, parent_agent, task_count: int = 1) -> Optional[callable]
+
+class       TestBuildChildProgressCallback
+  tests/agent/test_subagent_progress.py:71
+
+method      test_child_uses_thinking_callback_when_progress_callback_available
+  tests/tools/test_delegate.py:276
+  (self)
+
+function    _flush
+  tools/delegate_tool.py:182
+  ()
+
+function    _callback
+  tools/delegate_tool.py:139
+  (event_type: str, tool_name: str = None, preview: str = None, args=None, **kwargs)
+
+method      process_file
+  trajectory_compressor.py:922
+  (
+        self, 
+        input_path: Path, 
+        output_path: Path,
+        progress_callback: Optional[Callable[[TrajectoryMetrics], None]] = None
+    ) -> List[TrajectoryMetrics]
+
+method      _create_agent
+  gateway/platforms/api_server.py:413
+  (
+        self,
+        ephemeral_system_prompt: Optional[str] = None,
+        session_id: Optional[str] = None,
+        stream_delta_callback=None,
+        tool_progress_callback=None,
+    ) -> Any
+
+class       TestToolProgressCallback
+  tests/acp/test_events.py:57
+
+method      _run_agent
+  gateway/platforms/api_server.py:1313
+  (
+        self,
+        user_message: str,
+        conversation_history: List[Dict[str, str]],
+        ephemeral_system_prompt: Optional[str] = None,
+        session_id: Optional[str] = None,
+        stream_delta_callback=None,
+        tool_progress_callback=None,
+        agent_ref: Optional[list] = None,
+    ) -> tuple
+
+Results truncated at 10; pass --limit to widen.

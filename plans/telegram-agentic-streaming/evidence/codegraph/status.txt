@@ -1,0 +1,39 @@
+
+CodeGraph Status
+
+Project: /home/bc-dev/Documents/github/working/current/hermes-agent
+
+Index Statistics:
+  Files:     998
+  Nodes:     32,642
+  Edges:     82,292
+  DB Size:   106.38 MB
+  Backend:   node:sqlite — built-in (full WAL)
+  Journal:   wal
+
+Nodes by Kind:
+  method          13,672
+  function        6,915
+  import          5,380
+  class           3,029
+  variable        2,629
+  file            963
+  constant        39
+  route           14
+  interface       1
+
+Files by Language:
+  python          936
+  yaml            35
+  javascript      14
+  nix             7
+  liquid          2
+  typescript      2
+  ruby            1
+  tsx             1
+
+✓ Index is up to date
+
+⚠ Index was built by an earlier version; re-index to pick up this engine's improvements.
+ℹ Run "codegraph index" (full rebuild) or "codegraph sync"
+

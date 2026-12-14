@@ -1,0 +1,43 @@
+
+Search Results for "GatewayStreamConsumer":
+
+class       GatewayStreamConsumer
+  gateway/stream_consumer.py:44
+
+method      finish
+  gateway/stream_consumer.py:98
+  (self) -> None
+
+method      run
+  gateway/stream_consumer.py:102
+  (self) -> None
+
+method      already_sent
+  gateway/stream_consumer.py:81
+  (self) -> bool
+
+method      _visible_prefix
+  gateway/stream_consumer.py:229
+  (self) -> str
+
+method      on_delta
+  gateway/stream_consumer.py:86
+  (self, text: str) -> None
+
+method      _clean_for_display
+  gateway/stream_consumer.py:210
+  (text: str) -> str
+
+method      _continuation_text
+  gateway/stream_consumer.py:236
+  (self, final_text: str) -> str
+
+method      _send_fallback_final
+  gateway/stream_consumer.py:260
+  (self, text: str) -> None
+
+method      _send_or_edit
+  gateway/stream_consumer.py:309
+  (self, text: str) -> None
+
+Results truncated at 10; pass --limit to widen.

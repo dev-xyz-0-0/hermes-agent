@@ -1,0 +1,125 @@
+
+Callees of "run_conversation" (40 of 88):
+
+method AIAgent::run_conversation (python) — run_agent.py:4760
+function    classify_api_error
+  agent/error_classifier.py:231
+
+function    env_var_enabled
+  utils.py:31
+
+function    parse_context_limit_from_error
+  agent/model_metadata.py:613
+
+function    get_next_probe_tier
+  agent/model_metadata.py:605
+
+function    _is_oauth_token
+  agent/anthropic_adapter.py:155
+
+function    normalize_anthropic_response
+  agent/anthropic_adapter.py:1320
+
+function    capture_usage_anchor
+  agent/usage_anchor.py:57
+
+function    estimate_tokens_rough
+  agent/model_metadata.py:1007
+
+function    compute_completion_status
+  agent/execution_state.py:85
+
+function    save_context_length
+  agent/model_metadata.py:577
+
+function    estimate_usage_cost
+  agent/usage_pricing.py:527
+
+function    initialize_conversation_turn
+  agent/conversation_runtime.py:85
+
+function    finalize_conversation_turn
+  agent/conversation_runtime.py:161
+
+function    apply_anthropic_cache_control
+  agent/prompt_caching.py:41
+
+function    estimate_request_tokens_rough
+  agent/model_metadata.py:1020
+
+function    display_hermes_home
+  hermes_constants.py:145
+
+function    is_recovery_checkpoint_valid
+  agent/recovery_runtime.py:13
+
+function    capture_recovery_checkpoint
+  agent/recovery_runtime.py:33
+
+function    normalize_usage
+  agent/usage_pricing.py:466
+
+function    has_incomplete_scratchpad
+  agent/trajectory.py:24
+
+function    coordinate_post_tool_execution
+  agent/conversation_runtime.py:314
+
+function    build_memory_context_block
+  agent/memory_manager.py:54
+
+function    _sanitize_messages_surrogates
+  run_agent.py:366
+
+function    install_usage_anchor
+  agent/usage_anchor.py:158
+
+function    invoke_hook
+  hermes_cli/plugins.py:546
+
+function    jittered_backoff
+  agent/retry_utils.py:19
+
+method      _repair_tool_call
+  run_agent.py:2589
+
+method      _save_trajectory
+  run_agent.py:2022
+
+method      _touch_activity
+  run_agent.py:2173
+
+method      _dump_api_request_debug
+  run_agent.py:2064
+
+method      _try_refresh_codex_client_credentials
+  run_agent.py:3037
+
+method      update_from_response
+  agent/context_compressor.py:315
+
+method      _interruptible_streaming_api_call
+  run_agent.py:3308
+
+method      format_for_injection
+  tools/todo_tool.py:90
+
+method      _preflight_codex_api_kwargs
+  run_agent.py:2687
+
+method      _normalize_codex_response
+  run_agent.py:2714
+
+method      _persist_session
+  run_agent.py:1972
+
+method      _has_stream_consumers
+  run_agent.py:3304
+
+method      prefetch_all
+  agent/memory_manager.py:172
+
+method      update_system_prompt
+  hermes_state.py:399
+
+Showing 40 of 88; pass --limit to widen.

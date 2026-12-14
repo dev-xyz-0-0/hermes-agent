@@ -1,0 +1,30 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.0.3, pluggy-1.6.0 -- /home/bc-dev/Documents/github/working/current/hermes-agent/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/bc-dev/Documents/github/working/current/hermes-agent
+configfile: pyproject.toml
+plugins: xdist-3.8.0, asyncio-1.3.0, anyio-4.13.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 19 items
+
+tests/gateway/test_run_progress_topics.py::test_run_agent_progress_stays_in_originating_topic PASSED [  5%]
+tests/gateway/test_run_progress_topics.py::test_run_agent_progress_does_not_use_event_message_id_for_telegram_dm PASSED [ 10%]
+tests/gateway/test_run_progress_topics.py::test_run_agent_progress_uses_event_message_id_for_slack_dm PASSED [ 15%]
+tests/gateway/test_run_progress_topics.py::test_all_mode_default_truncation_40_chars PASSED [ 21%]
+tests/gateway/test_run_progress_topics.py::test_all_mode_respects_custom_preview_length PASSED [ 26%]
+tests/gateway/test_run_progress_topics.py::test_all_mode_no_truncation_when_preview_fits PASSED [ 31%]
+tests/gateway/test_run_progress_topics.py::test_tool_completed_renders_success_and_failure_lines PASSED [ 36%]
+tests/gateway/test_run_progress_topics.py::test_tool_gen_renders_when_streaming_enabled PASSED [ 42%]
+tests/gateway/test_run_progress_topics.py::test_live_reasoning_snippet_when_show_reasoning PASSED [ 47%]
+tests/gateway/test_run_progress_topics.py::test_reasoning_final_flush_without_throttle_wait PASSED [ 52%]
+tests/gateway/test_run_progress_topics.py::test_tool_progress_off_suppresses_all_progress_surfaces PASSED [ 57%]
+tests/gateway/test_run_progress_topics.py::test_config_matrix_gating[all-False-False-True-True-False-False] PASSED [ 63%]
+tests/gateway/test_run_progress_topics.py::test_config_matrix_gating[all-True-False-True-True-True-False] PASSED [ 68%]
+tests/gateway/test_run_progress_topics.py::test_config_matrix_gating[all-False-True-True-True-False-True] PASSED [ 73%]
+tests/gateway/test_run_progress_topics.py::test_config_matrix_gating[all-True-True-True-True-True-True] PASSED [ 78%]
+tests/gateway/test_run_progress_topics.py::test_config_matrix_gating[new-False-False-True-True-False-False] PASSED [ 84%]
+tests/gateway/test_run_progress_topics.py::test_config_matrix_gating[verbose-False-False-True-True-False-False] PASSED [ 89%]
+tests/gateway/test_run_progress_topics.py::test_config_matrix_gating[off-True-True-False-False-False-False] PASSED [ 94%]
+tests/gateway/test_run_progress_topics.py::test_parallel_tool_completions_are_independent PASSED [100%]
+
+======================== 19 passed in 83.79s (0:01:23) =========================

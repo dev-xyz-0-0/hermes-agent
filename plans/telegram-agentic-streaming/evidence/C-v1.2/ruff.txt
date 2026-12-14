@@ -1,0 +1,120 @@
+E402 Module level import not at top of file
+  --> gateway/run.py:83:1
+   |
+82 | # Resolve Hermes home directory (respects HERMES_HOME override)
+83 | from hermes_constants import get_hermes_home
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+84 | from utils import atomic_yaml_write
+   |
+
+E402 Module level import not at top of file
+  --> gateway/run.py:84:1
+   |
+82 | # Resolve Hermes home directory (respects HERMES_HOME override)
+83 | from hermes_constants import get_hermes_home
+84 | from utils import atomic_yaml_write
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+85 |
+86 | _hermes_home = get_hermes_home()
+   |
+
+E402 Module level import not at top of file
+  --> gateway/run.py:90:1
+   |
+88 | # Load environment variables from ~/.hermes/.env first.
+89 | # User-managed env files should override stale shell exports on restart.
+90 | from dotenv import load_dotenv  # backward-compat for tests that monkeypatch this symbol
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+91 |
+92 | from hermes_cli.env_loader import load_hermes_dotenv
+   |
+
+E402 Module level import not at top of file
+  --> gateway/run.py:92:1
+   |
+90 | from dotenv import load_dotenv  # backward-compat for tests that monkeypatch this symbol
+91 |
+92 | from hermes_cli.env_loader import load_hermes_dotenv
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+93 |
+94 | _env_path = _hermes_home / ".env"
+   |
+
+E402 Module level import not at top of file
+   --> gateway/run.py:233:1
+    |
+231 |       os.environ["TERMINAL_CWD"] = messaging_cwd
+232 |
+233 | / from gateway.config import (
+234 | |     GatewayConfig,
+235 | |     Platform,
+236 | |     load_gateway_config,
+237 | | )
+    | |_^
+238 |   from gateway.delivery import DeliveryRouter
+239 |   from gateway.platforms.base import BasePlatformAdapter, MessageEvent, MessageType
+    |
+
+E402 Module level import not at top of file
+   --> gateway/run.py:238:1
+    |
+236 |     load_gateway_config,
+237 | )
+238 | from gateway.delivery import DeliveryRouter
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+239 | from gateway.platforms.base import BasePlatformAdapter, MessageEvent, MessageType
+240 | from gateway.session import (
+    |
+
+E402 Module level import not at top of file
+   --> gateway/run.py:239:1
+    |
+237 | )
+238 | from gateway.delivery import DeliveryRouter
+239 | from gateway.platforms.base import BasePlatformAdapter, MessageEvent, MessageType
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+240 | from gateway.session import (
+241 |     SessionContext,
+    |
+
+E402 Module level import not at top of file
+   --> gateway/run.py:240:1
+    |
+238 |   from gateway.delivery import DeliveryRouter
+239 |   from gateway.platforms.base import BasePlatformAdapter, MessageEvent, MessageType
+240 | / from gateway.session import (
+241 | |     SessionContext,
+242 | |     SessionSource,
+243 | |     SessionStore,
+244 | |     build_session_context,
+245 | |     build_session_context_prompt,
+246 | |     build_session_key,
+247 | | )
+    | |_^
+    |
+
+B007 Loop control variable `is_voice` not used within loop body
+    --> gateway/run.py:5008:29
+     |
+5006 |             _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+5007 |
+5008 |             for media_path, is_voice in media_files:
+     |                             ^^^^^^^^
+5009 |                 try:
+5010 |                     ext = Path(media_path).suffix.lower()
+     |
+help: Rename unused `is_voice` to `_is_voice`
+
+F821 Undefined name `event`
+    --> gateway/run.py:8734:97
+     |
+8732 |                     if first_response and (not _already_streamed or result.get("terminal_error")):
+8733 |                         try:
+8734 |                             await adapter.send(source.chat_id, first_response, metadata=getattr(event, "metadata", None))
+     |                                                                                                 ^^^^^
+8735 |                         except Exception as e:
+8736 |                             logger.warning("Failed to send first response before queued message: %s", e)
+     |
+
+Found 10 errors.
+No fixes available (1 hidden fix can be enabled with the `--unsafe-fixes` option).
