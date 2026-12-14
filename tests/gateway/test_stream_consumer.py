@@ -8,7 +8,6 @@ import pytest
 
 from gateway.stream_consumer import GatewayStreamConsumer, StreamConsumerConfig
 
-
 # ── _clean_for_display unit tests ────────────────────────────────────────
 
 
@@ -36,7 +35,7 @@ class TestCleanForDisplay:
 
     def test_media_tag_with_quotes(self):
         """MEDIA: tags wrapped in quotes or backticks are removed."""
-        for wrapper in ['`MEDIA:/path/file.png`', '"MEDIA:/path/file.png"', "'MEDIA:/path/file.png'"]:
+        for wrapper in ["`MEDIA:/path/file.png`", '"MEDIA:/path/file.png"', "'MEDIA:/path/file.png'"]:
             text = f"Result: {wrapper}"
             result = GatewayStreamConsumer._clean_for_display(text)
             assert "MEDIA:" not in result, f"Failed for wrapper: {wrapper}"
@@ -275,18 +274,14 @@ class TestSegmentBreakOnToolBoundary:
         thinking_texts = [t for t in all_texts if "Thinking" in t]
         assert thinking_texts, "Expected at least one message with 'Thinking'"
         # The LAST occurrence is the finalized version
-        assert "▉" not in thinking_texts[-1], (
-            f"Cursor found in finalized segment: {thinking_texts[-1]!r}"
-        )
+        assert "▉" not in thinking_texts[-1], f"Cursor found in finalized segment: {thinking_texts[-1]!r}"
 
     @pytest.mark.asyncio
     async def test_multiple_segment_breaks(self):
         """Multiple tool boundaries create multiple message segments."""
         adapter = MagicMock()
         msg_counter = iter(["msg_1", "msg_2", "msg_3"])
-        adapter.send = AsyncMock(
-            side_effect=lambda **kw: SimpleNamespace(success=True, message_id=next(msg_counter))
-        )
+        adapter.send = AsyncMock(side_effect=lambda **kw: SimpleNamespace(success=True, message_id=next(msg_counter)))
         adapter.edit_message = AsyncMock(return_value=SimpleNamespace(success=True))
         adapter.MAX_MESSAGE_LENGTH = 4096
 
@@ -387,11 +382,13 @@ class TestSegmentBreakOnToolBoundary:
     async def test_fallback_final_splits_long_continuation_without_dropping_text(self):
         """Long continuation tails should be chunked when fallback final-send runs."""
         adapter = MagicMock()
-        adapter.send = AsyncMock(side_effect=[
-            SimpleNamespace(success=True, message_id="msg_1"),
-            SimpleNamespace(success=True, message_id="msg_2"),
-            SimpleNamespace(success=True, message_id="msg_3"),
-        ])
+        adapter.send = AsyncMock(
+            side_effect=[
+                SimpleNamespace(success=True, message_id="msg_1"),
+                SimpleNamespace(success=True, message_id="msg_2"),
+                SimpleNamespace(success=True, message_id="msg_3"),
+            ]
+        )
         adapter.edit_message = AsyncMock(return_value=SimpleNamespace(success=False, error="flood_control:6"))
         adapter.MAX_MESSAGE_LENGTH = 610
 
@@ -412,3 +409,115 @@ class TestSegmentBreakOnToolBoundary:
         assert len(sent_texts) == 3
         assert sent_texts[0].startswith(prefix)
         assert sum(len(t) for t in sent_texts[1:]) == len(tail)
+
+
+# ── C v1.3A: finalization / cursor / already_sent reconciliation ─────────────
+
+
+class TestStreamFinalization:
+    """Ensure clean finish removes cursor and incomplete cancel does not claim completion."""
+
+    @pytest.mark.asyncio
+    async def test_finish_removes_cursor_and_marks_stream_completed(self):
+        adapter = MagicMock()
+        adapter.send = AsyncMock(return_value=SimpleNamespace(success=True, message_id="msg_1"))
+        adapter.edit_message = AsyncMock(return_value=SimpleNamespace(success=True))
+        adapter.MAX_MESSAGE_LENGTH = 4096
+
+        config = StreamConsumerConfig(edit_interval=0.01, buffer_threshold=5, cursor=" ▉")
+        consumer = GatewayStreamConsumer(adapter, "chat_123", config)
+
+        consumer.on_delta("Hello world")
+        task = asyncio.create_task(consumer.run())
+        await asyncio.sleep(0.08)
+        # Intermediate draft should include cursor
+        assert any(
+            (call.kwargs.get("content") or call.args[0] if call.args else "").endswith(" ▉")
+            or (call.kwargs.get("content") or "").endswith(" ▉")
+            for call in list(adapter.send.call_args_list) + list(adapter.edit_message.call_args_list)
+        )
+        consumer.finish()
+        await task
+
+        assert consumer.stream_completed is True
+        assert consumer.already_sent is True
+        # Last successful platform write must be cursor-free
+        last_edit = adapter.edit_message.call_args_list[-1][1]["content"] if adapter.edit_message.call_args_list else None
+        last_send = adapter.send.call_args_list[-1][1]["content"]
+        final_visible = last_edit if last_edit is not None else last_send
+        assert not final_visible.endswith(" ▉")
+        assert "Hello world" in final_visible
+
+    @pytest.mark.asyncio
+    async def test_cancel_after_cursor_draft_does_not_mark_stream_completed(self):
+        """If the consumer is cancelled mid-draft, stream_completed stays False so
+        the gateway can deliver the full final_response (no stuck ▉ + drop)."""
+        adapter = MagicMock()
+        adapter.send = AsyncMock(return_value=SimpleNamespace(success=True, message_id="msg_1"))
+        adapter.edit_message = AsyncMock(return_value=SimpleNamespace(success=True))
+        adapter.MAX_MESSAGE_LENGTH = 4096
+
+        config = StreamConsumerConfig(edit_interval=0.01, buffer_threshold=5, cursor=" ▉")
+        consumer = GatewayStreamConsumer(adapter, "chat_123", config)
+
+        consumer.on_delta("Partial architecture report\n\n## Key Design Properties\n\n1. No bus")
+        task = asyncio.create_task(consumer.run())
+        await asyncio.sleep(0.08)
+        assert consumer.already_sent is True
+        # Simulate gateway wait_for timeout → cancel before finish()/_DONE drained
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        assert consumer.stream_completed is False
+        # Cancel path best-effort strips cursor from accumulated draft
+        last_content = None
+        if adapter.edit_message.call_args_list:
+            last_content = adapter.edit_message.call_args_list[-1][1]["content"]
+        elif adapter.send.call_args_list:
+            last_content = adapter.send.call_args_list[-1][1]["content"]
+        assert last_content is not None
+        assert not last_content.endswith(" ▉"), f"cursor stuck on cancel: {last_content!r}"
+
+    @pytest.mark.asyncio
+    async def test_finish_after_small_final_delta_delivers_full_text(self):
+        """Final chunk below buffer_threshold must still flush on _DONE."""
+        adapter = MagicMock()
+        adapter.send = AsyncMock(return_value=SimpleNamespace(success=True, message_id="msg_1"))
+        adapter.edit_message = AsyncMock(return_value=SimpleNamespace(success=True))
+        adapter.MAX_MESSAGE_LENGTH = 4096
+
+        config = StreamConsumerConfig(edit_interval=10.0, buffer_threshold=500, cursor=" ▉")
+        consumer = GatewayStreamConsumer(adapter, "chat_123", config)
+
+        task = asyncio.create_task(consumer.run())
+        consumer.on_delta("abc")  # below threshold; interval large so no intermediate
+        await asyncio.sleep(0.05)
+        consumer.finish()
+        await task
+
+        assert consumer.stream_completed is True
+        assert adapter.send.call_count >= 1
+        # Final visible content may be an edit after the cursor draft send.
+        if adapter.edit_message.call_args_list:
+            final_visible = adapter.edit_message.call_args_list[-1][1]["content"]
+        else:
+            final_visible = adapter.send.call_args_list[-1][1]["content"]
+        assert final_visible == "abc"
+        assert "▉" not in final_visible
+
+    @pytest.mark.asyncio
+    async def test_gateway_already_sent_gate_requires_stream_completed(self):
+        """Unit contract: incomplete stream must not suppress final_response."""
+        consumer = GatewayStreamConsumer(MagicMock(), "chat")
+        consumer._already_sent = True
+        consumer._stream_completed = False
+        # Mirrors gateway/run.py gate
+        should_suppress = bool(consumer.already_sent and getattr(consumer, "stream_completed", True))
+        assert should_suppress is False
+
+        consumer._stream_completed = True
+        should_suppress = bool(consumer.already_sent and getattr(consumer, "stream_completed", True))
+        assert should_suppress is True

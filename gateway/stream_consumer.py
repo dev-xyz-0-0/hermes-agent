@@ -36,6 +36,7 @@ _NEW_SEGMENT = object()
 @dataclass
 class StreamConsumerConfig:
     """Runtime config for a single stream consumer instance."""
+
     edit_interval: float = 0.3
     buffer_threshold: int = 40
     cursor: str = " ▉"
@@ -73,15 +74,28 @@ class GatewayStreamConsumer:
         self._already_sent = False
         self._edit_supported = True  # Disabled on first edit failure (Signal/Email/HA)
         self._last_edit_time = 0.0
-        self._last_sent_text = ""   # Track last-sent text to skip redundant edits
+        self._last_sent_text = ""  # Track last-sent text to skip redundant edits
         self._fallback_final_send = False
         self._fallback_prefix = ""
+        # True only after the _DONE path finishes a cursor-free final delivery.
+        # Intermediate cursor edits set already_sent but must NOT suppress the
+        # gateway's final_response if finalization is cancelled/timed out.
+        self._stream_completed = False
 
     @property
     def already_sent(self) -> bool:
         """True if at least one message was sent/edited — signals the base
         adapter to skip re-sending the final response."""
         return self._already_sent
+
+    @property
+    def stream_completed(self) -> bool:
+        """True when finish()/_DONE was fully processed with a final cursor-free edit.
+
+        If False after the turn ends, the gateway must not suppress final_response
+        solely because an intermediate cursor draft was already_sent.
+        """
+        return self._stream_completed
 
     def on_delta(self, text: str) -> None:
         """Thread-safe callback — called from the agent's worker thread.
@@ -129,19 +143,14 @@ class GatewayStreamConsumer:
                 should_edit = (
                     got_done
                     or got_segment_break
-                    or (elapsed >= self.cfg.edit_interval
-                        and self._accumulated)
+                    or (elapsed >= self.cfg.edit_interval and self._accumulated)
                     or len(self._accumulated) >= self.cfg.buffer_threshold
                 )
 
                 if should_edit and self._accumulated:
                     # Split overflow: if accumulated text exceeds the platform
                     # limit, finalize the current message and start a new one.
-                    while (
-                        len(self._accumulated) > _safe_limit
-                        and self._message_id is not None
-                        and self._edit_supported
-                    ):
+                    while len(self._accumulated) > _safe_limit and self._message_id is not None and self._edit_supported:
                         split_at = self._accumulated.rfind("\n", 0, _safe_limit)
                         if split_at < _safe_limit // 2:
                             split_at = _safe_limit
@@ -176,6 +185,10 @@ class GatewayStreamConsumer:
                             await self._send_or_edit(self._accumulated)
                         elif not self._already_sent:
                             await self._send_or_edit(self._accumulated)
+                    # Mark clean completion only after the cursor-free path.
+                    # already_sent alone is insufficient — intermediate drafts
+                    # set it while still showing the cursor.
+                    self._stream_completed = True
                     return
 
                 # Tool boundary: the should_edit block above already flushed
@@ -192,19 +205,27 @@ class GatewayStreamConsumer:
                 await asyncio.sleep(0.05)  # Small yield to not busy-loop
 
         except asyncio.CancelledError:
-            # Best-effort final edit on cancellation
-            if self._accumulated and self._message_id:
+            # Best-effort: strip the streaming cursor if a draft is on-screen.
+            # Do NOT set _stream_completed — gateway must reconcile via
+            # final_response when finalization was interrupted.
+            if self._accumulated:
                 try:
-                    await self._send_or_edit(self._accumulated)
+                    if self._fallback_final_send or not self._edit_supported:
+                        await self._send_fallback_final(self._accumulated)
+                    elif self._message_id:
+                        await self._send_or_edit(self._accumulated)
+                    elif not self._already_sent:
+                        await self._send_or_edit(self._accumulated)
                 except Exception:
                     pass
+            raise
         except Exception as e:
             logger.error("Stream consumer error: %s", e)
 
     # Pattern to strip MEDIA:<path> tags (including optional surrounding quotes).
     # Matches the simple cleanup regex used by the non-streaming path in
     # gateway/platforms/base.py for post-processing.
-    _MEDIA_RE = re.compile(r'''[`"']?MEDIA:\s*\S+[`"']?''')
+    _MEDIA_RE = re.compile(r"""[`"']?MEDIA:\s*\S+[`"']?""")
 
     @staticmethod
     def _clean_for_display(text: str) -> str:
@@ -222,7 +243,7 @@ class GatewayStreamConsumer:
         cleaned = text.replace("[[audio_as_voice]]", "")
         cleaned = GatewayStreamConsumer._MEDIA_RE.sub("", cleaned)
         # Collapse excessive blank lines left behind by removed tags
-        cleaned = re.sub(r'\n{3,}', '\n\n', cleaned)
+        cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
         # Strip trailing whitespace/newlines but preserve leading content
         return cleaned.rstrip()
 
@@ -230,14 +251,14 @@ class GatewayStreamConsumer:
         """Return the visible text already shown in the streamed message."""
         prefix = self._last_sent_text or ""
         if self.cfg.cursor and prefix.endswith(self.cfg.cursor):
-            prefix = prefix[:-len(self.cfg.cursor)]
+            prefix = prefix[: -len(self.cfg.cursor)]
         return self._clean_for_display(prefix)
 
     def _continuation_text(self, final_text: str) -> str:
         """Return only the part of final_text the user has not already seen."""
         prefix = self._fallback_prefix or self._visible_prefix()
         if prefix and final_text.startswith(prefix):
-            return final_text[len(prefix):].lstrip()
+            return final_text[len(prefix) :].lstrip()
         return final_text
 
     @staticmethod

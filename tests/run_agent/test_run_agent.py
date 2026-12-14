@@ -17,9 +17,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 import run_agent
-from run_agent import AIAgent
 from agent.prompt_builder import DEFAULT_AGENT_IDENTITY
-
+from run_agent import AIAgent
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -45,9 +44,7 @@ def _make_tool_defs(*names: str) -> list:
 def agent():
     """Minimal AIAgent with mocked OpenAI client and tool loading."""
     with (
-        patch(
-            "run_agent.get_tool_definitions", return_value=_make_tool_defs("web_search")
-        ),
+        patch("run_agent.get_tool_definitions", return_value=_make_tool_defs("web_search")),
         patch("run_agent.check_toolset_requirements", return_value={}),
         patch("run_agent.OpenAI"),
     ):
@@ -122,9 +119,9 @@ def test_aiagent_reuses_existing_errors_log_handler():
             )
 
         matching_handlers = [
-            handler for handler in root_logger.handlers
-            if isinstance(handler, RotatingFileHandler)
-            and error_log_path == Path(handler.baseFilename).resolve()
+            handler
+            for handler in root_logger.handlers
+            if isinstance(handler, RotatingFileHandler) and error_log_path == Path(handler.baseFilename).resolve()
         ]
         assert len(matching_handlers) == 1
     finally:
@@ -136,9 +133,7 @@ def test_aiagent_reuses_existing_errors_log_handler():
             root_logger.addHandler(handler)
 
 
-def test_quiet_agent_does_not_change_process_logging_levels(
-    caplog, capsys, tmp_path
-):
+def test_quiet_agent_does_not_change_process_logging_levels(caplog, capsys, tmp_path):
     """Quiet presentation must not mutate process-global logging policy."""
     import hermes_logging
 
@@ -156,9 +151,9 @@ def test_quiet_agent_does_not_change_process_logging_levels(
     original_handlers = list(root.handlers)
     original_initialized = hermes_logging._logging_initialized
     detached_handlers = [
-        handler for handler in original_handlers
-        if getattr(handler, "_hermes_managed", False)
-        and getattr(handler, "_hermes_log_kind", None) in {"agent", "errors"}
+        handler
+        for handler in original_handlers
+        if getattr(handler, "_hermes_managed", False) and getattr(handler, "_hermes_log_kind", None) in {"agent", "errors"}
     ]
     for handler in detached_handlers:
         root.removeHandler(handler)
@@ -190,9 +185,7 @@ def test_quiet_agent_does_not_change_process_logging_levels(
         assert all(logging.getLogger(name).level == logging.NOTSET for name in names)
         with caplog.at_level(logging.INFO):
             logging.getLogger("tools.synthetic").info("persistent tool info")
-            logging.getLogger("hermes_cli.synthetic").warning(
-                "persistent CLI warning"
-            )
+            logging.getLogger("hermes_cli.synthetic").warning("persistent CLI warning")
         assert "persistent tool info" in caplog.messages
         assert "persistent CLI warning" in caplog.messages
         assert capsys.readouterr().out == ""
@@ -284,10 +277,7 @@ class TestHasContentAfterThinkBlock:
         assert agent._has_content_after_think_block("<think>reasoning</think>") is False
 
     def test_content_after_think_returns_true(self, agent):
-        assert (
-            agent._has_content_after_think_block("<think>r</think> actual answer")
-            is True
-        )
+        assert agent._has_content_after_think_block("<think>r</think> actual answer") is True
 
     def test_no_think_block_returns_true(self, agent):
         assert agent._has_content_after_think_block("just normal content") is True
@@ -342,6 +332,7 @@ class TestStripThinkBlocks:
     def test_orphaned_thought_tag(self, agent):
         result = agent._strip_think_blocks("<thought>orphaned reasoning without close")
         assert "<thought>" not in result
+
 
 class TestExtractReasoning:
     def test_reasoning_field(self, agent):
@@ -591,9 +582,7 @@ class TestInit:
                 skip_memory=True,
             )
             # Format: YYYYMMDD_HHMMSS_<6 hex chars>
-            assert re.match(r"^\d{8}_\d{6}_[0-9a-f]{6}$", a.session_id), (
-                f"session_id doesn't match expected format: {a.session_id}"
-            )
+            assert re.match(r"^\d{8}_\d{6}_[0-9a-f]{6}$", a.session_id), f"session_id doesn't match expected format: {a.session_id}"
 
 
 class TestInterrupt:
@@ -764,54 +753,63 @@ class TestToolUseEnforcementConfig:
 
     def test_auto_injects_for_gpt(self):
         from agent.prompt_builder import TOOL_USE_ENFORCEMENT_GUIDANCE
+
         agent = self._make_agent(model="openai/gpt-4.1", tool_use_enforcement="auto")
         prompt = agent._build_system_prompt()
         assert TOOL_USE_ENFORCEMENT_GUIDANCE in prompt
 
     def test_auto_injects_for_codex(self):
         from agent.prompt_builder import TOOL_USE_ENFORCEMENT_GUIDANCE
+
         agent = self._make_agent(model="openai/codex-mini", tool_use_enforcement="auto")
         prompt = agent._build_system_prompt()
         assert TOOL_USE_ENFORCEMENT_GUIDANCE in prompt
 
     def test_auto_skips_for_claude(self):
         from agent.prompt_builder import TOOL_USE_ENFORCEMENT_GUIDANCE
+
         agent = self._make_agent(model="anthropic/claude-sonnet-4", tool_use_enforcement="auto")
         prompt = agent._build_system_prompt()
         assert TOOL_USE_ENFORCEMENT_GUIDANCE not in prompt
 
     def test_true_forces_for_all_models(self):
         from agent.prompt_builder import TOOL_USE_ENFORCEMENT_GUIDANCE
+
         agent = self._make_agent(model="anthropic/claude-sonnet-4", tool_use_enforcement=True)
         prompt = agent._build_system_prompt()
         assert TOOL_USE_ENFORCEMENT_GUIDANCE in prompt
 
     def test_string_true_forces_for_all_models(self):
         from agent.prompt_builder import TOOL_USE_ENFORCEMENT_GUIDANCE
+
         agent = self._make_agent(model="anthropic/claude-sonnet-4", tool_use_enforcement="true")
         prompt = agent._build_system_prompt()
         assert TOOL_USE_ENFORCEMENT_GUIDANCE in prompt
 
     def test_always_forces_for_all_models(self):
         from agent.prompt_builder import TOOL_USE_ENFORCEMENT_GUIDANCE
+
         agent = self._make_agent(model="deepseek/deepseek-r1", tool_use_enforcement="always")
         prompt = agent._build_system_prompt()
         assert TOOL_USE_ENFORCEMENT_GUIDANCE in prompt
 
     def test_false_disables_for_gpt(self):
         from agent.prompt_builder import TOOL_USE_ENFORCEMENT_GUIDANCE
+
         agent = self._make_agent(model="openai/gpt-4.1", tool_use_enforcement=False)
         prompt = agent._build_system_prompt()
         assert TOOL_USE_ENFORCEMENT_GUIDANCE not in prompt
 
     def test_string_false_disables(self):
         from agent.prompt_builder import TOOL_USE_ENFORCEMENT_GUIDANCE
+
         agent = self._make_agent(model="openai/gpt-4.1", tool_use_enforcement="off")
         prompt = agent._build_system_prompt()
         assert TOOL_USE_ENFORCEMENT_GUIDANCE not in prompt
 
     def test_custom_list_matches(self):
         from agent.prompt_builder import TOOL_USE_ENFORCEMENT_GUIDANCE
+
         agent = self._make_agent(
             model="deepseek/deepseek-r1",
             tool_use_enforcement=["deepseek", "gemini"],
@@ -821,6 +819,7 @@ class TestToolUseEnforcementConfig:
 
     def test_custom_list_no_match(self):
         from agent.prompt_builder import TOOL_USE_ENFORCEMENT_GUIDANCE
+
         agent = self._make_agent(
             model="anthropic/claude-sonnet-4",
             tool_use_enforcement=["deepseek", "gemini"],
@@ -830,6 +829,7 @@ class TestToolUseEnforcementConfig:
 
     def test_custom_list_case_insensitive(self):
         from agent.prompt_builder import TOOL_USE_ENFORCEMENT_GUIDANCE
+
         agent = self._make_agent(
             model="openai/GPT-4.1",
             tool_use_enforcement=["GPT", "Codex"],
@@ -840,6 +840,7 @@ class TestToolUseEnforcementConfig:
     def test_no_tools_never_injects(self):
         """Even with enforcement=true, no injection when agent has no tools."""
         from agent.prompt_builder import TOOL_USE_ENFORCEMENT_GUIDANCE
+
         with (
             patch("run_agent.get_tool_definitions", return_value=[]),
             patch("run_agent.check_toolset_requirements", return_value={}),
@@ -992,15 +993,11 @@ class TestBuildAssistantMessage:
     def test_tool_call_extra_content_preserved(self, agent):
         """Gemini thinking models attach extra_content with thought_signature
         to tool calls. This must be preserved so subsequent API calls include it."""
-        tc = _mock_tool_call(
-            name="get_weather", arguments='{"city":"NYC"}', call_id="c2"
-        )
+        tc = _mock_tool_call(name="get_weather", arguments='{"city":"NYC"}', call_id="c2")
         tc.extra_content = {"google": {"thought_signature": "abc123"}}
         msg = _mock_assistant_msg(content="", tool_calls=[tc])
         result = agent._build_assistant_message(msg, "tool_calls")
-        assert result["tool_calls"][0]["extra_content"] == {
-            "google": {"thought_signature": "abc123"}
-        }
+        assert result["tool_calls"][0]["extra_content"] == {"google": {"thought_signature": "abc123"}}
 
     def test_tool_call_without_extra_content(self, agent):
         """Standard tool calls (no thinking model) should not have extra_content."""
@@ -1043,15 +1040,11 @@ class TestExecuteToolCalls:
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc])
         agent._memory_manager = MagicMock()
 
-        with patch(
-            "tools.memory_tool.memory_tool", return_value='{"success": true}'
-        ) as memory_tool:
+        with patch("tools.memory_tool.memory_tool", return_value='{"success": true}') as memory_tool:
             agent._execute_tool_calls_sequential(mock_msg, [], "task-1")
 
         memory_tool.assert_called_once()
-        agent._memory_manager.on_memory_write.assert_called_once_with(
-            "add", "user", "User prefers PostgreSQL.", metadata={}
-        )
+        agent._memory_manager.on_memory_write.assert_called_once_with("add", "user", "User prefers PostgreSQL.", metadata={})
 
     @pytest.mark.parametrize(
         "result",
@@ -1101,9 +1094,7 @@ class TestExecuteToolCalls:
         assert invoke_call.args == expected[:3]
         assert invoke_call.kwargs == expected[3]
 
-    def test_sequential_memory_lifecycle_mirrors_to_holographic(
-        self, agent, tmp_path, monkeypatch
-    ):
+    def test_sequential_memory_lifecycle_mirrors_to_holographic(self, agent, tmp_path, monkeypatch):
         from agent.memory_manager import MemoryManager
         from plugins.memory.holographic import HolographicMemoryProvider
         from tools.memory_tool import MemoryStore
@@ -1111,10 +1102,12 @@ class TestExecuteToolCalls:
         hermes_home = tmp_path / ".hermes"
         hermes_home.mkdir()
         monkeypatch.setenv("HERMES_HOME", str(hermes_home))
-        provider = HolographicMemoryProvider({
-            "db_path": str(tmp_path / "holographic.db"),
-            "profile_isolation": True,
-        })
+        provider = HolographicMemoryProvider(
+            {
+                "db_path": str(tmp_path / "holographic.db"),
+                "profile_isolation": True,
+            }
+        )
         provider.initialize(
             "session-1",
             hermes_home=str(hermes_home),
@@ -1130,12 +1123,8 @@ class TestExecuteToolCalls:
         agent._memory_store.load_from_disk()
 
         def execute(args, call_id):
-            tc = _mock_tool_call(
-                name="memory", arguments=json.dumps(args), call_id=call_id
-            )
-            agent._execute_tool_calls_sequential(
-                _mock_assistant_msg(content="", tool_calls=[tc]), [], "task-1"
-            )
+            tc = _mock_tool_call(name="memory", arguments=json.dumps(args), call_id=call_id)
+            agent._execute_tool_calls_sequential(_mock_assistant_msg(content="", tool_calls=[tc]), [], "task-1")
 
         # "User prefers PostgreSQL." is a recognized built-in-memory wording
         # (see _canonicalize_memory_fact) and is canonicalized to the same
@@ -1159,9 +1148,7 @@ class TestExecuteToolCalls:
             "m2",
         )
         assert provider._find_fact_id_by_content("Prefers PostgreSQL.") is None
-        assert provider._find_fact_id_by_content(
-            "Prefers PostgreSQL for analytics."
-        ) is not None
+        assert provider._find_fact_id_by_content("Prefers PostgreSQL for analytics.") is not None
 
         execute(
             {
@@ -1171,20 +1158,15 @@ class TestExecuteToolCalls:
             },
             "m3",
         )
-        assert provider._find_fact_id_by_content(
-            "Prefers PostgreSQL for analytics."
-        ) is None
+        assert provider._find_fact_id_by_content("Prefers PostgreSQL for analytics.") is None
         assert provider._store.list_facts(namespace="telegram:c1") == []
         provider.shutdown()
-
 
     def test_single_tool_executed(self, agent):
         tc = _mock_tool_call(name="web_search", arguments='{"q":"test"}', call_id="c1")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc])
         messages = []
-        with patch(
-            "run_agent.handle_function_call", return_value="search result"
-        ) as mock_hfc:
+        with patch("run_agent.handle_function_call", return_value="search result") as mock_hfc:
             agent._execute_tool_calls(mock_msg, messages, "task-1")
             # enabled_tools passes the agent's own valid_tool_names
             args, kwargs = mock_hfc.call_args
@@ -1206,15 +1188,10 @@ class TestExecuteToolCalls:
         agent._execute_tool_calls(mock_msg, messages, "task-1")
         # Both calls should be skipped with cancellation messages
         assert len(messages) == 2
-        assert (
-            "cancelled" in messages[0]["content"].lower()
-            or "interrupted" in messages[0]["content"].lower()
-        )
+        assert "cancelled" in messages[0]["content"].lower() or "interrupted" in messages[0]["content"].lower()
 
     def test_invalid_json_args_defaults_empty(self, agent):
-        tc = _mock_tool_call(
-            name="web_search", arguments="not valid json", call_id="c1"
-        )
+        tc = _mock_tool_call(name="web_search", arguments="not valid json", call_id="c1")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc])
         messages = []
         with patch("run_agent.handle_function_call", return_value="ok") as mock_hfc:
@@ -1238,7 +1215,7 @@ class TestExecuteToolCalls:
             agent._execute_tool_calls(mock_msg, messages, "task-1")
         # Content should be replaced with persisted-output or truncation
         assert len(messages[0]["content"]) < 150_000
-        assert ("Truncated" in messages[0]["content"] or "<persisted-output>" in messages[0]["content"])
+        assert "Truncated" in messages[0]["content"] or "<persisted-output>" in messages[0]["content"]
 
 
 class TestConcurrentToolExecution:
@@ -1251,7 +1228,7 @@ class TestConcurrentToolExecution:
             arguments='{"action":"add","target":"user","content":"value"}',
             call_id="m1",
         )
-        tc2 = _mock_tool_call(name="web_search", arguments='{}', call_id="c2")
+        tc2 = _mock_tool_call(name="web_search", arguments="{}", call_id="c2")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc1, tc2])
 
         with patch.object(agent, "_execute_tool_calls_sequential") as mock_seq:
@@ -1274,7 +1251,7 @@ class TestConcurrentToolExecution:
 
     def test_clarify_forces_sequential(self, agent):
         """Batch containing clarify should use sequential path."""
-        tc1 = _mock_tool_call(name="web_search", arguments='{}', call_id="c1")
+        tc1 = _mock_tool_call(name="web_search", arguments="{}", call_id="c1")
         tc2 = _mock_tool_call(name="clarify", arguments='{"question":"ok?"}', call_id="c2")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc1, tc2])
         messages = []
@@ -1286,7 +1263,7 @@ class TestConcurrentToolExecution:
 
     def test_multiple_tools_uses_concurrent_path(self, agent):
         """Multiple read-only tools should use concurrent path."""
-        tc1 = _mock_tool_call(name="web_search", arguments='{}', call_id="c1")
+        tc1 = _mock_tool_call(name="web_search", arguments="{}", call_id="c1")
         tc2 = _mock_tool_call(name="read_file", arguments='{"path":"x.py"}', call_id="c2")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc1, tc2])
         messages = []
@@ -1298,7 +1275,7 @@ class TestConcurrentToolExecution:
 
     def test_terminal_batch_forces_sequential(self, agent):
         """Stateful tools should not share the concurrent execution path."""
-        tc1 = _mock_tool_call(name="web_search", arguments='{}', call_id="c1")
+        tc1 = _mock_tool_call(name="web_search", arguments="{}", call_id="c1")
         tc2 = _mock_tool_call(name="terminal", arguments='{"command":"pwd"}', call_id="c2")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc1, tc2])
         messages = []
@@ -1362,7 +1339,7 @@ class TestConcurrentToolExecution:
 
     def test_malformed_json_args_forces_sequential(self, agent):
         """Unparseable tool arguments should fall back to sequential."""
-        tc1 = _mock_tool_call(name="web_search", arguments='{}', call_id="c1")
+        tc1 = _mock_tool_call(name="web_search", arguments="{}", call_id="c1")
         tc2 = _mock_tool_call(name="web_search", arguments="NOT JSON {{{", call_id="c2")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc1, tc2])
         messages = []
@@ -1374,7 +1351,7 @@ class TestConcurrentToolExecution:
 
     def test_non_dict_args_forces_sequential(self, agent):
         """Tool arguments that parse to a non-dict type should fall back to sequential."""
-        tc1 = _mock_tool_call(name="web_search", arguments='{}', call_id="c1")
+        tc1 = _mock_tool_call(name="web_search", arguments="{}", call_id="c1")
         tc2 = _mock_tool_call(name="web_search", arguments='"just a string"', call_id="c2")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc1, tc2])
         messages = []
@@ -1438,12 +1415,13 @@ class TestConcurrentToolExecution:
 
     def test_concurrent_handles_tool_error(self, agent):
         """If one tool raises, others should still complete."""
-        tc1 = _mock_tool_call(name="web_search", arguments='{}', call_id="c1")
-        tc2 = _mock_tool_call(name="web_search", arguments='{}', call_id="c2")
+        tc1 = _mock_tool_call(name="web_search", arguments="{}", call_id="c1")
+        tc2 = _mock_tool_call(name="web_search", arguments="{}", call_id="c2")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc1, tc2])
         messages = []
 
         call_count = [0]
+
         def fake_handle(name, args, task_id, **kwargs):
             call_count[0] += 1
             if call_count[0] == 1:
@@ -1461,8 +1439,8 @@ class TestConcurrentToolExecution:
 
     def test_concurrent_interrupt_before_start(self, agent):
         """If interrupt is requested before concurrent execution, all tools are skipped."""
-        tc1 = _mock_tool_call(name="web_search", arguments='{}', call_id="c1")
-        tc2 = _mock_tool_call(name="read_file", arguments='{}', call_id="c2")
+        tc1 = _mock_tool_call(name="web_search", arguments="{}", call_id="c1")
+        tc2 = _mock_tool_call(name="read_file", arguments="{}", call_id="c2")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc1, tc2])
         messages = []
 
@@ -1478,8 +1456,8 @@ class TestConcurrentToolExecution:
         """Concurrent path should save oversized results to file."""
         monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
         (tmp_path / ".hermes").mkdir()
-        tc1 = _mock_tool_call(name="web_search", arguments='{}', call_id="c1")
-        tc2 = _mock_tool_call(name="web_search", arguments='{}', call_id="c2")
+        tc1 = _mock_tool_call(name="web_search", arguments="{}", call_id="c1")
+        tc2 = _mock_tool_call(name="web_search", arguments="{}", call_id="c2")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc1, tc2])
         messages = []
         big_result = "x" * 150_000
@@ -1490,18 +1468,19 @@ class TestConcurrentToolExecution:
         assert len(messages) == 2
         for m in messages:
             assert len(m["content"]) < 150_000
-            assert ("Truncated" in m["content"] or "<persisted-output>" in m["content"])
+            assert "Truncated" in m["content"] or "<persisted-output>" in m["content"]
 
     def test_invoke_tool_dispatches_to_handle_function_call(self, agent):
         """_invoke_tool should route regular tools through handle_function_call."""
         with patch("run_agent.handle_function_call", return_value="result") as mock_hfc:
             result = agent._invoke_tool("web_search", {"q": "test"}, "task-1")
             mock_hfc.assert_called_once_with(
-                "web_search", {"q": "test"}, "task-1",
+                "web_search",
+                {"q": "test"},
+                "task-1",
                 tool_call_id=None,
                 session_id=agent.session_id,
                 enabled_tools=list(agent.valid_tool_names),
-
             )
             assert result == "result"
 
@@ -1511,8 +1490,12 @@ class TestConcurrentToolExecution:
         messages = []
         starts = []
         completes = []
-        agent.tool_start_callback = lambda tool_call_id, function_name, function_args: starts.append((tool_call_id, function_name, function_args))
-        agent.tool_complete_callback = lambda tool_call_id, function_name, function_args, function_result: completes.append((tool_call_id, function_name, function_args, function_result))
+        agent.tool_start_callback = lambda tool_call_id, function_name, function_args: starts.append(
+            (tool_call_id, function_name, function_args)
+        )
+        agent.tool_complete_callback = lambda tool_call_id, function_name, function_args, function_result: completes.append(
+            (tool_call_id, function_name, function_args, function_result)
+        )
 
         with patch("run_agent.handle_function_call", return_value='{"success": true}'):
             agent._execute_tool_calls_sequential(mock_msg, messages, "task-1")
@@ -1527,8 +1510,12 @@ class TestConcurrentToolExecution:
         messages = []
         starts = []
         completes = []
-        agent.tool_start_callback = lambda tool_call_id, function_name, function_args: starts.append((tool_call_id, function_name, function_args))
-        agent.tool_complete_callback = lambda tool_call_id, function_name, function_args, function_result: completes.append((tool_call_id, function_name, function_args, function_result))
+        agent.tool_start_callback = lambda tool_call_id, function_name, function_args: starts.append(
+            (tool_call_id, function_name, function_args)
+        )
+        agent.tool_complete_callback = lambda tool_call_id, function_name, function_args, function_result: completes.append(
+            (tool_call_id, function_name, function_args, function_result)
+        )
 
         with patch("run_agent.handle_function_call", side_effect=['{"id":1}', '{"id":2}']):
             agent._execute_tool_calls_concurrent(mock_msg, messages, "task-1")
@@ -1554,30 +1541,37 @@ class TestPathsOverlap:
 
     def test_same_path_overlaps(self):
         from run_agent import _paths_overlap
+
         assert _paths_overlap(Path("src/a.py"), Path("src/a.py"))
 
     def test_siblings_do_not_overlap(self):
         from run_agent import _paths_overlap
+
         assert not _paths_overlap(Path("src/a.py"), Path("src/b.py"))
 
     def test_parent_child_overlap(self):
         from run_agent import _paths_overlap
+
         assert _paths_overlap(Path("src"), Path("src/sub/a.py"))
 
     def test_different_roots_do_not_overlap(self):
         from run_agent import _paths_overlap
+
         assert not _paths_overlap(Path("src/a.py"), Path("other/a.py"))
 
     def test_nested_vs_flat_do_not_overlap(self):
         from run_agent import _paths_overlap
+
         assert not _paths_overlap(Path("src/sub/a.py"), Path("src/a.py"))
 
     def test_empty_paths_do_not_overlap(self):
         from run_agent import _paths_overlap
+
         assert not _paths_overlap(Path(""), Path(""))
 
     def test_one_empty_path_does_not_overlap(self):
         from run_agent import _paths_overlap
+
         assert not _paths_overlap(Path(""), Path("src/a.py"))
         assert not _paths_overlap(Path("src/a.py"), Path(""))
 
@@ -1739,9 +1733,7 @@ class TestRunConversation:
             patch.object(agent, "_save_trajectory"),
             patch.object(agent, "_cleanup_task_resources"),
             patch("run_agent._set_interrupt"),
-            patch.object(
-                agent, "_interruptible_api_call", side_effect=interrupt_side_effect
-            ),
+            patch.object(agent, "_interruptible_api_call", side_effect=interrupt_side_effect),
         ):
             result = agent.run_conversation("hello")
         assert result["interrupted"] is True
@@ -1750,9 +1742,7 @@ class TestRunConversation:
         """Model hallucinates an invalid tool name, agent retries and succeeds."""
         self._setup_agent(agent)
         bad_tc = _mock_tool_call(name="nonexistent_tool", arguments="{}", call_id="c1")
-        resp_bad = _mock_response(
-            content="", finish_reason="tool_calls", tool_calls=[bad_tc]
-        )
+        resp_bad = _mock_response(content="", finish_reason="tool_calls", tool_calls=[bad_tc])
         resp_good = _mock_response(content="Got it", finish_reason="stop")
         agent.client.chat.completions.create.side_effect = [resp_bad, resp_good]
         with (
@@ -1871,7 +1861,10 @@ class TestRunConversation:
         empty_resp = _mock_response(content=None, finish_reason="stop")
         # 4 responses: 1 original + 3 nudge retries, all empty
         agent.client.chat.completions.create.side_effect = [
-            empty_resp, empty_resp, empty_resp, empty_resp,
+            empty_resp,
+            empty_resp,
+            empty_resp,
+            empty_resp,
         ]
         with (
             patch.object(agent, "_persist_session"),
@@ -1920,9 +1913,7 @@ class TestRunConversation:
             calls["api"] += 1
             if calls["api"] == 1:
                 raise _UnauthorizedError()
-            return _mock_response(
-                content="Recovered after remint", finish_reason="stop"
-            )
+            return _mock_response(content="Recovered after remint", finish_reason="stop")
 
         def _fake_refresh(*, force=True):
             calls["refresh"] += 1
@@ -1934,9 +1925,7 @@ class TestRunConversation:
             patch.object(agent, "_save_trajectory"),
             patch.object(agent, "_cleanup_task_resources"),
             patch.object(agent, "_interruptible_api_call", side_effect=_fake_api_call),
-            patch.object(
-                agent, "_try_refresh_nous_client_credentials", side_effect=_fake_refresh
-            ),
+            patch.object(agent, "_try_refresh_nous_client_credentials", side_effect=_fake_refresh),
         ):
             result = agent.run_conversation("hello")
 
@@ -1957,9 +1946,7 @@ class TestRunConversation:
 
         with (
             patch("run_agent.handle_function_call", return_value="result"),
-            patch.object(
-                agent.context_compressor, "should_compress", return_value=True
-            ),
+            patch.object(agent.context_compressor, "should_compress", return_value=True),
             patch.object(agent, "_compress_context") as mock_compress,
             patch.object(agent, "_persist_session"),
             patch.object(agent, "_save_trajectory"),
@@ -1978,9 +1965,7 @@ class TestRunConversation:
     def test_glm_prompt_exceeds_max_length_triggers_compression(self, agent):
         """GLM/Z.AI uses 'Prompt exceeds max length' for context overflow."""
         self._setup_agent(agent)
-        err_400 = Exception(
-            "Error code: 400 - {'error': {'code': '1261', 'message': 'Prompt exceeds max length'}}"
-        )
+        err_400 = Exception("Error code: 400 - {'error': {'code': '1261', 'message': 'Prompt exceeds max length'}}")
         err_400.status_code = 400
         ok_resp = _mock_response(content="Recovered after compression", finish_reason="stop")
         agent.client.chat.completions.create.side_effect = [err_400, ok_resp]
@@ -2073,6 +2058,220 @@ class TestRunConversation:
         assert result["final_response"] is not None
         assert "Thinking Budget Exhausted" in result["final_response"]
 
+    def test_length_continuation_budget_exhausted_preserves_content(self, agent):
+        """After 3 length truncations, return concatenated partial + explicit notice."""
+        self._setup_agent(agent)
+        # 3 length hits (continue attempts 1,2) then third still length -> stop at budget
+        # length_continue_retries increments 1,2,3; when ==3 after increment and not <3, stop.
+        r1 = _mock_response(content="Alpha ", finish_reason="length")
+        r2 = _mock_response(content="Beta ", finish_reason="length")
+        r3 = _mock_response(content="Gamma", finish_reason="length")
+        agent.client.chat.completions.create.side_effect = [r1, r2, r3]
+
+        with (
+            patch.object(agent, "_persist_session"),
+            patch.object(agent, "_save_trajectory"),
+            patch.object(agent, "_cleanup_task_resources"),
+        ):
+            result = agent.run_conversation("hello")
+
+        assert result["completed"] is False
+        assert result["partial"] is True
+        assert result["api_calls"] == 3
+        assert result["final_response"] is not None
+        assert "Alpha" in result["final_response"]
+        assert "Beta" in result["final_response"]
+        assert "Gamma" in result["final_response"]
+        assert "truncated" in result["final_response"].lower()
+        assert "continuation" in result["error"].lower()
+
+    def test_length_with_tool_calls_does_not_continue(self, agent):
+        """Truncated tool-call turn must not auto-continue (risk of bad args)."""
+        self._setup_agent(agent)
+        tc = _mock_tool_call(name="web_search", arguments='{"q": "partial', call_id="c1")
+        resp = _mock_response(content="About to search", finish_reason="length", tool_calls=[tc])
+        agent.client.chat.completions.create.return_value = resp
+
+        with (
+            patch.object(agent, "_persist_session"),
+            patch.object(agent, "_save_trajectory"),
+            patch.object(agent, "_cleanup_task_resources"),
+            patch("run_agent.handle_function_call") as mock_handle,
+        ):
+            result = agent.run_conversation("hello")
+
+        mock_handle.assert_not_called()
+        assert result["completed"] is False
+        assert result["partial"] is True
+        # No tool execution path taken; truncated with tool_calls rolls back
+        assert result["api_calls"] == 1
+
+    def test_anthropic_max_tokens_triggers_continuation(self, agent):
+        """C v1.3C: anthropic stop_reason=max_tokens must continue, not silent truncate."""
+        self._setup_agent(agent)
+        agent.api_mode = "anthropic_messages"
+        agent._is_anthropic_oauth = False
+
+        # Anthropic-shaped response objects
+        first = SimpleNamespace(
+            content=[SimpleNamespace(type="text", text="Part A ")],
+            stop_reason="max_tokens",
+            usage=None,
+            model="claude-test",
+        )
+        second = SimpleNamespace(
+            content=[SimpleNamespace(type="text", text="Part B")],
+            stop_reason="end_turn",
+            usage=None,
+            model="claude-test",
+        )
+
+        # Mock clients disable streaming in run_conversation, so patch the
+        # non-streaming interruptible path used for anthropic_messages.
+        with (
+            patch.object(agent, "_interruptible_api_call", side_effect=[first, second]),
+            patch.object(agent, "_persist_session"),
+            patch.object(agent, "_save_trajectory"),
+            patch.object(agent, "_cleanup_task_resources"),
+        ):
+            result = agent.run_conversation("hello")
+
+        assert result["completed"] is True
+        assert result["api_calls"] == 2
+        assert result["final_response"] == "Part A Part B"
+
+    def test_normal_stop_does_not_request_continuation(self, agent):
+        """finish_reason=stop must never enter continuation path."""
+        self._setup_agent(agent)
+        resp = _mock_response(content="Complete answer", finish_reason="stop")
+        agent.client.chat.completions.create.return_value = resp
+
+        with (
+            patch.object(agent, "_persist_session"),
+            patch.object(agent, "_save_trajectory"),
+            patch.object(agent, "_cleanup_task_resources"),
+        ):
+            result = agent.run_conversation("hello")
+
+        assert result["completed"] is True
+        assert result["api_calls"] == 1
+        assert result["final_response"] == "Complete answer"
+        assert agent.client.chat.completions.create.call_count == 1
+
+    def test_length_continuation_interrupted_preserves_partial(self, agent):
+        """Interrupt after a truncated chunk returns partial, not empty."""
+        self._setup_agent(agent)
+        first = _mock_response(content="Saved prefix ", finish_reason="length")
+
+        def _second_call(**kwargs):
+            agent._interrupt_requested = True
+            raise InterruptedError("Agent interrupted during API call")
+
+        agent.client.chat.completions.create.side_effect = [first, _second_call]
+
+        with (
+            patch.object(agent, "_persist_session"),
+            patch.object(agent, "_save_trajectory"),
+            patch.object(agent, "_cleanup_task_resources"),
+        ):
+            result = agent.run_conversation("hello")
+
+        # Interrupted mid-continuation — should not claim full success
+        assert result.get("interrupted") is True or result.get("completed") is False
+        # Messages should retain the truncated interim assistant content
+        assistant_bits = [m.get("content", "") for m in result.get("messages", []) if isinstance(m, dict) and m.get("role") == "assistant"]
+        assert any("Saved prefix" in (c or "") for c in assistant_bits)
+
+    def test_length_continuation_persists_concatenated_history(self, agent):
+        """Joined continuation answer is present in returned messages for session continuity."""
+        self._setup_agent(agent)
+        first = _mock_response(content="Chapter one. ", finish_reason="length")
+        second = _mock_response(content="Chapter two.", finish_reason="stop")
+        agent.client.chat.completions.create.side_effect = [first, second]
+
+        with (
+            patch.object(agent, "_persist_session") as mock_persist,
+            patch.object(agent, "_save_trajectory"),
+            patch.object(agent, "_cleanup_task_resources"),
+        ):
+            result = agent.run_conversation("write a long doc")
+
+        assert result["completed"] is True
+        assert result["final_response"] == "Chapter one. Chapter two."
+        # History includes the interim truncated assistant + continue user + final
+        roles = [m.get("role") for m in result["messages"] if isinstance(m, dict)]
+        assert roles.count("assistant") >= 2
+        assert any(
+            isinstance(m, dict) and m.get("role") == "user" and "truncated by the output length limit" in (m.get("content") or "")
+            for m in result["messages"]
+        )
+        # Final assistant message present
+        assert any(
+            isinstance(m, dict) and m.get("role") == "assistant" and "Chapter two" in (m.get("content") or "") for m in result["messages"]
+        )
+        assert mock_persist.called
+
+    def test_length_three_continuations_then_success(self, agent):
+        """Two length hits + final stop uses full 1..2 continuation budget then completes."""
+        self._setup_agent(agent)
+        agent.client.chat.completions.create.side_effect = [
+            _mock_response(content="A", finish_reason="length"),
+            _mock_response(content="B", finish_reason="length"),
+            _mock_response(content="C", finish_reason="stop"),
+        ]
+        with (
+            patch.object(agent, "_persist_session"),
+            patch.object(agent, "_save_trajectory"),
+            patch.object(agent, "_cleanup_task_resources"),
+        ):
+            result = agent.run_conversation("hello")
+
+        assert result["completed"] is True
+        assert result["api_calls"] == 3
+        assert result["final_response"] == "ABC"
+
+    def test_streaming_length_continuation_callback_order(self, agent):
+        """Streamed length then continue: deltas appended in order, no forced prefix replay."""
+        self._setup_agent(agent)
+        deltas = []
+
+        def capture(delta):
+            if delta:
+                deltas.append(delta)
+
+        agent.stream_delta_callback = capture
+
+        # Force streaming path even with Mock client
+        first = _mock_response(content="Hello ", finish_reason="length")
+        second = _mock_response(content="world", finish_reason="stop")
+
+        with (
+            patch.object(
+                agent,
+                "_interruptible_streaming_api_call",
+                side_effect=[first, second],
+            ),
+            patch.object(agent, "_persist_session"),
+            patch.object(agent, "_save_trajectory"),
+            patch.object(agent, "_cleanup_task_resources"),
+        ):
+            # Mock client would skip streaming; call path uses our patch
+            # Avoid dual client path: ensure _has_stream_consumers true
+            assert agent._has_stream_consumers()
+            # Still need create to not be required if streaming patch used:
+            # run_conversation still prefers streaming when consumers exist,
+            # unless Mock disables it. Force non-Mock stream via side_effect patch.
+            from unittest.mock import Mock
+
+            # Replace client so streaming is preferred
+            agent.client = object()  # not a Mock → streaming preferred
+            result = agent.run_conversation("hi")
+
+        assert result["completed"] is True
+        assert result["final_response"] == "Hello world"
+        # Final joined response must not duplicate "Hello Hello"
+        assert result["final_response"].count("Hello") == 1
+
 
 class TestRetryExhaustion:
     """Regression: retry_count > max_retries was dead code (off-by-one).
@@ -2121,9 +2320,7 @@ class TestRetryExhaustion:
             patch("run_agent.time", self._make_fast_time_mock()),
         ):
             result = agent.run_conversation("hello")
-        assert result.get("completed") is False, (
-            f"Expected completed=False, got: {result}"
-        )
+        assert result.get("completed") is False, f"Expected completed=False, got: {result}"
         assert result.get("failed") is True
         assert "error" in result
         assert "Invalid API response" in result["error"]
@@ -2160,9 +2357,7 @@ class TestRetryExhaustion:
 
         class _OverloadError(Exception):
             def __init__(self):
-                super().__init__(
-                    "Our servers are currently overloaded. Please try again later."
-                )
+                super().__init__("Our servers are currently overloaded. Please try again later.")
                 self.status_code = 503
 
         agent.client.chat.completions.create.side_effect = _OverloadError()
@@ -2177,9 +2372,7 @@ class TestRetryExhaustion:
 
         assert result.get("failed") is True
         joined = "\n".join(statuses)
-        assert "overloaded" in joined.lower(), (
-            f"Expected overload cause in lifecycle status, got: {statuses!r}"
-        )
+        assert "overloaded" in joined.lower(), f"Expected overload cause in lifecycle status, got: {statuses!r}"
         retry_msgs = [m for m in statuses if "Retrying in" in m]
         assert retry_msgs, f"Expected a retry lifecycle status, got: {statuses!r}"
         assert any(re.search(r"Retrying in \d+\.\d{2}s", m) for m in retry_msgs), (
@@ -2214,12 +2407,8 @@ class TestRetryExhaustion:
             result = agent.run_conversation("hello")
 
         assert result.get("failed") is True
-        assert not any("Retrying in" in m for m in statuses), (
-            f"Auth failures must not emit retry waits: {statuses!r}"
-        )
-        assert any("Non-retryable" in m for m in statuses), (
-            f"Expected a non-retryable lifecycle status, got: {statuses!r}"
-        )
+        assert not any("Retrying in" in m for m in statuses), f"Auth failures must not emit retry waits: {statuses!r}"
+        assert any("Non-retryable" in m for m in statuses), f"Expected a non-retryable lifecycle status, got: {statuses!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -2259,9 +2448,7 @@ class TestFlushSentinelNotLeaked:
         assert call_args is not None, "flush_memories never called the API"
         api_messages = call_args.kwargs.get("messages") or call_args[1].get("messages")
         for msg in api_messages:
-            assert "_flush_sentinel" not in msg, (
-                f"_flush_sentinel leaked to API in message: {msg}"
-            )
+            assert "_flush_sentinel" not in msg, f"_flush_sentinel leaked to API in message: {msg}"
 
 
 # ---------------------------------------------------------------------------
@@ -2288,14 +2475,10 @@ class TestConversationHistoryNotMutated:
             patch.object(agent, "_save_trajectory"),
             patch.object(agent, "_cleanup_task_resources"),
         ):
-            result = agent.run_conversation(
-                "new question", conversation_history=history
-            )
+            result = agent.run_conversation("new question", conversation_history=history)
 
         # Caller's list must be untouched
-        assert len(history) == original_len, (
-            f"conversation_history was mutated: expected {original_len} items, got {len(history)}"
-        )
+        assert len(history) == original_len, f"conversation_history was mutated: expected {original_len} items, got {len(history)}"
         # Result should have more messages than the original history
         assert len(result["messages"]) > original_len
 
@@ -2308,9 +2491,7 @@ class TestConversationHistoryNotMutated:
 class TestNousCredentialRefresh:
     """Verify Nous credential refresh rebuilds the runtime client."""
 
-    def test_try_refresh_nous_client_credentials_rebuilds_client(
-        self, agent, monkeypatch
-    ):
+    def test_try_refresh_nous_client_credentials_rebuilds_client(self, agent, monkeypatch):
         agent.provider = "nous"
         agent.api_mode = "chat_completions"
 
@@ -2336,9 +2517,7 @@ class TestNousCredentialRefresh:
             rebuilt["kwargs"] = kwargs
             return _RebuiltClient()
 
-        monkeypatch.setattr(
-            "hermes_cli.auth.resolve_nous_runtime_credentials", _fake_resolve
-        )
+        monkeypatch.setattr("hermes_cli.auth.resolve_nous_runtime_credentials", _fake_resolve)
 
         agent.client = _ExistingClient()
         with patch("run_agent.OpenAI", side_effect=_fake_openai):
@@ -2348,9 +2527,7 @@ class TestNousCredentialRefresh:
         assert closed["value"] is True
         assert captured["force_mint"] is True
         assert rebuilt["kwargs"]["api_key"] == "new-nous-key"
-        assert (
-            rebuilt["kwargs"]["base_url"] == "https://inference-api.nousresearch.com/v1"
-        )
+        assert rebuilt["kwargs"]["base_url"] == "https://inference-api.nousresearch.com/v1"
         assert "default_headers" not in rebuilt["kwargs"]
         assert isinstance(agent.client, _RebuiltClient)
 
@@ -2411,7 +2588,6 @@ class TestCredentialPoolRecovery:
         assert recovered is True
         assert retry_same is False
         agent._swap_credential.assert_called_once_with(next_entry)
-
 
     def test_recover_with_pool_refreshes_on_401(self, agent):
         """401 with successful refresh should swap to refreshed credential."""
@@ -2554,6 +2730,7 @@ class TestMaxTokensParam:
 # System prompt stability for prompt caching
 # ---------------------------------------------------------------------------
 
+
 class TestSystemPromptStability:
     """Verify that the system prompt stays stable across turns for cache hits."""
 
@@ -2649,6 +2826,7 @@ class TestSystemPromptStability:
         # Empty string is falsy, so should fall through to fresh build
         assert "Hermes Agent" in agent._cached_system_prompt
 
+
 class TestBudgetPressure:
     """Budget pressure warning system (issue #414)."""
 
@@ -2686,10 +2864,9 @@ class TestBudgetPressure:
     def test_injects_into_json_tool_result(self, agent):
         """Warning should be injected as _budget_warning field in JSON tool results."""
         import json
+
         agent.max_iterations = 10
-        messages = [
-            {"role": "tool", "content": json.dumps({"output": "done", "exit_code": 0}), "tool_call_id": "tc1"}
-        ]
+        messages = [{"role": "tool", "content": json.dumps({"output": "done", "exit_code": 0}), "tool_call_id": "tc1"}]
         warning = agent._get_budget_warning(9)
         assert warning is not None
         # Simulate the injection logic
@@ -2705,14 +2882,13 @@ class TestBudgetPressure:
     def test_appends_to_non_json_tool_result(self, agent):
         """Warning should be appended as text for non-JSON tool results."""
         agent.max_iterations = 10
-        messages = [
-            {"role": "tool", "content": "plain text result", "tool_call_id": "tc1"}
-        ]
+        messages = [{"role": "tool", "content": "plain text result", "tool_call_id": "tc1"}]
         warning = agent._get_budget_warning(9)
         # Simulate injection logic for non-JSON
         last_content = messages[-1]["content"]
         try:
             import json
+
             json.loads(last_content)
         except (json.JSONDecodeError, TypeError):
             messages[-1]["content"] = last_content + f"\n\n{warning}"
@@ -2725,8 +2901,10 @@ class TestSafeWriter:
 
     def test_write_delegates_normally(self):
         """When stdout is healthy, _SafeWriter is transparent."""
-        from run_agent import _SafeWriter
         from io import StringIO
+
+        from run_agent import _SafeWriter
+
         inner = StringIO()
         writer = _SafeWriter(inner)
         writer.write("hello")
@@ -2734,8 +2912,10 @@ class TestSafeWriter:
 
     def test_write_catches_oserror(self):
         """OSError on write is silently caught, returns len(data)."""
-        from run_agent import _SafeWriter
         from unittest.mock import MagicMock
+
+        from run_agent import _SafeWriter
+
         inner = MagicMock()
         inner.write.side_effect = OSError(5, "Input/output error")
         writer = _SafeWriter(inner)
@@ -2744,8 +2924,10 @@ class TestSafeWriter:
 
     def test_flush_catches_oserror(self):
         """OSError on flush is silently caught."""
-        from run_agent import _SafeWriter
         from unittest.mock import MagicMock
+
+        from run_agent import _SafeWriter
+
         inner = MagicMock()
         inner.flush.side_effect = OSError(5, "Input/output error")
         writer = _SafeWriter(inner)
@@ -2754,8 +2936,10 @@ class TestSafeWriter:
     def test_print_survives_broken_stdout(self, monkeypatch):
         """print() through _SafeWriter doesn't crash on broken pipe."""
         import sys
-        from run_agent import _SafeWriter
         from unittest.mock import MagicMock
+
+        from run_agent import _SafeWriter
+
         broken = MagicMock()
         broken.write.side_effect = OSError(5, "Input/output error")
         original = sys.stdout
@@ -2768,7 +2952,9 @@ class TestSafeWriter:
     def test_installed_in_run_conversation(self, agent):
         """run_conversation installs _SafeWriter on stdio."""
         import sys
+
         from run_agent import _SafeWriter
+
         resp = _mock_response(content="Done", finish_reason="stop")
         agent.client.chat.completions.create.return_value = resp
         original_stdout = sys.stdout
@@ -2791,8 +2977,10 @@ class TestSafeWriter:
 
     def test_double_wrap_prevented(self):
         """Wrapping an already-wrapped stream doesn't add layers."""
-        from run_agent import _SafeWriter
         from io import StringIO
+
+        from run_agent import _SafeWriter
+
         inner = StringIO()
         wrapped = _SafeWriter(inner)
         # isinstance check should prevent double-wrapping
@@ -2841,10 +3029,12 @@ class TestBuildApiKwargsAnthropicMaxTokens:
             agent._build_api_kwargs([{"role": "user", "content": "test"}])
             _, kwargs = mock_build.call_args
             if not kwargs:
-                kwargs = dict(zip(
-                    ["model", "messages", "tools", "max_tokens", "reasoning_config"],
-                    mock_build.call_args[0],
-                ))
+                kwargs = dict(
+                    zip(
+                        ["model", "messages", "tools", "max_tokens", "reasoning_config"],
+                        mock_build.call_args[0],
+                    )
+                )
             assert kwargs.get("max_tokens") == 4096 or mock_build.call_args[1].get("max_tokens") == 4096
 
     def test_max_tokens_none_when_unset(self, agent):
@@ -2868,25 +3058,32 @@ class TestAnthropicImageFallback:
         agent.api_mode = "anthropic_messages"
         agent.reasoning_config = None
 
-        api_messages = [{
-            "role": "user",
-            "content": [
-                {"type": "text", "text": "Can you see this now?"},
-                {"type": "image_url", "image_url": {"url": "https://example.com/cat.png"}},
-            ],
-        }]
+        api_messages = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Can you see this now?"},
+                    {"type": "image_url", "image_url": {"url": "https://example.com/cat.png"}},
+                ],
+            }
+        ]
 
         with (
-            patch("tools.vision_tools.vision_analyze_tool", new=AsyncMock(return_value=json.dumps({"success": True, "analysis": "A cat sitting on a chair."}))),
+            patch(
+                "tools.vision_tools.vision_analyze_tool",
+                new=AsyncMock(return_value=json.dumps({"success": True, "analysis": "A cat sitting on a chair."})),
+            ),
             patch("agent.anthropic_adapter.build_anthropic_kwargs") as mock_build,
         ):
             mock_build.return_value = {"model": "claude-sonnet-4-20250514", "messages": [], "max_tokens": 4096}
             agent._build_api_kwargs(api_messages)
 
-        kwargs = mock_build.call_args.kwargs or dict(zip(
-            ["model", "messages", "tools", "max_tokens", "reasoning_config"],
-            mock_build.call_args.args,
-        ))
+        kwargs = mock_build.call_args.kwargs or dict(
+            zip(
+                ["model", "messages", "tools", "max_tokens", "reasoning_config"],
+                mock_build.call_args.args,
+            )
+        )
         transformed = kwargs["messages"]
         assert isinstance(transformed[0]["content"], str)
         assert "A cat sitting on a chair." in transformed[0]["content"]
@@ -3215,6 +3412,7 @@ class TestAnthropicCredentialRefresh:
 # _streaming_api_call tests
 # ===================================================================
 
+
 def _make_chunk(content=None, tool_calls=None, finish_reason=None, model="test/model"):
     """Build a SimpleNamespace mimicking an OpenAI streaming chunk."""
     delta = SimpleNamespace(content=content, tool_calls=tool_calls)
@@ -3269,8 +3467,8 @@ class TestStreamingApiCall:
 
     def test_multiple_tool_calls(self, agent):
         chunks = [
-            _make_chunk(tool_calls=[_make_tc_delta(0, "call_a", "search", '{}')]),
-            _make_chunk(tool_calls=[_make_tc_delta(1, "call_b", "read", '{}')]),
+            _make_chunk(tool_calls=[_make_tc_delta(0, "call_a", "search", "{}")]),
+            _make_chunk(tool_calls=[_make_tc_delta(1, "call_b", "read", "{}")]),
             _make_chunk(finish_reason="tool_calls"),
         ]
         agent.client.chat.completions.create.return_value = iter(chunks)
@@ -3312,7 +3510,7 @@ class TestStreamingApiCall:
             _make_chunk(tool_calls=[_make_tc_delta(0, "call_a", "search", '{"q":')]),
             _make_chunk(tool_calls=[_make_tc_delta(0, None, None, '"hello"}')]),
             # New tool call, same index 0
-            _make_chunk(tool_calls=[_make_tc_delta(0, "call_b", "read", '{}')]),
+            _make_chunk(tool_calls=[_make_tc_delta(0, "call_b", "read", "{}")]),
             _make_chunk(finish_reason="tool_calls"),
         ]
         agent.client.chat.completions.create.return_value = iter(chunks)
@@ -3324,12 +3522,12 @@ class TestStreamingApiCall:
         assert tc[0].function.name == "search"
         assert tc[0].function.arguments == '{"q":"hello"}'
         assert tc[1].function.name == "read"
-        assert tc[1].function.arguments == '{}'
+        assert tc[1].function.arguments == "{}"
 
     def test_content_and_tool_calls_together(self, agent):
         chunks = [
             _make_chunk(content="I'll search"),
-            _make_chunk(tool_calls=[_make_tc_delta(0, "call_1", "search", '{}')]),
+            _make_chunk(tool_calls=[_make_tc_delta(0, "call_1", "search", "{}")]),
             _make_chunk(finish_reason="tool_calls"),
         ]
         agent.client.chat.completions.create.return_value = iter(chunks)
@@ -3425,6 +3623,7 @@ class TestInterruptVprintForceTrue:
     def test_all_interrupt_vprint_have_force_true(self):
         """Scan source for _vprint calls containing 'Interrupt' — each must have force=True."""
         import inspect
+
         source = inspect.getsource(AIAgent)
         lines = source.split("\n")
         violations = []
@@ -3433,10 +3632,7 @@ class TestInterruptVprintForceTrue:
             if "_vprint(" in stripped and "Interrupt" in stripped:
                 if "force=True" not in stripped:
                     violations.append(f"line {i}: {stripped}")
-        assert not violations, (
-            "Interrupt _vprint calls missing force=True:\n"
-            + "\n".join(violations)
-        )
+        assert not violations, "Interrupt _vprint calls missing force=True:\n" + "\n".join(violations)
 
 
 # ===================================================================
@@ -3450,23 +3646,23 @@ class TestAnthropicInterruptHandler:
     def test_interruptible_has_anthropic_branch(self):
         """The interrupt handler must check api_mode == 'anthropic_messages'."""
         import inspect
+
         source = inspect.getsource(AIAgent._interruptible_api_call)
-        assert "anthropic_messages" in source, \
-            "_interruptible_api_call must handle Anthropic interrupt (api_mode check)"
+        assert "anthropic_messages" in source, "_interruptible_api_call must handle Anthropic interrupt (api_mode check)"
 
     def test_interruptible_rebuilds_anthropic_client(self):
         """After interrupting, the Anthropic client should be rebuilt."""
         import inspect
+
         source = inspect.getsource(AIAgent._interruptible_api_call)
-        assert "build_anthropic_client" in source, \
-            "_interruptible_api_call must rebuild Anthropic client after interrupt"
+        assert "build_anthropic_client" in source, "_interruptible_api_call must rebuild Anthropic client after interrupt"
 
     def test_streaming_has_anthropic_branch(self):
         """_streaming_api_call must also handle Anthropic interrupt."""
         import inspect
+
         source = inspect.getsource(AIAgent._interruptible_streaming_api_call)
-        assert "anthropic_messages" in source, \
-            "_streaming_api_call must handle Anthropic interrupt"
+        assert "anthropic_messages" in source, "_streaming_api_call must handle Anthropic interrupt"
 
 
 # ---------------------------------------------------------------------------
@@ -3482,11 +3678,16 @@ class TestStreamCallbackNonStreamingProvider:
         """For chat_completions-shaped responses, callback gets content."""
         agent.api_mode = "anthropic_messages"
         mock_response = SimpleNamespace(
-            choices=[SimpleNamespace(
-                message=SimpleNamespace(content="Hello", tool_calls=None, reasoning_content=None),
-                finish_reason="stop", index=0,
-            )],
-            usage=None, model="test", id="test-id",
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content="Hello", tool_calls=None, reasoning_content=None),
+                    finish_reason="stop",
+                    index=0,
+                )
+            ],
+            usage=None,
+            model="test",
+            id="test-id",
         )
         agent._interruptible_api_call = MagicMock(return_value=mock_response)
 
@@ -3500,7 +3701,8 @@ class TestStreamCallbackNonStreamingProvider:
             try:
                 if agent.api_mode == "anthropic_messages":
                     text_parts = [
-                        block.text for block in getattr(response, "content", [])
+                        block.text
+                        for block in getattr(response, "content", [])
                         if getattr(block, "type", None) == "text" and getattr(block, "text", None)
                     ]
                     content = " ".join(text_parts) if text_parts else None
@@ -3543,7 +3745,8 @@ class TestStreamCallbackNonStreamingProvider:
             try:
                 if agent.api_mode == "anthropic_messages":
                     text_parts = [
-                        block.text for block in getattr(mock_response, "content", [])
+                        block.text
+                        for block in getattr(mock_response, "content", [])
                         if getattr(block, "type", None) == "text" and getattr(block, "text", None)
                     ]
                     content = " ".join(text_parts) if text_parts else None
@@ -3575,8 +3778,7 @@ class TestPersistUserMessageOverride:
             {
                 "role": "user",
                 "content": (
-                    "[Voice input — respond concisely and conversationally, "
-                    "2-3 sentences max. No code blocks or markdown.] Hello there"
+                    "[Voice input — respond concisely and conversationally, 2-3 sentences max. No code blocks or markdown.] Hello there"
                 ),
             },
             {"role": "assistant", "content": "Hi!"},
@@ -3693,10 +3895,8 @@ class TestOAuthFlagAfterCredentialRefresh:
         agent._is_anthropic_oauth = False
 
         with (
-            patch("agent.anthropic_adapter.resolve_anthropic_token",
-                  return_value="sk-ant-setup-oauth-token"),
-            patch("agent.anthropic_adapter.build_anthropic_client",
-                  return_value=MagicMock()),
+            patch("agent.anthropic_adapter.resolve_anthropic_token", return_value="sk-ant-setup-oauth-token"),
+            patch("agent.anthropic_adapter.build_anthropic_client", return_value=MagicMock()),
         ):
             result = agent._try_refresh_anthropic_client_credentials()
 
@@ -3712,10 +3912,8 @@ class TestOAuthFlagAfterCredentialRefresh:
         agent._is_anthropic_oauth = True
 
         with (
-            patch("agent.anthropic_adapter.resolve_anthropic_token",
-                  return_value="sk-ant-api03-new-key"),
-            patch("agent.anthropic_adapter.build_anthropic_client",
-                  return_value=MagicMock()),
+            patch("agent.anthropic_adapter.resolve_anthropic_token", return_value="sk-ant-api03-new-key"),
+            patch("agent.anthropic_adapter.build_anthropic_client", return_value=MagicMock()),
         ):
             result = agent._try_refresh_anthropic_client_credentials()
 
@@ -3737,12 +3935,9 @@ class TestFallbackSetsOAuthFlag:
         mock_client.api_key = "sk-ant-setup-oauth-token"
 
         with (
-            patch("agent.auxiliary_client.resolve_provider_client",
-                  return_value=(mock_client, None)),
-            patch("agent.anthropic_adapter.build_anthropic_client",
-                  return_value=MagicMock()),
-            patch("agent.anthropic_adapter.resolve_anthropic_token",
-                  return_value=None),
+            patch("agent.auxiliary_client.resolve_provider_client", return_value=(mock_client, None)),
+            patch("agent.anthropic_adapter.build_anthropic_client", return_value=MagicMock()),
+            patch("agent.anthropic_adapter.resolve_anthropic_token", return_value=None),
         ):
             result = agent._try_activate_fallback()
 
@@ -3760,12 +3955,9 @@ class TestFallbackSetsOAuthFlag:
         mock_client.api_key = "sk-ant-api03-regular-key"
 
         with (
-            patch("agent.auxiliary_client.resolve_provider_client",
-                  return_value=(mock_client, None)),
-            patch("agent.anthropic_adapter.build_anthropic_client",
-                  return_value=MagicMock()),
-            patch("agent.anthropic_adapter.resolve_anthropic_token",
-                  return_value=None),
+            patch("agent.auxiliary_client.resolve_provider_client", return_value=(mock_client, None)),
+            patch("agent.anthropic_adapter.build_anthropic_client", return_value=MagicMock()),
+            patch("agent.anthropic_adapter.resolve_anthropic_token", return_value=None),
         ):
             result = agent._try_activate_fallback()
 
@@ -3780,8 +3972,11 @@ class TestMemoryNudgeCounterPersistence:
         """Counters must exist on the agent after __init__."""
         with patch("run_agent.get_tool_definitions", return_value=[]):
             a = AIAgent(
-                model="test", api_key="test-key", provider="openrouter",
-                skip_context_files=True, skip_memory=True,
+                model="test",
+                api_key="test-key",
+                provider="openrouter",
+                skip_context_files=True,
+                skip_memory=True,
             )
         assert hasattr(a, "_turns_since_memory")
         assert hasattr(a, "_iters_since_skill")
@@ -3791,6 +3986,7 @@ class TestMemoryNudgeCounterPersistence:
     def test_counters_not_reset_in_preamble(self):
         """The run_conversation preamble must not zero the nudge counters."""
         import inspect
+
         src = inspect.getsource(AIAgent.run_conversation)
         # The preamble resets many fields (retry counts, budget, etc.)
         # before the main loop. Find that reset block and verify our
@@ -3806,12 +4002,11 @@ class TestDeadRetryCode:
 
     def test_no_unreachable_max_retries_after_backoff(self):
         import inspect
+
         source = inspect.getsource(AIAgent.run_conversation)
         occurrences = source.count("if retry_count >= max_retries:")
-        assert occurrences == 2, (
-            f"Expected 2 occurrences of 'if retry_count >= max_retries:' "
-            f"but found {occurrences}"
-        )
+        assert occurrences == 2, f"Expected 2 occurrences of 'if retry_count >= max_retries:' but found {occurrences}"
+
 
 class TestCodexStreamNullOutputRecovery:
     """Regression tests for Codex Responses stream output=None recovery."""

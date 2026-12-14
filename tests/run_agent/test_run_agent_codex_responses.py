@@ -4,7 +4,6 @@ from types import SimpleNamespace
 
 import pytest
 
-
 sys.modules.setdefault("fire", types.SimpleNamespace(Fire=lambda *a, **k: None))
 sys.modules.setdefault("firecrawl", types.SimpleNamespace(Firecrawl=object))
 sys.modules.setdefault("fal_client", types.SimpleNamespace())
@@ -113,6 +112,24 @@ def _codex_incomplete_message_response(text: str):
         usage=SimpleNamespace(input_tokens=4, output_tokens=2, total_tokens=6),
         status="in_progress",
         model="gpt-5-codex",
+    )
+
+
+def _codex_max_output_tokens_response(text: str):
+    """Responses API incomplete due to max_output_tokens (output exhaustion)."""
+    return SimpleNamespace(
+        output=[
+            SimpleNamespace(
+                type="message",
+                status="incomplete",
+                content=[SimpleNamespace(type="output_text", text=text)],
+            )
+        ],
+        usage=SimpleNamespace(input_tokens=10, output_tokens=4096, total_tokens=4106),
+        status="incomplete",
+        incomplete_details=SimpleNamespace(reason="max_output_tokens"),
+        model="gpt-5-codex",
+        output_text=text,
     )
 
 
@@ -263,7 +280,8 @@ def test_build_api_kwargs_codex(monkeypatch):
     assert "timeout" not in kwargs
     assert "max_tokens" not in kwargs
     assert "extra_body" not in kwargs
-    
+
+
 def test_build_api_kwargs_codex_clamps_minimal_effort(monkeypatch):
     """'minimal' reasoning effort is clamped to 'low' on the Responses API.
 
@@ -356,9 +374,7 @@ def test_run_codex_stream_retries_when_completed_event_missing(monkeypatch):
     def _fake_stream(**kwargs):
         calls["stream"] += 1
         if calls["stream"] == 1:
-            return _FakeResponsesStream(
-                final_error=RuntimeError("Didn't receive a `response.completed` event.")
-            )
+            return _FakeResponsesStream(final_error=RuntimeError("Didn't receive a `response.completed` event."))
         return _FakeResponsesStream(final_response=_codex_message_response("stream ok"))
 
     agent.client = SimpleNamespace(
@@ -379,9 +395,7 @@ def test_run_codex_stream_falls_back_to_create_after_stream_completion_error(mon
 
     def _fake_stream(**kwargs):
         calls["stream"] += 1
-        return _FakeResponsesStream(
-            final_error=RuntimeError("Didn't receive a `response.completed` event.")
-        )
+        return _FakeResponsesStream(final_error=RuntimeError("Didn't receive a `response.completed` event."))
 
     def _fake_create(**kwargs):
         calls["create"] += 1
@@ -413,9 +427,7 @@ def test_run_codex_stream_fallback_parses_create_stream_events(monkeypatch):
 
     def _fake_stream(**kwargs):
         calls["stream"] += 1
-        return _FakeResponsesStream(
-            final_error=RuntimeError("Didn't receive a `response.completed` event.")
-        )
+        return _FakeResponsesStream(final_error=RuntimeError("Didn't receive a `response.completed` event."))
 
     def _fake_create(**kwargs):
         calls["create"] += 1
@@ -828,9 +840,7 @@ def test_run_conversation_codex_continues_after_commentary_phase_message(monkeyp
 def test_run_conversation_codex_continues_after_ack_stop_message(monkeypatch):
     agent = _build_agent(monkeypatch)
     responses = [
-        _codex_ack_message_response(
-            "Absolutely — I can do that. I'll inspect ~/openclaw-studio and report back with a walkthrough."
-        ),
+        _codex_ack_message_response("Absolutely — I can do that. I'll inspect ~/openclaw-studio and report back with a walkthrough."),
         _codex_tool_call_response(),
         _codex_message_response("Architecture summary complete."),
     ]
@@ -859,8 +869,7 @@ def test_run_conversation_codex_continues_after_ack_stop_message(monkeypatch):
         for msg in result["messages"]
     )
     assert any(
-        msg.get("role") == "user"
-        and "Continue now. Execute the required tool calls" in (msg.get("content") or "")
+        msg.get("role") == "user" and "Continue now. Execute the required tool calls" in (msg.get("content") or "")
         for msg in result["messages"]
     )
     assert any(msg.get("role") == "tool" and msg.get("tool_call_id") == "call_1" for msg in result["messages"])
@@ -869,9 +878,7 @@ def test_run_conversation_codex_continues_after_ack_stop_message(monkeypatch):
 def test_run_conversation_codex_continues_after_ack_for_directory_listing_prompt(monkeypatch):
     agent = _build_agent(monkeypatch)
     responses = [
-        _codex_ack_message_response(
-            "I'll check what's in the current directory and call out 3 notable items."
-        ),
+        _codex_ack_message_response("I'll check what's in the current directory and call out 3 notable items."),
         _codex_tool_call_response(),
         _codex_message_response("Directory summary complete."),
     ]
@@ -894,14 +901,11 @@ def test_run_conversation_codex_continues_after_ack_for_directory_listing_prompt
     assert result["completed"] is True
     assert result["final_response"] == "Directory summary complete."
     assert any(
-        msg.get("role") == "assistant"
-        and msg.get("finish_reason") == "incomplete"
-        and "current directory" in (msg.get("content") or "")
+        msg.get("role") == "assistant" and msg.get("finish_reason") == "incomplete" and "current directory" in (msg.get("content") or "")
         for msg in result["messages"]
     )
     assert any(
-        msg.get("role") == "user"
-        and "Continue now. Execute the required tool calls" in (msg.get("content") or "")
+        msg.get("role") == "user" and "Continue now. Execute the required tool calls" in (msg.get("content") or "")
         for msg in result["messages"]
     )
     assert any(msg.get("role") == "tool" and msg.get("tool_call_id") == "call_1" for msg in result["messages"])
@@ -910,6 +914,7 @@ def test_run_conversation_codex_continues_after_ack_for_directory_listing_prompt
 def test_dump_api_request_debug_uses_responses_url(monkeypatch, tmp_path):
     """Debug dumps should show /responses URL when in codex_responses mode."""
     import json
+
     agent = _build_agent(monkeypatch)
     agent.base_url = "http://127.0.0.1:9208/v1"
     agent.logs_dir = tmp_path
@@ -923,6 +928,7 @@ def test_dump_api_request_debug_uses_responses_url(monkeypatch, tmp_path):
 def test_dump_api_request_debug_uses_chat_completions_url(monkeypatch, tmp_path):
     """Debug dumps should show /chat/completions URL for chat_completions mode."""
     import json
+
     _patch_agent_bootstrap(monkeypatch)
     agent = run_agent.AIAgent(
         model="gpt-4o",
@@ -972,9 +978,7 @@ def test_normalize_codex_response_marks_reasoning_only_as_incomplete(monkeypatch
     sends them into the empty-content retry loop (3 retries then failure).
     """
     agent = _build_agent(monkeypatch)
-    assistant_message, finish_reason = agent._normalize_codex_response(
-        _codex_reasoning_only_response()
-    )
+    assistant_message, finish_reason = agent._normalize_codex_response(_codex_reasoning_only_response())
 
     assert finish_reason == "incomplete"
     assert assistant_message.content == ""
@@ -1026,9 +1030,7 @@ def test_run_conversation_codex_continues_after_reasoning_only_response(monkeypa
     assert result["final_response"] == "The final answer is 42."
     # The reasoning-only turn should be in messages as an incomplete interim
     assert any(
-        msg.get("role") == "assistant"
-        and msg.get("finish_reason") == "incomplete"
-        and msg.get("codex_reasoning_items") is not None
+        msg.get("role") == "assistant" and msg.get("finish_reason") == "incomplete" and msg.get("codex_reasoning_items") is not None
         for msg in result["messages"]
     )
 
@@ -1063,11 +1065,7 @@ def test_run_conversation_codex_preserves_encrypted_reasoning_in_interim(monkeyp
     assert result["completed"] is True
     assert result["final_response"] == "Done thinking."
     # The interim message must have codex_reasoning_items preserved
-    interim_msgs = [
-        msg for msg in result["messages"]
-        if msg.get("role") == "assistant"
-        and msg.get("finish_reason") == "incomplete"
-    ]
+    interim_msgs = [msg for msg in result["messages"] if msg.get("role") == "assistant" and msg.get("finish_reason") == "incomplete"]
     assert len(interim_msgs) >= 1
     assert interim_msgs[0].get("codex_reasoning_items") is not None
     assert interim_msgs[0]["codex_reasoning_items"][0]["encrypted_content"] == "enc_opaque_blob"
@@ -1112,23 +1110,31 @@ def test_duplicate_detection_distinguishes_different_codex_reasoning(monkeypatch
         SimpleNamespace(
             output=[
                 SimpleNamespace(
-                    type="reasoning", id="rs_001",
-                    encrypted_content="enc_first", summary=[], status="completed",
+                    type="reasoning",
+                    id="rs_001",
+                    encrypted_content="enc_first",
+                    summary=[],
+                    status="completed",
                 )
             ],
             usage=SimpleNamespace(input_tokens=50, output_tokens=100, total_tokens=150),
-            status="completed", model="gpt-5-codex",
+            status="completed",
+            model="gpt-5-codex",
         ),
         # Second reasoning-only response (different encrypted content)
         SimpleNamespace(
             output=[
                 SimpleNamespace(
-                    type="reasoning", id="rs_002",
-                    encrypted_content="enc_second", summary=[], status="completed",
+                    type="reasoning",
+                    id="rs_002",
+                    encrypted_content="enc_second",
+                    summary=[],
+                    status="completed",
                 )
             ],
             usage=SimpleNamespace(input_tokens=50, output_tokens=100, total_tokens=150),
-            status="completed", model="gpt-5-codex",
+            status="completed",
+            model="gpt-5-codex",
         ),
         _codex_message_response("Final answer after thinking."),
     ]
@@ -1139,15 +1145,67 @@ def test_duplicate_detection_distinguishes_different_codex_reasoning(monkeypatch
     assert result["completed"] is True
     assert result["final_response"] == "Final answer after thinking."
     # Both reasoning-only interim messages should be in history (not collapsed)
-    interim_msgs = [
-        msg for msg in result["messages"]
-        if msg.get("role") == "assistant"
-        and msg.get("finish_reason") == "incomplete"
-    ]
+    interim_msgs = [msg for msg in result["messages"] if msg.get("role") == "assistant" and msg.get("finish_reason") == "incomplete"]
     assert len(interim_msgs) == 2
-    encrypted_contents = [
-        msg["codex_reasoning_items"][0]["encrypted_content"]
-        for msg in interim_msgs
-    ]
+    encrypted_contents = [msg["codex_reasoning_items"][0]["encrypted_content"] for msg in interim_msgs]
     assert "enc_first" in encrypted_contents
     assert "enc_second" in encrypted_contents
+
+
+def test_run_conversation_codex_max_output_tokens_continues(monkeypatch):
+    """C v1.3D: Codex incomplete + max_output_tokens must auto-continue like chat length."""
+    agent = _build_agent(monkeypatch)
+    responses = [
+        _codex_max_output_tokens_response("Codex part one. "),
+        _codex_message_response("Codex part two."),
+    ]
+    monkeypatch.setattr(agent, "_interruptible_api_call", lambda api_kwargs: responses.pop(0))
+
+    result = agent.run_conversation("write a long answer")
+
+    assert result["completed"] is True
+    assert result["api_calls"] == 2
+    # Codex normalize strips trailing whitespace from output_text pieces before join
+    assert "Codex part one" in result["final_response"]
+    assert "Codex part two" in result["final_response"]
+    assert result["final_response"].count("Codex part one") == 1
+    # Continuation user nudge present
+    assert any(
+        isinstance(msg, dict) and msg.get("role") == "user" and "truncated by the output length limit" in (msg.get("content") or "")
+        for msg in result["messages"]
+    )
+    # Interim truncated assistant retained
+    assert any(
+        isinstance(msg, dict)
+        and msg.get("role") == "assistant"
+        and "Codex part one" in (msg.get("content") or "")
+        and msg.get("finish_reason") == "length"
+        for msg in result["messages"]
+    )
+
+
+def test_run_conversation_codex_max_output_tokens_no_tool_replay(monkeypatch):
+    """Completed tools before a max_output_tokens answer must not re-run on continue."""
+    agent = _build_agent(monkeypatch)
+    calls = {"terminal": 0}
+
+    def _handle(name, args, *a, **kwargs):
+        if name == "terminal":
+            calls["terminal"] += 1
+            return "ok-ls"
+        return "{}"
+
+    responses = [
+        _codex_tool_call_response(),
+        _codex_max_output_tokens_response("After tools: part A "),
+        _codex_message_response("part B done."),
+    ]
+    monkeypatch.setattr(agent, "_interruptible_api_call", lambda api_kwargs: responses.pop(0))
+    monkeypatch.setattr(run_agent, "handle_function_call", _handle)
+
+    result = agent.run_conversation("inspect then write")
+
+    assert result["completed"] is True
+    assert calls["terminal"] == 1  # exactly once — no replay on length continue
+    assert "part A" in result["final_response"]
+    assert "part B done" in result["final_response"]

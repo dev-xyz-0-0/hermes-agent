@@ -1,18 +1,28 @@
 # Progress Tracker — Telegram Agentic Streaming
 
-| Phase | Scope | Status | Evidence | Decision |
-|---|---|---|---|---|
-| P0.1–P0.10 | Architecture audit | **COMPLETE** | `reports/P0.*` | Option C |
-| C v1 | Agentic progress callbacks | **COMPLETE** | `reports/C-v1-implementation.md` | Implemented |
-| C v1.1A–H | Hardening + regression | **COMPLETE** | `reports/C-v1.1*` | CONDITIONAL GO |
-| C v1.2A | Baseline / CodeGraph | **COMPLETE** | `reports/C-v1.2A-baseline.md` | Clean delta |
-| C v1.2B | Telegram isolation | **COMPLETE** | `reports/C-v1.2B-telegram-isolation.md` | `_agentic_progress` TG-only |
-| C v1.2C | Security / correctness | **COMPLETE** | `reports/C-v1.2C-security-correctness.md` | Residual heuristics OK |
-| C v1.2D | Final regression | **COMPLETE** | `reports/C-v1.2D-regression.md` | 2387 gw / 1216 agent |
-| C v1.2E | Deployment config | **COMPLETE** | `reports/C-v1.2E-deployment-config.md` | Not applied to live |
-| C v1.2F | Live smoke checklist | **COMPLETE (prep only)** | `reports/C-v1.2F-live-smoke-checklist.md` | **Not executed** |
-| C v1.2H | Release readiness | **COMPLETE** | `reports/C-v1.2H-release-readiness.md` | **CONDITIONAL GO** |
+| Phase | Status | Notes |
+|---|---|---|
+| P0 audit | COMPLETE | Option C |
+| C v1–v1.2 | COMPLETE | Shipped `ed622d79` |
+| C v1.3B finalization | COMPLETE | stream_completed + 30s wait |
+| C v1.3C output continue | COMPLETE | all modes ≤3 continues |
+| C v1.3D final regression | COMPLETE | Codex extract fix; broad green |
+| Live re-smoke | PENDING | operator checklist |
+
+## Offline totals (C v1.3D)
+
+| Suite | Result |
+|---|---|
+| Continuation focused | 13 passed |
+| Agent+codex+stream | 383 passed |
+| Full gateway | 2391 passed, 4 skipped |
+| Recovery/compression | 281 passed |
+| Full run_agent+acp | 1226 passed, 6 skipped |
+
+## Decision
+
+**CONDITIONAL GO** — offline validated; live smoke pending
 
 ## Last updated
 
-2026-12-14 — C v1.2 complete; awaiting commit/deploy/smoke approval
+2026-12-14

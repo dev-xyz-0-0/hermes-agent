@@ -8725,9 +8725,9 @@ class GatewayRunner:
                 if not was_interrupted:
                     # Queued message after normal completion — deliver the first
                     # response before processing the queued follow-up.
-                    # Skip if streaming already delivered it.
+                    # Skip if streaming fully finalized it (stream_completed).
                     _sc = stream_consumer_holder[0]
-                    _already_streamed = _sc and getattr(_sc, "already_sent", False)
+                    _already_streamed = bool(_sc and getattr(_sc, "already_sent", False) and getattr(_sc, "stream_completed", True))
                     first_response = result.get("final_response", "")
                     if first_response and (not _already_streamed or result.get("terminal_error")):
                         try:
@@ -8763,11 +8763,15 @@ class GatewayRunner:
             interrupt_monitor.cancel()
             _notify_task.cancel()
 
-            # Wait for stream consumer to finish its final edit
+            # Wait for stream consumer to finish its final edit.
+            # Long multi-message splits + Telegram flood waits can exceed 5s;
+            # use a longer bound, and if still incomplete do NOT suppress the
+            # full final_response (see already_sent gate below).
             if stream_task:
                 try:
-                    await asyncio.wait_for(stream_task, timeout=5.0)
+                    await asyncio.wait_for(stream_task, timeout=30.0)
                 except (asyncio.TimeoutError, asyncio.CancelledError):
+                    logger.warning("Stream consumer finalization timed out or cancelled; will reconcile via final_response if needed")
                     stream_task.cancel()
                     try:
                         await stream_task
@@ -8829,10 +8833,18 @@ class GatewayRunner:
                 if terminal_error == "model_timeout" and isinstance(response, dict):
                     response["final_response"] = final + " Session ready for a new message."
 
-        # If streaming already delivered the response, mark it so the
-        # caller's send() is skipped (avoiding duplicate messages).
+        # If streaming fully finalized the response (cursor-free _DONE path),
+        # mark already_sent so the caller's send() is skipped. Intermediate
+        # cursor drafts alone must NOT suppress final_response — that left
+        # users with truncated text + a stuck ▉ after consumer timeout/cancel.
         _sc = stream_consumer_holder[0]
-        if _sc and _sc.already_sent and isinstance(response, dict) and not (result_holder[0] or {}).get("terminal_error"):
+        if (
+            _sc
+            and _sc.already_sent
+            and getattr(_sc, "stream_completed", True)
+            and isinstance(response, dict)
+            and not (result_holder[0] or {}).get("terminal_error")
+        ):
             response["already_sent"] = True
 
         return response

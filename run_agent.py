@@ -5599,6 +5599,11 @@ class AIAgent:
                         # and has none left for the response, continuation
                         # retries are pointless.  Detect this early and give a
                         # targeted error instead of wasting 3 API calls.
+                        #
+                        # Extract visible text for EVERY api_mode (including
+                        # codex_responses). Leaving Codex at None incorrectly
+                        # treated max_output_tokens truncations as thinking
+                        # exhaustion and skipped automatic continuation.
                         _trunc_content = None
                         if self.api_mode == "chat_completions":
                             _trunc_msg = response.choices[0].message if (hasattr(response, "choices") and response.choices) else None
@@ -5610,10 +5615,23 @@ class AIAgent:
                                 if getattr(_blk, "type", None) == "text":
                                     _text_parts.append(getattr(_blk, "text", ""))
                             _trunc_content = "\n".join(_text_parts) if _text_parts else None
+                        elif self.api_mode == "codex_responses":
+                            try:
+                                _cx_msg, _ = self._normalize_codex_response(response)
+                                _trunc_content = getattr(_cx_msg, "content", None) if _cx_msg else None
+                            except Exception:
+                                logger.debug(
+                                    "Could not extract Codex truncated content for length path",
+                                    exc_info=True,
+                                )
+                                _trunc_content = None
 
-                        _thinking_exhausted = (
-                            _trunc_content is not None and not self._has_content_after_think_block(_trunc_content)
-                        ) or _trunc_content is None
+                        if isinstance(_trunc_content, str):
+                            _trunc_content_stripped = _trunc_content.strip()
+                        else:
+                            _trunc_content_stripped = ""
+
+                        _thinking_exhausted = not _trunc_content_stripped or not self._has_content_after_think_block(_trunc_content)
 
                         if _thinking_exhausted:
                             _exhaust_error = (
@@ -5648,53 +5666,100 @@ class AIAgent:
                                 "error": _exhaust_error,
                             }
 
-                        if self.api_mode == "chat_completions":
-                            assistant_message = response.choices[0].message
-                            if not assistant_message.tool_calls:
-                                length_continue_retries += 1
-                                interim_msg = self._build_assistant_message(assistant_message, finish_reason)
-                                messages.append(interim_msg)
-                                if assistant_message.content:
-                                    truncated_response_prefix += assistant_message.content
+                        # ── Automatic continuation (all api_modes) ───────────
+                        # When the model hit the *output* token ceiling mid-answer
+                        # (not mid tool-call), preserve the partial text and ask
+                        # it to continue from the stopping point. Bound to 3
+                        # attempts; still subject to iteration budget.
+                        # Truncated *tool-call* payloads still roll back below —
+                        # replaying incomplete tool args risks duplicate side effects.
+                        _len_assistant = None
+                        _len_has_tool_calls = False
+                        try:
+                            if self.api_mode == "chat_completions":
+                                _len_assistant = response.choices[0].message
+                                _len_has_tool_calls = bool(getattr(_len_assistant, "tool_calls", None))
+                            elif self.api_mode == "anthropic_messages":
+                                from agent.anthropic_adapter import normalize_anthropic_response as _nar_len
 
-                                if length_continue_retries < 3:
-                                    self._vprint(f"{self.log_prefix}↻ Requesting continuation ({length_continue_retries}/3)...")
-                                    continue_msg = {
-                                        "role": "user",
-                                        "content": (
-                                            "[System: Your previous response was truncated by the output "
-                                            "length limit. Continue exactly where you left off. Do not "
-                                            "restart or repeat prior text. Finish the answer directly.]"
-                                        ),
-                                    }
-                                    messages.append(continue_msg)
-                                    self._session_messages = messages
-                                    self._save_session_log(messages)
-                                    restart_with_length_continuation = True
-                                    break
+                                _len_assistant, _ = _nar_len(response, strip_tool_prefix=self._is_anthropic_oauth)
+                                _len_has_tool_calls = bool(getattr(_len_assistant, "tool_calls", None))
+                            elif self.api_mode == "codex_responses":
+                                _len_assistant, _ = self._normalize_codex_response(response)
+                                _len_has_tool_calls = bool(getattr(_len_assistant, "tool_calls", None))
+                        except Exception:
+                            logger.debug(
+                                "Failed to extract truncated assistant message for continuation",
+                                exc_info=True,
+                            )
+                            _len_assistant = None
 
-                                partial_response = self._strip_think_blocks(truncated_response_prefix).strip()
-                                self._cleanup_task_resources(effective_task_id)
-                                self._persist_session(messages, conversation_history)
-                                return {
-                                    "final_response": partial_response or None,
-                                    "messages": messages,
-                                    "api_calls": api_call_count,
-                                    "completed": False,
-                                    "partial": True,
-                                    "error": "Response remained truncated after 3 continuation attempts",
+                        if _len_assistant is not None and not _len_has_tool_calls:
+                            # Prefer explicit content; for dict/list content coerce lightly
+                            _cont_piece = getattr(_len_assistant, "content", None) or ""
+                            if not isinstance(_cont_piece, str):
+                                _cont_piece = str(_cont_piece) if _cont_piece else ""
+
+                            length_continue_retries += 1
+                            interim_msg = self._build_assistant_message(_len_assistant, finish_reason)
+                            messages.append(interim_msg)
+                            if _cont_piece:
+                                truncated_response_prefix += _cont_piece
+
+                            if length_continue_retries < 3 and not self._interrupt_requested:
+                                self._vprint(f"{self.log_prefix}↻ Requesting continuation ({length_continue_retries}/3)...")
+                                continue_msg = {
+                                    "role": "user",
+                                    "content": (
+                                        "[System: Your previous response was truncated by the output "
+                                        "length limit. Continue exactly where you left off. Do not "
+                                        "restart or repeat prior text. Finish the answer directly.]"
+                                    ),
                                 }
+                                messages.append(continue_msg)
+                                self._session_messages = messages
+                                self._save_session_log(messages)
+                                restart_with_length_continuation = True
+                                break
 
-                        # If we have prior messages, roll back to last complete state
+                            # Budget exhausted or interrupt — deliver what we have.
+                            partial_response = self._strip_think_blocks(truncated_response_prefix).strip()
+                            if partial_response and not partial_response.endswith(
+                                "\n\n⚠️ *Response truncated: reached output token limit after automatic continuation attempts.*"
+                            ):
+                                partial_response = (
+                                    partial_response + "\n\n⚠️ *Response truncated: reached output token limit "
+                                    "after automatic continuation attempts.*"
+                                )
+                            self._cleanup_task_resources(effective_task_id)
+                            self._persist_session(messages, conversation_history)
+                            return {
+                                "final_response": partial_response or None,
+                                "messages": messages,
+                                "api_calls": api_call_count,
+                                "completed": False,
+                                "partial": True,
+                                "error": (
+                                    "Response remained truncated after 3 continuation attempts"
+                                    if not self._interrupt_requested
+                                    else "Continuation interrupted"
+                                ),
+                            }
+
+                        # Truncated tool-call payloads (or unextractable assistant):
+                        # roll back to last complete turn — do not continue mid-tool.
                         if len(messages) > 1:
                             self._vprint(f"{self.log_prefix}   ⏪ Rolling back to last complete assistant turn")
                             rolled_back_messages = self._get_messages_up_to_last_assistant(messages)
 
+                            # If we already collected visible prefix from earlier
+                            # successful continuations in this turn, keep it.
+                            _rb_partial = self._strip_think_blocks(truncated_response_prefix).strip()
                             self._cleanup_task_resources(effective_task_id)
                             self._persist_session(messages, conversation_history)
 
                             return {
-                                "final_response": None,
+                                "final_response": _rb_partial or None,
                                 "messages": rolled_back_messages,
                                 "api_calls": api_call_count,
                                 "completed": False,
@@ -5702,15 +5767,20 @@ class AIAgent:
                                 "error": "Response truncated due to output length limit",
                             }
                         else:
-                            # First message was truncated - mark as failed
-                            self._vprint(f"{self.log_prefix}❌ First response truncated - cannot recover", force=True)
+                            # First message was truncated with no recoverable content
+                            _first_partial = self._strip_think_blocks(truncated_response_prefix or (_trunc_content or "")).strip()
+                            self._vprint(
+                                f"{self.log_prefix}❌ First response truncated - cannot recover",
+                                force=True,
+                            )
                             self._persist_session(messages, conversation_history)
                             return {
-                                "final_response": None,
+                                "final_response": _first_partial or None,
                                 "messages": messages,
                                 "api_calls": api_call_count,
                                 "completed": False,
-                                "failed": True,
+                                "failed": not bool(_first_partial),
+                                "partial": bool(_first_partial),
                                 "error": "First response truncated due to output length limit",
                             }
 

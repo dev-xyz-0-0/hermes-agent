@@ -1,0 +1,37 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.0.3, pluggy-1.6.0 -- /home/bc-dev/Documents/github/working/current/hermes-agent/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/bc-dev/Documents/github/working/current/hermes-agent
+configfile: pyproject.toml
+plugins: xdist-3.8.0, asyncio-1.3.0, anyio-4.13.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 26 items
+
+tests/gateway/test_stream_consumer.py::TestCleanForDisplay::test_no_media_passthrough PASSED [  3%]
+tests/gateway/test_stream_consumer.py::TestCleanForDisplay::test_media_tag_stripped PASSED [  7%]
+tests/gateway/test_stream_consumer.py::TestCleanForDisplay::test_media_tag_with_space PASSED [ 11%]
+tests/gateway/test_stream_consumer.py::TestCleanForDisplay::test_media_tag_with_quotes PASSED [ 15%]
+tests/gateway/test_stream_consumer.py::TestCleanForDisplay::test_audio_as_voice_stripped PASSED [ 19%]
+tests/gateway/test_stream_consumer.py::TestCleanForDisplay::test_multiple_media_tags PASSED [ 23%]
+tests/gateway/test_stream_consumer.py::TestCleanForDisplay::test_excessive_newlines_collapsed PASSED [ 26%]
+tests/gateway/test_stream_consumer.py::TestCleanForDisplay::test_media_only_response PASSED [ 30%]
+tests/gateway/test_stream_consumer.py::TestCleanForDisplay::test_media_mid_sentence PASSED [ 34%]
+tests/gateway/test_stream_consumer.py::TestCleanForDisplay::test_preserves_non_media_colons PASSED [ 38%]
+tests/gateway/test_stream_consumer.py::TestSendOrEditMediaStripping::test_first_send_strips_media PASSED [ 42%]
+tests/gateway/test_stream_consumer.py::TestSendOrEditMediaStripping::test_edit_strips_media PASSED [ 46%]
+tests/gateway/test_stream_consumer.py::TestSendOrEditMediaStripping::test_media_only_skips_send PASSED [ 50%]
+tests/gateway/test_stream_consumer.py::TestStreamRunMediaStripping::test_stream_with_media_tag PASSED [ 53%]
+tests/gateway/test_stream_consumer.py::TestSegmentBreakOnToolBoundary::test_segment_break_creates_new_message PASSED [ 57%]
+tests/gateway/test_stream_consumer.py::TestSegmentBreakOnToolBoundary::test_segment_break_no_text_before PASSED [ 61%]
+tests/gateway/test_stream_consumer.py::TestSegmentBreakOnToolBoundary::test_segment_break_removes_cursor PASSED [ 65%]
+tests/gateway/test_stream_consumer.py::TestSegmentBreakOnToolBoundary::test_multiple_segment_breaks PASSED [ 69%]
+tests/gateway/test_stream_consumer.py::TestSegmentBreakOnToolBoundary::test_already_sent_stays_true_after_segment PASSED [ 73%]
+tests/gateway/test_stream_consumer.py::TestSegmentBreakOnToolBoundary::test_edit_failure_sends_only_unsent_tail_at_finish PASSED [ 76%]
+tests/gateway/test_stream_consumer.py::TestSegmentBreakOnToolBoundary::test_segment_break_clears_failed_edit_fallback_state PASSED [ 80%]
+tests/gateway/test_stream_consumer.py::TestSegmentBreakOnToolBoundary::test_fallback_final_splits_long_continuation_without_dropping_text PASSED [ 84%]
+tests/gateway/test_stream_consumer.py::TestStreamFinalization::test_finish_removes_cursor_and_marks_stream_completed PASSED [ 88%]
+tests/gateway/test_stream_consumer.py::TestStreamFinalization::test_cancel_after_cursor_draft_does_not_mark_stream_completed PASSED [ 92%]
+tests/gateway/test_stream_consumer.py::TestStreamFinalization::test_finish_after_small_final_delta_delivers_full_text PASSED [ 96%]
+tests/gateway/test_stream_consumer.py::TestStreamFinalization::test_gateway_already_sent_gate_requires_stream_completed PASSED [100%]
+
+============================== 26 passed in 1.39s ==============================
