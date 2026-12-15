@@ -1,0 +1,302 @@
+{
+  "stage": "4.1",
+  "phase": "P0 trigram FTS5 enhancement",
+  "purpose": "Validate trigram FTS5 candidate generation against Stage 4.0 baseline",
+  "status": "COMPLETED",
+  "git": {
+    "branch": "main",
+    "head": "013eb562bde"
+  },
+  "environment": {
+    "python_version": "3.13.18",
+    "sqlite_version": "3.53.1",
+    "fts5_enabled": true,
+    "numpy_available": true,
+    "hrr_dim": 1024
+  },
+  "gold_set": {
+    "path": "plans/context-mode-holographic-update/stage4/gold_set_baseline.json",
+    "corpus_facts": 27,
+    "test_cases": 37,
+    "namespaces": ["chat_alpha", "chat_beta"]
+  },
+  "gate_a": {
+    "passed": true,
+    "finding": "genuine gap confirmed — partial-identifier recall is the trigram value proposition",
+    "baseline_recall_at_5": 0.7838,
+    "baseline_mrr_at_10": 0.7568,
+    "partial_queries_missing": [
+      "0x742d35",
+      "0x90d2c7",
+      "a9059cbb",
+      "0x123456",
+      "abc123",
+      "deadbeef"
+    ],
+    "partial_queries_missing_count": 6,
+    "partial_queries_total": 10,
+    "negative_queries_correctly_miss": true,
+    "namespace_leakage_baseline": 0
+  },
+  "baseline": {
+    "use_trigram": false,
+    "recall_at_1": 0.7297,
+    "recall_at_5": 0.7838,
+    "recall_at_10": 0.8378,
+    "mrr_at_10": 0.7568,
+    "ndcg_at_10": 0.7838,
+    "exact_identifier_recall_at_5": 1.0,
+    "partial_identifier_recall_at_5": 0.4000,
+    "negative_query_miss_rate": 1.0,
+    "namespace_leakage_count": 0,
+    "latency_ms": {
+      "p50": 1.87,
+      "p95": 2.36,
+      "p99": null
+    },
+    "per_category_recall_at_5": {
+      "user_pref": 1.0,
+      "project": 1.0,
+      "general": 1.0,
+      "traceback": 1.0,
+      "test_output": 1.0,
+      "identifier": 0.4,
+      "log": 1.0,
+      "json_outlier": 1.0,
+      "compressed_prompt": 1.0
+    }
+  },
+  "trigram": {
+    "use_trigram": true,
+    "recall_at_1": 0.8649,
+    "recall_at_5": 0.9459,
+    "recall_at_10": 0.9730,
+    "mrr_at_10": 0.9054,
+    "ndcg_at_10": 0.9459,
+    "exact_identifier_recall_at_5": 1.0,
+    "partial_identifier_recall_at_5": 1.0,
+    "negative_query_miss_rate": 1.0,
+    "namespace_leakage_count": 0,
+    "latency_ms": {
+      "p50": 2.71,
+      "p95": 4.02,
+      "p99": null
+    },
+    "per_category_recall_at_5": {
+      "user_pref": 1.0,
+      "project": 1.0,
+      "general": 1.0,
+      "traceback": 1.0,
+      "test_output": 1.0,
+      "identifier": 0.9,
+      "log": 1.0,
+      "json_outlier": 1.0,
+      "compressed_prompt": 1.0
+    }
+  },
+  "deltas": {
+    "recall_at_1": 0.1352,
+    "recall_at_5": 0.1621,
+    "recall_at_10": 0.1352,
+    "mrr_at_10": 0.1486,
+    "ndcg_at_10": 0.1621,
+    "partial_identifier_recall_at_5": 0.6000,
+    "namespace_leakage_delta": 0,
+    "p50_latency_delta_ms": 0.84,
+    "p95_latency_delta_ms": 1.66
+  },
+  "acceptance_criteria": {
+    "partial_identifier_recall_at_5_improves": {
+      "baseline": 0.4000,
+      "trigram": 1.0000,
+      "status": "PASS"
+    },
+    "full_identifier_no_regression": {
+      "baseline": 1.0000,
+      "trigram": 1.0000,
+      "status": "PASS"
+    },
+    "natural_language_no_regression": {
+      "baseline": 1.0000,
+      "trigram": 1.0000,
+      "status": "PASS"
+    },
+    "namespace_leakage_zero": {
+      "baseline": 0,
+      "trigram": 0,
+      "status": "PASS"
+    },
+    "negative_queries_correctly_miss": {
+      "baseline": true,
+      "trigram": true,
+      "status": "PASS"
+    },
+    "p95_latency_within_limits": {
+      "baseline_p95_ms": 2.36,
+      "trigram_p95_ms": 4.02,
+      "status": "PASS"
+    },
+    "feature_off_reproduces_baseline": {
+      "status": "PASS",
+      "note": "use_trigram=False default preserves exact baseline behavior"
+    },
+    "existing_tests_pass": {
+      "suite": "tests/plugins/memory/",
+      "result": "1253 passed, 1 skipped",
+      "status": "PASS"
+    },
+    "migration_idempotent": {
+      "test": "test_legacy_migration_is_idempotent_on_second_open",
+      "status": "PASS"
+    }
+  },
+  "changed_files": [
+    "plugins/memory/holographic/store.py",
+    "plugins/memory/holographic/retrieval.py",
+    "plans/context-mode-holographic-update/stage4/gold_set_baseline.json"
+  ],
+  "schema_changes": [
+    "CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts_tri USING fts5(content, content=facts, content_rowid=fact_id, tokenize='trigram')",
+    "CREATE TRIGGER IF NOT EXISTS facts_ai_tri AFTER INSERT ON facts ...",
+    "CREATE TRIGGER IF NOT EXISTS facts_ad_tri AFTER DELETE ON facts ...",
+    "CREATE TRIGGER IF NOT EXISTS facts_au_tri AFTER UPDATE ON facts ...",
+    "Migration fix: _migrate_drop_global_content_unique() now also drops/recreates trigram triggers (facts_ai_tri/ad_tri/au_tri)"
+  ],
+  "rollback": {
+    "strategy": "Default OFF — set use_trigram=False (or omit the parameter) to reproduce exact baseline behavior",
+    "db_rollback": "DROP TRIGGER IF EXISTS facts_ai_tri/ad_tri/au_tri; DROP TABLE IF EXISTS facts_fts_tri;",
+    "code_rollback": "Revert store.py and retrieval.py to pre-P0 state"
+  },
+  "per_query_results": [
+    {
+      "query": "0x742d35",
+      "expected_fact_id": 13,
+      "namespace": "chat_alpha",
+      "category": "identifier",
+      "baseline_rank": null,
+      "trigram_rank": 1,
+      "baseline_hit": false,
+      "trigram_hit": true
+    },
+    {
+      "query": "0x90d2c7",
+      "expected_fact_id": 14,
+      "namespace": "chat_alpha",
+      "category": "identifier",
+      "baseline_rank": null,
+      "trigram_rank": 1,
+      "baseline_hit": false,
+      "trigram_hit": true
+    },
+    {
+      "query": "0xa9059cbb",
+      "expected_fact_id": 15,
+      "namespace": "chat_alpha",
+      "category": "identifier",
+      "baseline_rank": null,
+      "trigram_rank": 1,
+      "baseline_hit": false,
+      "trigram_hit": true
+    },
+    {
+      "query": "a9059cbb",
+      "expected_fact_id": 15,
+      "namespace": "chat_alpha",
+      "category": "identifier",
+      "baseline_rank": null,
+      "trigram_rank": 1,
+      "baseline_hit": false,
+      "trigram_hit": true
+    },
+    {
+      "query": "schema.ts",
+      "expected_fact_id": 16,
+      "namespace": "chat_alpha",
+      "category": "identifier",
+      "baseline_rank": null,
+      "trigram_rank": 1,
+      "baseline_hit": false,
+      "trigram_hit": true
+    },
+    {
+      "query": "config.yaml",
+      "expected_fact_id": 17,
+      "namespace": "chat_alpha",
+      "category": "identifier",
+      "baseline_rank": null,
+      "trigram_rank": 1,
+      "baseline_hit": false,
+      "trigram_hit": true
+    },
+    {
+      "query": "0x123456",
+      "expected_fact_id": 21,
+      "namespace": "chat_alpha",
+      "category": "identifier",
+      "baseline_rank": null,
+      "trigram_rank": 1,
+      "baseline_hit": false,
+      "trigram_hit": true
+    },
+    {
+      "query": "abc123",
+      "expected_fact_id": 22,
+      "namespace": "chat_alpha",
+      "category": "identifier",
+      "baseline_rank": null,
+      "trigram_rank": 1,
+      "baseline_hit": false,
+      "trigram_hit": true
+    },
+    {
+      "query": "deadbeef",
+      "expected_fact_id": 23,
+      "namespace": "chat_alpha",
+      "category": "identifier",
+      "baseline_rank": null,
+      "trigram_rank": 1,
+      "baseline_hit": false,
+      "trigram_hit": true
+    },
+    {
+      "query": "migration.py",
+      "expected_fact_id": 24,
+      "namespace": "chat_alpha",
+      "category": "identifier",
+      "baseline_rank": null,
+      "trigram_rank": 1,
+      "baseline_hit": false,
+      "trigram_hit": true
+    },
+    {
+      "query": "nothingherexyz",
+      "expected_fact_id": -1,
+      "namespace": "chat_alpha",
+      "category": "identifier",
+      "baseline_rank": null,
+      "trigram_rank": null,
+      "baseline_hit": true,
+      "trigram_hit": true
+    },
+    {
+      "query": "zzzzzzzz",
+      "expected_fact_id": -1,
+      "namespace": "chat_alpha",
+      "category": "identifier",
+      "baseline_rank": null,
+      "trigram_rank": null,
+      "baseline_hit": true,
+      "trigram_hit": true
+    }
+  ],
+  "notes": [
+    "Trigram is candidate generation only — merged into existing FTS5 candidates before Jaccard + trust + HRR reranking",
+    "No uncalibrated additive boost applied",
+    "Namespace filter applied in WHERE clause of trigram query — cross-namespace leakage impossible",
+    "Trigram FTS5 query string built from whitespace-split tokens with escaped double-quotes — no unsafe FTS5 query construction",
+    "Exception-safe: if tokenize='trigram' is unsupported by SQLite build, _trigram_candidates() returns empty list gracefully",
+    "use_trigram defaults to False — existing callers completely unaffected",
+    "_rebuild_trigram() called from _init_db() when docsize doesn't match facts count — pre-existing databases are backfilled",
+    "Migration fix applied: trigram triggers now dropped/recreated alongside FTS5 triggers during _migrate_drop_global_content_unique()"
+  ]
+}

@@ -52,6 +52,7 @@ The legacy `auto_extract` mechanism (if enabled instead of/alongside `auto_captu
 - **Operator maintenance commands** — `health`, `benchmark`, `rebuild-vectors`, `rebuild-banks`, `backfill-relationships`, `verify`, `restore`, and `viewer`, all local, profile-aware, and never exposed to the model or gateway (see [Operator Maintenance Commands](#operator-maintenance-commands)).
 - **Optional local diagnostic viewer** — loopback-only, read-only, opaque-by-default, with both server-rendered pages and an interactive JS dashboard over a read-only JSON API (see [Local Diagnostic Viewer](#local-diagnostic-viewer)).
 - **Optional retrieval telemetry** — content-free, bounded-retention scoring telemetry for future offline weight evaluation, off by default (see [Retrieval Telemetry](#retrieval-telemetry)).
+- **Optional trigram FTS5 candidate generation** — partial-identifier lookup (EVM addresses, transaction hashes, Solidity selectors, file-path fragments) via an optional `facts_fts_tri` trigram index. Default **OFF**; when enabled it only expands the candidate set — ranking still goes through the existing FTS5 + Jaccard + HRR + trust pipeline (see [Optional Trigram FTS5 Retrieval](#optional-trigram-fts5-retrieval)).
 
 **Requirements:** None — uses SQLite (always available). NumPy is optional; without it, HRR-only operations (`probe`/`related`/`reason`/`contradict`) fall back to keyword search (or, for `contradict`, an empty result — see [Memory Tools](#memory-tools)).
 
@@ -227,6 +228,12 @@ All keys live in `config.yaml` under `plugins.hermes-memory-store` (not
 |-----|---------|-------------|
 | `retrieval_telemetry` | `false` | Record bounded, content-free retrieval-scoring telemetry (see [Retrieval Telemetry](#retrieval-telemetry)); nothing is written while this is `false` |
 | `retrieval_telemetry_retention` | `1000` | Maximum `retrieval_events` rows retained (oldest pruned first on every write, clamped `1`-`100000`); only relevant when `retrieval_telemetry` is enabled |
+
+**Optional trigram FTS5**
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `use_trigram` | `false` | Enable optional `facts_fts_tri` trigram candidate generation for partial-identifier lookup (see [Optional Trigram FTS5 Retrieval](#optional-trigram-fts5-retrieval)). Default OFF — the existing FTS5 + Jaccard + HRR + trust pipeline is unchanged when this is `false`. Read from `config.yaml` under `plugins.hermes-memory-store`; requires provider re-initialize to take effect.
 
 Every key above already has a live effect in the current implementation.
 Note that `scoped_hrr_banks`, `relationship_recall_enabled`,
@@ -543,7 +550,7 @@ path it calls. JSON fields: `algorithm_version`, `schema_version`,
 `recall_at_1`, `recall_at_5`, `mean_reciprocal_rank`, `empty_result_rate`,
 `query_error_rate`, `namespace_leakage_count` (always expected to be `0`;
 a nonzero value means a result's fact belonged to a different namespace
-than the query was scoped to), `latency_ms` (`p50`/`p95`), `strategy_breakdown`
+than the query was scoped to), `latency_ms` (`p50`/`p95`/`p99`), `strategy_breakdown`
 (`fts_only`/`jaccard_only`/`hrr_only`/`default` — isolated retrieval-weight
 configurations, to see each strategy's individual contribution),
 `temporal_decay` (`disabled`/`enabled`), and `per_query` detail. Exit codes:
@@ -920,6 +927,8 @@ from a fact that was just forgotten — call this *before*
 foreign keys), and `mark_stale_for_superseded_fact` (marks relationships
 derived from a just-superseded fact `status='stale'` so they stop counting
 as active evidence in list/traversal results, without hard-deleting them).
+
+**Set-based invalidation.** `invalidate_for_forgotten_fact()` now uses set-based SQL instead of a per-evidence-row loop: relationship IDs are captured before the evidence DELETE, then a single DELETE ... IN (...) AND NOT EXISTS (...) hard-deletes edges with zero remaining evidence, and a single UPDATE ... SET confidence = (SELECT MAX(...)) WHERE relationship_id IN (...) AND EXISTS (...) recalculates confidence for surviving edges. Namespace scoping, FK ordering, and tombstone policy are preserved.
 
 **Traversal bounds** (`TraversalLimits`, all four required by the
 implementation plan): `max_depth` (BFS levels, default 2), `max_nodes`
@@ -1355,6 +1364,62 @@ caller sees is identical whether or not telemetry succeeded.
 file as every other table here (`store.py`'s `_SCHEMA`) — there is no
 separate global telemetry store shared across profiles.
 
+## Optional Trigram FTS5 Retrieval
+
+**What it is.** An optional `facts_fts_tri` FTS5 virtual table using
+`tokenize='trigram'` for partial-identifier lookup — e.g. partial EVM
+addresses (`0x742d35`), transaction hashes, Solidity selectors
+(`0xa9059cbb`), and file-path fragments (`schema.ts`). It is *contentless*
+(`content=facts`, `content_rowid=fact_id`), sharing `fact_id` rowids with
+`facts`, so it adds no duplicate fact storage — only the FTS5 shadow tables.
+
+**How it works.** When `FactRetriever` is constructed with `use_trigram=True`,
+`search()` additionally queries `facts_fts_tri` via `_trigram_candidates()`
+and merges the resulting fact IDs into the candidate set before the existing
+FTS5 + Jaccard + HRR + trust ranking runs. Trigram is **candidate generation
+only**: it never applies an uncalibrated additive boost to ranking, and results
+found by both FTS5 and trigram keep FTS5's rank precedence.
+
+**Namespace isolation.** `_trigram_candidates()` applies `namespace = ?` and
+`category = ?` filters in the WHERE clause alongside the FTS5 `MATCH`, and the
+query string is sanitized (tokens split on whitespace, each quoted, internal
+double-quotes escaped) — no raw query string interpolation into SQL.
+Cross-namespace leakage is impossible by construction.
+
+**Graceful degradation.** `_trigram_candidates()` wraps its SQL in
+`try`/`except` and returns `[]` on any failure — if the SQLite build lacks
+FTS5 trigram support, the table is missing, or any other error occurs, retrieval
+falls back to the existing pipeline unchanged.
+
+**Schema and synchronization.** `facts_fts_tri` and its three triggers
+(`facts_ai_tri`, `facts_ad_tri`, `facts_au_tri`) are created with
+`CREATE ... IF NOT EXISTS` in `store.py`'s `_SCHEMA`, so fresh databases get
+them automatically. For pre-existing databases, `_init_db()` rebuilds the
+trigram index from `facts` when its docsize doesn't match the facts row count
+(`_rebuild_trigram()` — idempotent, via FTS5's `rebuild` command). The
+`_migrate_drop_global_content_unique()` migration already drops and recreates
+all six FTS triggers (facts_ai/ad/au + facts_ai_tri/ad_tri/au_tri) around the
+facts-table rename cycle, so migrations keep trigram in sync.
+
+**Default: OFF.** `use_trigram` defaults to `False` in
+`FactRetriever.__init__`, and the existing hybrid FTS5 + Jaccard + HRR + trust
+pipeline is completely unchanged when it is off. **`use_trigram` is wired through `config.yaml`** under `plugins.hermes-memory-store` (see [Configuration Reference](#configuration-reference)) and passed to `FactRetriever` at provider `initialize()`. It is **not** listed in `plugin.yaml`; it is read from the plugin config dict at runtime. Requires provider re-initialize to take effect.
+
+**Benchmark results (1000-fact synthetic identifier corpus):**
+
+| Metric | Trigram OFF | Trigram ON | Change |
+|--------|-------------|------------|--------|
+| Overall Recall@5 | 1.000 | 1.000 | 0.000 |
+| Partial-ID Recall@5 | 1.000 | 1.000 | 0.000 |
+| Namespace leaks | 0 | 0 | 0 |
+| Errors | 0 | 0 | 0 |
+| Latency p95 (ms) | 2.631 | 9.229 | +6.598 |
+| Latency p99 (ms) | 4.044 | 12.679 | +8.635 |
+
+Trigram ON produces no correctness regressions but adds measurable p95/p99
+latency overhead — another reason it stays OFF by default until an operator
+explicitly opts in.
+
 ## Database Migrations and Schema Versioning
 
 Three database generations are supported transparently, detected purely by
@@ -1451,6 +1516,8 @@ pre-existing PR1–PR3 keys.
 | `retrieval_telemetry` | `false` | Already off by default. Setting it back to `false` stops new events from being recorded immediately; existing rows are untouched (delete the `retrieval_events` table's contents manually via a backup/restore cycle if a clean slate is wanted — there is no `fact_store` action for this, by design, same as every other operator-only maintenance operation). |
 | `retrieval_telemetry_retention` | `1000` | Lower it to shrink the table on the next recorded event (pruning is lazy, triggered by writes); there is no immediate-prune command. |
 
+| `use_trigram` | `false` | Set to `true` to enable optional trigram FTS5 candidate generation for partial-identifier lookup. Default `false` — the existing FTS5 + Jaccard + HRR + trust pipeline is unchanged. Requires provider re-initialize to take effect. |
+
 **Features that are shipped but have no config rollback switch, by
 design** (the implementation plan's own configuration table named these as
 flags; the shipped code either made the behavior unconditional or never
@@ -1494,6 +1561,16 @@ wired a disable path, as noted in each feature's own section above):
   feature in this integration; see [Profile, Chat, and Database
   Isolation](#profile-chat-and-database-isolation) and the backup/restore
   tombstone-honoring behavior above.
+
+### Code-level rollbacks (reverted source functions)
+
+The P0 changes touch three functions, each safe to revert independently:
+
+- **`store.py` — trigram FTS5** (`facts_fts_tri`, triggers `facts_ai_tri/ad_tri/au_tri`, `_rebuild_trigram`, `_init_db` docsize check): removing the trigram schema block and triggers leaves existing `facts`/`facts_fts` untouched; `use_trigram=False` (default) means retrieval never queries `facts_fts_tri`. Dropping the virtual table and triggers is optional — they are harmless when unused.
+
+- **`maintenance.py` — set-based orphan bank cleanup** (`rebuild_banks` orphan DELETE via `IN (...)` parameterized list): reverting to a per-bank loop restores the pre-P0 behavior; no schema change, no data loss, and `hermes memory rebuild-banks --apply` continues to work identically.
+
+- **`benchmark.py` — p99 latency** (JSON `latency_ms` includes `p99` alongside `p50`/`p95`): removing the p99 percentile line shrinks the JSON output; retrieval behavior is unaffected.
 
 ## Memory Tools
 
@@ -1676,6 +1753,9 @@ input/output strings from the regression test suite are in
 - **Scoped HRR banks have no configuration rollback switch** — see
   [Configuration Defaults and Rollback Reference](#configuration-defaults-and-rollback-reference).
   Namespace-scoping the bank key is always-on, structural behavior.
+
+- **Trigram FTS5 adds measurable p95/p99 latency overhead when enabled** — on the 1000-fact identifier benchmark, trigram ON raised p99 from 4.044 ms to 12.679 ms (+8.635 ms) while producing no recall change (Recall@5 stayed 1.000 on both full and partial identifiers, zero namespace leaks, zero errors). It stays OFF by default; enable only via `FactRetriever(use_trigram=True)` after confirming the overhead is acceptable for your workload.
+- **`use_trigram` is not yet a config.yaml key** — it is a `FactRetriever` constructor parameter only, defaulting to `False`. Config.yaml / `plugin.yaml` wiring is pending; do not set `use_trigram` in `config.yaml` expecting it to take effect.
 
 **Future improvement:** introduce structured provenance metadata at the
 agent-to-memory integration boundary itself, with explicit rules for which

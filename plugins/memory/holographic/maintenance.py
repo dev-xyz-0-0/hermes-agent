@@ -144,6 +144,7 @@ class MaintenanceResult:
 # Locking
 # ---------------------------------------------------------------------------
 
+
 def _lock_path_for(db_path: "str | Path") -> Path:
     return Path(str(db_path) + ".maintenance.lock")
 
@@ -176,9 +177,7 @@ def maintenance_lock(db_path: "str | Path", *, retries: int = 0, retry_delay: fl
                 except OSError as exc:
                     attempt += 1
                     if attempt > retries:
-                        raise MaintenanceLockError(
-                            f"another maintenance operation holds the lock for {db_path}"
-                        ) from exc
+                        raise MaintenanceLockError(f"another maintenance operation holds the lock for {db_path}") from exc
                     time.sleep(retry_delay)
         try:
             fd.seek(0)
@@ -200,6 +199,7 @@ def maintenance_lock(db_path: "str | Path", *, retries: int = 0, retry_delay: fl
 # ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
+
 
 def _require_db(db_path: "str | Path") -> Path:
     db_path = Path(db_path)
@@ -234,6 +234,7 @@ def _backup_and_verify(db_path: Path, hermes_home: "str | Path") -> dict[str, An
 # rebuild-vectors
 # ---------------------------------------------------------------------------
 
+
 def rebuild_vectors(
     db_path: "str | Path",
     *,
@@ -258,20 +259,15 @@ def rebuild_vectors(
         conn = _readonly_connection(db_path)
         try:
             planned = int(conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0])
-            active = int(
-                conn.execute(
-                    "SELECT COUNT(*) FROM facts WHERE status != 'superseded'"
-                ).fetchone()[0]
-            )
-            superseded = int(
-                conn.execute(
-                    "SELECT COUNT(*) FROM facts WHERE status = 'superseded'"
-                ).fetchone()[0]
-            )
+            active = int(conn.execute("SELECT COUNT(*) FROM facts WHERE status != 'superseded'").fetchone()[0])
+            superseded = int(conn.execute("SELECT COUNT(*) FROM facts WHERE status = 'superseded'").fetchone()[0])
         finally:
             conn.close()
         return MaintenanceResult(
-            ok=True, dry_run=True, operation="rebuild-vectors", db_path=str(db_path),
+            ok=True,
+            dry_run=True,
+            operation="rebuild-vectors",
+            db_path=str(db_path),
             counts={
                 "facts_planned": planned,
                 "facts_active": active,
@@ -285,8 +281,12 @@ def rebuild_vectors(
         backup_info = _backup_and_verify(db_path, hermes_home)
         if not backup_info["ok"]:
             return MaintenanceResult(
-                ok=False, dry_run=False, operation="rebuild-vectors", db_path=str(db_path),
-                backup=backup_info, issues=[f"backup verification failed: {backup_info['reason']}"],
+                ok=False,
+                dry_run=False,
+                operation="rebuild-vectors",
+                db_path=str(db_path),
+                backup=backup_info,
+                issues=[f"backup verification failed: {backup_info['reason']}"],
             )
 
         store = MemoryStore(db_path=db_path, hrr_dim=hrr_dim)
@@ -296,7 +296,10 @@ def rebuild_vectors(
             store.close()
 
         return MaintenanceResult(
-            ok=True, dry_run=False, operation="rebuild-vectors", db_path=str(db_path),
+            ok=True,
+            dry_run=False,
+            operation="rebuild-vectors",
+            db_path=str(db_path),
             counts={
                 "facts_processed": processed,
                 "scope": "all_fact_rows_including_superseded",
@@ -309,17 +312,14 @@ def rebuild_vectors(
 # rebuild-banks
 # ---------------------------------------------------------------------------
 
+
 def _active_namespace_category_pairs(conn: sqlite3.Connection) -> list[tuple[str, str]]:
-    rows = conn.execute(
-        "SELECT DISTINCT namespace, category FROM facts WHERE status != 'superseded'"
-    ).fetchall()
+    rows = conn.execute("SELECT DISTINCT namespace, category FROM facts WHERE status != 'superseded'").fetchall()
     return sorted({(row["namespace"] or "", row["category"] or "general") for row in rows})
 
 
 def _existing_bank_names(conn: sqlite3.Connection) -> set[str]:
-    row = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='memory_banks'"
-    ).fetchone()
+    row = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='memory_banks'").fetchone()
     if row is None:
         return set()
     return {r[0] for r in conn.execute("SELECT bank_name FROM memory_banks")}
@@ -341,15 +341,10 @@ def _namespace_digest_for_plan(namespace: str) -> str:
 
 
 def _bank_fact_counts(conn: sqlite3.Connection) -> dict[str, int]:
-    row = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='memory_banks'"
-    ).fetchone()
+    row = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='memory_banks'").fetchone()
     if row is None:
         return {}
-    return {
-        str(r[0]): int(r[1] or 0)
-        for r in conn.execute("SELECT bank_name, fact_count FROM memory_banks")
-    }
+    return {str(r[0]): int(r[1] or 0) for r in conn.execute("SELECT bank_name, fact_count FROM memory_banks")}
 
 
 def _active_hrr_count(conn: sqlite3.Connection, namespace: str, category: str) -> int:
@@ -390,26 +385,30 @@ def _rebuild_banks_plan_rows(
             action = "UPDATE"
         else:
             action = "REFRESH"
-        plan.append({
-            "namespace_digest": _namespace_digest_for_plan(namespace),
-            "category": category,
-            "bank_name": bname,
-            "action": action,
-            "old_fact_count": old_count,
-            "new_fact_count": new_count,
-        })
+        plan.append(
+            {
+                "namespace_digest": _namespace_digest_for_plan(namespace),
+                "category": category,
+                "bank_name": bname,
+                "action": action,
+                "old_fact_count": old_count,
+                "new_fact_count": new_count,
+            }
+        )
 
     expected = {row["bank_name"] for row in plan}
     orphans: list[dict[str, Any]] = []
     for name in sorted(existing - expected):
-        orphans.append({
-            "namespace_digest": None,
-            "category": None,
-            "bank_name": name,
-            "action": "DELETE",
-            "old_fact_count": int(existing_counts.get(name, 0)),
-            "new_fact_count": 0,
-        })
+        orphans.append(
+            {
+                "namespace_digest": None,
+                "category": None,
+                "bank_name": name,
+                "action": "DELETE",
+                "old_fact_count": int(existing_counts.get(name, 0)),
+                "new_fact_count": 0,
+            }
+        )
     return plan, orphans
 
 
@@ -451,7 +450,10 @@ def rebuild_banks(
             conn.close()
         to_delete = existing - expected
         return MaintenanceResult(
-            ok=True, dry_run=True, operation="rebuild-banks", db_path=str(db_path),
+            ok=True,
+            dry_run=True,
+            operation="rebuild-banks",
+            db_path=str(db_path),
             counts={
                 "pairs_planned": len(pairs),
                 "banks_to_rebuild": len(pairs),
@@ -466,8 +468,12 @@ def rebuild_banks(
         backup_info = _backup_and_verify(db_path, hermes_home)
         if not backup_info["ok"]:
             return MaintenanceResult(
-                ok=False, dry_run=False, operation="rebuild-banks", db_path=str(db_path),
-                backup=backup_info, issues=[f"backup verification failed: {backup_info['reason']}"],
+                ok=False,
+                dry_run=False,
+                operation="rebuild-banks",
+                db_path=str(db_path),
+                backup=backup_info,
+                issues=[f"backup verification failed: {backup_info['reason']}"],
             )
 
         store = MemoryStore(db_path=db_path, hrr_dim=hrr_dim)
@@ -480,15 +486,21 @@ def rebuild_banks(
             expected = _expected_bank_names(pairs)
             existing = _existing_bank_names(conn)
             orphans = sorted(existing - expected)
-            for name in orphans:
-                conn.execute("DELETE FROM memory_banks WHERE bank_name = ?", (name,))
             if orphans:
+                placeholders = ",".join("?" * len(orphans))
+                conn.execute(
+                    f"DELETE FROM memory_banks WHERE bank_name IN ({placeholders})",
+                    orphans,
+                )
                 conn.commit()
         finally:
             store.close()
 
         return MaintenanceResult(
-            ok=True, dry_run=False, operation="rebuild-banks", db_path=str(db_path),
+            ok=True,
+            dry_run=False,
+            operation="rebuild-banks",
+            db_path=str(db_path),
             counts={"pairs_rebuilt": len(pairs), "banks_deleted": len(orphans)},
             backup=backup_info,
         )
@@ -497,6 +509,7 @@ def rebuild_banks(
 # ---------------------------------------------------------------------------
 # backfill-relationships
 # ---------------------------------------------------------------------------
+
 
 def _candidate_cooccurrence_pairs(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Deterministic candidate extraction (see module docstring).
@@ -530,12 +543,14 @@ def _candidate_cooccurrence_pairs(conn: sqlite3.Connection) -> list[dict[str, An
             continue
         for i in range(len(entity_ids)):
             for j in range(i + 1, len(entity_ids)):
-                candidates.append({
-                    "fact_id": fact_id,
-                    "namespace": entry["namespace"],
-                    "source_entity_id": entity_ids[i],
-                    "target_entity_id": entity_ids[j],
-                })
+                candidates.append(
+                    {
+                        "fact_id": fact_id,
+                        "namespace": entry["namespace"],
+                        "source_entity_id": entity_ids[i],
+                        "target_entity_id": entity_ids[j],
+                    }
+                )
     return candidates
 
 
@@ -562,7 +577,10 @@ def backfill_relationships(
         for c in candidates:
             by_namespace[c["namespace"]] = by_namespace.get(c["namespace"], 0) + 1
         return MaintenanceResult(
-            ok=True, dry_run=True, operation="backfill-relationships", db_path=str(db_path),
+            ok=True,
+            dry_run=True,
+            operation="backfill-relationships",
+            db_path=str(db_path),
             counts={
                 "candidates_planned": len(candidates),
                 "namespaces_affected": len(by_namespace),
@@ -573,8 +591,12 @@ def backfill_relationships(
         backup_info = _backup_and_verify(db_path, hermes_home)
         if not backup_info["ok"]:
             return MaintenanceResult(
-                ok=False, dry_run=False, operation="backfill-relationships", db_path=str(db_path),
-                backup=backup_info, issues=[f"backup verification failed: {backup_info['reason']}"],
+                ok=False,
+                dry_run=False,
+                operation="backfill-relationships",
+                db_path=str(db_path),
+                backup=backup_info,
+                issues=[f"backup verification failed: {backup_info['reason']}"],
             )
 
         store = MemoryStore(db_path=db_path, hrr_dim=hrr_dim)
@@ -585,24 +607,34 @@ def backfill_relationships(
             for c in candidates:
                 relationships_module.upsert_relationship(
                     store,
-                    c["source_entity_id"], c["target_entity_id"], _RELATIONSHIP_TYPE,
-                    namespace=c["namespace"], strength=_RELATIONSHIP_STRENGTH,
-                    confidence=_RELATIONSHIP_CONFIDENCE, extraction_method=_EXTRACTION_METHOD,
-                    source_fact_id=c["fact_id"], target_fact_id=c["fact_id"],
+                    c["source_entity_id"],
+                    c["target_entity_id"],
+                    _RELATIONSHIP_TYPE,
+                    namespace=c["namespace"],
+                    strength=_RELATIONSHIP_STRENGTH,
+                    confidence=_RELATIONSHIP_CONFIDENCE,
+                    extraction_method=_EXTRACTION_METHOD,
+                    source_fact_id=c["fact_id"],
+                    target_fact_id=c["fact_id"],
                 )
                 written += 1
         finally:
             store.close()
 
         return MaintenanceResult(
-            ok=True, dry_run=False, operation="backfill-relationships", db_path=str(db_path),
-            counts={"relationships_written": written}, backup=backup_info,
+            ok=True,
+            dry_run=False,
+            operation="backfill-relationships",
+            db_path=str(db_path),
+            counts={"relationships_written": written},
+            backup=backup_info,
         )
 
 
 # ---------------------------------------------------------------------------
 # restore — operator CLI orchestration around backup.restore_backup()
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class RestoreMaintenanceResult:
@@ -649,20 +681,24 @@ class RestoreMaintenanceResult:
             "issues": self.issues,
         }
         if self.dry_run:
-            d.update({
-                "backup_health": self.backup_health,
-                "live_health": self.live_health,
-                "diff": self.diff,
-                "tombstones_live_count": self.tombstones_live_count,
-                "would_block_reactivation": self.would_block_reactivation,
-                "plan": self.plan,
-            })
+            d.update(
+                {
+                    "backup_health": self.backup_health,
+                    "live_health": self.live_health,
+                    "diff": self.diff,
+                    "tombstones_live_count": self.tombstones_live_count,
+                    "would_block_reactivation": self.would_block_reactivation,
+                    "plan": self.plan,
+                }
+            )
         else:
-            d.update({
-                "safety_copy_path": self.safety_copy_path,
-                "reactivated_blocked": self.reactivated_blocked,
-                "post_health": self.post_health,
-            })
+            d.update(
+                {
+                    "safety_copy_path": self.safety_copy_path,
+                    "reactivated_blocked": self.reactivated_blocked,
+                    "post_health": self.post_health,
+                }
+            )
         return d
 
 
@@ -705,9 +741,7 @@ def _read_live_tombstone_count(db_path: Path) -> int:
         return 0
     conn = _readonly_connection(db_path)
     try:
-        row = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='forgotten_facts'"
-        ).fetchone()
+        row = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='forgotten_facts'").fetchone()
         if row is None:
             return 0
         return int(conn.execute("SELECT COUNT(*) FROM forgotten_facts").fetchone()[0])
@@ -726,15 +760,10 @@ def _read_live_tombstones(db_path: Path) -> frozenset:
         return frozenset()
     conn = _readonly_connection(db_path)
     try:
-        row = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='forgotten_facts'"
-        ).fetchone()
+        row = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='forgotten_facts'").fetchone()
         if row is None:
             return frozenset()
-        return frozenset(
-            (r[0], r[1] or "")
-            for r in conn.execute("SELECT content_hash, namespace FROM forgotten_facts")
-        )
+        return frozenset((r[0], r[1] or "") for r in conn.execute("SELECT content_hash, namespace FROM forgotten_facts"))
     finally:
         conn.close()
 
@@ -809,8 +838,7 @@ def _compute_restore_gates(
         block_reasons.append(f"backup health has {backup_health_errors} error issue(s)")
     if backup_health_warnings and not allow_backup_warnings:
         block_reasons.append(
-            f"backup health has {backup_health_warnings} warning issue(s) "
-            "(pass --allow-backup-warnings to proceed anyway)"
+            f"backup health has {backup_health_warnings} warning issue(s) (pass --allow-backup-warnings to proceed anyway)"
         )
     if gateway_running:
         soft_warnings.append(
@@ -880,8 +908,11 @@ def restore(
     if _looks_like_encrypted_skills_pack_snapshot(backup_path):
         reason = _ENC_RESTORE_REFUSAL
         return RestoreMaintenanceResult(
-            ok=False, dry_run=dry_run, exit_code=EXIT_CANNOT_RUN,
-            from_path=from_path_str, db_path=str(db_path),
+            ok=False,
+            dry_run=dry_run,
+            exit_code=EXIT_CANNOT_RUN,
+            from_path=from_path_str,
+            db_path=str(db_path),
             issues=[reason],
             gates={
                 "backup_verify_ok": False,
@@ -897,14 +928,21 @@ def restore(
 
     if not backup_path.exists():
         return RestoreMaintenanceResult(
-            ok=False, dry_run=dry_run, exit_code=EXIT_CANNOT_RUN,
-            from_path=from_path_str, db_path=str(db_path),
+            ok=False,
+            dry_run=dry_run,
+            exit_code=EXIT_CANNOT_RUN,
+            from_path=from_path_str,
+            db_path=str(db_path),
             issues=[f"backup file not found: {backup_path}"],
-            gates={"backup_verify_ok": False, "backup_health_errors": 0,
-                   "backup_health_warnings": 0, "gateway_running": False,
-                   "apply_allowed": False,
-                   "block_reasons": [f"backup file not found: {backup_path}"],
-                   "warnings": []},
+            gates={
+                "backup_verify_ok": False,
+                "backup_health_errors": 0,
+                "backup_health_warnings": 0,
+                "gateway_running": False,
+                "apply_allowed": False,
+                "block_reasons": [f"backup file not found: {backup_path}"],
+                "warnings": [],
+            },
         )
 
     gateway_running = _gateway_running_for_home(hermes_home)
@@ -933,13 +971,19 @@ def restore(
         live_health_report = diagnostics_module.run_diagnostics(db_path) if db_path.exists() else None
         backup_health_dict = _diagnostic_summary(backup_health_report) if backup_health_report else None
         live_health_dict = _diagnostic_summary(live_health_report) if live_health_report else None
-        diff = _count_diff(backup_health_dict["counts"], live_health_dict["counts"] if live_health_dict else None) if backup_health_dict else None
+        diff = (
+            _count_diff(backup_health_dict["counts"], live_health_dict["counts"] if live_health_dict else None)
+            if backup_health_dict
+            else None
+        )
         tombstones_live_count = _read_live_tombstone_count(db_path)
 
         return RestoreMaintenanceResult(
             ok=exit_code != EXIT_ERRORS,
-            dry_run=True, exit_code=exit_code,
-            from_path=from_path_str, db_path=str(db_path),
+            dry_run=True,
+            exit_code=exit_code,
+            from_path=from_path_str,
+            db_path=str(db_path),
             backup_verify=backup_verify_dict,
             backup_health=backup_health_dict,
             live_health=live_health_dict,
@@ -954,8 +998,11 @@ def restore(
     # --- apply ---
     if not gates["apply_allowed"]:
         return RestoreMaintenanceResult(
-            ok=False, dry_run=False, exit_code=exit_code,
-            from_path=from_path_str, db_path=str(db_path),
+            ok=False,
+            dry_run=False,
+            exit_code=exit_code,
+            from_path=from_path_str,
+            db_path=str(db_path),
             backup_verify=backup_verify_dict,
             gates=gates,
             issues=list(gates["block_reasons"]) + list(gates.get("warnings") or []),
@@ -967,8 +1014,11 @@ def restore(
         reverify = backup_module.verify_backup(str(backup_path))
         if not reverify.ok:
             return RestoreMaintenanceResult(
-                ok=False, dry_run=False, exit_code=EXIT_ERRORS,
-                from_path=from_path_str, db_path=str(db_path),
+                ok=False,
+                dry_run=False,
+                exit_code=EXIT_ERRORS,
+                from_path=from_path_str,
+                db_path=str(db_path),
                 backup_verify={"ok": reverify.ok, "reason": reverify.reason},
                 gates=gates,
                 issues=[f"backup verification failed on re-check: {reverify.reason}"],
@@ -976,12 +1026,18 @@ def restore(
 
         tombstones = _read_live_tombstones(db_path)
         restore_result = backup_module.restore_backup(
-            str(backup_path), str(db_path), tombstones=tombstones, hrr_dim=hrr_dim,
+            str(backup_path),
+            str(db_path),
+            tombstones=tombstones,
+            hrr_dim=hrr_dim,
         )
         if not restore_result.ok:
             return RestoreMaintenanceResult(
-                ok=False, dry_run=False, exit_code=EXIT_ERRORS,
-                from_path=from_path_str, db_path=str(db_path),
+                ok=False,
+                dry_run=False,
+                exit_code=EXIT_ERRORS,
+                from_path=from_path_str,
+                db_path=str(db_path),
                 backup_verify=backup_verify_dict,
                 gates=gates,
                 issues=[restore_result.reason],
@@ -993,8 +1049,11 @@ def restore(
         final_exit_code = post_report.exit_code
 
         return RestoreMaintenanceResult(
-            ok=final_ok, dry_run=False, exit_code=final_exit_code,
-            from_path=from_path_str, db_path=str(db_path),
+            ok=final_ok,
+            dry_run=False,
+            exit_code=final_exit_code,
+            from_path=from_path_str,
+            db_path=str(db_path),
             backup_verify=backup_verify_dict,
             safety_copy_path=restore_result.safety_copy_path,
             reactivated_blocked=restore_result.reactivated_blocked,
@@ -1006,6 +1065,7 @@ def restore(
 # ---------------------------------------------------------------------------
 # verify — thin alias for diagnostics.run_diagnostics
 # ---------------------------------------------------------------------------
+
 
 def verify(db_path: "str | Path", *, backup_path: "str | Path | None" = None):
     """`hermes memory verify` is intentionally a thin alias for

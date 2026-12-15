@@ -49,6 +49,7 @@ class FactRetriever:
         hrr_dim: int = 1024,
         telemetry_enabled: bool = False,
         telemetry_retention: int = _telemetry.DEFAULT_RETENTION,
+        use_trigram: bool = False,  # Phase 4.1: optional trigram FTS5 candidate source
     ):
         self.store = store
         self.half_life = temporal_decay_half_life
@@ -58,6 +59,12 @@ class FactRetriever:
         # schema/privacy rationale and FactRetriever._record_telemetry for
         # the failure-swallowing guarantee.
         self.telemetry_enabled = telemetry_enabled
+        # Phase 4.1 — trigram FTS5 candidate generation. Default OFF so the
+        # existing hybrid FTS5 + Jaccard + HRR + trust pipeline is unchanged.
+        # When ON, partial-identifier queries get an additional candidate
+        # source; ranking still goes through the existing weighted + trust
+        # pipeline (trigram is candidate generation only, not a ranking boost).
+        self.use_trigram = use_trigram
         self.telemetry_retention = telemetry_retention
 
         # Auto-redistribute weights if numpy unavailable
@@ -95,28 +102,35 @@ class FactRetriever:
         """
         # Resolve namespace and shared-category restrictions from scope or
         # legacy namespace fallback. One immutable namespace per operation.
-        resolved_namespace, shared_categories = self._resolve_scope_params(
-            namespace, scope, operation="search"
-        )
+        resolved_namespace, shared_categories = self._resolve_scope_params(namespace, scope, operation="search")
 
         # Stage 1: Get FTS5 candidates from the primary namespace (candidate
         # generation happens BEFORE ranking and result limits — the namespace
         # filter is in the WHERE clause, not a post-filter).
-        candidates = self._fts_candidates(
-            query, category, min_trust, limit * 3, resolved_namespace
-        )
+        candidates = self._fts_candidates(query, category, min_trust, limit * 3, resolved_namespace)
+
+        # Stage 1a: Optional trigram FTS5 candidates for partial-identifier
+        # lookup (hashes, addresses, selectors, path fragments). Candidate
+        # generation only — ranking still goes through the existing Jaccard
+        # + trust + HRR pipeline. Trigram is never an uncalibrated additive
+        # boost; it simply expands the candidate set so partial matches can
+        # be reranked like any other candidate.
+        if self.use_trigram:
+            tri_candidates = self._trigram_candidates(query, category, min_trust, limit * 3, resolved_namespace)
+            # Merge: union by fact_id, FTS5 rank takes precedence when a fact
+            # is found by both sources.
+            seen_ids = {c["fact_id"] for c in candidates}
+            for tri in tri_candidates:
+                if tri["fact_id"] not in seen_ids:
+                    candidates.append(tri)
+                    seen_ids.add(tri["fact_id"])
 
         # Stage 1b: Shared memory — also search the shared namespace, but only
         # return facts whose category is in the scope's shared allowlist. This
         # restriction is applied during candidate generation, before ranking.
         if shared_categories:
-            shared_candidates = self._fts_candidates(
-                query, None, min_trust, limit * 3, _DEFAULT_SHARED_NAMESPACE
-            )
-            shared_candidates = [
-                f for f in shared_candidates
-                if f.get("category") in shared_categories
-            ]
+            shared_candidates = self._fts_candidates(query, None, min_trust, limit * 3, _DEFAULT_SHARED_NAMESPACE)
+            shared_candidates = [f for f in shared_candidates if f.get("category") in shared_categories]
             candidates.extend(shared_candidates)
 
         if not candidates:
@@ -147,9 +161,7 @@ class FactRetriever:
                 hrr_sim = 0.5  # neutral
 
             # Combine FTS5 + Jaccard + HRR
-            relevance = (self.fts_weight * fts_score
-                        + self.jaccard_weight * jaccard
-                        + self.hrr_weight * hrr_sim)
+            relevance = self.fts_weight * fts_score + self.jaccard_weight * jaccard + self.hrr_weight * hrr_sim
 
             trust_multiplier = fact["trust_score"]
             # Trust weighting
@@ -317,9 +329,7 @@ class FactRetriever:
                 extracted = hrr.unbind(bank_vec, probe_key)
                 # Use extracted signal to score individual facts, scoped to
                 # the same namespace the bank itself was built from.
-                return self._score_facts_by_vector(
-                    extracted, category=category, limit=limit, namespace=resolved_namespace
-                )
+                return self._score_facts_by_vector(extracted, category=category, limit=limit, namespace=resolved_namespace)
 
         # Score against individual fact vectors directly
         where = "WHERE hrr_vector IS NOT NULL AND " + _ACTIVE_CLAUSE
@@ -631,14 +641,16 @@ class FactRetriever:
                     # Strip hrr_vector from output (not JSON serializable)
                     f1_clean = {k: v for k, v in f1.items() if k != "hrr_vector"}
                     f2_clean = {k: v for k, v in f2.items() if k != "hrr_vector"}
-                    contradictions.append({
-                        "fact_a": f1_clean,
-                        "fact_b": f2_clean,
-                        "entity_overlap": round(entity_overlap, 3),
-                        "content_similarity": round(content_sim, 3),
-                        "contradiction_score": round(contradiction_score, 3),
-                        "shared_entities": sorted(ents1 & ents2),
-                    })
+                    contradictions.append(
+                        {
+                            "fact_a": f1_clean,
+                            "fact_b": f2_clean,
+                            "entity_overlap": round(entity_overlap, 3),
+                            "content_similarity": round(content_sim, 3),
+                            "contradiction_score": round(contradiction_score, 3),
+                            "shared_entities": sorted(ents1 & ents2),
+                        }
+                    )
 
         contradictions.sort(key=lambda x: x["contradiction_score"], reverse=True)
         return contradictions[:limit]
@@ -767,6 +779,87 @@ class FactRetriever:
 
         return results
 
+    def _trigram_candidates(
+        self,
+        query: str,
+        category: str | None,
+        min_trust: float,
+        limit: int,
+        namespace: str | None = None,
+    ) -> list[dict]:
+        """Get trigram FTS5 candidates for partial-identifier lookup.
+
+        Uses the contentless `facts_fts_tri` table (tokenize='trigram') to
+        find facts containing the query as a substring — e.g. partial EVM
+        addresses, transaction hashes, Solidity selectors, file-path
+        fragments. Namespace and trust filters are applied in the WHERE
+        clause so cross-namespace leakage is impossible.
+
+        Trigram is candidate generation only: results are reranked by the
+        existing Jaccard + trust + HRR pipeline in `search()`. No uncalibrated
+        additive boost is applied.
+        """
+        conn = self.store._conn
+
+        # Sanitize: split on whitespace, quote each token, escape internal
+        # double-quotes. FTS5 trigram tokenizer handles substring matching.
+        tokens = [t for t in query.split() if t]
+        if not tokens:
+            return []
+        sanitized = " ".join('"' + t.replace('"', '""') + '"' for t in tokens)
+
+        params: list = [sanitized]
+        where_clauses = ["facts_fts_tri MATCH ?"]
+
+        if category:
+            where_clauses.append("f.category = ?")
+            params.append(category)
+
+        where_clauses.append("f.trust_score >= ?")
+        params.append(min_trust)
+        where_clauses.append(f"f.{_ACTIVE_CLAUSE}")
+        if namespace is not None:
+            where_clauses.append("f.namespace = ?")
+            params.append(namespace)
+
+        where_sql = " AND ".join(where_clauses)
+
+        sql = f"""
+            SELECT f.*, facts_fts_tri.rank as tri_rank_raw
+            FROM facts_fts_tri
+            JOIN facts f ON f.fact_id = facts_fts_tri.rowid
+            WHERE {where_sql}
+            ORDER BY facts_fts_tri.rank
+            LIMIT ?
+        """
+        params.append(limit)
+
+        rows = []
+        with self.store._lock:
+            try:
+                rows = conn.execute(sql, params).fetchall()
+            except Exception:
+                # Trigram FTS5 may not be supported by this SQLite build;
+                # degrade gracefully by returning no trigram candidates.
+                return []
+
+        if not rows:
+            return []
+
+        # Normalize trigram rank: rank is negative, lower = better
+        raw_ranks = [abs(row["tri_rank_raw"]) for row in rows]
+        max_rank = max(raw_ranks) if raw_ranks else 1.0
+        max_rank = max(max_rank, 1e-6)
+
+        results = []
+        for row, raw_rank in zip(rows, raw_ranks):
+            fact = dict(row)
+            fact.pop("tri_rank_raw", None)
+            fact["fts_rank"] = raw_rank / max_rank  # normalize to [0, 1]
+            results.append(fact)
+
+        return results
+
     @staticmethod
     def _sanitize_fts_query(query: str, mode: str = "default") -> str:
         """Sanitize a query string for FTS5 MATCH.
@@ -781,8 +874,8 @@ class FactRetriever:
           - "or": OR-joined tokens (broader fallback)
         """
         # Remove FTS5 operators: AND, OR, NOT, *, ^, column:
-        tokens = re.split(r'[\s\-\.]+', query.strip())
-        tokens = [t.strip('.,;:!?\"\'()[]{}#@<>') for t in tokens]
+        tokens = re.split(r"[\s\-\.]+", query.strip())
+        tokens = [t.strip(".,;:!?\"'()[]{}#@<>") for t in tokens]
         tokens = [t for t in tokens if t]
 
         if not tokens:

@@ -13,8 +13,8 @@ from pathlib import Path
 
 try:
     from . import holographic as hrr
-    from .storage_policy import validate_atomic_fact
     from .scope import MaintenanceScope, RetrievalScope
+    from .storage_policy import validate_atomic_fact
 except ImportError:
     import holographic as hrr  # type: ignore[no-redef]
     from storage_policy import validate_atomic_fact  # type: ignore[no-redef]
@@ -31,21 +31,21 @@ def _resolve_store_namespace(namespace, scope, operation):
     if scope is not None:
         if isinstance(scope, MaintenanceScope):
             raise ValueError(
-                'MaintenanceScope cannot be used for ordinary MemoryStore.%s(). '
-                'Use a RetrievalScope resolved from trusted runtime identity '
-                'instead, or a dedicated maintenance/raw-SQL path.' % (operation,)
+                "MaintenanceScope cannot be used for ordinary MemoryStore.%s(). "
+                "Use a RetrievalScope resolved from trusted runtime identity "
+                "instead, or a dedicated maintenance/raw-SQL path." % (operation,)
             )
         if namespace is not None and namespace != scope.namespace:
             raise ValueError(
-                'MemoryStore.%s() received conflicting namespace=%r and '
-                'scope.namespace=%r — pass one or the other, not both with '
-                'different values.' % (operation, namespace, scope.namespace)
+                "MemoryStore.%s() received conflicting namespace=%r and "
+                "scope.namespace=%r — pass one or the other, not both with "
+                "different values." % (operation, namespace, scope.namespace)
             )
         return scope.namespace
     if namespace is None:
         raise ValueError(
-            'MemoryStore.%s() requires a namespace or RetrievalScope. '
-            'namespace=None is not interpreted as unrestricted access.' % (operation,)
+            "MemoryStore.%s() requires a namespace or RetrievalScope. "
+            "namespace=None is not interpreted as unrestricted access." % (operation,)
         )
     return namespace
 
@@ -135,6 +135,30 @@ CREATE TRIGGER IF NOT EXISTS facts_au AFTER UPDATE ON facts BEGIN
         VALUES ('delete', old.fact_id, old.content, old.tags);
     INSERT INTO facts_fts(rowid, content, tags)
         VALUES (new.fact_id, new.content, new.tags);
+END;
+
+-- Optional trigram FTS5 index for partial-identifier lookup (e.g. hashes,
+-- addresses, selectors, file-path fragments). Contentless, shares fact_id
+-- rowids with facts. Kept in sync by triggers below. Rebuilt on demand via
+-- INSERT INTO facts_fts_tri(facts_fts_tri) VALUES('rebuild').
+CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts_tri
+    USING fts5(content, content=facts, content_rowid=fact_id, tokenize='trigram');
+
+CREATE TRIGGER IF NOT EXISTS facts_ai_tri AFTER INSERT ON facts BEGIN
+    INSERT INTO facts_fts_tri(rowid, content)
+        VALUES (new.fact_id, new.content);
+END;
+
+CREATE TRIGGER IF NOT EXISTS facts_ad_tri AFTER DELETE ON facts BEGIN
+    INSERT INTO facts_fts_tri(facts_fts_tri, rowid, content)
+        VALUES ('delete', old.fact_id, old.content);
+END;
+
+CREATE TRIGGER IF NOT EXISTS facts_au_tri AFTER UPDATE ON facts BEGIN
+    INSERT INTO facts_fts_tri(facts_fts_tri, rowid, content)
+        VALUES ('delete', old.fact_id, old.content);
+    INSERT INTO facts_fts_tri(rowid, content)
+        VALUES (new.fact_id, new.content);
 END;
 
 CREATE TABLE IF NOT EXISTS memory_banks (
@@ -261,6 +285,7 @@ def _atomic_fact_mutation(method):
 
     return wrapped
 
+
 # ---------------------------------------------------------------------------
 # Schema versioning (Phase 10 — "Database migrations")
 # ---------------------------------------------------------------------------
@@ -295,17 +320,17 @@ class MigrationValidationError(RuntimeError):
 
 
 # Trust adjustment constants
-_HELPFUL_DELTA   =  0.05
+_HELPFUL_DELTA = 0.05
 _UNHELPFUL_DELTA = -0.10
-_TRUST_MIN       =  0.0
-_TRUST_MAX       =  1.0
+_TRUST_MIN = 0.0
+_TRUST_MAX = 1.0
 
 # Entity extraction patterns
-_RE_CAPITALIZED  = re.compile(r'\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)\b')
+_RE_CAPITALIZED = re.compile(r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)\b")
 _RE_DOUBLE_QUOTE = re.compile(r'"([^"]+)"')
 _RE_SINGLE_QUOTE = re.compile(r"'([^']+)'")
-_RE_AKA          = re.compile(
-    r'(\w+(?:\s+\w+)*)\s+(?:aka|also known as)\s+(\w+(?:\s+\w+)*)',
+_RE_AKA = re.compile(
+    r"(\w+(?:\s+\w+)*)\s+(?:aka|also known as)\s+(\w+(?:\s+\w+)*)",
     re.IGNORECASE,
 )
 
@@ -370,6 +395,7 @@ class MemoryStore:
     ) -> None:
         if db_path is None:
             from hermes_constants import get_hermes_home
+
             db_path = str(get_hermes_home() / "memory_store.db")
         self.db_path = Path(db_path).expanduser()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -450,9 +476,7 @@ class MemoryStore:
                 if is_outer:
                     if self._txn_rollback_only:
                         self._conn.rollback()
-                        raise RuntimeError(
-                            "transaction is rollback-only after a nested mutation failure"
-                        )
+                        raise RuntimeError("transaction is rollback-only after a nested mutation failure")
                     try:
                         self._conn.commit()
                     except Exception:
@@ -578,6 +602,16 @@ class MemoryStore:
             # other's facts — see HolographicMemoryProvider._namespace.
             self._conn.execute("ALTER TABLE facts ADD COLUMN namespace TEXT DEFAULT ''")
         self._conn.commit()
+        # Ensure the optional trigram FTS5 index exists and is populated.
+        # For fresh databases, _SCHEMA's CREATE VIRTUAL TABLE IF NOT EXISTS
+        # handles creation; the triggers below keep it in sync going forward.
+        # For pre-existing databases, the table is created empty — rebuild it
+        # from `facts` so partial-identifier search works on legacy data too.
+        if self._table_exists("facts_fts_tri"):
+            tri_count = self._conn.execute("SELECT COUNT(*) FROM facts_fts_tri_docsize").fetchone()[0]
+            fact_count = self._conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
+            if tri_count != fact_count:
+                self._rebuild_trigram()
         # Now that `namespace` is guaranteed to exist (fresh table had it
         # inline; pre-existing table just got it ALTERed in), it's safe to
         # index it. The composite unique index is also (re)created inside
@@ -591,9 +625,7 @@ class MemoryStore:
         self._finalize_schema_version()
 
     def _table_exists(self, name: str) -> bool:
-        row = self._conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)
-        ).fetchone()
+        row = self._conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone()
         return row is not None
 
     def _has_unique_on_content_alone(self) -> bool:
@@ -655,14 +687,11 @@ class MemoryStore:
         CURRENT_SCHEMA_VERSION, which is what keeps re-opening an
         already-current database from registering as a change on every
         single startup (see the migration-idempotency test)."""
-        row = self._conn.execute(
-            "SELECT value FROM schema_metadata WHERE key = 'schema_version'"
-        ).fetchone()
+        row = self._conn.execute("SELECT value FROM schema_metadata WHERE key = 'schema_version'").fetchone()
         if row is not None and row[0] == CURRENT_SCHEMA_VERSION:
             return
         self._conn.execute(
-            "INSERT INTO schema_metadata (key, value) VALUES ('schema_version', ?) "
-            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            "INSERT INTO schema_metadata (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (CURRENT_SCHEMA_VERSION,),
         )
         self._conn.commit()
@@ -673,9 +702,7 @@ class MemoryStore:
         for any database opened through this class, since __init__ always
         calls _finalize_schema_version() before returning)."""
         with self._lock:
-            row = self._conn.execute(
-                "SELECT value FROM schema_metadata WHERE key = 'schema_version'"
-            ).fetchone()
+            row = self._conn.execute("SELECT value FROM schema_metadata WHERE key = 'schema_version'").fetchone()
             return row[0] if row is not None else None
 
     def _migrate_entity_relationships(self) -> None:
@@ -732,9 +759,7 @@ class MemoryStore:
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_entity_relationships_unique "
                 "ON entity_relationships(namespace, source_entity_id, target_entity_id, relationship_type)"
             )
-            self._conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_entity_relationships_namespace ON entity_relationships(namespace)"
-            )
+            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_entity_relationships_namespace ON entity_relationships(namespace)")
             self._conn.commit()
         except sqlite3.OperationalError:
             self._conn.rollback()
@@ -884,6 +909,22 @@ class MemoryStore:
             INSERT INTO facts_fts(rowid, content, tags) VALUES (new.fact_id, new.content, new.tags);
         END
     """
+    _REBUILD_FACTS_AI_TRI_TRIGGER_SQL = """
+        CREATE TRIGGER facts_ai_tri AFTER INSERT ON facts BEGIN
+            INSERT INTO facts_fts_tri(rowid, content) VALUES (new.fact_id, new.content);
+        END
+    """
+    _REBUILD_FACTS_AD_TRI_TRIGGER_SQL = """
+        CREATE TRIGGER facts_ad_tri AFTER DELETE ON facts BEGIN
+            INSERT INTO facts_fts_tri(facts_fts_tri, rowid, content) VALUES ('delete', old.fact_id, old.content);
+        END
+    """
+    _REBUILD_FACTS_AU_TRI_TRIGGER_SQL = """
+        CREATE TRIGGER facts_au_tri AFTER UPDATE ON facts BEGIN
+            INSERT INTO facts_fts_tri(facts_fts_tri, rowid, content) VALUES ('delete', old.fact_id, old.content);
+            INSERT INTO facts_fts_tri(rowid, content) VALUES (new.fact_id, new.content);
+        END
+    """
 
     def _validate_facts_rebuild(self, expected_facts: int, expected_fact_sources: int) -> None:
         """Pre-commit safety gate for the facts-table rebuild.
@@ -903,24 +944,29 @@ class MemoryStore:
         """
         fk_violations = self._conn.execute("PRAGMA foreign_key_check").fetchall()
         if fk_violations:
-            raise MigrationValidationError(
-                f"foreign_key_check failed after facts rebuild: {len(fk_violations)} violation(s)"
-            )
+            raise MigrationValidationError(f"foreign_key_check failed after facts rebuild: {len(fk_violations)} violation(s)")
         actual_facts = int(self._conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0])
         if actual_facts != expected_facts:
-            raise MigrationValidationError(
-                f"facts row count changed during rebuild: expected {expected_facts}, got {actual_facts}"
-            )
+            raise MigrationValidationError(f"facts row count changed during rebuild: expected {expected_facts}, got {actual_facts}")
         actual_fts = int(self._conn.execute("SELECT COUNT(*) FROM facts_fts_docsize").fetchone()[0])
         if actual_fts != expected_facts:
-            raise MigrationValidationError(
-                f"facts_fts parity failed after rebuild: {expected_facts} fact(s) but {actual_fts} indexed"
-            )
+            raise MigrationValidationError(f"facts_fts parity failed after rebuild: {expected_facts} fact(s) but {actual_fts} indexed")
         actual_sources = int(self._conn.execute("SELECT COUNT(*) FROM fact_sources").fetchone()[0])
         if actual_sources != expected_fact_sources:
             raise MigrationValidationError(
                 f"fact_sources row count changed during rebuild: expected {expected_fact_sources}, got {actual_sources}"
             )
+
+    def _rebuild_trigram(self) -> None:
+        """Rebuild the optional facts_fts_tri trigram FTS5 index from facts.
+
+        Idempotent: safe to call on any database. Uses the FTS5 'rebuild'
+        command which repopulates the contentless trigram index from the
+        facts content table. Called from _init_db() when the trigram
+        docsize doesn't match the facts row count.
+        """
+        self._conn.execute("INSERT INTO facts_fts_tri(facts_fts_tri) VALUES('rebuild')")
+        self._conn.commit()
 
     def _migrate_drop_global_content_unique(self) -> None:
         """One-time rebuild: content must be unique per-namespace, not globally.
@@ -954,8 +1000,7 @@ class MemoryStore:
         try:
             old_facts_count = int(self._conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0])
             old_fact_sources_count = (
-                int(self._conn.execute("SELECT COUNT(*) FROM fact_sources").fetchone()[0])
-                if self._table_exists("fact_sources") else 0
+                int(self._conn.execute("SELECT COUNT(*) FROM fact_sources").fetchone()[0]) if self._table_exists("fact_sources") else 0
             )
 
             # Explicit BEGIN: Python's sqlite3 module only auto-opens an
@@ -981,6 +1026,9 @@ class MemoryStore:
             self._conn.execute("DROP TRIGGER IF EXISTS facts_ai")
             self._conn.execute("DROP TRIGGER IF EXISTS facts_ad")
             self._conn.execute("DROP TRIGGER IF EXISTS facts_au")
+            self._conn.execute("DROP TRIGGER IF EXISTS facts_ai_tri")
+            self._conn.execute("DROP TRIGGER IF EXISTS facts_ad_tri")
+            self._conn.execute("DROP TRIGGER IF EXISTS facts_au_tri")
             # Same issue as the triggers: RENAME keeps each index's NAME
             # attached to the renamed-away table, not the new one. Without
             # dropping them explicitly here, the `CREATE INDEX IF NOT
@@ -991,8 +1039,11 @@ class MemoryStore:
             # `facts`/`fact_sources` tables with none of them. Verified
             # empirically.
             for old_index in (
-                "idx_facts_trust", "idx_facts_category", "idx_fact_sources_fact_id",
-                "idx_facts_namespace", "idx_facts_content_namespace",
+                "idx_facts_trust",
+                "idx_facts_category",
+                "idx_fact_sources_fact_id",
+                "idx_facts_namespace",
+                "idx_facts_content_namespace",
             ):
                 self._conn.execute(f"DROP INDEX IF EXISTS {old_index}")
 
@@ -1010,6 +1061,9 @@ class MemoryStore:
             self._conn.execute(self._REBUILD_FACTS_AI_TRIGGER_SQL)
             self._conn.execute(self._REBUILD_FACTS_AD_TRIGGER_SQL)
             self._conn.execute(self._REBUILD_FACTS_AU_TRIGGER_SQL)
+            self._conn.execute(self._REBUILD_FACTS_AI_TRI_TRIGGER_SQL)
+            self._conn.execute(self._REBUILD_FACTS_AD_TRI_TRIGGER_SQL)
+            self._conn.execute(self._REBUILD_FACTS_AU_TRI_TRIGGER_SQL)
 
             self._conn.execute("""
                 INSERT INTO facts (fact_id, content, category, tags, trust_score,
@@ -1049,10 +1103,7 @@ class MemoryStore:
         fact_id: int,
         *,
         namespace: str | None = None,
-        columns: str = (
-            "fact_id, content, category, tags, trust_score, helpful_count, "
-            "status, namespace"
-        ),
+        columns: str = ("fact_id, content, category, tags, trust_score, helpful_count, status, namespace"),
         require_active: bool = True,
         allow_historical: bool = False,
     ) -> sqlite3.Row:
@@ -1121,8 +1172,7 @@ class MemoryStore:
                                         source_type, extraction_method, confidence, namespace)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (content, category, tags, self.default_trust,
-                     source_type, extraction_method, confidence, namespace),
+                    (content, category, tags, self.default_trust, source_type, extraction_method, confidence, namespace),
                 )
                 self._maybe_commit()
                 fact_id: int = cur.lastrowid  # type: ignore[assignment]
@@ -1172,7 +1222,7 @@ class MemoryStore:
         interpreted as all-namespaces access.
         """
         with self._lock:
-            namespace = _resolve_store_namespace(namespace, scope, 'search_facts')
+            namespace = _resolve_store_namespace(namespace, scope, "search_facts")
             query = query.strip()
             if not query:
                 return []
@@ -1245,8 +1295,8 @@ class MemoryStore:
         ``scope`` wins over ``namespace`` when both are given.
         """
         with self._lock:
-            namespace = _resolve_store_namespace(namespace, scope, 'count_facts')
-            return int(self._conn.execute('SELECT COUNT(*) FROM facts WHERE namespace = ?', (namespace,)).fetchone()[0])
+            namespace = _resolve_store_namespace(namespace, scope, "count_facts")
+            return int(self._conn.execute("SELECT COUNT(*) FROM facts WHERE namespace = ?", (namespace,)).fetchone()[0])
 
     def record_source(
         self,
@@ -1282,7 +1332,7 @@ class MemoryStore:
         is rejected for ordinary runtime reads. A namespace or RetrievalScope is
         required -- namespace=None is not interpreted as all-namespaces access.
         """
-        namespace = _resolve_store_namespace(namespace, scope, 'stats')
+        namespace = _resolve_store_namespace(namespace, scope, "stats")
         with self._lock:
             ns_clause = " WHERE namespace = ?"
             ns_params = [namespace]
@@ -1297,18 +1347,16 @@ class MemoryStore:
             }
             return {
                 "facts": int(self._conn.execute(f"SELECT COUNT(*) FROM facts{ns_clause}", ns_params).fetchone()[0]),
-                "active": int(self._conn.execute(
-                    f"SELECT COUNT(*) FROM facts WHERE status != 'superseded'{ns_and}", ns_params
-                ).fetchone()[0]),
-                "superseded": int(self._conn.execute(
-                    f"SELECT COUNT(*) FROM facts WHERE status = 'superseded'{ns_and}", ns_params
-                ).fetchone()[0]),
+                "active": int(
+                    self._conn.execute(f"SELECT COUNT(*) FROM facts WHERE status != 'superseded'{ns_and}", ns_params).fetchone()[0]
+                ),
+                "superseded": int(
+                    self._conn.execute(f"SELECT COUNT(*) FROM facts WHERE status = 'superseded'{ns_and}", ns_params).fetchone()[0]
+                ),
                 "entities": int(self._conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0]),
                 "by_category": by_category,
                 "recalled_at_least_once": int(
-                    self._conn.execute(
-                        f"SELECT COUNT(*) FROM facts WHERE retrieval_count > 0{ns_and}", ns_params
-                    ).fetchone()[0]
+                    self._conn.execute(f"SELECT COUNT(*) FROM facts WHERE retrieval_count > 0{ns_and}", ns_params).fetchone()[0]
                 ),
                 "low_trust": int(
                     self._conn.execute(
@@ -1376,9 +1424,7 @@ class MemoryStore:
 
             # If content changed, re-extract entities
             if normalized_content is not None:
-                self._conn.execute(
-                    "DELETE FROM fact_entities WHERE fact_id = ?", (fact_id,)
-                )
+                self._conn.execute("DELETE FROM fact_entities WHERE fact_id = ?", (fact_id,))
                 for name in self._extract_entities(normalized_content):
                     entity_id = self._resolve_entity(name)
                     self._link_fact_entity(fact_id, entity_id)
@@ -1455,14 +1501,21 @@ class MemoryStore:
                                             source_type, extraction_method, confidence, namespace)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                         """,
-                        (new_content, resolved_category, tags, self.default_trust,
-                         source_type, extraction_method, confidence, resolved_namespace),
+                        (
+                            new_content,
+                            resolved_category,
+                            tags,
+                            self.default_trust,
+                            source_type,
+                            extraction_method,
+                            confidence,
+                            resolved_namespace,
+                        ),
                     )
                     new_fact_id: int = cur.lastrowid  # type: ignore[assignment]
                     if new_fact_id != old_fact_id:
                         self._conn.execute(
-                            "UPDATE facts SET status = 'superseded', superseded_by = ?, "
-                            "updated_at = CURRENT_TIMESTAMP WHERE fact_id = ?",
+                            "UPDATE facts SET status = 'superseded', superseded_by = ?, updated_at = CURRENT_TIMESTAMP WHERE fact_id = ?",
                             (new_fact_id, old_fact_id),
                         )
                 self._maybe_commit()
@@ -1484,8 +1537,7 @@ class MemoryStore:
                 if new_fact_id != old_fact_id:
                     with self._savepoint("supersede_mark"):
                         self._conn.execute(
-                            "UPDATE facts SET status = 'superseded', superseded_by = ?, "
-                            "updated_at = CURRENT_TIMESTAMP WHERE fact_id = ?",
+                            "UPDATE facts SET status = 'superseded', superseded_by = ?, updated_at = CURRENT_TIMESTAMP WHERE fact_id = ?",
                             (new_fact_id, old_fact_id),
                         )
                     self._maybe_commit()
@@ -1523,7 +1575,7 @@ class MemoryStore:
         A namespace or RetrievalScope is required -- namespace=None is not
         interpreted as all-namespaces access.
         """
-        namespace = _resolve_store_namespace(namespace, scope, 'get_history')
+        namespace = _resolve_store_namespace(namespace, scope, "get_history")
         with self._lock:
             params: list = []
             category_clause = ""
@@ -1571,8 +1623,7 @@ class MemoryStore:
             namespace = scope.namespace
         if namespace is None:
             raise ValueError(
-                "MemoryStore.get_fact() requires a namespace or RetrievalScope. namespace=None "
-                "is not interpreted as unrestricted access."
+                "MemoryStore.get_fact() requires a namespace or RetrievalScope. namespace=None is not interpreted as unrestricted access."
             )
         with self._lock:
             row = self._conn.execute(
@@ -1598,10 +1649,7 @@ class MemoryStore:
                 (fact_id,),
             ).fetchall()
             fact = self._row_to_dict(row)
-            fact["entities"] = [
-                {"name": entity["name"], "type": entity["entity_type"]}
-                for entity in entity_rows
-            ]
+            fact["entities"] = [{"name": entity["name"], "type": entity["entity_type"]} for entity in entity_rows]
             return fact
 
     @_atomic_fact_mutation
@@ -1647,14 +1695,11 @@ class MemoryStore:
             # transaction owned by @_atomic_fact_mutation.
             self.invalidate_relationships_for_fact(fact_id, row["namespace"] or "")
 
-            self._conn.execute(
-                "DELETE FROM fact_entities WHERE fact_id = ?", (fact_id,)
-            )
+            self._conn.execute("DELETE FROM fact_entities WHERE fact_id = ?", (fact_id,))
             self._conn.execute("DELETE FROM facts WHERE fact_id = ?", (fact_id,))
             if tombstone:
                 self._conn.execute(
-                    "INSERT OR REPLACE INTO forgotten_facts (content_hash, namespace, forgotten_at) "
-                    "VALUES (?, ?, CURRENT_TIMESTAMP)",
+                    "INSERT OR REPLACE INTO forgotten_facts (content_hash, namespace, forgotten_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
                     (content_hash(row["content"]), row["namespace"]),
                 )
             self._maybe_commit()
@@ -1665,9 +1710,7 @@ class MemoryStore:
         """Content hashes explicitly forgotten (optionally scoped to a namespace)."""
         with self._lock:
             if namespace is not None:
-                rows = self._conn.execute(
-                    "SELECT content_hash FROM forgotten_facts WHERE namespace = ?", (namespace,)
-                ).fetchall()
+                rows = self._conn.execute("SELECT content_hash FROM forgotten_facts WHERE namespace = ?", (namespace,)).fetchall()
             else:
                 rows = self._conn.execute("SELECT content_hash FROM forgotten_facts").fetchall()
             return {r["content_hash"] for r in rows}
@@ -1686,9 +1729,7 @@ class MemoryStore:
                     (namespace,),
                 ).fetchall()
             else:
-                rows = self._conn.execute(
-                    "SELECT content_hash, namespace FROM forgotten_facts"
-                ).fetchall()
+                rows = self._conn.execute("SELECT content_hash, namespace FROM forgotten_facts").fetchall()
             return {(r["content_hash"], r["namespace"] or "") for r in rows}
 
     def list_facts(
@@ -1708,7 +1749,7 @@ class MemoryStore:
         Optionally filter by category and minimum trust score. Superseded facts
         are excluded unless include_superseded=True (history queries).
         """
-        namespace = _resolve_store_namespace(namespace, scope, 'list_facts')
+        namespace = _resolve_store_namespace(namespace, scope, "list_facts")
         with self._lock:
             params: list = [min_trust]
             category_clause = ""
@@ -1796,9 +1837,9 @@ class MemoryStore:
             self._maybe_commit()
 
             return {
-                "fact_id":      fact_id,
-                "old_trust":    old_trust,
-                "new_trust":    new_trust,
+                "fact_id": fact_id,
+                "old_trust": old_trust,
+                "new_trust": new_trust,
                 "helpful_count": row["helpful_count"] + helpful_increment,
             }
 
@@ -1847,9 +1888,7 @@ class MemoryStore:
         Returns the entity_id.
         """
         # Exact name match
-        row = self._conn.execute(
-            "SELECT entity_id FROM entities WHERE name LIKE ?", (name,)
-        ).fetchone()
+        row = self._conn.execute("SELECT entity_id FROM entities WHERE name LIKE ?", (name,)).fetchone()
         if row is not None:
             return int(row["entity_id"])
 
@@ -1865,9 +1904,7 @@ class MemoryStore:
             return int(alias_row["entity_id"])
 
         # Create new entity
-        cur = self._conn.execute(
-            "INSERT INTO entities (name) VALUES (?)", (name,)
-        )
+        cur = self._conn.execute("INSERT INTO entities (name) VALUES (?)", (name,))
         self._maybe_commit()
         return int(cur.lastrowid)  # type: ignore[return-value]
 
@@ -1926,9 +1963,7 @@ class MemoryStore:
 
             name = bank_name(namespace, category)
             rows = self._conn.execute(
-                "SELECT hrr_vector FROM facts "
-                "WHERE category = ? AND namespace = ? AND hrr_vector IS NOT NULL "
-                "AND status != 'superseded'",
+                "SELECT hrr_vector FROM facts WHERE category = ? AND namespace = ? AND hrr_vector IS NOT NULL AND status != 'superseded'",
                 (category, namespace),
             ).fetchall()
 
@@ -1998,9 +2033,7 @@ class MemoryStore:
                     (namespace,),
                 ).fetchall()
             else:
-                rows = self._conn.execute(
-                    "SELECT fact_id, content, category, namespace FROM facts"
-                ).fetchall()
+                rows = self._conn.execute("SELECT fact_id, content, category, namespace FROM facts").fetchall()
 
             pairs: set[tuple[str, str]] = set()
             for row in rows:
@@ -2086,15 +2119,12 @@ class MemoryStore:
         for fact_id, role in ((source_fact_id, "source"), (target_fact_id, "target")):
             if fact_id is None:
                 continue
-            row = self._conn.execute(
-                "SELECT namespace FROM facts WHERE fact_id = ?", (fact_id,)
-            ).fetchone()
+            row = self._conn.execute("SELECT namespace FROM facts WHERE fact_id = ?", (fact_id,)).fetchone()
             if row is None:
                 raise ValueError(f"{role}_fact_id {fact_id} does not exist")
             if (row["namespace"] or "") != namespace:
                 raise ValueError(
-                    f"{role}_fact_id {fact_id} belongs to namespace {row['namespace']!r}, "
-                    f"but the edge is in namespace {namespace!r}"
+                    f"{role}_fact_id {fact_id} belongs to namespace {row['namespace']!r}, but the edge is in namespace {namespace!r}"
                 )
         with self._lock:
             try:
@@ -2105,8 +2135,17 @@ class MemoryStore:
                          strength, confidence, extraction_method, source_fact_id, target_fact_id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (source_entity_id, target_entity_id, relationship_type, namespace,
-                     strength, confidence, extraction_method, source_fact_id, target_fact_id),
+                    (
+                        source_entity_id,
+                        target_entity_id,
+                        relationship_type,
+                        namespace,
+                        strength,
+                        confidence,
+                        extraction_method,
+                        source_fact_id,
+                        target_fact_id,
+                    ),
                 )
                 self._maybe_commit()
                 relationship_id = int(cur.lastrowid)  # type: ignore[return-value]
@@ -2120,8 +2159,17 @@ class MemoryStore:
                     WHERE namespace = ? AND source_entity_id = ? AND target_entity_id = ?
                           AND relationship_type = ?
                     """,
-                    (strength, confidence, extraction_method, source_fact_id, target_fact_id,
-                     namespace, source_entity_id, target_entity_id, relationship_type),
+                    (
+                        strength,
+                        confidence,
+                        extraction_method,
+                        source_fact_id,
+                        target_fact_id,
+                        namespace,
+                        source_entity_id,
+                        target_entity_id,
+                        relationship_type,
+                    ),
                 )
                 self._maybe_commit()
                 row = self._conn.execute(
@@ -2134,8 +2182,11 @@ class MemoryStore:
             # Re-recording the same (edge, fact, role) is a no-op; pre-existing
             # evidence for other facts is never removed by an upsert.
             self._write_relationship_evidence(
-                relationship_id, namespace, confidence,
-                source_fact_id=source_fact_id, target_fact_id=target_fact_id,
+                relationship_id,
+                namespace,
+                confidence,
+                source_fact_id=source_fact_id,
+                target_fact_id=target_fact_id,
             )
             self._maybe_commit()
             return relationship_id
@@ -2182,7 +2233,11 @@ class MemoryStore:
         self._recalculate_relationship_confidence(relationship_id, namespace)
 
     def remove_relationship(
-        self, source_entity_id: int, target_entity_id: int, relationship_type: str, namespace: str = "",
+        self,
+        source_entity_id: int,
+        target_entity_id: int,
+        relationship_type: str,
+        namespace: str = "",
     ) -> bool:
         """Hard-delete one relationship edge. Returns True if a row existed."""
         with self._lock:
@@ -2243,7 +2298,7 @@ class MemoryStore:
                        namespace, strength, confidence, extraction_method, source_fact_id,
                        target_fact_id, status, created_at, updated_at
                 FROM entity_relationships
-                WHERE {' AND '.join(clauses)}
+                WHERE {" AND ".join(clauses)}
                 ORDER BY relationship_id
                 LIMIT ?
             """
@@ -2321,8 +2376,7 @@ class MemoryStore:
         with self._lock:
             if namespace is not None:
                 affected = self._conn.execute(
-                    "SELECT relationship_id FROM relationship_evidence "
-                    "WHERE fact_id = ? AND namespace = ?",
+                    "SELECT relationship_id FROM relationship_evidence WHERE fact_id = ? AND namespace = ?",
                     (fact_id, namespace),
                 ).fetchall()
                 self._conn.execute(
@@ -2334,9 +2388,7 @@ class MemoryStore:
                     "SELECT relationship_id FROM relationship_evidence WHERE fact_id = ?",
                     (fact_id,),
                 ).fetchall()
-                self._conn.execute(
-                    "DELETE FROM relationship_evidence WHERE fact_id = ?", (fact_id,)
-                )
+                self._conn.execute("DELETE FROM relationship_evidence WHERE fact_id = ?", (fact_id,))
             # Clear legacy source_fact_id/target_fact_id FK references to the
             # forgotten fact so remove_fact() can delete the fact row without
             # a foreign-key violation. Edges with other surviving evidence
@@ -2363,27 +2415,66 @@ class MemoryStore:
             # forgotten fact and now has zero evidence left is hard-deleted.
             # Edges with other surviving evidence stay (re-evaluated by the
             # caller via mark_relationships_stale_for_fact if appropriate).
-            deleted_edges = 0
-            for row in affected:
-                rid = row["relationship_id"]
-                remaining = self._conn.execute(
-                    "SELECT COUNT(*) FROM relationship_evidence WHERE relationship_id = ?",
-                    (rid,),
-                ).fetchone()[0]
-                if remaining == 0:
-                    cur = self._conn.execute(
-                        "DELETE FROM entity_relationships WHERE relationship_id = ?", (rid,)
+            #
+            # Set-based replacement for the former per-edge loop:
+            #   - DELETE edges whose ONLY evidence was the forgotten fact
+            #     (zero remaining evidence after the evidence DELETE above).
+            #   - UPDATE confidence = MAX(active evidence) for edges that
+            #     had evidence from the forgotten fact AND still have active
+            #     evidence remaining. Matches _recalculate_relationship_confidence
+            #     semantics (no UPDATE when no active evidence exists).
+            #
+            # `affected` holds relationship_ids captured BEFORE the evidence
+            # DELETE (lines above). We must NOT re-query relationship_evidence
+            # post-DELETE — those rows are already gone.
+            affected_ids = [row[0] for row in affected]
+
+            if affected_ids:
+                placeholders = ",".join("?" * len(affected_ids))
+
+                # Hard-delete edges whose only evidence was the forgotten fact.
+                cur = self._conn.execute(
+                    f"""
+                    DELETE FROM entity_relationships
+                    WHERE relationship_id IN ({placeholders})
+                    AND NOT EXISTS (
+                        SELECT 1 FROM relationship_evidence re
+                        WHERE re.relationship_id = entity_relationships.relationship_id
                     )
-                    deleted_edges += cur.rowcount
-                else:
-                    # P0.3D.2B: the edge survived with other evidence — recalculate
-                    # its stored confidence from the MAX of remaining active evidence.
-                    edge_row = self._conn.execute(
-                        "SELECT namespace FROM entity_relationships WHERE relationship_id = ?",
-                        (rid,),
-                    ).fetchone()
-                    if edge_row is not None:
-                        self._recalculate_relationship_confidence(rid, edge_row["namespace"] or "")
+                    """,
+                    affected_ids,
+                )
+                deleted_edges = cur.rowcount
+
+                # Recalculate confidence = MAX(active evidence) for surviving
+                # edges in `affected_ids` that still have active evidence.
+                # Edges with zero active evidence were already deleted above;
+                # this UPDATE only touches rows that remain and still qualify.
+                self._conn.execute(
+                    f"""
+                    UPDATE entity_relationships
+                    SET confidence = (
+                        SELECT MAX(re.confidence)
+                        FROM relationship_evidence re
+                        JOIN facts f ON f.fact_id = re.fact_id
+                        WHERE re.relationship_id = entity_relationships.relationship_id
+                          AND re.namespace = entity_relationships.namespace
+                          AND f.status = 'active'
+                    ),
+                    updated_at = CURRENT_TIMESTAMP
+                    WHERE relationship_id IN ({placeholders})
+                    AND EXISTS (
+                        SELECT 1 FROM relationship_evidence re3
+                        JOIN facts f3 ON f3.fact_id = re3.fact_id
+                        WHERE re3.relationship_id = entity_relationships.relationship_id
+                          AND f3.status = 'active'
+                    )
+                    """,
+                    affected_ids,
+                )
+            else:
+                deleted_edges = 0
+
             self._maybe_commit()
             return deleted_edges
 
@@ -2416,8 +2507,7 @@ class MemoryStore:
         with self._lock:
             if namespace is not None:
                 affected = self._conn.execute(
-                    "SELECT relationship_id FROM relationship_evidence "
-                    "WHERE fact_id = ? AND namespace = ?",
+                    "SELECT relationship_id FROM relationship_evidence WHERE fact_id = ? AND namespace = ?",
                     (fact_id, namespace),
                 ).fetchall()
             else:
@@ -2507,9 +2597,15 @@ class MemoryStore:
         namespace = namespace or ""
         with self._lock:
             if relationship_id is not None:
-                rows = self._conn.execute("SELECT COUNT(*) AS total, SUM(CASE WHEN f.status = 'active' THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN f.status <> 'active' THEN 1 ELSE 0 END) AS stale FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE re.relationship_id = ? AND re.namespace = ?", (relationship_id, namespace)).fetchone()
+                rows = self._conn.execute(
+                    "SELECT COUNT(*) AS total, SUM(CASE WHEN f.status = 'active' THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN f.status <> 'active' THEN 1 ELSE 0 END) AS stale FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE re.relationship_id = ? AND re.namespace = ?",
+                    (relationship_id, namespace),
+                ).fetchone()
             else:
-                rows = self._conn.execute("SELECT COUNT(*) AS total, SUM(CASE WHEN f.status = 'active' THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN f.status <> 'active' THEN 1 ELSE 0 END) AS stale FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE re.namespace = ?", (namespace,)).fetchone()
+                rows = self._conn.execute(
+                    "SELECT COUNT(*) AS total, SUM(CASE WHEN f.status = 'active' THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN f.status <> 'active' THEN 1 ELSE 0 END) AS stale FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE re.namespace = ?",
+                    (namespace,),
+                ).fetchone()
             return {"total": int(rows["total"] or 0), "active": int(rows["active"] or 0), "stale": int(rows["stale"] or 0)}
 
     # ------------------------------------------------------------------
@@ -2543,9 +2639,15 @@ class MemoryStore:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
                 """,
                 (
-                    event_id, namespace_digest or "", int(fact_id),
-                    fts_score, jaccard_score, hrr_score,
-                    temporal_multiplier, trust_multiplier, int(final_rank),
+                    event_id,
+                    namespace_digest or "",
+                    int(fact_id),
+                    fts_score,
+                    jaccard_score,
+                    hrr_score,
+                    temporal_multiplier,
+                    trust_multiplier,
+                    int(final_rank),
                     algorithm_version,
                 ),
             )
@@ -2594,7 +2696,9 @@ class MemoryStore:
             return cur.rowcount > 0
 
     def find_latest_pending_retrieval_event(
-        self, fact_id: int, namespace_digest: str,
+        self,
+        fact_id: int,
+        namespace_digest: str,
     ) -> str | None:
         """The most recently recorded event for ``(fact_id, namespace_digest)``
         that has no feedback yet, or None.

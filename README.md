@@ -411,6 +411,8 @@ uv run pytest tests/run_agent/test_compatibility_surface.py -q
 
 uv run pytest test_retry_utils.py -q
 
+uv run pytest tests/plugins/memory -q
+
 
 generate summary on this commit :
 

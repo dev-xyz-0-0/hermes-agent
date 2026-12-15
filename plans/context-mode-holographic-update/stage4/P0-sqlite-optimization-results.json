@@ -1,0 +1,221 @@
+{
+  "stage": "4.2",
+  "phase": "P0 deletion baseline",
+  "purpose": "Baseline deletion performance before set-based optimization",
+  "environment": {
+    "python_version": "3.13.18 (main, Nov 11 2026, 00:17:48) [Clang 23.1.3 ]",
+    "sqlite_version": "3.53.1"
+  },
+  "benchmarks": [
+    {
+      "label": "50 facts, 3 rels/fact",
+      "num_facts": 50,
+      "num_relationships_per_fact": 3,
+      "counts_before": {
+        "facts": 50,
+        "fts5": 50,
+        "trigram": 50,
+        "relationship_evidence": 150,
+        "entity_relationships": 150
+      },
+      "per_fact_delete": {
+        "strategy": "per_fact_remove_fact",
+        "count": 50,
+        "latency_ms": {
+          "p50": 1.9756,
+          "p95": 2.541,
+          "p99": 4.0015,
+          "total_ms": 100.1586
+        },
+        "counts_after": {
+          "facts": 0,
+          "fts5": 0,
+          "trigram": 0,
+          "relationship_evidence": 0,
+          "entity_relationships": 0
+        }
+      },
+      "set_based_delete": {
+        "strategy": "set_based_in_clause",
+        "count": 50,
+        "latency_ms": {
+          "p50": 2.8734,
+          "p95": 2.8734,
+          "p99": 2.8734,
+          "total_ms": 2.8734
+        },
+        "counts_after": {
+          "facts": 0,
+          "fts5": 0,
+          "trigram": 0,
+          "relationship_evidence": 0,
+          "entity_relationships": 150
+        }
+      },
+      "relationship_invalidation": {
+        "strategy": "per_fact_invalidate_relationships_for_fact",
+        "count": 50,
+        "latency_ms": {
+          "p50": 1.5417,
+          "p95": 2.0897,
+          "p99": 2.1895,
+          "total_ms": 76.4629
+        }
+      },
+      "integrity_check": {
+        "per_fact": true,
+        "set_based": true,
+        "relationship_invalidation": true
+      },
+      "foreign_key_check": {
+        "per_fact": true,
+        "set_based": true,
+        "relationship_invalidation": true
+      },
+      "fts5_consistency": {
+        "per_fact": true,
+        "set_based": true
+      }
+    },
+    {
+      "label": "200 facts, 5 rels/fact",
+      "num_facts": 200,
+      "num_relationships_per_fact": 5,
+      "counts_before": {
+        "facts": 200,
+        "fts5": 200,
+        "trigram": 200,
+        "relationship_evidence": 1000,
+        "entity_relationships": 1000
+      },
+      "per_fact_delete": {
+        "strategy": "per_fact_remove_fact",
+        "count": 200,
+        "latency_ms": {
+          "p50": 1.7892,
+          "p95": 3.4966,
+          "p99": 4.7793,
+          "total_ms": 400.2852
+        },
+        "counts_after": {
+          "facts": 0,
+          "fts5": 0,
+          "trigram": 0,
+          "relationship_evidence": 0,
+          "entity_relationships": 0
+        }
+      },
+      "set_based_delete": {
+        "strategy": "set_based_in_clause",
+        "count": 200,
+        "latency_ms": {
+          "p50": 19.2198,
+          "p95": 19.2198,
+          "p99": 19.2198,
+          "total_ms": 19.2198
+        },
+        "counts_after": {
+          "facts": 0,
+          "fts5": 0,
+          "trigram": 0,
+          "relationship_evidence": 0,
+          "entity_relationships": 1000
+        }
+      },
+      "relationship_invalidation": {
+        "strategy": "per_fact_invalidate_relationships_for_fact",
+        "count": 200,
+        "latency_ms": {
+          "p50": 1.0981,
+          "p95": 2.1742,
+          "p99": 2.7688,
+          "total_ms": 249.2213
+        }
+      },
+      "integrity_check": {
+        "per_fact": true,
+        "set_based": true,
+        "relationship_invalidation": true
+      },
+      "foreign_key_check": {
+        "per_fact": true,
+        "set_based": true,
+        "relationship_invalidation": true
+      },
+      "fts5_consistency": {
+        "per_fact": true,
+        "set_based": true
+      }
+    },
+    {
+      "label": "500 facts, 5 rels/fact",
+      "num_facts": 500,
+      "num_relationships_per_fact": 5,
+      "counts_before": {
+        "facts": 500,
+        "fts5": 500,
+        "trigram": 500,
+        "relationship_evidence": 2500,
+        "entity_relationships": 2500
+      },
+      "per_fact_delete": {
+        "strategy": "per_fact_remove_fact",
+        "count": 500,
+        "latency_ms": {
+          "p50": 2.9851,
+          "p95": 38.0466,
+          "p99": 41.4242,
+          "total_ms": 3808.1806
+        },
+        "counts_after": {
+          "facts": 0,
+          "fts5": 0,
+          "trigram": 0,
+          "relationship_evidence": 0,
+          "entity_relationships": 0
+        }
+      },
+      "set_based_delete": {
+        "strategy": "set_based_in_clause",
+        "count": 500,
+        "latency_ms": {
+          "p50": 102.8584,
+          "p95": 102.8584,
+          "p99": 102.8584,
+          "total_ms": 102.8584
+        },
+        "counts_after": {
+          "facts": 0,
+          "fts5": 0,
+          "trigram": 0,
+          "relationship_evidence": 0,
+          "entity_relationships": 2500
+        }
+      },
+      "relationship_invalidation": {
+        "strategy": "per_fact_invalidate_relationships_for_fact",
+        "count": 500,
+        "latency_ms": {
+          "p50": 1.5964,
+          "p95": 2.2558,
+          "p99": 3.7101,
+          "total_ms": 854.679
+        }
+      },
+      "integrity_check": {
+        "per_fact": true,
+        "set_based": true,
+        "relationship_invalidation": true
+      },
+      "foreign_key_check": {
+        "per_fact": true,
+        "set_based": true,
+        "relationship_invalidation": true
+      },
+      "fts5_consistency": {
+        "per_fact": true,
+        "set_based": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,531 @@
+{
+  "stage": "4.0",
+  "phase": "P0 baseline",
+  "purpose": "Reproducible retrieval baseline before Stage 4.1 P0 enhancements",
+  "environment": {
+    "python_version": "3.13.18 (main, Nov 11 2026, 00:17:48) [Clang 23.1.3 ]",
+    "sqlite_version": "3.53.1",
+    "fts5_enabled": true,
+    "numpy_available": true,
+    "hrr_dim": 1024,
+    "repeat_runs": 3,
+    "git_branch": "main",
+    "git_head": "013eb562bde"
+  },
+  "gold_set": {
+    "path": "plans/context-mode-holographic-update/stage4/gold_set_baseline.json",
+    "corpus_facts": 27,
+    "test_cases": 37
+  },
+  "database": {
+    "path": "/tmp/holographic_baseline_kpx_f5t_/memory_store.db",
+    "fact_count": 27,
+    "fts5_rows": 27,
+    "size_bytes": 544768,
+    "build_time_ms": 186.713,
+    "indexing_facts_per_sec": 144.61
+  },
+  "metrics": {
+    "recall_at_1": 0.7297297297297297,
+    "recall_at_5": 0.7837837837837838,
+    "recall_at_10": 0.7837837837837838,
+    "mean_reciprocal_rank": 0.7567567567567568,
+    "ndcg_at_10": 0.763834,
+    "empty_result_rate": 0.21621621621621623,
+    "query_error_rate": 0.0,
+    "namespace_leakage_count": 0,
+    "exact_identifier_recall_at_5": 0.5789,
+    "latency_ms": {
+      "p50": 2.081,
+      "p95": 2.736,
+      "p99": 2.877
+    }
+  },
+  "strategy_breakdown": {
+    "fts_only": {
+      "query_count": 37,
+      "recall_at_1": 0.7297297297297297,
+      "recall_at_5": 0.7837837837837838,
+      "mean_reciprocal_rank": 0.7567567567567568,
+      "empty_result_rate": 0.21621621621621623,
+      "query_error_rate": 0.0,
+      "namespace_leakage_count": 0,
+      "latency_ms": {
+        "p50": 1.793,
+        "p95": 2.494,
+        "p99": 3.18
+      }
+    },
+    "jaccard_only": {
+      "query_count": 37,
+      "recall_at_1": 0.7297297297297297,
+      "recall_at_5": 0.7837837837837838,
+      "mean_reciprocal_rank": 0.7567567567567568,
+      "empty_result_rate": 0.21621621621621623,
+      "query_error_rate": 0.0,
+      "namespace_leakage_count": 0,
+      "latency_ms": {
+        "p50": 1.941,
+        "p95": 2.186,
+        "p99": 2.483
+      }
+    },
+    "hrr_only": {
+      "query_count": 37,
+      "recall_at_1": 0.7837837837837838,
+      "recall_at_5": 0.7837837837837838,
+      "mean_reciprocal_rank": 0.7837837837837838,
+      "empty_result_rate": 0.21621621621621623,
+      "query_error_rate": 0.0,
+      "namespace_leakage_count": 0,
+      "latency_ms": {
+        "p50": 2.035,
+        "p95": 3.624,
+        "p99": 4.423
+      }
+    },
+    "default": {
+      "query_count": 37,
+      "recall_at_1": 0.7297297297297297,
+      "recall_at_5": 0.7837837837837838,
+      "mean_reciprocal_rank": 0.7567567567567568,
+      "empty_result_rate": 0.21621621621621623,
+      "query_error_rate": 0.0,
+      "namespace_leakage_count": 0,
+      "latency_ms": {
+        "p50": 2.081,
+        "p95": 2.736,
+        "p99": 2.944
+      }
+    }
+  },
+  "temporal_decay": {
+    "disabled": {
+      "query_count": 37,
+      "recall_at_1": 0.7297297297297297,
+      "recall_at_5": 0.7837837837837838,
+      "mean_reciprocal_rank": 0.7567567567567568,
+      "empty_result_rate": 0.21621621621621623,
+      "query_error_rate": 0.0,
+      "namespace_leakage_count": 0,
+      "latency_ms": {
+        "p50": 2.063,
+        "p95": 2.805,
+        "p99": 3.059
+      }
+    },
+    "enabled": {
+      "query_count": 37,
+      "recall_at_1": 0.7297297297297297,
+      "recall_at_5": 0.7837837837837838,
+      "mean_reciprocal_rank": 0.7567567567567568,
+      "empty_result_rate": 0.21621621621621623,
+      "query_error_rate": 0.0,
+      "namespace_leakage_count": 0,
+      "latency_ms": {
+        "p50": 2.149,
+        "p95": 3.355,
+        "p99": 3.939
+      }
+    }
+  },
+  "category_breakdown": {
+    "compressed_prompt": {
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "query_count": 1
+    },
+    "general": {
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "query_count": 3
+    },
+    "identifier": {
+      "recall_at_5": 0.5789473684210527,
+      "mrr": 0.9090909090909091,
+      "query_count": 19
+    },
+    "json_outlier": {
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "query_count": 1
+    },
+    "log": {
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "query_count": 1
+    },
+    "project": {
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "query_count": 5
+    },
+    "test_output": {
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "query_count": 1
+    },
+    "traceback": {
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "query_count": 1
+    },
+    "user_pref": {
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "query_count": 5
+    }
+  },
+  "per_query": [
+    {
+      "query": "dark mode editor theme",
+      "expected_fact_id": 1,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.051,
+      "error": null
+    },
+    {
+      "query": "Nightjar database PostgreSQL",
+      "expected_fact_id": 2,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.087,
+      "error": null
+    },
+    {
+      "query": "Alice Smith lead engineer Nightjar",
+      "expected_fact_id": 3,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.334,
+      "error": null
+    },
+    {
+      "query": "tabs spaces Python code",
+      "expected_fact_id": 4,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.211,
+      "error": null
+    },
+    {
+      "query": "deploy process GitHub Actions",
+      "expected_fact_id": 5,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.209,
+      "error": null
+    },
+    {
+      "query": "dark mode editor theme",
+      "expected_fact_id": 6,
+      "namespace": "chat_beta",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.344,
+      "error": null
+    },
+    {
+      "query": "Nightjar database MySQL",
+      "expected_fact_id": 7,
+      "namespace": "chat_beta",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.081,
+      "error": null
+    },
+    {
+      "query": "Bob Jones lead engineer Nightjar",
+      "expected_fact_id": 8,
+      "namespace": "chat_beta",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.304,
+      "error": null
+    },
+    {
+      "query": "spaces tabs Python code",
+      "expected_fact_id": 9,
+      "namespace": "chat_beta",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.065,
+      "error": null
+    },
+    {
+      "query": "deploy process GitLab CI",
+      "expected_fact_id": 10,
+      "namespace": "chat_beta",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.455,
+      "error": null
+    },
+    {
+      "query": "duplicate column name namespace traceback",
+      "expected_fact_id": 11,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.791,
+      "error": null
+    },
+    {
+      "query": "pytest failed 3 failed 42 passed",
+      "expected_fact_id": 12,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.722,
+      "error": null
+    },
+    {
+      "query": "0x742d35Cc6634C0532925a3b844Bc454e4438f44e",
+      "expected_fact_id": 13,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 1.866,
+      "error": null
+    },
+    {
+      "query": "0x90d2c7e1a3b4f5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0",
+      "expected_fact_id": 14,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 1.949,
+      "error": null
+    },
+    {
+      "query": "0xa9059cbb transfer selector",
+      "expected_fact_id": 15,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.164,
+      "error": null
+    },
+    {
+      "query": "src/core/store/schema.ts",
+      "expected_fact_id": 16,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 1.934,
+      "error": null
+    },
+    {
+      "query": "/home/user/.hermes/config.yaml",
+      "expected_fact_id": 17,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.476,
+      "error": null
+    },
+    {
+      "query": "Worker pid=1234 failed to process item #43",
+      "expected_fact_id": 18,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 3.03,
+      "error": null
+    },
+    {
+      "query": "json items status maintenance eu-west-1",
+      "expected_fact_id": 19,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.069,
+      "error": null
+    },
+    {
+      "query": "Compressed prompt Nightjar database migration CockroachDB",
+      "expected_fact_id": 20,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.305,
+      "error": null
+    },
+    {
+      "query": "Nightjar database",
+      "expected_fact_id": 2,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 1.514,
+      "error": null
+    },
+    {
+      "query": "Alice Smith lead engineer",
+      "expected_fact_id": 3,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.103,
+      "error": null
+    },
+    {
+      "query": "dark mode editor theme",
+      "expected_fact_id": 6,
+      "namespace": "chat_beta",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.274,
+      "error": null
+    },
+    {
+      "query": "0x742d35",
+      "expected_fact_id": 13,
+      "namespace": "chat_alpha",
+      "rank": null,
+      "result_count": 0,
+      "latency_ms": 0.252,
+      "error": null
+    },
+    {
+      "query": "0x90d2c7",
+      "expected_fact_id": 14,
+      "namespace": "chat_alpha",
+      "rank": null,
+      "result_count": 0,
+      "latency_ms": 0.265,
+      "error": null
+    },
+    {
+      "query": "0xa9059cbb",
+      "expected_fact_id": 15,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 2.103,
+      "error": null
+    },
+    {
+      "query": "a9059cbb",
+      "expected_fact_id": 15,
+      "namespace": "chat_alpha",
+      "rank": null,
+      "result_count": 0,
+      "latency_ms": 0.208,
+      "error": null
+    },
+    {
+      "query": "schema.ts",
+      "expected_fact_id": 16,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 1.801,
+      "error": null
+    },
+    {
+      "query": "config.yaml",
+      "expected_fact_id": 17,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 1.976,
+      "error": null
+    },
+    {
+      "query": "0x123456",
+      "expected_fact_id": 21,
+      "namespace": "chat_alpha",
+      "rank": null,
+      "result_count": 0,
+      "latency_ms": 0.229,
+      "error": null
+    },
+    {
+      "query": "abc123",
+      "expected_fact_id": 22,
+      "namespace": "chat_alpha",
+      "rank": null,
+      "result_count": 0,
+      "latency_ms": 0.155,
+      "error": null
+    },
+    {
+      "query": "deadbeef",
+      "expected_fact_id": 23,
+      "namespace": "chat_alpha",
+      "rank": null,
+      "result_count": 0,
+      "latency_ms": 0.149,
+      "error": null
+    },
+    {
+      "query": "migration.py",
+      "expected_fact_id": 24,
+      "namespace": "chat_alpha",
+      "rank": 1,
+      "result_count": 1,
+      "latency_ms": 1.789,
+      "error": null
+    },
+    {
+      "query": "my_variable",
+      "expected_fact_id": 25,
+      "namespace": "chat_alpha",
+      "rank": 2,
+      "result_count": 2,
+      "latency_ms": 2.289,
+      "error": null
+    },
+    {
+      "query": "my-variable",
+      "expected_fact_id": 26,
+      "namespace": "chat_alpha",
+      "rank": 2,
+      "result_count": 2,
+      "latency_ms": 2.192,
+      "error": null
+    },
+    {
+      "query": "nothingherexyz",
+      "expected_fact_id": -1,
+      "namespace": "chat_alpha",
+      "rank": null,
+      "result_count": 0,
+      "latency_ms": 0.211,
+      "error": null
+    },
+    {
+      "query": "zzzzzzzz",
+      "expected_fact_id": -1,
+      "namespace": "chat_alpha",
+      "rank": null,
+      "result_count": 0,
+      "latency_ms": 0.142,
+      "error": null
+    }
+  ],
+  "acceptance_checks": {
+    "recall_at_5_identifier": {
+      "measured": 0.5789473684210527,
+      "target": "improve with trigram (baseline recorded)",
+      "status": "BASELINE"
+    },
+    "namespace_leakage": {
+      "measured": 0,
+      "target": 0,
+      "status": "PASS"
+    },
+    "p95_latency_no_regression_baseline": {
+      "measured": 2.736,
+      "target": "record for comparison",
+      "status": "BASELINE"
+    }
+  }
+}

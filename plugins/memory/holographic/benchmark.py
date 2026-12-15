@@ -104,12 +104,14 @@ def load_gold_set(path: "str | Path") -> GoldSet:
     for i, item in enumerate(corpus_raw):
         if not isinstance(item, dict) or not isinstance(item.get("content"), str) or not item["content"].strip():
             raise BenchmarkError(f"gold set corpus[{i}] must be an object with a non-empty 'content' string")
-        corpus.append({
-            "content": item["content"],
-            "category": item.get("category", "general"),
-            "namespace": item.get("namespace", ""),
-            "tags": item.get("tags", ""),
-        })
+        corpus.append(
+            {
+                "content": item["content"],
+                "category": item.get("category", "general"),
+                "namespace": item.get("namespace", ""),
+                "tags": item.get("tags", ""),
+            }
+        )
 
     cases_raw = raw.get("cases", [])
     if not isinstance(cases_raw, list) or not cases_raw:
@@ -124,13 +126,15 @@ def load_gold_set(path: "str | Path") -> GoldSet:
             raise BenchmarkError(f"gold set cases[{i}] missing non-empty 'query'")
         if not isinstance(expected, int):
             raise BenchmarkError(f"gold set cases[{i}] missing integer 'expected_fact_id'")
-        cases.append(GoldCase(
-            query=query,
-            expected_fact_id=expected,
-            namespace=str(item.get("namespace", "")),
-            category=item.get("category"),
-            min_trust=float(item.get("min_trust", 0.0)),
-        ))
+        cases.append(
+            GoldCase(
+                query=query,
+                expected_fact_id=expected,
+                namespace=str(item.get("namespace", "")),
+                category=item.get("category"),
+                min_trust=float(item.get("min_trust", 0.0)),
+            )
+        )
 
     return GoldSet(corpus=tuple(corpus), cases=tuple(cases))
 
@@ -255,15 +259,17 @@ def _run_queries(
             hits_at_5 += 1
         reciprocal_ranks.append(1.0 / rank if rank else 0.0)
 
-        per_query.append({
-            "query": case.query,
-            "expected_fact_id": case.expected_fact_id,
-            "namespace": case.namespace,
-            "rank": rank,
-            "result_count": len(results),
-            "latency_ms": round(elapsed_ms, 3),
-            "error": error,
-        })
+        per_query.append(
+            {
+                "query": case.query,
+                "expected_fact_id": case.expected_fact_id,
+                "namespace": case.namespace,
+                "rank": rank,
+                "result_count": len(results),
+                "latency_ms": round(elapsed_ms, 3),
+                "error": error,
+            }
+        )
 
     total = len(cases) or 1
     return {
@@ -277,6 +283,7 @@ def _run_queries(
         "latency_ms": {
             "p50": round(_percentile(latencies_ms, 50), 3),
             "p95": round(_percentile(latencies_ms, 95), 3),
+            "p99": round(_percentile(latencies_ms, 99), 3),
         },
         "per_query": per_query,
     }
@@ -321,7 +328,9 @@ def run_benchmark(
             for strategy_name, weights in _STRATEGY_WEIGHTS.items():
                 retriever = FactRetriever(store=store, hrr_dim=hrr_dim, **weights)
                 result = _run_queries(
-                    retriever, gold_set.cases, top_k=top_k,
+                    retriever,
+                    gold_set.cases,
+                    top_k=top_k,
                     namespace_by_fact_id=namespace_by_fact_id,
                 )
                 strategy_breakdown[strategy_name] = result
@@ -332,7 +341,9 @@ def run_benchmark(
             for label, half_life in (("disabled", 0), ("enabled", _TEMPORAL_DECAY_PROBE_HALF_LIFE)):
                 retriever = FactRetriever(store=store, hrr_dim=hrr_dim, temporal_decay_half_life=half_life)
                 temporal_decay[label] = _run_queries(
-                    retriever, gold_set.cases, top_k=top_k,
+                    retriever,
+                    gold_set.cases,
+                    top_k=top_k,
                     namespace_by_fact_id=namespace_by_fact_id,
                 )
         finally:
@@ -356,13 +367,7 @@ def run_benchmark(
         "query_error_rate": default_result["query_error_rate"],
         "namespace_leakage_count": default_result["namespace_leakage_count"],
         "latency_ms": default_result["latency_ms"],
-        "strategy_breakdown": {
-            name: {k: v for k, v in result.items() if k != "per_query"}
-            for name, result in strategy_breakdown.items()
-        },
-        "temporal_decay": {
-            name: {k: v for k, v in result.items() if k != "per_query"}
-            for name, result in temporal_decay.items()
-        },
+        "strategy_breakdown": {name: {k: v for k, v in result.items() if k != "per_query"} for name, result in strategy_breakdown.items()},
+        "temporal_decay": {name: {k: v for k, v in result.items() if k != "per_query"} for name, result in temporal_decay.items()},
         "per_query": default_result["per_query"],
     }

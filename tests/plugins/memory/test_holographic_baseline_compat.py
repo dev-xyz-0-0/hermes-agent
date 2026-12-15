@@ -22,9 +22,21 @@ class TestToolSchemaSnapshot:
     def test_fact_store_action_enum_is_pinned(self):
         actions = set(FACT_STORE_SCHEMA["parameters"]["properties"]["action"]["enum"])
         assert actions == {
-            "add", "get", "search", "probe", "related", "reason", "contradict",
-            "update", "remove", "list", "stats", "history", "diagnostics",
-            "backup", "share",
+            "add",
+            "get",
+            "search",
+            "probe",
+            "related",
+            "reason",
+            "contradict",
+            "update",
+            "remove",
+            "list",
+            "stats",
+            "history",
+            "diagnostics",
+            "backup",
+            "share",
         }
 
     def test_fact_store_requires_action_only(self):
@@ -66,18 +78,41 @@ class TestProviderConfigDefaults:
         provider = HolographicMemoryProvider(config={})
         keys = {field["key"] for field in provider.get_config_schema()}
         expected = {
-            "db_path", "auto_extract", "default_trust", "hrr_dim",
-            "mirror_memory_writes", "prefetch_min_coverage", "prefetch_repeat_turns",
-            "auto_recall", "recall_top_k", "recall_max_tokens", "recall_timeout_ms",
-            "recall_debug", "auto_capture", "extraction_mode", "hybrid_capture_timeout_ms",
-            "max_facts_per_turn", "consolidation_enabled", "capture_timeout_ms",
-            "capture_debug", "profile_isolation", "diagnostics_enabled",
-            "diagnostics_include_content", "shared_memory_enabled", "shared_memory_categories",
-            "backup_enabled", "backup_retention", "backup_interval_hours",
+            "db_path",
+            "auto_extract",
+            "default_trust",
+            "hrr_dim",
+            "mirror_memory_writes",
+            "prefetch_min_coverage",
+            "prefetch_repeat_turns",
+            "auto_recall",
+            "recall_top_k",
+            "recall_max_tokens",
+            "recall_timeout_ms",
+            "recall_debug",
+            "auto_capture",
+            "extraction_mode",
+            "hybrid_capture_timeout_ms",
+            "max_facts_per_turn",
+            "consolidation_enabled",
+            "capture_timeout_ms",
+            "capture_debug",
+            "profile_isolation",
+            "diagnostics_enabled",
+            "diagnostics_include_content",
+            "shared_memory_enabled",
+            "shared_memory_categories",
+            "backup_enabled",
+            "backup_retention",
+            "backup_interval_hours",
             # Phase 3 (demo-reference integration) — fuzzy consolidation evidence gate.
-            "fuzzy_dedup_enabled", "fuzzy_dedup_threshold",
+            "fuzzy_dedup_enabled",
+            "fuzzy_dedup_threshold",
             # Phase 8 (demo-reference integration) — retrieval telemetry.
-            "retrieval_telemetry", "retrieval_telemetry_retention",
+            "retrieval_telemetry",
+            "retrieval_telemetry_retention",
+            # P0 (demo-reference integration) — optional trigram FTS5 retrieval.
+            "use_trigram",
         }
         assert keys == expected
 
@@ -92,52 +127,61 @@ class TestSchemaSnapshot:
         finally:
             store.close()
         assert columns == {
-            "fact_id", "content", "category", "tags", "trust_score",
-            "retrieval_count", "helpful_count", "created_at", "updated_at",
-            "hrr_vector", "status", "superseded_by", "source_type",
-            "extraction_method", "confidence", "namespace",
+            "fact_id",
+            "content",
+            "category",
+            "tags",
+            "trust_score",
+            "retrieval_count",
+            "helpful_count",
+            "created_at",
+            "updated_at",
+            "hrr_vector",
+            "status",
+            "superseded_by",
+            "source_type",
+            "extraction_method",
+            "confidence",
+            "namespace",
         }
 
     def test_expected_tables_exist(self, tmp_path):
         store = MemoryStore(db_path=tmp_path / "db.sqlite", hrr_dim=32)
         try:
-            tables = {
-                row[0] for row in store._conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type IN ('table','view')"
-                ).fetchall()
-            }
+            tables = {row[0] for row in store._conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')").fetchall()}
         finally:
             store.close()
         for expected in (
-            "facts", "entities", "fact_entities", "fact_sources",
-            "forgotten_facts", "memory_banks", "facts_fts",
+            "facts",
+            "entities",
+            "fact_entities",
+            "fact_sources",
+            "forgotten_facts",
+            "memory_banks",
+            "facts_fts",
         ):
             assert expected in tables
 
     def test_expected_indexes_exist(self, tmp_path):
         store = MemoryStore(db_path=tmp_path / "db.sqlite", hrr_dim=32)
         try:
-            indexes = {
-                row[0] for row in store._conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type = 'index'"
-                ).fetchall()
-            }
+            indexes = {row[0] for row in store._conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'").fetchall()}
         finally:
             store.close()
         for expected in (
-            "idx_facts_trust", "idx_facts_category", "idx_entities_name",
-            "idx_fact_sources_fact_id", "idx_facts_namespace", "idx_facts_content_namespace",
+            "idx_facts_trust",
+            "idx_facts_category",
+            "idx_entities_name",
+            "idx_fact_sources_fact_id",
+            "idx_facts_namespace",
+            "idx_facts_content_namespace",
         ):
             assert expected in indexes
 
     def test_expected_fts_triggers_exist(self, tmp_path):
         store = MemoryStore(db_path=tmp_path / "db.sqlite", hrr_dim=32)
         try:
-            triggers = {
-                row[0] for row in store._conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type = 'trigger'"
-                ).fetchall()
-            }
+            triggers = {row[0] for row in store._conn.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'").fetchall()}
         finally:
             store.close()
         assert {"facts_ai", "facts_ad", "facts_au"} <= triggers

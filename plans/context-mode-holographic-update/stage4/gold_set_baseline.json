@@ -1,0 +1,88 @@
+{
+  "description": "Stage 4.1 expanded gold set for Holographic Memory retrieval. Extends Stage 4.0 baseline with partial identifier queries to evaluate trigram FTS5 gap. Fact IDs are deterministic: build_fixture_db() inserts corpus in order, so expected_fact_id values map 1..N by corpus position. Negative queries use expected_fact_id=-1 (no fact should match).",
+  "corpus": [
+    {"content": "Prefers dark mode editor themes.", "category": "user_pref", "namespace": "chat_alpha"},
+    {"content": "The Nightjar project uses PostgreSQL for its database.", "category": "project", "namespace": "chat_alpha"},
+    {"content": "Alice Smith is the lead engineer on Nightjar.", "category": "general", "namespace": "chat_alpha"},
+    {"content": "Prefers tabs over spaces for Python code.", "category": "user_pref", "namespace": "chat_alpha"},
+    {"content": "The deploy process runs through GitHub Actions.", "category": "project", "namespace": "chat_alpha"},
+
+    {"content": "Prefers dark mode editor themes.", "category": "user_pref", "namespace": "chat_beta"},
+    {"content": "The Nightjar project uses MySQL for its database.", "category": "project", "namespace": "chat_beta"},
+    {"content": "Bob Jones is the lead engineer on Nightjar.", "category": "general", "namespace": "chat_beta"},
+    {"content": "Prefers spaces over tabs for Python code.", "category": "user_pref", "namespace": "chat_beta"},
+    {"content": "The deploy process runs through GitLab CI.", "category": "project", "namespace": "chat_beta"},
+
+    {"content": "Traceback (most recent call last):\n  File \"src/core/store/schema.py\", line 142, in migrate\n    self._conn.execute(\"ALTER TABLE facts ADD COLUMN namespace TEXT\")\n  File \"/usr/lib/python3.13/sqlite3/dbapi2.py\", line 89, in execute\n    return self.execute(*args, **kwargs)\nsqlite3.OperationalError: duplicate column name: namespace", "category": "traceback", "namespace": "chat_alpha"},
+
+    {"content": "pytest output: 42 passed, 3 failed in 2.45s\nFAILED tests/plugins/memory/test_holographic_benchmark.py::TestRunBenchmark::test_metrics_match_hand_calculated_corpus - assert report[\"recall@_1\"] == 1.0", "category": "test_output", "namespace": "chat_alpha"},
+
+    {"content": "EVM contract address: 0x742d35Cc6634C0532925a3b844Bc454e4438f44e", "category": "identifier", "namespace": "chat_alpha"},
+    {"content": "Transaction hash: 0x90d2c7e1a3b4f5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0", "category": "identifier", "namespace": "chat_alpha"},
+    {"content": "Solidity function selector: 0xa9059cbb (transfer(address,uint256))", "category": "identifier", "namespace": "chat_alpha"},
+    {"content": "Source file path: src/core/store/schema.ts", "category": "identifier", "namespace": "chat_alpha"},
+    {"content": "Config path: /home/user/.hermes/config.yaml", "category": "identifier", "namespace": "chat_alpha"},
+
+    {"content": "Diagnostic log line 0001: [INFO] Worker pid=1234 started on host ip-10-0-1-5.\nDiagnostic log line 0002: [INFO] Worker pid=1234 processing queue item #42.\nDiagnostic log line 0003: [INFO] Worker pid=1234 processing queue item #43.\nDiagnostic log line 0004: [WARN] Worker pid=1234 retry attempt 1 for item #43.\nDiagnostic log line 0005: [ERROR] Worker pid=1234 failed to process item #43 after 3 retries.\nDiagnostic log line 0006: [INFO] Worker pid=1234 moved to next queue item #44.\nDiagnostic log line 0007: [INFO] Worker pid=1234 processing queue item #44.\nDiagnostic log line 0008: [WARN] Worker pid=1234 retry attempt 1 for item #44.\nDiagnostic log line 0009: [ERROR] Worker pid=1234 failed to process item #44 after 3 retries.\nDiagnostic log line 0010: [INFO] Worker pid=1234 moved to next queue item #45.", "category": "log", "namespace": "chat_alpha"},
+
+    {"content": "{\"items\": [{\"id\": 1, \"status\": \"active\", \"region\": \"us-east-1\"}, {\"id\": 2, \"status\": \"active\", \"region\": \"us-east-1\"}, {\"id\": 3, \"status\": \"active\", \"region\": \"us-east-1\"}, {\"id\": 4, \"status\": \"active\", \"region\": \"us-east-1\"}, {\"id\": 5, \"status\": \"active\", \"region\": \"us-east-1\"}, {\"id\": 6, \"status\": \"active\", \"region\": \"us-east-1\"}, {\"id\": 7, \"status\": \"active\", \"region\": \"us-east-1\"}, {\"id\": 8, \"status\": \"active\", \"region\": \"us-east-1\"}, {\"id\": 9, \"status\": \"active\", \"region\": \"us-east-1\"}, {\"id\": 10, \"status\": \"maintenance\", \"region\": \"eu-west-1\"}]}", "category": "json_outlier", "namespace": "chat_alpha"},
+
+    {"content": "Compressed prompt summary: user asked about Nightjar database migration from PostgreSQL to CockroachDB, decision pending DBA review.", "category": "compressed_prompt", "namespace": "chat_alpha"},
+
+    {"content": "EVM library at 0x1234567890123456789012345678901234567890 manages token swaps.", "category": "identifier", "namespace": "chat_alpha"},
+    {"content": "Content hash: abc123def456ghi789jkl012mno345pqr678stu901vwx234yz", "category": "identifier", "namespace": "chat_alpha"},
+    {"content": "Initializer function: 0xdeadbeef (initialize())", "category": "identifier", "namespace": "chat_alpha"},
+    {"content": "Migration script: src/core/store/migration.py", "category": "identifier", "namespace": "chat_alpha"},
+    {"content": "Variable: my_variable_name holds the config flag.", "category": "identifier", "namespace": "chat_alpha"},
+    {"content": "Style: my-variable-name uses kebab case.", "category": "identifier", "namespace": "chat_alpha"},
+    {"content": "Mixed case: 0x742d35CC vs 0x742d35cc same address.", "category": "identifier", "namespace": "chat_alpha"}
+  ],
+  "cases": [
+    {"query": "dark mode editor theme", "expected_fact_id": 1, "namespace": "chat_alpha", "category": "user_pref"},
+    {"query": "Nightjar database PostgreSQL", "expected_fact_id": 2, "namespace": "chat_alpha", "category": "project"},
+    {"query": "Alice Smith lead engineer Nightjar", "expected_fact_id": 3, "namespace": "chat_alpha", "category": "general"},
+    {"query": "tabs spaces Python code", "expected_fact_id": 4, "namespace": "chat_alpha", "category": "user_pref"},
+    {"query": "deploy process GitHub Actions", "expected_fact_id": 5, "namespace": "chat_alpha", "category": "project"},
+
+    {"query": "dark mode editor theme", "expected_fact_id": 6, "namespace": "chat_beta", "category": "user_pref"},
+    {"query": "Nightjar database MySQL", "expected_fact_id": 7, "namespace": "chat_beta", "category": "project"},
+    {"query": "Bob Jones lead engineer Nightjar", "expected_fact_id": 8, "namespace": "chat_beta", "category": "general"},
+    {"query": "spaces tabs Python code", "expected_fact_id": 9, "namespace": "chat_beta", "category": "user_pref"},
+    {"query": "deploy process GitLab CI", "expected_fact_id": 10, "namespace": "chat_beta", "category": "project"},
+
+    {"query": "duplicate column name namespace traceback", "expected_fact_id": 11, "namespace": "chat_alpha", "category": "traceback"},
+    {"query": "pytest failed 3 failed 42 passed", "expected_fact_id": 12, "namespace": "chat_alpha", "category": "test_output"},
+
+    {"query": "0x742d35Cc6634C0532925a3b844Bc454e4438f44e", "expected_fact_id": 13, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "0x90d2c7e1a3b4f5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0", "expected_fact_id": 14, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "0xa9059cbb transfer selector", "expected_fact_id": 15, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "src/core/store/schema.ts", "expected_fact_id": 16, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "/home/user/.hermes/config.yaml", "expected_fact_id": 17, "namespace": "chat_alpha", "category": "identifier"},
+
+    {"query": "Worker pid=1234 failed to process item #43", "expected_fact_id": 18, "namespace": "chat_alpha", "category": "log"},
+    {"query": "json items status maintenance eu-west-1", "expected_fact_id": 19, "namespace": "chat_alpha", "category": "json_outlier"},
+    {"query": "Compressed prompt Nightjar database migration CockroachDB", "expected_fact_id": 20, "namespace": "chat_alpha", "category": "compressed_prompt"},
+
+    {"query": "Nightjar database", "expected_fact_id": 2, "namespace": "chat_alpha", "category": "project"},
+    {"query": "Alice Smith lead engineer", "expected_fact_id": 3, "namespace": "chat_alpha", "category": "general"},
+
+    {"query": "dark mode editor theme", "expected_fact_id": 6, "namespace": "chat_beta", "category": "user_pref"},
+
+    {"query": "0x742d35", "expected_fact_id": 13, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "0x90d2c7", "expected_fact_id": 14, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "0xa9059cbb", "expected_fact_id": 15, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "a9059cbb", "expected_fact_id": 15, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "schema.ts", "expected_fact_id": 16, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "config.yaml", "expected_fact_id": 17, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "0x123456", "expected_fact_id": 21, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "abc123", "expected_fact_id": 22, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "deadbeef", "expected_fact_id": 23, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "migration.py", "expected_fact_id": 24, "namespace": "chat_alpha", "category": "identifier"},
+
+    {"query": "my_variable", "expected_fact_id": 25, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "my-variable", "expected_fact_id": 26, "namespace": "chat_alpha", "category": "identifier"},
+
+    {"query": "nothingherexyz", "expected_fact_id": -1, "namespace": "chat_alpha", "category": "identifier"},
+    {"query": "zzzzzzzz", "expected_fact_id": -1, "namespace": "chat_alpha", "category": "identifier"}
+  ]
+}
