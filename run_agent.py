@@ -1045,8 +1045,11 @@ class AIAgent:
                         user_char_limit=mem_config.get("user_char_limit", 1375),
                     )
                     self._memory_store.load_from_disk()
-            except Exception:
-                pass  # Memory is optional -- don't break agent init
+            except Exception as e:
+                logger.warning(
+                    "Built-in MemoryStore initialization failed (%s); memory disabled for this session",
+                    type(e).__name__,
+                )
 
         # Memory provider plugin (external — one at a time, alongside built-in)
         # Reads memory.provider from config to select which plugin to activate.
