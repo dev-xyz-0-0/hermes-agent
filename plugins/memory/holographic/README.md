@@ -1761,3 +1761,81 @@ input/output strings from the regression test suite are in
 agent-to-memory integration boundary itself, with explicit rules for which
 source types are eligible for automatic capture, rather than relying
 solely on caller discipline.
+
+---
+
+## Memory Tool Compatibility & Troubleshooting
+
+### Built-in `memory` vs. Holographic `fact_store`
+
+Hermes provides two independent memory subsystems. They do **not** share a
+backend, and enabling one does not disable the other:
+
+| Subsystem | Backend | Files | Tool |
+|-----------|---------|-------|------|
+| Built-in `memory` | File-backed plain text | `MEMORY.md`, `USER.md` under the memory directory | `memory` (`add`, `replace`, `remove`) |
+| Holographic `fact_store` | SQLite + FTS5 + HRR | `memory_store.db` | `fact_store`, `fact_feedback` |
+
+- **`memory.provider: holographic` does not disable built-in memory.** The
+  built-in `MemoryStore` is initialized independently in `AIAgent.__init__`
+  (`run_agent.py`) based on `memory.memory_enabled` /
+  `memory.user_profile_enabled` config flags, not on `memory.provider`.
+- Conversely, setting `memory.provider` to something other than `holographic`
+  does not disable `fact_store` — it only controls which external provider
+  plugin is activated alongside the built-in store.
+
+### Agents with `skip_memory=True`
+
+Agents created with `skip_memory=True` (e.g. cron jobs, delegated subagents,
+background-review agents) intentionally skip construction of the built-in
+`MemoryStore` (`run_agent.py`, `if not skip_memory:`). For these agents:
+
+- `self._memory_store` is `None` by design.
+- The `memory` tool is still advertised in the tool schema (graceful
+  degradation — `check_memory_requirements()` returns `True`).
+- If the model invokes `memory`, it receives `"Memory is not available."`
+  (`memory_tool.py`, `store is None` check).
+- Holographic `fact_store` remains fully available to these agents if a
+  memory provider is active — it is served through `MemoryManager`, not
+  `self._memory_store`.
+
+This background-agent tool-availability mismatch is a **known, non-critical
+limitation**. A deferred improvement is tracked as:
+
+> `fix(agent): hide built-in memory tool from skip_memory=True agents`
+
+### Diagnostic improvement (initialization failures are now logged)
+
+Previously, `MemoryStore()` construction or `load_from_disk()` failures in
+`AIAgent.__init__` were silently swallowed by `except Exception: pass`
+(`run_agent.py:1048–1049`), leaving `self._memory_store = None` with no log
+entry and no way to diagnose why `"Memory is not available."` was returned.
+
+The exception handler now logs a sanitized warning containing only the
+exception **type name** (never the message, which could contain paths):
+
+```python
+except Exception as e:
+    logger.warning(
+        "Built-in MemoryStore initialization failed (%s); "
+        "memory disabled for this session",
+        type(e).__name__,
+    )
+```
+
+Runtime behavior is unchanged — the agent still degrades gracefully
+(`_memory_store` stays `None`, the agent starts normally). The only change is
+that future initialization failures are observable in logs.
+
+### Quick diagnosis
+
+If `memory` returns `"Memory is not available."`:
+
+1. Check whether the agent was created with `skip_memory=True` — if so, this
+   is expected; use `fact_store` instead if Holographic is active.
+2. Check gateway logs for `"Built-in MemoryStore initialization failed"` — if
+   present, the built-in store failed to initialize during agent startup.
+3. If no log entry appears and `skip_memory` is not set, verify that
+   `memory.memory_enabled` or `memory.user_profile_enabled` is `true` in
+   `config.yaml` — initialization is only attempted when at least one is
+   enabled.
