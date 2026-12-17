@@ -26,6 +26,7 @@ def _isolate_hermes_home(tmp_path, monkeypatch):
     # Reset plugin singleton so tests don't leak plugins from ~/.hermes/plugins/
     try:
         import hermes_cli.plugins as _plugins_mod
+
         monkeypatch.setattr(_plugins_mod, "_plugin_manager", None)
     except Exception:
         pass
@@ -42,8 +43,10 @@ def _isolate_hermes_home(tmp_path, monkeypatch):
     # isolated fake_home on every test, in every worker, automatically --
     # individual test files should not need to remember this themselves.
     for _mod_name in (
-        "tools.skill_manager_tool", "tools.skills_tool",
-        "tools.skills_sync", "tools.skills_hub",
+        "tools.skill_manager_tool",
+        "tools.skills_tool",
+        "tools.skills_sync",
+        "tools.skills_hub",
     ):
         try:
             monkeypatch.setattr(f"{_mod_name}.SKILLS_DIR", fake_home / "skills")
@@ -55,6 +58,14 @@ def _isolate_hermes_home(tmp_path, monkeypatch):
     monkeypatch.delenv("HERMES_SESSION_CHAT_ID", raising=False)
     monkeypatch.delenv("HERMES_SESSION_CHAT_NAME", raising=False)
     monkeypatch.delenv("HERMES_GATEWAY_SESSION", raising=False)
+    # Clear the xAI OAuth module-level runtime cache (introduced by F5) to
+    # prevent cross-test contamination when tests run in the same process.
+    try:
+        from hermes_cli import auth_xai as _ax
+
+        _ax._xai_runtime_cache = None
+    except Exception:
+        pass
 
 
 @pytest.fixture()
@@ -86,8 +97,10 @@ def mock_config():
 # Prevents hanging tests (subprocess spawns, blocking I/O) from stalling the
 # entire test suite.
 
+
 def _timeout_handler(signum, frame):
     raise TimeoutError("Test exceeded 30 second timeout")
+
 
 @pytest.fixture(autouse=True)
 def _ensure_current_event_loop(request):

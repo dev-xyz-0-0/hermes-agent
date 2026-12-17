@@ -27,6 +27,14 @@ XAI_OAUTH_DEVICE_CODE_URL = f"{XAI_OAUTH_ISSUER}/oauth2/device/code"
 XAI_ACCESS_TOKEN_REFRESH_SKEW_SECONDS = 3600
 DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
 
+# --- Per-process TTL cache for resolve_xai_oauth_runtime_credentials ---
+# Caches the resolved runtime credentials for a short window to reduce auth
+# store read contention under concurrent gateway sessions.  The TTL is
+# deliberately short (30s) so token expiry is still caught within the
+# XAI_ACCESS_TOKEN_REFRESH_SKEW_SECONDS window (3600s).
+_xai_runtime_cache: Optional[tuple[float, Dict[str, Any]]] = None
+XAI_RUNTIME_CACHE_TTL_SECONDS = 30.0
+
 
 def _utc_now_z() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -38,6 +46,7 @@ def _clean(value: Any) -> str:
 
 def _xai_err(message: str, code: str, *, relogin: bool = False):
     from hermes_cli.auth import AuthError
+
     return AuthError(
         message,
         provider="xai-oauth",
@@ -172,13 +181,7 @@ def _save_xai_oauth_tokens(
         store = _load_auth_store()
         previous = _load_provider_state(store, "xai-oauth") or {}
         previous.update(state)
-        _save_provider_state(store, "xai-oauth", previous)
-        if not set_active:
-            # _save_provider_state in this older auth.py always promotes the provider.
-            # Restore the prior active provider for refreshes/status-side operations.
-            old_active = store.get("active_provider")
-            # old_active was overwritten, so recover it from the pre-save store snapshot is
-            # impossible here; callers that need non-activation use direct store mutation below.
+        _save_provider_state(store, "xai-oauth", previous, set_active=set_active)
         _save_auth_store(store)
 
 
@@ -193,11 +196,13 @@ def _save_xai_oauth_tokens_preserve_active(
     with _auth_store_lock():
         store = _load_auth_store()
         state = _load_provider_state(store, "xai-oauth") or {}
-        state.update({
-            "tokens": dict(tokens),
-            "last_refresh": last_refresh or _utc_now_z(),
-            "auth_mode": "oauth_device_code",
-        })
+        state.update(
+            {
+                "tokens": dict(tokens),
+                "last_refresh": last_refresh or _utc_now_z(),
+                "auth_mode": "oauth_device_code",
+            }
+        )
         if discovery:
             state["discovery"] = dict(discovery)
         providers = store.setdefault("providers", {})
@@ -328,8 +333,36 @@ def refresh_xai_oauth_pure(
         )
 
     if response.status_code != 200:
-        relogin = response.status_code in {400, 401}
-        code = "xai_oauth_tier_denied" if response.status_code == 403 else "xai_refresh_failed"
+        # OAuth error-aware terminal classification.  Only confirmed invalid or
+        # revoked refresh tokens (per OAuth 2.0 error codes) are terminal —
+        # transient 400/401 responses do not invalidate credentials.
+        _TERMINAL_OAUTH_ERRORS = frozenset(
+            {
+                "invalid_grant",
+                "refresh_token_reused",
+                "invalid_token",
+                "unauthorized_client",
+            }
+        )
+        relogin = False
+        code = "xai_refresh_failed"
+        if response.status_code == 403:
+            code = "xai_oauth_tier_denied"
+        elif response.status_code in {400, 401}:
+            try:
+                _body = response.json()
+                _oauth_error = str(_body.get("error", "")).lower()
+                if _oauth_error in _TERMINAL_OAUTH_ERRORS:
+                    relogin = True  # terminal — retrying will never succeed
+                    code = "xai_refresh_failed"
+                else:
+                    relogin = False  # transient — credentials still usable
+                    code = "xai_refresh_transient"
+            except Exception:
+                # Cannot parse error body — treat 400/401 as transient to avoid
+                # prematurely invalidating valid credentials.
+                relogin = False
+                code = "xai_refresh_transient"
         raise _xai_err(
             f"xAI token refresh failed (HTTP {response.status_code}).",
             code,
@@ -356,37 +389,53 @@ def resolve_xai_oauth_runtime_credentials(
     force_refresh: bool = False,
     refresh_if_expiring: bool = True,
     refresh_skew_seconds: int = XAI_ACCESS_TOKEN_REFRESH_SKEW_SECONDS,
+    use_cache: bool = True,
 ) -> Dict[str, Any]:
     from hermes_cli.auth import AUTH_LOCK_TIMEOUT_SECONDS, _auth_store_lock
+
+    global _xai_runtime_cache
+
+    # Check cache first (bypassed when force_refresh is requested)
+    if use_cache and not force_refresh:
+        _now = time.time()
+        if _xai_runtime_cache is not None:
+            _cached_at, _cached_result = _xai_runtime_cache
+            if _now - _cached_at < XAI_RUNTIME_CACHE_TTL_SECONDS:
+                return dict(_cached_result)
 
     data = _read_xai_oauth_tokens()
     tokens = dict(data["tokens"])
     access = _clean(tokens.get("access_token"))
-    should_refresh = force_refresh or (
-        refresh_if_expiring and _xai_access_token_is_expiring(access, refresh_skew_seconds)
-    )
+    should_refresh = force_refresh or (refresh_if_expiring and _xai_access_token_is_expiring(access, refresh_skew_seconds))
 
     if should_refresh:
         timeout_seconds = float(os.getenv("HERMES_XAI_REFRESH_TIMEOUT_SECONDS", "20"))
+        # Release the auth store lock before the network call so other
+        # processes/threads can read persisted credentials while we refresh.
+        endpoint = _clean(data.get("discovery", {}).get("token_endpoint"))
+        refreshed = refresh_xai_oauth_pure(
+            access,
+            _clean(tokens.get("refresh_token")),
+            token_endpoint=endpoint,
+            timeout_seconds=timeout_seconds,
+        )
+        # Re-acquire the lock and re-check: another process may have rotated
+        # tokens between our initial read and this write (double-checked
+        # locking).  Only persist if the store still holds the same expiring
+        # tokens we used for the refresh.
         with _auth_store_lock(timeout_seconds=max(float(AUTH_LOCK_TIMEOUT_SECONDS), timeout_seconds + 5.0)):
             data = _read_xai_oauth_tokens(_lock=False)
             tokens = dict(data["tokens"])
             access = _clean(tokens.get("access_token"))
-            should_refresh = force_refresh or (
-                refresh_if_expiring and _xai_access_token_is_expiring(access, refresh_skew_seconds)
-            )
+            should_refresh = force_refresh or (refresh_if_expiring and _xai_access_token_is_expiring(access, refresh_skew_seconds))
             if should_refresh:
-                endpoint = _clean(data.get("discovery", {}).get("token_endpoint"))
-                refreshed = refresh_xai_oauth_pure(
-                    access,
-                    _clean(tokens.get("refresh_token")),
-                    token_endpoint=endpoint,
-                    timeout_seconds=timeout_seconds,
+                tokens.update(
+                    {
+                        key: value
+                        for key, value in refreshed.items()
+                        if key in {"access_token", "refresh_token", "id_token", "expires_in", "token_type"}
+                    }
                 )
-                tokens.update({
-                    key: value for key, value in refreshed.items()
-                    if key in {"access_token", "refresh_token", "id_token", "expires_in", "token_type"}
-                })
                 _save_xai_oauth_tokens_preserve_active(
                     tokens,
                     discovery=data.get("discovery"),
@@ -395,7 +444,7 @@ def resolve_xai_oauth_runtime_credentials(
                 data["last_refresh"] = refreshed["last_refresh"]
 
     override = os.getenv("HERMES_XAI_BASE_URL", "") or os.getenv("XAI_BASE_URL", "")
-    return {
+    result = {
         "provider": "xai-oauth",
         "base_url": _xai_validate_inference_base_url(override),
         "api_key": _clean(tokens.get("access_token")),
@@ -403,6 +452,12 @@ def resolve_xai_oauth_runtime_credentials(
         "last_refresh": data.get("last_refresh"),
         "auth_mode": "oauth_device_code",
     }
+
+    # Cache the result (unless force_refresh or cache explicitly disabled)
+    if use_cache and not force_refresh:
+        _xai_runtime_cache = (time.time(), dict(result))
+
+    return result
 
 
 def _xai_oauth_device_code_login(*, timeout_seconds: float = 20.0, open_browser: bool = True) -> Dict[str, Any]:
@@ -467,6 +522,7 @@ def _login_xai_oauth(args, pconfig=None, *, force_new_login: bool = False) -> No
     )
 
     from hermes_cli.auth import _update_config_for_provider
+
     config_path = _update_config_for_provider("xai-oauth", DEFAULT_XAI_OAUTH_BASE_URL)
     print("xAI Grok OAuth login successful.")
     print(f"  Config updated: {config_path} (model.provider=xai-oauth)")
