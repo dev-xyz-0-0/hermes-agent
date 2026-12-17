@@ -183,6 +183,8 @@ def _save_xai_oauth_tokens(
         previous.update(state)
         _save_provider_state(store, "xai-oauth", previous, set_active=set_active)
         _save_auth_store(store)
+        global _xai_runtime_cache
+        _xai_runtime_cache = None
 
 
 def _save_xai_oauth_tokens_preserve_active(
@@ -208,6 +210,8 @@ def _save_xai_oauth_tokens_preserve_active(
         providers = store.setdefault("providers", {})
         providers["xai-oauth"] = state
         _save_auth_store(store)
+        global _xai_runtime_cache
+        _xai_runtime_cache = None
 
 
 def _xai_jwt_exp(access_token: Any) -> Optional[float]:

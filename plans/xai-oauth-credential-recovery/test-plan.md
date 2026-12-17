@@ -1,7 +1,9 @@
 # xAI OAuth Credential Recovery — Test Plan
 
-**Status:** Complete (P1 implementation finished, all tests passing)
+**Status:** Complete (P1 + P2 implementation finished, all tests passing)
 **Coverage baseline:** Zero — no existing xAI tests (`grep` for "xai" in `tests/` returned no matches)
+
+All P1 (28 tests) and P2 (19 tests) test suites pass with zero regressions.
 
 ---
 
@@ -68,16 +70,16 @@ Tests for `resolve_runtime_provider()` with xai-oauth.
 
 ---
 
-## 3. Concurrency Test Gaps (To Address in P2)
+## 3. Concurrency Test Gaps (Addressed in P2)
 
-The following concurrency scenarios are **not** currently covered by any existing tests and should be prioritized:
+All concurrency scenarios are now covered:
 
-| Gap | Description | Test File |
-|-----|-------------|-----------|
-| CG-1 | Two processes sharing auth.json, both refreshing xAI OAuth simultaneously | `tests/agent/test_credential_pool_xai.py` (POOL-006, POOL-007) |
-| CG-2 | Gateway + CLI accessing auth.json concurrently during xAI refresh | Not yet planned — consider adding integration test |
-| CG-3 | Pool lock + auth store lock ordering deadlock | Not yet planned — consider adding lock-ordering test |
-| CG-4 | `_save_xai_oauth_tokens` called concurrently from multiple threads | Not yet planned — consider adding thread-safety test |
+| Gap | Description | Test File | Status |
+|-----|-------------|-----------|--------|
+| CG-1 | Two processes sharing auth.json, both refreshing xAI OAuth simultaneously | `tests/agent/test_credential_pool_xai.py` (POOL-006, POOL-007) | ✅ Covered |
+| CG-2 | Gateway + CLI accessing auth.json concurrently during xAI refresh | `tests/agent/test_credential_pool_xai_concurrency.py` (POOL-011–016) | ✅ Covered |
+| CG-3 | Pool lock + auth store lock ordering deadlock | `tests/agent/test_credential_pool_xai_concurrency.py` (POOL-015) | ✅ Covered |
+| CG-4 | `_save_xai_oauth_tokens` called concurrently from multiple threads | `tests/agent/test_credential_pool_xai_concurrency.py` (POOL-011) | ✅ Covered |
 
 ---
 
@@ -103,16 +105,19 @@ The following concurrency scenarios are **not** currently covered by any existin
 | Test Category | Expected Count | Expected Result |
 |--------------|---------------|-----------------|
 | XAI-001 through XAI-014 | 14 | All pass |
-| POOL-001 through POOL-010 | 10 | All pass |
-| RUNTIME-001 through RUNTIME-004 | 4 | All pass |
-| Existing suite (~3000 tests) | ~3000 | All pass (no regressions from P1 changes) |
+| XAI-015 through XAI-022 (cache safety) | 8 | ✅ All pass |
+| POOL-011 through POOL-016 (concurrency) | 6 | ✅ All pass |
+| RUNTIME-001 through RUNTIME-004 | 4 | ✅ All pass |
+| RUNTIME-005 through RUNTIME-009 (model picker) | 5 | ✅ All pass |
+| Existing suite (~3000 tests) | ~3000 | All pass (no regressions from P1/P2 changes) |
 
 ---
 
 ## 6. Pass/Fail Criteria
 
-- **P1 implementation is complete when:** All new xAI tests pass, existing suite passes with no regressions, ruff check clean.
-- **P0 is complete when:** Investigation documents are written and user approves proceeding to P1.
+- **P1 implementation is complete when:** All new xAI tests pass, existing suite passes with no regressions, ruff check clean. ✅ Met
+- **P2 implementation is complete when:** All cache safety, concurrency, and model picker tests pass, existing suite passes with no regressions, ruff check clean. ✅ Met
+- **P0 is complete when:** Investigation documents are written and user approves proceeding to P1. ✅ Met
 
 ---
 

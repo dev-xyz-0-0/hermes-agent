@@ -98,8 +98,29 @@
 
 ---
 
-## Open Questions for P2/P3
+## Decisions Made During P2
+
+### D-014: F6 — Cache invalidation fix in `_save_xai_oauth_tokens()` and `_save_xai_oauth_tokens_preserve_active()`
+**Decision:** Added `global _xai_runtime_cache; _xai_runtime_cache = None` after `_save_auth_store(store)` in both save functions.
+**Rationale:** Test XAI-017 exposed that writing new tokens via `_save_xai_oauth_tokens()` did not invalidate the per-process `_xai_runtime_cache`. Subsequent `resolve_xai_oauth_runtime_credentials(use_cache=True)` calls returned stale cached credentials even after new tokens were persisted. This caused credential rotation to be invisible to the runtime resolver within the 30s TTL window.
+**Files:** `hermes_cli/auth_xai.py` lines 186-187 and 213-214.
+**Verified:** XAI-017 test updated to assert `new_access` after save (previously asserted stale `old_access`).
+**Date:** P2 implementation
+
+### D-015: Test updates for cache invalidation fix
+**Decision:** Updated XAI-017 (`test_save_tokens_invalidates_cache`) and XAI-018 (`test_cache_invalidated_on_different_auth_store_write`) assertions to reflect fixed behavior (cache invalidated on save).
+**Rationale:** These tests previously asserted the buggy stale-cache behavior. After the production fix, they correctly assert that newly persisted tokens are returned.
+**Date:** P2 implementation
+
+### D-016: Ruff cleanup on new test files
+**Decision:** Removed unused import `AuthError` from `test_credential_pool_xai_concurrency.py` and unused variable `creds2` from `test_xai_oauth_cache_safety.py`.
+**Rationale:** Keep ruff clean on all new/modified files.
+**Date:** P2 implementation
+
+---
+
+## Open Questions for P3
 
 1. **F5 TTL value:** 30 seconds chosen. Monitor production to see if adjustment is needed.
-2. **Cache invalidation:** Cross-process cache invalidation not implemented (per-process only). Mitigated by short TTL and pool recovery path.
+2. **Cross-process cache invalidation:** Not implemented (per-process only). Mitigated by short TTL and pool recovery path. Could be enhanced with file-watching or process-signaled invalidation if production metrics show stale cache is a problem.
 3. **P3 branch/commit:** User has not requested a git branch or commit. Per project rules, do not create one unless explicitly asked.
