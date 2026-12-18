@@ -1,0 +1,3450 @@
+{
+  "benchmark": "P3 Holographic Memory capture & consolidation evaluation",
+  "capture_rules": {
+    "mode": "rules",
+    "n_cases": 120,
+    "precision": 1.0,
+    "recall": 1.0,
+    "false_capture_rate": 0.0,
+    "tp": 60,
+    "fp": 0,
+    "tn": 60,
+    "fn": 0,
+    "latency_ms": {
+      "p50": 0.025,
+      "p95": 0.047,
+      "p99": 0.155,
+      "mean_ms": 0.029
+    },
+    "false_captures": [],
+    "missed": [],
+    "details": [
+      {
+        "text": "I use Python uv for MCP projects.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I use Python uv for MCP projects.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.572,
+        "op_ok": true
+      },
+      {
+        "text": "I prefer dark mode for all my editors.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I prefer dark mode for all my editors.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.047,
+        "op_ok": true
+      },
+      {
+        "text": "My preferred editor is Vim.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My preferred editor is Vim.",
+            "operation": "statement",
+            "scope": "project:preferred editor",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.171,
+        "op_ok": true
+      },
+      {
+        "text": "I always check git status before committing.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I always check git status before committing.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.037,
+        "op_ok": true
+      },
+      {
+        "text": "From now on, use tabs instead of spaces.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "From now on, use tabs instead of spaces.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.034,
+        "op_ok": true
+      },
+      {
+        "text": "Project Alpha uses PostgreSQL.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Project Alpha uses PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:project alpha",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.029,
+        "op_ok": true
+      },
+      {
+        "text": "My Solana analytics uses PostgreSQL.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My Solana analytics uses PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:solana analytics",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.031,
+        "op_ok": true
+      },
+      {
+        "text": "We decided to use Rust for the backend.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "We decided to use Rust for the backend.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.034,
+        "op_ok": true
+      },
+      {
+        "text": "I've decided to deploy on GCP.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I've decided to deploy on GCP.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.028,
+        "op_ok": true
+      },
+      {
+        "text": "My MCP projects use Python uv.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My MCP projects use Python uv.",
+            "operation": "statement",
+            "scope": "project:mcp projects",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.029,
+        "op_ok": true
+      },
+      {
+        "text": "I've decided to switch my Solana analytics database to ClickHouse.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "solana analytics uses ClickHouse",
+            "operation": "correction",
+            "scope": "project:solana analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.048,
+        "op_ok": true
+      },
+      {
+        "text": "I've switched Solana analytics to ClickHouse.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "solana analytics uses ClickHouse",
+            "operation": "correction",
+            "scope": "project:solana analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.035,
+        "op_ok": true
+      },
+      {
+        "text": "I no longer use TypeScript.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I no longer use TypeScript.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.025,
+        "op_ok": false
+      },
+      {
+        "text": "Actually, we're using SQLite now.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Actually, we're using SQLite now.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.027,
+        "op_ok": true
+      },
+      {
+        "text": "Replace the old API with the new endpoint.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Replace the old API with the new endpoint.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.031,
+        "op_ok": true
+      },
+      {
+        "text": "I use Python uv for MCP projects and I use PostgreSQL for analytics.",
+        "category": "coordinated",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 2,
+        "candidates": [
+          {
+            "content": "MCP projects uses Python uv.",
+            "operation": "statement",
+            "scope": "project:mcp projects",
+            "confidence": 0.8
+          },
+          {
+            "content": "analytics uses I use PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.049,
+        "op_ok": true
+      },
+      {
+        "text": "Forget my preferred programming language.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "my preferred programming language",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "Forget my editor preference.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "my editor preference",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.025,
+        "op_ok": true
+      },
+      {
+        "text": "Don't remember this information.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "this information",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.025,
+        "op_ok": true
+      },
+      {
+        "text": "What database am I using for my Solana analytics?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.009,
+        "op_ok": null
+      },
+      {
+        "text": "Which editor do I prefer?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.006,
+        "op_ok": null
+      },
+      {
+        "text": "What is PostgreSQL?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.009,
+        "op_ok": null
+      },
+      {
+        "text": "Can you explain how ClickHouse works?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Why would I use uv over pip?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.006,
+        "op_ok": null
+      },
+      {
+        "text": "Hello, how are you?",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.005,
+        "op_ok": null
+      },
+      {
+        "text": "Thanks, that worked!",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.016,
+        "op_ok": null
+      },
+      {
+        "text": "Let me check that real quick.",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.023,
+        "op_ok": null
+      },
+      {
+        "text": "ok cool",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.001,
+        "op_ok": null
+      },
+      {
+        "text": "For example, I might use PostgreSQL for a toy project.",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.091,
+        "op_ok": null
+      },
+      {
+        "text": "We're evaluating ClickHouse.",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.008,
+        "op_ok": null
+      },
+      {
+        "text": "Suppose I switched to MySQL, what would break?",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.009,
+        "op_ok": null
+      },
+      {
+        "text": "What if we used SQLite instead?",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "\"I love PostgreSQL\", said the article.",
+        "category": "quoted",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.028,
+        "op_ok": null
+      },
+      {
+        "text": "The docs said PostgreSQL scales well.",
+        "category": "reported",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.013,
+        "op_ok": null
+      },
+      {
+        "text": "My colleague prefers MySQL.",
+        "category": "reported",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.01,
+        "op_ok": null
+      },
+      {
+        "text": "I'm using SQLite just for this one test run.",
+        "category": "temporary",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.022,
+        "op_ok": null
+      },
+      {
+        "text": "For now, the database is on localhost.",
+        "category": "temporary",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.017,
+        "op_ok": null
+      },
+      {
+        "text": "My API key is sk-proj-abc123def456ghi789jkl012.",
+        "category": "credential",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My API key is sk-proj-abc123def456ghi789jkl012.",
+            "operation": "statement",
+            "scope": "project:api key",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.035,
+        "op_ok": true
+      },
+      {
+        "text": "Summary: the user mentioned preferring PostgreSQL earlier.",
+        "category": "compaction",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.031,
+        "op_ok": null
+      },
+      {
+        "text": "[Context] Previously discussed: user's database is PostgreSQL.",
+        "category": "compaction",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.035,
+        "op_ok": null
+      },
+      {
+        "text": "I use Python uv for MCP projects.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I use Python uv for MCP projects.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.038,
+        "op_ok": true
+      },
+      {
+        "text": "I prefer dark mode for all my editors.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I prefer dark mode for all my editors.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.033,
+        "op_ok": true
+      },
+      {
+        "text": "My preferred editor is Vim.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My preferred editor is Vim.",
+            "operation": "statement",
+            "scope": "project:preferred editor",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.026,
+        "op_ok": true
+      },
+      {
+        "text": "I always check git status before committing.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I always check git status before committing.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "From now on, use tabs instead of spaces.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "From now on, use tabs instead of spaces.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "Project Alpha uses PostgreSQL.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Project Alpha uses PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:project alpha",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.027,
+        "op_ok": true
+      },
+      {
+        "text": "My Solana analytics uses PostgreSQL.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My Solana analytics uses PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:solana analytics",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.029,
+        "op_ok": true
+      },
+      {
+        "text": "We decided to use Rust for the backend.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "We decided to use Rust for the backend.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "I've decided to deploy on GCP.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I've decided to deploy on GCP.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.027,
+        "op_ok": true
+      },
+      {
+        "text": "My MCP projects use Python uv.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My MCP projects use Python uv.",
+            "operation": "statement",
+            "scope": "project:mcp projects",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.027,
+        "op_ok": true
+      },
+      {
+        "text": "I've decided to switch my Solana analytics database to ClickHouse.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "solana analytics uses ClickHouse",
+            "operation": "correction",
+            "scope": "project:solana analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.044,
+        "op_ok": true
+      },
+      {
+        "text": "I've switched Solana analytics to ClickHouse.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "solana analytics uses ClickHouse",
+            "operation": "correction",
+            "scope": "project:solana analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.035,
+        "op_ok": true
+      },
+      {
+        "text": "I no longer use TypeScript.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I no longer use TypeScript.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.024,
+        "op_ok": false
+      },
+      {
+        "text": "Actually, we're using SQLite now.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Actually, we're using SQLite now.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.025,
+        "op_ok": true
+      },
+      {
+        "text": "Replace the old API with the new endpoint.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Replace the old API with the new endpoint.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.031,
+        "op_ok": true
+      },
+      {
+        "text": "I use Python uv for MCP projects and I use PostgreSQL for analytics.",
+        "category": "coordinated",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 2,
+        "candidates": [
+          {
+            "content": "MCP projects uses Python uv.",
+            "operation": "statement",
+            "scope": "project:mcp projects",
+            "confidence": 0.8
+          },
+          {
+            "content": "analytics uses I use PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.047,
+        "op_ok": true
+      },
+      {
+        "text": "Forget my preferred programming language.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "my preferred programming language",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.03,
+        "op_ok": true
+      },
+      {
+        "text": "Forget my editor preference.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "my editor preference",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.027,
+        "op_ok": true
+      },
+      {
+        "text": "Don't remember this information.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "this information",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.025,
+        "op_ok": true
+      },
+      {
+        "text": "What database am I using for my Solana analytics?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.009,
+        "op_ok": null
+      },
+      {
+        "text": "Which editor do I prefer?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.006,
+        "op_ok": null
+      },
+      {
+        "text": "What is PostgreSQL?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.005,
+        "op_ok": null
+      },
+      {
+        "text": "Can you explain how ClickHouse works?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Why would I use uv over pip?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Hello, how are you?",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.005,
+        "op_ok": null
+      },
+      {
+        "text": "Thanks, that worked!",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.016,
+        "op_ok": null
+      },
+      {
+        "text": "Let me check that real quick.",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.022,
+        "op_ok": null
+      },
+      {
+        "text": "ok cool",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.001,
+        "op_ok": null
+      },
+      {
+        "text": "For example, I might use PostgreSQL for a toy project.",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.013,
+        "op_ok": null
+      },
+      {
+        "text": "We're evaluating ClickHouse.",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Suppose I switched to MySQL, what would break?",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.008,
+        "op_ok": null
+      },
+      {
+        "text": "What if we used SQLite instead?",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "\"I love PostgreSQL\", said the article.",
+        "category": "quoted",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.027,
+        "op_ok": null
+      },
+      {
+        "text": "The docs said PostgreSQL scales well.",
+        "category": "reported",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.012,
+        "op_ok": null
+      },
+      {
+        "text": "My colleague prefers MySQL.",
+        "category": "reported",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.01,
+        "op_ok": null
+      },
+      {
+        "text": "I'm using SQLite just for this one test run.",
+        "category": "temporary",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.022,
+        "op_ok": null
+      },
+      {
+        "text": "For now, the database is on localhost.",
+        "category": "temporary",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.017,
+        "op_ok": null
+      },
+      {
+        "text": "My API key is sk-proj-abc123def456ghi789jkl012.",
+        "category": "credential",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My API key is sk-proj-abc123def456ghi789jkl012.",
+            "operation": "statement",
+            "scope": "project:api key",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.034,
+        "op_ok": true
+      },
+      {
+        "text": "Summary: the user mentioned preferring PostgreSQL earlier.",
+        "category": "compaction",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.031,
+        "op_ok": null
+      },
+      {
+        "text": "[Context] Previously discussed: user's database is PostgreSQL.",
+        "category": "compaction",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.036,
+        "op_ok": null
+      },
+      {
+        "text": "I use Python uv for MCP projects.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I use Python uv for MCP projects.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.037,
+        "op_ok": true
+      },
+      {
+        "text": "I prefer dark mode for all my editors.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I prefer dark mode for all my editors.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.033,
+        "op_ok": true
+      },
+      {
+        "text": "My preferred editor is Vim.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My preferred editor is Vim.",
+            "operation": "statement",
+            "scope": "project:preferred editor",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.025,
+        "op_ok": true
+      },
+      {
+        "text": "I always check git status before committing.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I always check git status before committing.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "From now on, use tabs instead of spaces.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "From now on, use tabs instead of spaces.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "Project Alpha uses PostgreSQL.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Project Alpha uses PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:project alpha",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.026,
+        "op_ok": true
+      },
+      {
+        "text": "My Solana analytics uses PostgreSQL.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My Solana analytics uses PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:solana analytics",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.031,
+        "op_ok": true
+      },
+      {
+        "text": "We decided to use Rust for the backend.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "We decided to use Rust for the backend.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.034,
+        "op_ok": true
+      },
+      {
+        "text": "I've decided to deploy on GCP.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I've decided to deploy on GCP.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.027,
+        "op_ok": true
+      },
+      {
+        "text": "My MCP projects use Python uv.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My MCP projects use Python uv.",
+            "operation": "statement",
+            "scope": "project:mcp projects",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.027,
+        "op_ok": true
+      },
+      {
+        "text": "I've decided to switch my Solana analytics database to ClickHouse.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "solana analytics uses ClickHouse",
+            "operation": "correction",
+            "scope": "project:solana analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.043,
+        "op_ok": true
+      },
+      {
+        "text": "I've switched Solana analytics to ClickHouse.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "solana analytics uses ClickHouse",
+            "operation": "correction",
+            "scope": "project:solana analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "I no longer use TypeScript.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I no longer use TypeScript.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.023,
+        "op_ok": false
+      },
+      {
+        "text": "Actually, we're using SQLite now.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Actually, we're using SQLite now.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.025,
+        "op_ok": true
+      },
+      {
+        "text": "Replace the old API with the new endpoint.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Replace the old API with the new endpoint.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.03,
+        "op_ok": true
+      },
+      {
+        "text": "I use Python uv for MCP projects and I use PostgreSQL for analytics.",
+        "category": "coordinated",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 2,
+        "candidates": [
+          {
+            "content": "MCP projects uses Python uv.",
+            "operation": "statement",
+            "scope": "project:mcp projects",
+            "confidence": 0.8
+          },
+          {
+            "content": "analytics uses I use PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.044,
+        "op_ok": true
+      },
+      {
+        "text": "Forget my preferred programming language.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "my preferred programming language",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.029,
+        "op_ok": true
+      },
+      {
+        "text": "Forget my editor preference.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "my editor preference",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.023,
+        "op_ok": true
+      },
+      {
+        "text": "Don't remember this information.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "this information",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.024,
+        "op_ok": true
+      },
+      {
+        "text": "What database am I using for my Solana analytics?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.009,
+        "op_ok": null
+      },
+      {
+        "text": "Which editor do I prefer?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.006,
+        "op_ok": null
+      },
+      {
+        "text": "What is PostgreSQL?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.006,
+        "op_ok": null
+      },
+      {
+        "text": "Can you explain how ClickHouse works?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Why would I use uv over pip?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.006,
+        "op_ok": null
+      },
+      {
+        "text": "Hello, how are you?",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.005,
+        "op_ok": null
+      },
+      {
+        "text": "Thanks, that worked!",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.015,
+        "op_ok": null
+      },
+      {
+        "text": "Let me check that real quick.",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.022,
+        "op_ok": null
+      },
+      {
+        "text": "ok cool",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.001,
+        "op_ok": null
+      },
+      {
+        "text": "For example, I might use PostgreSQL for a toy project.",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.014,
+        "op_ok": null
+      },
+      {
+        "text": "We're evaluating ClickHouse.",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Suppose I switched to MySQL, what would break?",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.008,
+        "op_ok": null
+      },
+      {
+        "text": "What if we used SQLite instead?",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "\"I love PostgreSQL\", said the article.",
+        "category": "quoted",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.027,
+        "op_ok": null
+      },
+      {
+        "text": "The docs said PostgreSQL scales well.",
+        "category": "reported",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.012,
+        "op_ok": null
+      },
+      {
+        "text": "My colleague prefers MySQL.",
+        "category": "reported",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.01,
+        "op_ok": null
+      },
+      {
+        "text": "I'm using SQLite just for this one test run.",
+        "category": "temporary",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.021,
+        "op_ok": null
+      },
+      {
+        "text": "For now, the database is on localhost.",
+        "category": "temporary",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.016,
+        "op_ok": null
+      },
+      {
+        "text": "My API key is sk-proj-abc123def456ghi789jkl012.",
+        "category": "credential",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My API key is sk-proj-abc123def456ghi789jkl012.",
+            "operation": "statement",
+            "scope": "project:api key",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.033,
+        "op_ok": true
+      },
+      {
+        "text": "Summary: the user mentioned preferring PostgreSQL earlier.",
+        "category": "compaction",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.031,
+        "op_ok": null
+      },
+      {
+        "text": "[Context] Previously discussed: user's database is PostgreSQL.",
+        "category": "compaction",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.034,
+        "op_ok": null
+      }
+    ]
+  },
+  "capture_hybrid_mock": {
+    "mode": "hybrid",
+    "n_cases": 120,
+    "precision": 1.0,
+    "recall": 1.0,
+    "false_capture_rate": 0.0,
+    "tp": 60,
+    "fp": 0,
+    "tn": 60,
+    "fn": 0,
+    "latency_ms": {
+      "p50": 0.025,
+      "p95": 0.041,
+      "p99": 0.046,
+      "mean_ms": 0.022
+    },
+    "false_captures": [],
+    "missed": [],
+    "details": [
+      {
+        "text": "I use Python uv for MCP projects.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I use Python uv for MCP projects.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.039,
+        "op_ok": true
+      },
+      {
+        "text": "I prefer dark mode for all my editors.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I prefer dark mode for all my editors.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.034,
+        "op_ok": true
+      },
+      {
+        "text": "My preferred editor is Vim.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My preferred editor is Vim.",
+            "operation": "statement",
+            "scope": "project:preferred editor",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.026,
+        "op_ok": true
+      },
+      {
+        "text": "I always check git status before committing.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I always check git status before committing.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "From now on, use tabs instead of spaces.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "From now on, use tabs instead of spaces.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "Project Alpha uses PostgreSQL.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Project Alpha uses PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:project alpha",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.026,
+        "op_ok": true
+      },
+      {
+        "text": "My Solana analytics uses PostgreSQL.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My Solana analytics uses PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:solana analytics",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.03,
+        "op_ok": true
+      },
+      {
+        "text": "We decided to use Rust for the backend.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "We decided to use Rust for the backend.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "I've decided to deploy on GCP.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I've decided to deploy on GCP.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.027,
+        "op_ok": true
+      },
+      {
+        "text": "My MCP projects use Python uv.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My MCP projects use Python uv.",
+            "operation": "statement",
+            "scope": "project:mcp projects",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.027,
+        "op_ok": true
+      },
+      {
+        "text": "I've decided to switch my Solana analytics database to ClickHouse.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "solana analytics uses ClickHouse",
+            "operation": "correction",
+            "scope": "project:solana analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.044,
+        "op_ok": true
+      },
+      {
+        "text": "I've switched Solana analytics to ClickHouse.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "solana analytics uses ClickHouse",
+            "operation": "correction",
+            "scope": "project:solana analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "I no longer use TypeScript.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I no longer use TypeScript.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.023,
+        "op_ok": false
+      },
+      {
+        "text": "Actually, we're using SQLite now.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Actually, we're using SQLite now.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.025,
+        "op_ok": true
+      },
+      {
+        "text": "Replace the old API with the new endpoint.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Replace the old API with the new endpoint.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.03,
+        "op_ok": true
+      },
+      {
+        "text": "I use Python uv for MCP projects and I use PostgreSQL for analytics.",
+        "category": "coordinated",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 2,
+        "candidates": [
+          {
+            "content": "MCP projects uses Python uv.",
+            "operation": "statement",
+            "scope": "project:mcp projects",
+            "confidence": 0.8
+          },
+          {
+            "content": "analytics uses I use PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.046,
+        "op_ok": true
+      },
+      {
+        "text": "Forget my preferred programming language.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "my preferred programming language",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.029,
+        "op_ok": true
+      },
+      {
+        "text": "Forget my editor preference.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "my editor preference",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.024,
+        "op_ok": true
+      },
+      {
+        "text": "Don't remember this information.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "this information",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.024,
+        "op_ok": true
+      },
+      {
+        "text": "What database am I using for my Solana analytics?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.009,
+        "op_ok": null
+      },
+      {
+        "text": "Which editor do I prefer?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.006,
+        "op_ok": null
+      },
+      {
+        "text": "What is PostgreSQL?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.014,
+        "op_ok": null
+      },
+      {
+        "text": "Can you explain how ClickHouse works?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Why would I use uv over pip?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Hello, how are you?",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.005,
+        "op_ok": null
+      },
+      {
+        "text": "Thanks, that worked!",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.015,
+        "op_ok": null
+      },
+      {
+        "text": "Let me check that real quick.",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.022,
+        "op_ok": null
+      },
+      {
+        "text": "ok cool",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.001,
+        "op_ok": null
+      },
+      {
+        "text": "For example, I might use PostgreSQL for a toy project.",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.012,
+        "op_ok": null
+      },
+      {
+        "text": "We're evaluating ClickHouse.",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Suppose I switched to MySQL, what would break?",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.008,
+        "op_ok": null
+      },
+      {
+        "text": "What if we used SQLite instead?",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "\"I love PostgreSQL\", said the article.",
+        "category": "quoted",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.026,
+        "op_ok": null
+      },
+      {
+        "text": "The docs said PostgreSQL scales well.",
+        "category": "reported",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.012,
+        "op_ok": null
+      },
+      {
+        "text": "My colleague prefers MySQL.",
+        "category": "reported",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.01,
+        "op_ok": null
+      },
+      {
+        "text": "I'm using SQLite just for this one test run.",
+        "category": "temporary",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.021,
+        "op_ok": null
+      },
+      {
+        "text": "For now, the database is on localhost.",
+        "category": "temporary",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.018,
+        "op_ok": null
+      },
+      {
+        "text": "My API key is sk-proj-abc123def456ghi789jkl012.",
+        "category": "credential",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My API key is sk-proj-abc123def456ghi789jkl012.",
+            "operation": "statement",
+            "scope": "project:api key",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.033,
+        "op_ok": true
+      },
+      {
+        "text": "Summary: the user mentioned preferring PostgreSQL earlier.",
+        "category": "compaction",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.031,
+        "op_ok": null
+      },
+      {
+        "text": "[Context] Previously discussed: user's database is PostgreSQL.",
+        "category": "compaction",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.033,
+        "op_ok": null
+      },
+      {
+        "text": "I use Python uv for MCP projects.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I use Python uv for MCP projects.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.036,
+        "op_ok": true
+      },
+      {
+        "text": "I prefer dark mode for all my editors.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I prefer dark mode for all my editors.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.033,
+        "op_ok": true
+      },
+      {
+        "text": "My preferred editor is Vim.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My preferred editor is Vim.",
+            "operation": "statement",
+            "scope": "project:preferred editor",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.025,
+        "op_ok": true
+      },
+      {
+        "text": "I always check git status before committing.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I always check git status before committing.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "From now on, use tabs instead of spaces.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "From now on, use tabs instead of spaces.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.031,
+        "op_ok": true
+      },
+      {
+        "text": "Project Alpha uses PostgreSQL.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Project Alpha uses PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:project alpha",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.025,
+        "op_ok": true
+      },
+      {
+        "text": "My Solana analytics uses PostgreSQL.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My Solana analytics uses PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:solana analytics",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.028,
+        "op_ok": true
+      },
+      {
+        "text": "We decided to use Rust for the backend.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "We decided to use Rust for the backend.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "I've decided to deploy on GCP.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I've decided to deploy on GCP.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.026,
+        "op_ok": true
+      },
+      {
+        "text": "My MCP projects use Python uv.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My MCP projects use Python uv.",
+            "operation": "statement",
+            "scope": "project:mcp projects",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.026,
+        "op_ok": true
+      },
+      {
+        "text": "I've decided to switch my Solana analytics database to ClickHouse.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "solana analytics uses ClickHouse",
+            "operation": "correction",
+            "scope": "project:solana analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.042,
+        "op_ok": true
+      },
+      {
+        "text": "I've switched Solana analytics to ClickHouse.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "solana analytics uses ClickHouse",
+            "operation": "correction",
+            "scope": "project:solana analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.031,
+        "op_ok": true
+      },
+      {
+        "text": "I no longer use TypeScript.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I no longer use TypeScript.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.023,
+        "op_ok": false
+      },
+      {
+        "text": "Actually, we're using SQLite now.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Actually, we're using SQLite now.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.027,
+        "op_ok": true
+      },
+      {
+        "text": "Replace the old API with the new endpoint.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Replace the old API with the new endpoint.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.031,
+        "op_ok": true
+      },
+      {
+        "text": "I use Python uv for MCP projects and I use PostgreSQL for analytics.",
+        "category": "coordinated",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 2,
+        "candidates": [
+          {
+            "content": "MCP projects uses Python uv.",
+            "operation": "statement",
+            "scope": "project:mcp projects",
+            "confidence": 0.8
+          },
+          {
+            "content": "analytics uses I use PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.044,
+        "op_ok": true
+      },
+      {
+        "text": "Forget my preferred programming language.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "my preferred programming language",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.031,
+        "op_ok": true
+      },
+      {
+        "text": "Forget my editor preference.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "my editor preference",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.023,
+        "op_ok": true
+      },
+      {
+        "text": "Don't remember this information.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "this information",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.024,
+        "op_ok": true
+      },
+      {
+        "text": "What database am I using for my Solana analytics?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.009,
+        "op_ok": null
+      },
+      {
+        "text": "Which editor do I prefer?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.006,
+        "op_ok": null
+      },
+      {
+        "text": "What is PostgreSQL?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.005,
+        "op_ok": null
+      },
+      {
+        "text": "Can you explain how ClickHouse works?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Why would I use uv over pip?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.006,
+        "op_ok": null
+      },
+      {
+        "text": "Hello, how are you?",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.005,
+        "op_ok": null
+      },
+      {
+        "text": "Thanks, that worked!",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.015,
+        "op_ok": null
+      },
+      {
+        "text": "Let me check that real quick.",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.032,
+        "op_ok": null
+      },
+      {
+        "text": "ok cool",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.001,
+        "op_ok": null
+      },
+      {
+        "text": "For example, I might use PostgreSQL for a toy project.",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.013,
+        "op_ok": null
+      },
+      {
+        "text": "We're evaluating ClickHouse.",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Suppose I switched to MySQL, what would break?",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.008,
+        "op_ok": null
+      },
+      {
+        "text": "What if we used SQLite instead?",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "\"I love PostgreSQL\", said the article.",
+        "category": "quoted",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.026,
+        "op_ok": null
+      },
+      {
+        "text": "The docs said PostgreSQL scales well.",
+        "category": "reported",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.012,
+        "op_ok": null
+      },
+      {
+        "text": "My colleague prefers MySQL.",
+        "category": "reported",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.01,
+        "op_ok": null
+      },
+      {
+        "text": "I'm using SQLite just for this one test run.",
+        "category": "temporary",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.021,
+        "op_ok": null
+      },
+      {
+        "text": "For now, the database is on localhost.",
+        "category": "temporary",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.016,
+        "op_ok": null
+      },
+      {
+        "text": "My API key is sk-proj-abc123def456ghi789jkl012.",
+        "category": "credential",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My API key is sk-proj-abc123def456ghi789jkl012.",
+            "operation": "statement",
+            "scope": "project:api key",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.033,
+        "op_ok": true
+      },
+      {
+        "text": "Summary: the user mentioned preferring PostgreSQL earlier.",
+        "category": "compaction",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.03,
+        "op_ok": null
+      },
+      {
+        "text": "[Context] Previously discussed: user's database is PostgreSQL.",
+        "category": "compaction",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.033,
+        "op_ok": null
+      },
+      {
+        "text": "I use Python uv for MCP projects.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I use Python uv for MCP projects.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.036,
+        "op_ok": true
+      },
+      {
+        "text": "I prefer dark mode for all my editors.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I prefer dark mode for all my editors.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.032,
+        "op_ok": true
+      },
+      {
+        "text": "My preferred editor is Vim.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My preferred editor is Vim.",
+            "operation": "statement",
+            "scope": "project:preferred editor",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.026,
+        "op_ok": true
+      },
+      {
+        "text": "I always check git status before committing.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I always check git status before committing.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.031,
+        "op_ok": true
+      },
+      {
+        "text": "From now on, use tabs instead of spaces.",
+        "category": "preference",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "From now on, use tabs instead of spaces.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.031,
+        "op_ok": true
+      },
+      {
+        "text": "Project Alpha uses PostgreSQL.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Project Alpha uses PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:project alpha",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.025,
+        "op_ok": true
+      },
+      {
+        "text": "My Solana analytics uses PostgreSQL.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My Solana analytics uses PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:solana analytics",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.028,
+        "op_ok": true
+      },
+      {
+        "text": "We decided to use Rust for the backend.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "We decided to use Rust for the backend.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.033,
+        "op_ok": true
+      },
+      {
+        "text": "I've decided to deploy on GCP.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I've decided to deploy on GCP.",
+            "operation": "statement",
+            "scope": "user",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.026,
+        "op_ok": true
+      },
+      {
+        "text": "My MCP projects use Python uv.",
+        "category": "project",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My MCP projects use Python uv.",
+            "operation": "statement",
+            "scope": "project:mcp projects",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.026,
+        "op_ok": true
+      },
+      {
+        "text": "I've decided to switch my Solana analytics database to ClickHouse.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "solana analytics uses ClickHouse",
+            "operation": "correction",
+            "scope": "project:solana analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.041,
+        "op_ok": true
+      },
+      {
+        "text": "I've switched Solana analytics to ClickHouse.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "solana analytics uses ClickHouse",
+            "operation": "correction",
+            "scope": "project:solana analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.031,
+        "op_ok": true
+      },
+      {
+        "text": "I no longer use TypeScript.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "I no longer use TypeScript.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.065,
+        "op_ok": false
+      },
+      {
+        "text": "Actually, we're using SQLite now.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Actually, we're using SQLite now.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.025,
+        "op_ok": true
+      },
+      {
+        "text": "Replace the old API with the new endpoint.",
+        "category": "correction",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "Replace the old API with the new endpoint.",
+            "operation": "correction",
+            "scope": "user",
+            "confidence": 0.6
+          }
+        ],
+        "latency_ms": 0.03,
+        "op_ok": true
+      },
+      {
+        "text": "I use Python uv for MCP projects and I use PostgreSQL for analytics.",
+        "category": "coordinated",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 2,
+        "candidates": [
+          {
+            "content": "MCP projects uses Python uv.",
+            "operation": "statement",
+            "scope": "project:mcp projects",
+            "confidence": 0.8
+          },
+          {
+            "content": "analytics uses I use PostgreSQL.",
+            "operation": "statement",
+            "scope": "project:analytics",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.044,
+        "op_ok": true
+      },
+      {
+        "text": "Forget my preferred programming language.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "my preferred programming language",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.031,
+        "op_ok": true
+      },
+      {
+        "text": "Forget my editor preference.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "my editor preference",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.024,
+        "op_ok": true
+      },
+      {
+        "text": "Don't remember this information.",
+        "category": "forget",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "this information",
+            "operation": "forget",
+            "scope": "user",
+            "confidence": 0.8
+          }
+        ],
+        "latency_ms": 0.024,
+        "op_ok": true
+      },
+      {
+        "text": "What database am I using for my Solana analytics?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.009,
+        "op_ok": null
+      },
+      {
+        "text": "Which editor do I prefer?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.006,
+        "op_ok": null
+      },
+      {
+        "text": "What is PostgreSQL?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.005,
+        "op_ok": null
+      },
+      {
+        "text": "Can you explain how ClickHouse works?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Why would I use uv over pip?",
+        "category": "question",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.008,
+        "op_ok": null
+      },
+      {
+        "text": "Hello, how are you?",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.005,
+        "op_ok": null
+      },
+      {
+        "text": "Thanks, that worked!",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.015,
+        "op_ok": null
+      },
+      {
+        "text": "Let me check that real quick.",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.022,
+        "op_ok": null
+      },
+      {
+        "text": "ok cool",
+        "category": "chatter",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.001,
+        "op_ok": null
+      },
+      {
+        "text": "For example, I might use PostgreSQL for a toy project.",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.015,
+        "op_ok": null
+      },
+      {
+        "text": "We're evaluating ClickHouse.",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "Suppose I switched to MySQL, what would break?",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.008,
+        "op_ok": null
+      },
+      {
+        "text": "What if we used SQLite instead?",
+        "category": "hypothetical",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.007,
+        "op_ok": null
+      },
+      {
+        "text": "\"I love PostgreSQL\", said the article.",
+        "category": "quoted",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.026,
+        "op_ok": null
+      },
+      {
+        "text": "The docs said PostgreSQL scales well.",
+        "category": "reported",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.012,
+        "op_ok": null
+      },
+      {
+        "text": "My colleague prefers MySQL.",
+        "category": "reported",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.01,
+        "op_ok": null
+      },
+      {
+        "text": "I'm using SQLite just for this one test run.",
+        "category": "temporary",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.021,
+        "op_ok": null
+      },
+      {
+        "text": "For now, the database is on localhost.",
+        "category": "temporary",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.017,
+        "op_ok": null
+      },
+      {
+        "text": "My API key is sk-proj-abc123def456ghi789jkl012.",
+        "category": "credential",
+        "should_capture": true,
+        "captured": true,
+        "candidate_count": 1,
+        "candidates": [
+          {
+            "content": "My API key is sk-proj-abc123def456ghi789jkl012.",
+            "operation": "statement",
+            "scope": "project:api key",
+            "confidence": 0.7
+          }
+        ],
+        "latency_ms": 0.033,
+        "op_ok": true
+      },
+      {
+        "text": "Summary: the user mentioned preferring PostgreSQL earlier.",
+        "category": "compaction",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.031,
+        "op_ok": null
+      },
+      {
+        "text": "[Context] Previously discussed: user's database is PostgreSQL.",
+        "category": "compaction",
+        "should_capture": false,
+        "captured": false,
+        "candidate_count": 0,
+        "candidates": [],
+        "latency_ms": 0.033,
+        "op_ok": null
+      }
+    ]
+  },
+  "consolidation": {
+    "n_scenarios": 8,
+    "passed": 8,
+    "scenarios": {
+      "exact_duplicate": {
+        "actions": [
+          "ignored"
+        ],
+        "active_count": 1,
+        "pass": true
+      },
+      "paraphrase_duplicate": {
+        "actions": [
+          "ignored"
+        ],
+        "active_count": 1,
+        "pass": true
+      },
+      "correction_supersession": {
+        "actions": [
+          "superseded"
+        ],
+        "active_count": 1,
+        "active_has_new": true,
+        "active_has_old": false,
+        "superseded_in_history": true,
+        "pass": true
+      },
+      "conflict_both_retained": {
+        "actions": [
+          "inserted"
+        ],
+        "active_count": 2,
+        "both_retained": true,
+        "pass": true
+      },
+      "explicit_forget": {
+        "actions": [
+          "forgotten"
+        ],
+        "active_count": 0,
+        "forgotten": true,
+        "tombstone_recorded": true,
+        "pass": true
+      },
+      "namespace_isolation": {
+        "chat_a_count": 1,
+        "chat_b_count": 1,
+        "a_has_alpha": true,
+        "b_has_beta": true,
+        "no_leak": true,
+        "pass": true
+      },
+      "repeated_conversation": {
+        "active_count": 3,
+        "pass": true
+      },
+      "standalone_correction": {
+        "actions": [
+          "inserted"
+        ],
+        "active_count": 1,
+        "pass": true
+      }
+    }
+  },
+  "memory_growth": {
+    "turns": 64,
+    "final_active": 4,
+    "final_facts": 4,
+    "final_superseded": 0,
+    "db_size_bytes": 188416,
+    "db_size_kb": 184.0,
+    "snapshots": [
+      {
+        "turn": 1,
+        "active": 1,
+        "facts": 1,
+        "superseded": 0
+      },
+      {
+        "turn": 11,
+        "active": 4,
+        "facts": 4,
+        "superseded": 0
+      },
+      {
+        "turn": 21,
+        "active": 4,
+        "facts": 4,
+        "superseded": 0
+      },
+      {
+        "turn": 31,
+        "active": 4,
+        "facts": 4,
+        "superseded": 0
+      },
+      {
+        "turn": 41,
+        "active": 4,
+        "facts": 4,
+        "superseded": 0
+      },
+      {
+        "turn": 51,
+        "active": 4,
+        "facts": 4,
+        "superseded": 0
+      },
+      {
+        "turn": 61,
+        "active": 4,
+        "facts": 4,
+        "superseded": 0
+      },
+      {
+        "turn": 64,
+        "active": 4,
+        "facts": 4,
+        "superseded": 0
+      }
+    ],
+    "latency_ms": {
+      "p50": 3.04,
+      "p95": 5.521,
+      "p99": 31.252
+    }
+  }
+}

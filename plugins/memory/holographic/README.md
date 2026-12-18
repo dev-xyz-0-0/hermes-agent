@@ -395,7 +395,28 @@ no LLM calls, no new vector database):
 1. **Extract**: deterministic patterns recognize explicit first-person
    statements, decisions, corrections ("switched X to Y", "no longer use
    X", "I don't use X anymore"), and forget requests ("forget...", "don't
-   remember..."). Questions, hypotheticals ("we're evaluating...", "for
+   remember...").
+
+   **Durable present-tense statements** are captured, including forms with
+   an adverb between subject and verb:
+   - "I currently use PostgreSQL for analytics."
+   - "I now use uv for Python projects."
+   - "I still use Vim for editing."
+   - "I'm currently using Docker for deployment."
+   - "I am now using TypeScript for frontend."
+   These express an ongoing preference and are stored as durable facts.
+
+   **Explicitly temporary / short-lived statements** are rejected and never
+   stored:
+   - "I'm using SQLite just for this one test run."
+   - "I'm temporarily using PostgreSQL."
+   - "I'm using SQLite for now."
+   - "I'll use MySQL for a week."
+   - "This is a one-off task using SQLite."
+   These are bounded to an event or duration and do not express an ongoing
+   preference. They return rejection reason `temporary_state`.
+
+   Questions, hypotheticals ("we're evaluating...", "for
    example..."), and quoted/reported speech are rejected outright — nothing
    is captured from them. With `extraction_mode: hybrid`, a non-question
    user message that produces no rule candidate is sent to the configured

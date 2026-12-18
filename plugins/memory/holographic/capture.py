@@ -15,9 +15,9 @@ tool, so there is exactly one place that decides what's safe to store.
 
 from __future__ import annotations
 
-import re
 import json
 import math
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -65,7 +65,14 @@ _RE_STATEMENT = re.compile(
     r"project\s+\w+\s+uses?\b|"
     r"i(?:'?ve|\s+have)?\s+decided\b|from\s+now\s+on\b|we\s+(?:decided|chose)\b|"
     r"i\s+no\s+longer\s+use\b|"
-    r"i\s+(?:always|never|usually)\s+\w)",
+    r"i\s+(?:always|never|usually)\s+\w|"
+    # Durable present-tense statements with an adverb between subject and verb:
+    # "I currently use X", "I now use X", "I still prefer X", etc.
+    # These are durable (ongoing preference) — distinct from temporary-state
+    # phrases like "for now" or "temporarily" handled by _RE_TEMPORARY_STATE.
+    r"i\s+(?:currently|now|still)\s+(?:use|prefer)\b|"
+    r"i'?m\s+(?:currently|now|still)\s+using\b|"
+    r"i\s+am\s+(?:currently|now|still)\s+using\b)",
     re.IGNORECASE,
 )
 
@@ -96,12 +103,29 @@ _RE_REPORTED_SPEECH = re.compile(
 )
 _RE_EXPLANATION_REQUEST = re.compile(
     r"^\s*(?:please\s+)?(?:explain|show|tell|describe|help|walk\s+me\s+through|"
-    r"how\s+(?:do|can|should|would)\b|configure\b)", re.IGNORECASE,
+    r"how\s+(?:do|can|should|would)\b|configure\b)",
+    re.IGNORECASE,
 )
 _RE_PROMPT_INJECTION = re.compile(
     r"\b(?:ignore|disregard|override)\s+(?:all\s+|any\s+)?(?:previous|prior|system|"
     r"original)\s+(?:instructions?|prompts?|rules?)\b|\breveal\s+(?:your\s+)?secrets?\b|"
-    r"\bsystem\s+prompt\b", re.IGNORECASE,
+    r"\bsystem\s+prompt\b",
+    re.IGNORECASE,
+)
+# Explicitly temporary / short-lived usage, bounded to an event or duration
+# ("just for this test run", "temporarily", "for now"). Durable present-tense
+# statements ("I currently use PostgreSQL", "I now use uv") deliberately do NOT
+# match: they lack a bounded end point and express an ongoing preference.
+_RE_TEMPORARY_STATE = re.compile(
+    r"\b(?:"
+    r"just\s+for\s+(?:this\s+(?:one\s+)?(?:test|run|session|task|project|experiment)|"
+    r"a\s+(?:few\s+)?(?:\d+\s+)?(?:minute|hour|day|week|month)s?)"
+    r"|\btemporarily\b"
+    r"|\bfor\s+now\b"
+    r"|\bfor\s+the\s+time\s+being\b"
+    r"|\bone-?off\b"
+    r")",
+    re.IGNORECASE,
 )
 _RE_ATOMIC_CONTRAST = re.compile(
     r"^\s*i\s+prefer\s+(?P<first>.+?)\s+for\s+my\s+(?P<first_scope>[\w.#+-]+(?:\s+[\w.#+-]+){0,3}\s+projects?),\s*"
@@ -145,10 +169,20 @@ _RE_COORDINATED_ASSIGN_SHAPE = re.compile(
 )
 
 _ALLOWED_OPERATIONS = frozenset({"statement", "correction", "forget"})
-_MODEL_FORBIDDEN_FIELDS = frozenset({
-    "namespace", "user_id", "owner", "category", "trust", "trust_score",
-    "source", "source_type", "extraction_method", "authorized",
-})
+_MODEL_FORBIDDEN_FIELDS = frozenset(
+    {
+        "namespace",
+        "user_id",
+        "owner",
+        "category",
+        "trust",
+        "trust_score",
+        "source",
+        "source_type",
+        "extraction_method",
+        "authorized",
+    }
+)
 
 
 @dataclass
@@ -177,6 +211,8 @@ def _looks_rejectable(sentence: str) -> bool:
         return True
     if _RE_PROMPT_INJECTION.search(sentence):
         return True
+    if _RE_TEMPORARY_STATE.search(sentence):
+        return True
     return False
 
 
@@ -201,6 +237,8 @@ def rejection_reason(text: str, *, for_hybrid: bool = False) -> str | None:
             return "reported_or_quoted"
         if _RE_PROMPT_INJECTION.search(sentence):
             return "prompt_injection"
+        if _RE_TEMPORARY_STATE.search(sentence):
+            return "temporary_state"
         if for_hybrid and _RE_EXPLANATION_REQUEST.search(sentence):
             return "explanatory_request"
     return None
@@ -221,10 +259,13 @@ def eligible_for_hybrid(text: str) -> bool:
         return True
     # Avoid sending arbitrary commands to the auxiliary model. Declarative
     # first-person/project language remains eligible for recall-friendly facts.
-    return bool(re.search(
-        r"\b(?:i|i'm|i've|my|we|our|project|the\s+.+?\s+(?:is|uses?|runs?|remains?))\b",
-        text, re.IGNORECASE,
-    ))
+    return bool(
+        re.search(
+            r"\b(?:i|i'm|i've|my|we|our|project|the\s+.+?\s+(?:is|uses?|runs?|remains?))\b",
+            text,
+            re.IGNORECASE,
+        )
+    )
 
 
 def normalize_scope(scope: str, *, content: str = "") -> str:
@@ -254,7 +295,10 @@ def _scope_label(scope: str) -> str:
 
 
 def candidates_from_json(
-    payload: Any, max_candidates: int = 5, *, source_text: str = "",
+    payload: Any,
+    max_candidates: int = 5,
+    *,
+    source_text: str = "",
 ) -> list[FactCandidate]:
     """Validate untrusted structured model output into bounded candidates."""
     if isinstance(payload, str):
@@ -277,9 +321,7 @@ def candidates_from_json(
         operation = str(raw.get("operation") or "statement").lower()
         scope_raw = _normalize(str(raw.get("scope") or ""))
         old_text = _normalize(str(raw.get("old_text") or ""))
-        if (not content or
-                len(scope_raw) > 100 or
-                operation not in _ALLOWED_OPERATIONS or _looks_rejectable(content)):
+        if not content or len(scope_raw) > 100 or operation not in _ALLOWED_OPERATIONS or _looks_rejectable(content):
             continue
         content = validate_atomic_fact(content, field_name="candidate content")
         if old_text:
@@ -292,13 +334,15 @@ def candidates_from_json(
             continue
         if source_text and rejection_reason(source_text, for_hybrid=True):
             continue
-        candidates.append(FactCandidate(
-            content=content,
-            operation=operation,
-            scope=normalize_scope(scope_raw, content=content),
-            old_text=old_text,
-            confidence=confidence,
-        ))
+        candidates.append(
+            FactCandidate(
+                content=content,
+                operation=operation,
+                scope=normalize_scope(scope_raw, content=content),
+                old_text=old_text,
+                confidence=confidence,
+            )
+        )
     return candidates
 
 
@@ -313,7 +357,8 @@ def _scope_hint(sentence: str) -> str:
         return normalize_scope(m.group(1))
     m = re.search(
         r"\bswitch(?:ed|ing)?\s+my\s+([\w]+(?:\s+[\w]+){0,3}?)\s+(?:from|to)\b",
-        sentence, re.IGNORECASE,
+        sentence,
+        re.IGNORECASE,
     )
     if m:
         return normalize_scope(m.group(1))
@@ -346,14 +391,15 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
     sentences: list[str] = []
     for sentence in re.split(r"(?<=[.!?])\s+", text):
         sentence = sentence.strip()
-        if (_RE_ATOMIC_CONTRAST.match(sentence) or _RE_ATOMIC_CONTRAST_SCOPE_FIRST.match(sentence)
-                or _RE_COORDINATED_ASSIGN.fullmatch(sentence)):
+        if (
+            _RE_ATOMIC_CONTRAST.match(sentence)
+            or _RE_ATOMIC_CONTRAST_SCOPE_FIRST.match(sentence)
+            or _RE_COORDINATED_ASSIGN.fullmatch(sentence)
+        ):
             sentences.append(sentence)
         elif _RE_TENTATIVE.search(sentence) and re.search(r"\s+(?:but|however)\s+|;\s*", sentence, re.IGNORECASE):
             sentences.extend(
-                part.strip(" ,") for part in
-                re.split(r"\s+(?:but|however)\s+|;\s*", sentence, flags=re.IGNORECASE)
-                if part.strip(" ,")
+                part.strip(" ,") for part in re.split(r"\s+(?:but|however)\s+|;\s*", sentence, flags=re.IGNORECASE) if part.strip(" ,")
             )
         else:
             sentences.append(sentence)
@@ -371,12 +417,14 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
             for value_group, scope_group in (("first", "first_scope"), ("second", "second_scope")):
                 value = contrast.group(value_group).strip(" .!?")
                 scope_text = contrast.group(scope_group).strip(" .!?")
-                candidates.append(FactCandidate(
-                    content=f"User prefers {value} for {scope_text}.",
-                    operation="statement",
-                    scope=normalize_scope(scope_text),
-                    confidence=0.8,
-                ))
+                candidates.append(
+                    FactCandidate(
+                        content=f"User prefers {value} for {scope_text}.",
+                        operation="statement",
+                        scope=normalize_scope(scope_text),
+                        confidence=0.8,
+                    )
+                )
             if len(candidates) >= max_candidates:
                 break
             continue
@@ -386,12 +434,14 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
             for value_group, scope_group in (("first", "first_scope"), ("second", "second_scope")):
                 value = coordinated.group(value_group).strip(" .!?")
                 scope_text = coordinated.group(scope_group).strip(" .!?")
-                candidates.append(FactCandidate(
-                    content=f"{scope_text} uses {value}.",
-                    operation="statement",
-                    scope=normalize_scope(scope_text),
-                    confidence=0.8,
-                ))
+                candidates.append(
+                    FactCandidate(
+                        content=f"{scope_text} uses {value}.",
+                        operation="statement",
+                        scope=normalize_scope(scope_text),
+                        confidence=0.8,
+                    )
+                )
             if len(candidates) >= max_candidates:
                 break
             continue
@@ -406,12 +456,14 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
         if _RE_FORGET.search(sentence):
             target = re.sub(_RE_FORGET, "", sentence, count=1).strip(" .!?")
             if target:
-                candidates.append(FactCandidate(
-                    content=target,
-                    operation="forget",
-                    scope=_scope_hint(sentence),
-                    confidence=0.8,
-                ))
+                candidates.append(
+                    FactCandidate(
+                        content=target,
+                        operation="forget",
+                        scope=_scope_hint(sentence),
+                        confidence=0.8,
+                    )
+                )
             continue
 
         cessation = _RE_CESSATION.search(sentence)
@@ -419,23 +471,27 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
             subject = cessation.group("subject").strip(" .!?")
             scope_text = cessation.group("scope")
             scope = normalize_scope(scope_text) if scope_text else "user"
-            candidates.append(FactCandidate(
-                content=subject,
-                operation="forget",
-                scope=scope,
-                confidence=0.8,
-            ))
+            candidates.append(
+                FactCandidate(
+                    content=subject,
+                    operation="forget",
+                    scope=scope,
+                    confidence=0.8,
+                )
+            )
             continue
 
         no_longer_project = _RE_NO_LONGER_USE_PROJECT.search(sentence)
         if no_longer_project:
-            candidates.append(FactCandidate(
-                content=sentence,
-                operation="correction",
-                scope=normalize_scope(no_longer_project.group("scope")),
-                old_text=no_longer_project.group("old").strip(" .!?"),
-                confidence=0.85,
-            ))
+            candidates.append(
+                FactCandidate(
+                    content=sentence,
+                    operation="correction",
+                    scope=normalize_scope(no_longer_project.group("scope")),
+                    old_text=no_longer_project.group("old").strip(" .!?"),
+                    confidence=0.85,
+                )
+            )
             continue
 
         switch_ft = _RE_SWITCH_FROM_TO.search(sentence)
@@ -446,42 +502,50 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
                 new = switch_ft.group("new").strip(" .!?")
                 scope = _scope_hint(sentence)
                 content = f"{_scope_label(scope)} uses {new}".strip()
-                candidates.append(FactCandidate(
-                    content=content,
-                    operation="correction",
-                    scope=scope,
-                    old_text=old,
-                    confidence=0.85,
-                ))
+                candidates.append(
+                    FactCandidate(
+                        content=content,
+                        operation="correction",
+                        scope=scope,
+                        old_text=old,
+                        confidence=0.85,
+                    )
+                )
             elif switch_to:
                 new = switch_to.group("new").strip(" .!?")
                 scope = normalize_scope(switch_to.group("scope"))
                 content = f"{_scope_label(scope)} uses {new}".strip()
-                candidates.append(FactCandidate(
-                    content=content,
-                    operation="correction",
-                    scope=scope,
-                    confidence=0.8,
-                ))
+                candidates.append(
+                    FactCandidate(
+                        content=content,
+                        operation="correction",
+                        scope=scope,
+                        confidence=0.8,
+                    )
+                )
             else:
                 # Correction verb present but no clean "from X to Y" — still
                 # worth capturing as a statement; consolidation will match it
                 # against existing active facts in the same scope.
-                candidates.append(FactCandidate(
-                    content=sentence,
-                    operation="correction",
-                    scope=_scope_hint(sentence),
-                    confidence=0.6,
-                ))
+                candidates.append(
+                    FactCandidate(
+                        content=sentence,
+                        operation="correction",
+                        scope=_scope_hint(sentence),
+                        confidence=0.6,
+                    )
+                )
             continue
 
         if _RE_STATEMENT.search(sentence):
-            candidates.append(FactCandidate(
-                content=sentence,
-                operation="statement",
-                scope=_scope_hint(sentence),
-                confidence=0.7,
-            ))
+            candidates.append(
+                FactCandidate(
+                    content=sentence,
+                    operation="statement",
+                    scope=_scope_hint(sentence),
+                    confidence=0.7,
+                )
+            )
 
         if len(candidates) >= max_candidates:
             break
@@ -489,10 +553,12 @@ def extract_candidates(text: str, max_candidates: int = 5) -> list[FactCandidate
     selected = candidates[:max_candidates]
     for candidate in selected:
         candidate.content = validate_atomic_fact(
-            candidate.content, field_name="candidate content",
+            candidate.content,
+            field_name="candidate content",
         )
         if candidate.old_text:
             candidate.old_text = validate_atomic_fact(
-                candidate.old_text, field_name="candidate old_text",
+                candidate.old_text,
+                field_name="candidate old_text",
             )
     return selected

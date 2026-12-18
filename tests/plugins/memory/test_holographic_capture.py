@@ -19,10 +19,9 @@ import time
 from concurrent.futures import wait
 from types import SimpleNamespace
 
-from plugins.memory.holographic import HolographicMemoryProvider
-from plugins.memory.holographic import capture, consolidation
-from plugins.memory.holographic.store import MemoryStore
+from plugins.memory.holographic import HolographicMemoryProvider, capture, consolidation
 from plugins.memory.holographic.retrieval import FactRetriever
+from plugins.memory.holographic.store import MemoryStore
 
 
 def _provider(tmp_path, **config):
@@ -43,6 +42,7 @@ def _provider(tmp_path, **config):
 # ---------------------------------------------------------------------------
 # A. Capture — deterministic extraction (capture.py)
 # ---------------------------------------------------------------------------
+
 
 class TestExtraction:
     def test_statement_extracted(self):
@@ -68,9 +68,7 @@ class TestExtraction:
         assert capture.extract_candidates("ok thanks") == []
 
     def test_multiple_durable_facts_in_one_message(self):
-        cands = capture.extract_candidates(
-            "I use Python uv for MCP projects. My preferred editor is Vim."
-        )
+        cands = capture.extract_candidates("I use Python uv for MCP projects. My preferred editor is Vim.")
         assert len(cands) == 2
 
     def test_forget_request_is_classified_as_forget_not_statement(self):
@@ -84,9 +82,7 @@ class TestExtraction:
         assert cands[0].operation == "forget"
 
     def test_correction_phrasing_detected(self):
-        cands = capture.extract_candidates(
-            "I've decided to switch my Solana analytics database to ClickHouse."
-        )
+        cands = capture.extract_candidates("I've decided to switch my Solana analytics database to ClickHouse.")
         assert len(cands) == 1
         assert cands[0].operation == "correction"
 
@@ -100,15 +96,111 @@ class TestExtraction:
         assert capture.eligible_for_hybrid("The dependency manager of choice remains uv.")
 
     def test_model_json_is_strictly_validated(self):
-        cands = capture.candidates_from_json(
-            '{"candidates":[{"content":"User prefers uv", "operation":"statement", "confidence":2}]}'
-        )
+        cands = capture.candidates_from_json('{"candidates":[{"content":"User prefers uv", "operation":"statement", "confidence":2}]}')
         assert cands == []
+
+    # ------------------------------------------------------------------
+    # D1 — temporary-state rejection
+    # ------------------------------------------------------------------
+    def test_temporary_testing_activity_is_rejected(self):
+        assert capture.extract_candidates("I'm using SQLite just for this one test run.") == []
+        assert capture.rejection_reason("I'm using SQLite just for this one test run.") == "temporary_state"
+
+    def test_short_lived_experiment_is_rejected(self):
+        assert capture.extract_candidates("I'm trying PostgreSQL temporarily for this benchmark.") == []
+
+    def test_one_off_task_is_rejected(self):
+        assert capture.extract_candidates("This is a one-off task using SQLite.") == []
+
+    def test_for_now_is_rejected(self):
+        assert capture.extract_candidates("I'm using ClickHouse for now.") == []
+
+    def test_duration_bounded_usage_is_rejected(self):
+        assert capture.extract_candidates("I'll use MySQL for a week.") == []
+
+    def test_durable_present_tense_preference_is_still_captured(self):
+        cands = capture.extract_candidates("I currently use PostgreSQL for analytics.")
+        assert len(cands) == 1
+        assert cands[0].operation == "statement"
+
+    def test_durable_now_statement_is_still_captured(self):
+        cands = capture.extract_candidates("I now use uv for MCP projects.")
+        assert len(cands) == 1
+        assert cands[0].operation == "statement"
+
+    def test_from_now_on_is_still_captured(self):
+        cands = capture.extract_candidates("From now on, use tabs instead of spaces.")
+        assert len(cands) == 1
+        assert cands[0].operation == "statement"
+
+    def test_long_running_project_state_is_still_captured(self):
+        cands = capture.extract_candidates("Project Alpha uses PostgreSQL.")
+        assert len(cands) == 1
+        assert cands[0].operation == "statement"
+
+    def test_ambiguous_mixed_statement_captures_durable_part_only(self):
+        cands = capture.extract_candidates("I use Python uv for MCP projects. I'm using SQLite just for this test run.")
+        assert len(cands) == 1
+        assert cands[0].operation == "statement"
+        assert "uv" in cands[0].content
+
+    def test_temporary_utterance_not_eligible_for_hybrid(self):
+        assert not capture.eligible_for_hybrid("I'm using SQLite just for this one test run.")
+
+    # ------------------------------------------------------------------
+    # P3.4 — durable present-tense statement extraction
+    # ------------------------------------------------------------------
+    def test_durable_currently_use_is_captured(self):
+        cands = capture.extract_candidates("I currently use PostgreSQL for analytics.")
+        assert len(cands) == 1
+        assert cands[0].operation == "statement"
+        assert cands[0].confidence == 0.7
+
+    def test_durable_now_use_is_captured(self):
+        cands = capture.extract_candidates("I now use uv for Python projects.")
+        assert len(cands) == 1
+        assert cands[0].operation == "statement"
+        assert cands[0].confidence == 0.7
+
+    def test_durable_still_use_is_captured(self):
+        cands = capture.extract_candidates("I still use Vim for editing.")
+        assert len(cands) == 1
+        assert cands[0].operation == "statement"
+
+    def test_durable_currently_prefer_is_captured(self):
+        cands = capture.extract_candidates("I currently prefer dark mode.")
+        assert len(cands) == 1
+        assert cands[0].operation == "statement"
+
+    def test_durable_im_currently_using_is_captured(self):
+        cands = capture.extract_candidates("I'm currently using Docker for deployment.")
+        assert len(cands) == 1
+        assert cands[0].operation == "statement"
+
+    def test_durable_i_am_now_using_is_captured(self):
+        cands = capture.extract_candidates("I am now using TypeScript for frontend.")
+        assert len(cands) == 1
+        assert cands[0].operation == "statement"
+
+    def test_temporarily_using_is_still_rejected(self):
+        assert capture.extract_candidates("I'm temporarily using PostgreSQL.") == []
+        assert capture.rejection_reason("I'm temporarily using PostgreSQL.") == "temporary_state"
+
+    def test_using_for_now_is_still_rejected(self):
+        assert capture.extract_candidates("I'm using SQLite for now.") == []
+        assert capture.rejection_reason("I'm using SQLite for now.") == "temporary_state"
+
+    def test_durable_and_temporary_in_same_message(self):
+        cands = capture.extract_candidates("I currently use PostgreSQL for analytics. I'm using SQLite just for this test run.")
+        assert len(cands) == 1
+        assert cands[0].operation == "statement"
+        assert "PostgreSQL" in cands[0].content
 
 
 # ---------------------------------------------------------------------------
 # B. Capture — wired into sync_turn() (provider level)
 # ---------------------------------------------------------------------------
+
 
 class TestSyncTurnCapture:
     def test_natural_statement_is_captured_without_fact_store_call(self, tmp_path):
@@ -129,12 +221,20 @@ class TestSyncTurnCapture:
 
         def fake_call_llm(**kwargs):
             seen_messages.extend(kwargs["messages"])
-            message = SimpleNamespace(content=json.dumps({"candidates": [{
-                "content": "User prefers uv for dependency management",
-                "operation": "statement",
-                "scope": "dependency management",
-                "confidence": 0.9,
-            }]}))
+            message = SimpleNamespace(
+                content=json.dumps(
+                    {
+                        "candidates": [
+                            {
+                                "content": "User prefers uv for dependency management",
+                                "operation": "statement",
+                                "scope": "dependency management",
+                                "confidence": 0.9,
+                            }
+                        ]
+                    }
+                )
+            )
             return SimpleNamespace(choices=[SimpleNamespace(message=message)])
 
         monkeypatch.setattr("agent.auxiliary_client.call_llm", fake_call_llm)
@@ -213,6 +313,7 @@ class TestSyncTurnCapture:
 # ---------------------------------------------------------------------------
 # C. Consolidation — new / duplicate / correction / conflict
 # ---------------------------------------------------------------------------
+
 
 def _store_and_retriever(tmp_path, name="c.db"):
     store = MemoryStore(db_path=str(tmp_path / name), hrr_dim=32)
@@ -329,9 +430,7 @@ class TestConsolidation:
         finally:
             store._conn = real_conn
 
-        row = store._conn.execute(
-            "SELECT status, content FROM facts WHERE fact_id = ?", (old_id,)
-        ).fetchone()
+        row = store._conn.execute("SELECT status, content FROM facts WHERE fact_id = ?", (old_id,)).fetchone()
         assert row["status"] == "active"
         assert row["content"] == "Solana analytics uses PostgreSQL"
         assert len(store.list_facts(limit=20, namespace="")) == 1
@@ -348,6 +447,7 @@ class TestConsolidation:
 # ---------------------------------------------------------------------------
 # D. Forgetting
 # ---------------------------------------------------------------------------
+
 
 class TestConcurrency:
     """P2-M08 / spec section 11 (I07): concurrent duplicate capture events
@@ -424,6 +524,7 @@ class TestForgetting:
 # E. Schema migration — pre-PR2 database compatibility
 # ---------------------------------------------------------------------------
 
+
 class TestMigration:
     def _make_legacy_db(self, path: str) -> None:
         """Build a facts table matching the schema BEFORE PR 2's columns
@@ -499,17 +600,21 @@ class TestMigration:
 # F. End-to-end via MemoryManager — the PR 2 spec's worked scenario
 # ---------------------------------------------------------------------------
 
+
 class TestEndToEnd:
     def _manager(self, tmp_path, **config):
-        from agent.memory_manager import MemoryManager
         from agent.builtin_memory_provider import BuiltinMemoryProvider
+        from agent.memory_manager import MemoryManager
 
         mgr = MemoryManager()
         mgr.add_provider(BuiltinMemoryProvider())
         provider = HolographicMemoryProvider(
             config={
-                "db_path": str(tmp_path / "memory_store.db"), "hrr_dim": 32,
-                "prefetch_min_coverage": 0.2, "auto_capture": "true", **config,
+                "db_path": str(tmp_path / "memory_store.db"),
+                "hrr_dim": 32,
+                "prefetch_min_coverage": 0.2,
+                "auto_capture": "true",
+                **config,
             }
         )
         mgr.add_provider(provider)
