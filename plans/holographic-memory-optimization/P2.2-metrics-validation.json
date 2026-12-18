@@ -1,0 +1,135 @@
+{
+  "plan": "P2.2 — Recall Observability",
+  "status": "validated_in_development",
+  "scope": "plugins/memory/holographic/__init__.py + tests/plugins/memory/test_holographic_recall_observability.py",
+  "reference": "plans/holographic-memory-optimization/P2.1-recall-pipeline.md",
+  "constraints": {
+    "no_retrieval_changes": true,
+    "no_new_dependencies": true,
+    "no_database_migrations": true,
+    "no_config_changes": true,
+    "no_service_restart": true,
+    "no_commits": true,
+    "no_pushes": true,
+    "in_memory_metrics_only": true,
+    "namespace_isolation_preserved": true,
+    "graceful_degradation_preserved": true
+  },
+  "counters_added": [
+    {
+      "name": "recall_skipped_isolation_blocked",
+      "location": "prefetch() line 1123",
+      "trigger": "_isolation_blocked is True (PR 3 fail-closed)"
+    },
+    {
+      "name": "recall_skipped_disabled",
+      "location": "prefetch() line 1126",
+      "trigger": "auto_recall is False"
+    },
+    {
+      "name": "recall_skipped_no_retriever",
+      "location": "prefetch() line 1129",
+      "trigger": "_retriever is None"
+    },
+    {
+      "name": "recall_skipped_empty_query",
+      "location": "prefetch() line 1132",
+      "trigger": "query string is empty"
+    },
+    {
+      "name": "recall_skipped_low_info_query",
+      "location": "prefetch() line 1136",
+      "trigger": "query is a low-info token (ok, yes, no, etc.)"
+    },
+    {
+      "name": "recall_candidates_zero",
+      "location": "prefetch() line 1154",
+      "trigger": "_retriever.search() returned []"
+    },
+    {
+      "name": "recall_rejected_coverage",
+      "location": "_scan_candidates() line 1234",
+      "trigger": "_coverage() < min_coverage"
+    },
+    {
+      "name": "recall_rejected_repeat",
+      "location": "_scan_candidates() line 1237",
+      "trigger": "fact already injected within prefetch_repeat_turns"
+    },
+    {
+      "name": "recall_rejected_recallable",
+      "location": "_scan_candidates() line 1240",
+      "trigger": "_recall_problem() found safety issue"
+    },
+    {
+      "name": "recall_timeout",
+      "location": "prefetch() line 1195",
+      "trigger": "scan deadline hit before any fact passed all filters"
+    }
+  ],
+  "counters_preserved": [
+    "recall_attempts",
+    "recall_empty",
+    "recall_success",
+    "recall_fact_count",
+    "recall_errors"
+  ],
+  "test_results": {
+    "test_holographic_recall_observability.py": {
+      "passed": 24,
+      "failed": 0,
+      "skipped": 0,
+      "total": 24
+    },
+    "test_holographic_auto_recall.py": {
+      "passed": 25,
+      "failed": 0,
+      "skipped": 0,
+      "total": 25
+    },
+    "test_holographic_diagnostics.py": {
+      "passed": 20,
+      "failed": 0,
+      "skipped": 4,
+      "total": 24
+    },
+    "combined": {
+      "passed": 69,
+      "failed": 0,
+      "skipped": 4,
+      "total": 73
+    }
+  },
+  "overhead_measurement": {
+    "method": "500 prefetch calls over 20 facts, comparing diagnostics_enabled=true vs false",
+    "diagnostics_enabled_ms_per_call": 4.98,
+    "diagnostics_disabled_ms_per_call": 5.05,
+    "overhead_percent": -1.29,
+    "conclusion": "negligible, within measurement noise"
+  },
+  "privacy_verification": {
+    "no_fact_content_in_diagnostics": true,
+    "no_query_text_in_diagnostics": true,
+    "no_secrets_in_diagnostics": true,
+    "no_namespaces_in_metrics": true,
+    "all_counter_values_are_integers": true
+  },
+  "rollback": {
+    "steps": [
+      "Restore combined early-return if-block in prefetch()",
+      "Remove recall_candidates_zero metric call",
+      "Remove recall_timeout metric call",
+      "Remove 3 rejection metric calls in _scan_candidates()"
+    ],
+    "database_migration_required": false,
+    "config_change_required": false,
+    "restart_required": false
+  },
+  "changed_files": [
+    "plugins/memory/holographic/__init__.py",
+    "tests/plugins/memory/test_holographic_recall_observability.py",
+    "plans/holographic-memory-optimization/P2.2-recall-observability.md",
+    "plans/holographic-memory-optimization/P2.2-metrics-validation.json"
+  ],
+  "note": "Implemented and validated in development only. Stop before deployment."
+}

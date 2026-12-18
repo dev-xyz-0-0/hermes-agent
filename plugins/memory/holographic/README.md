@@ -137,12 +137,19 @@ provider is active). Real, verified response fields:
   "auto_recall": true, "auto_capture": true,
   "database": "/home/you/.hermes/memory_store.db",
   "facts": 3, "active": 3, "superseded": 0,
-  "metrics": {"recall_attempts": 2, "recall_success": 1, "capture_accepted": 1}
+  "metrics": {"recall_attempts": 2, "recall_success": 1, "recall_empty": 1,
+  "recall_skipped_disabled": 1, "capture_accepted": 1}
 }
 ```
 `namespace` is the resolved chat/platform scope (`""` for CLI). `metrics`
 only lists counters that have incremented at least once — not a fixed set.
 `diagnostics_enabled: false` returns just that one field.
+
+The `metrics` dict includes the recall observability counters (see
+[Recall observability](#recall-observability) below): early-reason skips,
+search-level outcomes, and candidate-level rejections. Counter names are
+static strings and values are integers — no fact content, query text, or
+identifiers are ever recorded.
 
 ### 6. Troubleshooting
 
@@ -320,6 +327,64 @@ tools, set `auto_recall: false` under `plugins.hermes-memory-store` in
 provider directly. The stored facts and `fact_store`/`fact_feedback` tools
 are unaffected.
 
+### Recall observability
+
+`prefetch()` records bounded, in-memory counters for each recall turn. They
+are exposed through `fact_store {"action": "diagnostics"}` under the
+`metrics` key and are gated by `diagnostics_enabled` (default `true`). When
+disabled, no counters are collected and diagnostics returns a minimal
+`{"diagnostics_enabled": false}` stub.
+
+Counters are content-free: static counter names and integer values only. No
+fact content, query text, namespace, chat ID, or secret material is ever
+stored in `metrics`.
+
+**Attempt-level outcomes (denominators for rates):**
+
+| Counter | Meaning |
+|---------|---------|
+| `recall_attempts` | Recalls that reached search (after all early returns) |
+| `recall_success` | Recalls that injected at least one fact |
+| `recall_empty` | Recalls that injected zero facts |
+| `recall_errors` | Recalls that raised an exception |
+| `recall_fact_count` | Number of facts injected on successful recalls |
+
+**Early-return skips (search never ran):**
+
+| Counter | Meaning |
+|---------|---------|
+| `recall_skipped_isolation_blocked` | PR 3 fail-closed, no resolvable chat identity |
+| `recall_skipped_disabled` | `auto_recall` is false |
+| `recall_skipped_no_retriever` | Retriever not initialized |
+| `recall_skipped_empty_query` | Empty query string |
+| `recall_skipped_low_info_query` | Low-info token (ok, yes, no, etc.) |
+
+Skip counters are mutually exclusive — only the first matching early return
+fires per call. `recall_attempts` is not incremented on a skip.
+
+**Search-level outcomes:**
+
+| Counter | Meaning |
+|---------|---------|
+| `recall_candidates_zero` | `_retriever.search()` returned no candidates |
+| `recall_timeout` | Scan deadline was hit before the scan completed |
+
+**Candidate-level rejections (within `_scan_candidates()`, one per rejected
+candidate — a single prefetch call can increment several):**
+
+| Counter | Meaning |
+|---------|---------|
+| `recall_rejected_coverage` | Term-coverage below `prefetch_min_coverage` |
+| `recall_rejected_repeat` | Fact already injected within `prefetch_repeat_turns` |
+| `recall_rejected_recallable` | Recall firewall withheld the fact (markup, injection, credentials, etc.) |
+
+Candidate-level rejection counters should **not** be summed as though each
+represented a separate conversation — a single prefetch call can reject
+multiple candidates for different reasons.
+
+No retrieval behavior is changed: ranking, filtering, token budgets, HRR,
+trigram, and namespace isolation are all unaffected.
+
 ## Automatic Capture, Consolidation, and Forgetting
 
 When `auto_capture: true`, `sync_turn()` — the same once-per-turn
@@ -431,10 +496,15 @@ snapshot. Verified real top-level fields: `diagnostics_enabled`,
 `auto_capture`, `consolidation_enabled`, `shared_memory_enabled`,
 `backup_enabled`, `database`, `facts`, `active`, `superseded`, `metrics`
 (a dict of counters that only appear once incremented — e.g.
-`recall_attempts`, `recall_success`, `capture_attempts`,
-`capture_accepted`, `capture_rejected`, `capture_duplicate`,
-`consolidation_superseded`, `consolidation_forgotten`, `feedback_attempts`,
-`feedback_helpful`, `feedback_unhelpful`, `sqlite_errors`), and `by_category`
+`recall_attempts`, `recall_success`, `recall_empty`, `recall_fact_count`,
+`recall_errors`, `recall_skipped_isolation_blocked`, `recall_skipped_disabled`,
+`recall_skipped_no_retriever`, `recall_skipped_empty_query`,
+`recall_skipped_low_info_query`, `recall_candidates_zero`, `recall_timeout`,
+`recall_rejected_coverage`, `recall_rejected_repeat`,
+`recall_rejected_recallable`, `capture_attempts`, `capture_accepted`,
+`capture_rejected`, `capture_duplicate`, `consolidation_superseded`,
+`consolidation_forgotten`, `feedback_attempts`, `feedback_helpful`,
+`feedback_unhelpful`, `sqlite_errors`), and `by_category`
 (only present when
 `diagnostics_include_content: true`). It never includes raw fact content,
 and works even against a down/erroring store (so the error counters

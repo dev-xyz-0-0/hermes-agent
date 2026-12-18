@@ -1120,11 +1120,20 @@ class HolographicMemoryProvider(MemoryProvider):
 
     def prefetch(self, query: str, *, session_id: str = "") -> str:
         if self._isolation_blocked:
+            self._metric("recall_skipped_isolation_blocked")
             return ""
-        if not self._auto_recall or not self._retriever or not query:
+        if not self._auto_recall:
+            self._metric("recall_skipped_disabled")
+            return ""
+        if not self._retriever:
+            self._metric("recall_skipped_no_retriever")
+            return ""
+        if not query:
+            self._metric("recall_skipped_empty_query")
             return ""
         query_terms = _informative_terms(query)
         if len(query_terms) < 2 and query.strip().lower() in _LOW_INFO:
+            self._metric("recall_skipped_low_info_query")
             return ""
 
         key = session_id or self._session_id or ""
@@ -1141,6 +1150,8 @@ class HolographicMemoryProvider(MemoryProvider):
                 namespace=self._namespace,
                 scope=self._retrieval_scope,
             )
+            if not candidates:
+                self._metric("recall_candidates_zero")
             fresh: list = []
             timed_out = False
             timed_out = self._scan_candidates(
@@ -1180,6 +1191,9 @@ class HolographicMemoryProvider(MemoryProvider):
                     or timed_out
                 )
 
+            if timed_out:
+                self._metric("recall_timeout")
+
             included, budget_used = self._apply_token_budget(fresh)
             for fact, _line in included:
                 self._remember(key, fact, turn)
@@ -1217,10 +1231,13 @@ class HolographicMemoryProvider(MemoryProvider):
             if len(fresh) >= self._recall_top_k:
                 break
             if _coverage(query_terms, fact.get("content", ""), fact.get("tags", "")) < self._min_coverage:
+                self._metric("recall_rejected_coverage")
                 continue
             if not self._not_recent(key, fact, turn):
+                self._metric("recall_rejected_repeat")
                 continue
             if not self._recallable(fact):
+                self._metric("recall_rejected_recallable")
                 continue
             fresh.append(fact)
         return False
