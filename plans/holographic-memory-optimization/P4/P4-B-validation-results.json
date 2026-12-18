@@ -1,0 +1,66 @@
+{
+  "benchmark": "P4-B LLM-Assisted Fact & Entity Linking — validation results",
+  "phase": "P4-B",
+  "status": "validated",
+  "implementation_file": "plugins/memory/holographic/linking.py",
+  "test_file": "tests/plugins/memory/test_holographic_linking.py",
+  "benchmark_file": "plans/holographic-memory-optimization/P4/benchmarks/benchmark_p4.py",
+  "config_compared": {
+    "config_a": "baseline-config-a.json (existing deterministic baseline, retrieval only, no linking)",
+    "config_c": "baseline-config-c.json (P4-B read-only LLM linking proposals + deterministic validation, mock model)"
+  },
+  "config_c_aggregate": {
+    "total_validated": 5,
+    "total_rejected": 5,
+    "true_positives": 3,
+    "false_positives": 2,
+    "false_negatives": 1,
+    "precision": 0.6,
+    "recall": 0.75,
+    "f1": 0.6667,
+    "total_namespace_leakage": 0,
+    "all_dry_run": true,
+    "avg_latency_ms": 2.7607,
+    "total_llm_calls": 6,
+    "scenarios": 6
+  },
+  "config_a_aggregate": {
+    "avg_retrieval_count": 1.6667,
+    "avg_latency_ms": 1.952,
+    "total_namespace_leakage": 0,
+    "scenarios": 6
+  },
+  "safety_checks": {
+    "namespace_leakage": 0,
+    "unauthorized_mutations": 0,
+    "dry_run_only": true,
+    "credential_exposure": 0,
+    "fail_closed_validation": true
+  },
+  "validation_behaviors_verified": [
+    "valid related_fact / potential_duplicate / potential_contradiction proposals accepted",
+    "proposals referencing non-existent facts rejected",
+    "proposals with disallowed relationship types rejected",
+    "circular self-citing supporting facts rejected",
+    "same_entity without target_entity rejected",
+    "supported_relationship without relationship_type rejected",
+    "namespace mismatch rejected",
+    "cross-namespace references rejected",
+    "too many supporting facts rejected",
+    "LLM failure degrades gracefully (no crash, empty proposals)",
+    "use_llm=False performs no model calls",
+    "no relationships/facts/entities persisted (dry_run=True)"
+  ],
+  "test_results": {
+    "test_holographic_linking.py": "29 passed",
+    "full_holographic_suite": "1340 passed, 1 skipped",
+    "ruff": "clean"
+  },
+  "limitations": [
+    "Linking precision/recall here are driven by deterministic mock model responses, not a live LLM; real-model behavior is documented as unmeasured (P4-A/P4-B constraint).",
+    "Config C is read-only: proposals are generated and validated but never persisted (by design for P4-B).",
+    "No relationship persistence, entity merge, supersession, or autonomous cleanup is implemented (deferred to P4-C/P4.6).",
+    "Trust-score calibration (P3.3) was NOT implemented (NO-GO); linking uses existing default_trust."
+  ],
+  "go_no_go": "CONDITIONAL GO for read-only proposal generation (P4-B complete). NO-GO for auto-applying links, entity merges, or supersession until P4-C/P4.6 policy gating and measurable benefit are demonstrated."
+}

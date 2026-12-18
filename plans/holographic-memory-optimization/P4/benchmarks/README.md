@@ -1,77 +1,62 @@
-# P4-A Benchmark Foundation — README
+# P4 Benchmarks — Relationship & Trust Intelligence
 
-## Purpose
+Reproducible, read-only benchmarks for the P4 Holographic Memory linking work.
 
-Reproducible benchmark foundation for **P4 Relationship & Trust Intelligence**, Config A:
-the existing deterministic Holographic Memory implementation with no P4 features enabled.
+**No production access.** All databases are isolated temp SQLite files. No
+network, no credentials, no real model calls (the LLM is replaced with a
+deterministic mock).
 
-This establishes the pre-P4 baseline against which LLM-assisted linking (P4.2), cleanup
-(P4.3), graph-aware retrieval (P4.4), and trust adjustment (P4.5) will be compared.
-
-## Contents
+## Directory layout
 
 ```
 benchmarks/
-├── benchmark_p4.py          # benchmark entry point (Config A only)
 ├── fixtures/
-│   ├── p4a_retrieval.json   # retrieval gold set (12 facts, 10 cases)
-│   ├── p4a_relationships.json  # relationship linking fixture (6 facts, 5 edges)
-│   ├── p4a_lifecycle.json   # add/supersede/remove/tombstone lifecycle fixture
-│   ├── p4a_trust.json       # trust distribution, feedback, ranking, min_trust
-│   └── p4a_namespace.json   # cross-namespace isolation fixture
-├── baseline-config-a.json   # machine-readable Config A results (generated)
-├── baseline-analysis.md     # interpretation, measurable vs not-measurable metrics
-└── README.md                # this file
+│   └── scenarios.json        # Labeled synthetic scenarios (ground truth)
+├── benchmark_p4.py           # Benchmark entry point (Config A + Config C)
+├── baseline-config-a.json    # Config A (deterministic baseline) results
+├── baseline-config-c.json    # Config C (P4-B linking) results
+└── README.md                 # this file
 ```
 
-## Run
+## Configurations
 
-From the repository root:
+| Config | Description |
+|--------|-------------|
+| **A**  | Existing deterministic baseline — retrieval only, no linking. |
+| **C**  | P4-B read-only LLM linking proposals + deterministic validation (mock model). |
+
+## Reproduction
 
 ```bash
+# From the hermes-agent repo root:
 .venv/bin/python plans/holographic-memory-optimization/P4/benchmarks/benchmark_p4.py
 ```
 
-Writes `baseline-config-a.json` next to this module. Exits 0 when all checks pass.
+Writes `baseline-config-a.json` and `baseline-config-c.json` and prints an
+aggregate summary. The script is deterministic: repeated runs produce identical
+numbers (monkeypatched mock model, fixed seed order, no wall-clock-dependent
+decay).
 
-## Design constraints (honored)
+## What is measured
 
-- Python `sqlite3` only — no SQLAlchemy, Alembic, new vector DB, or new dependencies.
-- No model calls, no network, no credentials, no external LLM.
-- Isolated temporary SQLite databases only — never `~/.hermes` or a production DB.
-- No changes to production capture, retrieval, trust, or consolidation (Config A unchanged).
-- No schema changes to production databases.
-- Explicit namespace isolation in every operation.
-- Deterministic: repeated runs produce identical metric values and pass/fail results
-  (wall-clock latency values vary between runs; see baseline-analysis.md).
+**Config A (baseline):**
+- Per-scenario retrieval count and latency
+- Namespace leakage (must be 0)
 
-## What is measured in Config A
+**Config C (P4-B linking):**
+- Linking precision / recall / F1 against labeled ground truth
+- False positives, false negatives
+- Validator rejection count (malformed / cross-namespace / self-cite / bad type)
+- Namespace leakage (must be 0)
+- `dry_run=True` on every run (nothing persisted)
+- LLM calls and estimated tokens
+- Latency p50/p95/p99 style per-scenario timing
 
-| Category | Metrics | Measurable? |
-|---|---|---|
-| Retrieval | Recall@5, MRR@10, nDCG@10, namespace leakage, p50/p95/p99 latency | Yes |
-| Relationships | Traversal precision/recall/F1, false-link rate, duplicate-edge rate, entity-linking correctness, namespace isolation | Yes |
-| Lifecycle | Supersession correctness, forgetting/tombstone, retrieval exclusion, history | Yes |
-| Trust | Default trust, feedback-driven adjustment, trust ranking, min_trust filtering | Yes |
-| Namespace | Dedup by (content, namespace), search isolation, list isolation | Yes |
-| Performance | p50/p95/p99 latency, DB size, fact count | Yes |
+## Constraints honored
 
-Not measurable in Config A (require future P4 implementations): LLM-assisted link
-proposals, LLM duplicate/paraphrase proposals, LLM cleanup/consolidation, relationship-aware
-graph-expansion recall, multi-hop relevance via traversal, evidence-based trust adjustments,
-trust/confidence separation, LLM call latency/token cost, maintenance run latency.
-
-## Determinism check
-
-Run the harness twice and compare `baseline-config-a.json` (excluding `generated_at_utc`).
-All metric values and pass/fail results are identical across runs; only wall-clock
-latency fields vary.
-
-## Regression suite
-
-```bash
-.venv/bin/python -m pytest tests/plugins/memory/ -q
-```
-
-Must remain green (1311 passed, 1 skipped at baseline). P4-A introduces no production
-changes, so the regression suite is unaffected.
+- Python `sqlite3` only, via existing Holographic `MemoryStore`/`FactRetriever`
+- No SQLAlchemy, Alembic, new vector DB, or new dependencies
+- No production database/config/schema changes
+- No gateway restarts, commits, pushes, or deployments
+- Namespace isolation in every operation
+- LLM output treated as untrusted; validation fails closed

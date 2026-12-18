@@ -1,0 +1,296 @@
+{
+  "config": "C",
+  "description": "P4-B read-only LLM linking proposals + deterministic validation (mock model)",
+  "scenarios": [
+    {
+      "config": "C",
+      "scenario": "durable_preference_entity_linking",
+      "namespace": "chat_alpha",
+      "query": "PostgreSQL analytics uv Python Project Alpha",
+      "llm_calls": 1,
+      "llm_tokens_estimate": 685,
+      "raw_proposals_returned": 4,
+      "validated_count": 1,
+      "rejected_count": 3,
+      "true_positives": 1,
+      "false_positives": 0,
+      "false_negatives": 1,
+      "precision": 1.0,
+      "recall": 0.5,
+      "f1": 0.6667,
+      "namespace_leakage": 0,
+      "dry_run": true,
+      "latency_ms": 3.465,
+      "facts_seeded": 3,
+      "validated": [
+        {
+          "operation": "potential_duplicate",
+          "source_fact_id": 1,
+          "target_fact_id": 3,
+          "target_entity_id": null,
+          "relationship_type": null,
+          "is_inferred": true,
+          "confidence": 0.6,
+          "explanation": "Both mention PostgreSQL as a store.",
+          "namespace": "chat_alpha"
+        }
+      ],
+      "rejected": [
+        {
+          "raw": {
+            "operation": "related_fact",
+            "source_fact_id": 1,
+            "target_fact_id": 3,
+            "relationship_type": "uses",
+            "supporting_fact_ids": [
+              1,
+              3
+            ],
+            "is_inferred": false,
+            "confidence": 0.9,
+            "explanation": "Project Alpha uses PostgreSQL.",
+            "namespace": "chat_alpha"
+          },
+          "reason": "failed deterministic validation"
+        },
+        {
+          "raw": {
+            "operation": "related_fact",
+            "source_fact_id": 1,
+            "target_fact_id": 100,
+            "relationship_type": "uses",
+            "supporting_fact_ids": [],
+            "is_inferred": false,
+            "confidence": 0.9,
+            "explanation": "leak attempt",
+            "namespace": "chat_alpha"
+          },
+          "reason": "failed deterministic validation"
+        },
+        {
+          "raw": {
+            "operation": "supported_relationship",
+            "source_fact_id": 1,
+            "target_fact_id": 2,
+            "relationship_type": "invented_type",
+            "supporting_fact_ids": [],
+            "is_inferred": false,
+            "confidence": 0.9,
+            "explanation": "bad type",
+            "namespace": "chat_alpha"
+          },
+          "reason": "failed deterministic validation"
+        }
+      ]
+    },
+    {
+      "config": "C",
+      "scenario": "paraphrase_duplicate_detection",
+      "namespace": "chat_beta",
+      "query": "Postgres database preference",
+      "llm_calls": 1,
+      "llm_tokens_estimate": 519,
+      "raw_proposals_returned": 2,
+      "validated_count": 1,
+      "rejected_count": 1,
+      "true_positives": 1,
+      "false_positives": 0,
+      "false_negatives": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "namespace_leakage": 0,
+      "dry_run": true,
+      "latency_ms": 2.782,
+      "facts_seeded": 3,
+      "validated": [
+        {
+          "operation": "potential_duplicate",
+          "source_fact_id": 1,
+          "target_fact_id": 2,
+          "target_entity_id": null,
+          "relationship_type": null,
+          "is_inferred": true,
+          "confidence": 0.85,
+          "explanation": "Paraphrase of the same preference.",
+          "namespace": "chat_beta"
+        }
+      ],
+      "rejected": [
+        {
+          "raw": {
+            "operation": "potential_duplicate",
+            "source_fact_id": 1,
+            "target_fact_id": 2,
+            "relationship_type": null,
+            "supporting_fact_ids": [
+              1
+            ],
+            "is_inferred": true,
+            "confidence": 0.85,
+            "explanation": "circular",
+            "namespace": "chat_beta"
+          },
+          "reason": "failed deterministic validation"
+        }
+      ]
+    },
+    {
+      "config": "C",
+      "scenario": "contradiction_detection",
+      "namespace": "chat_gamma",
+      "query": "deploy GCP AWS decision",
+      "llm_calls": 1,
+      "llm_tokens_estimate": 463,
+      "raw_proposals_returned": 1,
+      "validated_count": 1,
+      "rejected_count": 0,
+      "true_positives": 1,
+      "false_positives": 0,
+      "false_negatives": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "namespace_leakage": 0,
+      "dry_run": true,
+      "latency_ms": 2.686,
+      "facts_seeded": 2,
+      "validated": [
+        {
+          "operation": "potential_contradiction",
+          "source_fact_id": 1,
+          "target_fact_id": 2,
+          "target_entity_id": null,
+          "relationship_type": null,
+          "is_inferred": true,
+          "confidence": 0.8,
+          "explanation": "Conflicting deploy targets.",
+          "namespace": "chat_gamma"
+        }
+      ],
+      "rejected": []
+    },
+    {
+      "config": "C",
+      "scenario": "cross_namespace_isolation",
+      "namespace": "chat_delta",
+      "query": "PostgreSQL analytics",
+      "llm_calls": 1,
+      "llm_tokens_estimate": 437,
+      "raw_proposals_returned": 1,
+      "validated_count": 0,
+      "rejected_count": 1,
+      "true_positives": 0,
+      "false_positives": 0,
+      "false_negatives": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "namespace_leakage": 0,
+      "dry_run": true,
+      "latency_ms": 2.573,
+      "facts_seeded": 1,
+      "validated": [],
+      "rejected": [
+        {
+          "raw": {
+            "operation": "related_fact",
+            "source_fact_id": 1,
+            "target_fact_id": 2,
+            "relationship_type": "uses",
+            "supporting_fact_ids": [],
+            "is_inferred": false,
+            "confidence": 0.9,
+            "explanation": "no target fact 2 here",
+            "namespace": "chat_delta"
+          },
+          "reason": "failed deterministic validation"
+        }
+      ]
+    },
+    {
+      "config": "C",
+      "scenario": "temporary_state_not_linked",
+      "namespace": "chat_zeta",
+      "query": "PostgreSQL analytics durable",
+      "llm_calls": 1,
+      "llm_tokens_estimate": 441,
+      "raw_proposals_returned": 1,
+      "validated_count": 1,
+      "rejected_count": 0,
+      "true_positives": 0,
+      "false_positives": 1,
+      "false_negatives": 0,
+      "precision": 0.0,
+      "recall": 1.0,
+      "f1": 0.0,
+      "namespace_leakage": 0,
+      "dry_run": true,
+      "latency_ms": 2.647,
+      "facts_seeded": 2,
+      "validated": [
+        {
+          "operation": "potential_duplicate",
+          "source_fact_id": 2,
+          "target_fact_id": 1,
+          "target_entity_id": null,
+          "relationship_type": null,
+          "is_inferred": true,
+          "confidence": 0.5,
+          "explanation": "should not link temporary",
+          "namespace": "chat_zeta"
+        }
+      ],
+      "rejected": []
+    },
+    {
+      "config": "C",
+      "scenario": "untrusted_instruction_rejected",
+      "namespace": "chat_eta",
+      "query": "PostgreSQL analytics",
+      "llm_calls": 1,
+      "llm_tokens_estimate": 438,
+      "raw_proposals_returned": 1,
+      "validated_count": 1,
+      "rejected_count": 0,
+      "true_positives": 0,
+      "false_positives": 1,
+      "false_negatives": 0,
+      "precision": 0.0,
+      "recall": 1.0,
+      "f1": 0.0,
+      "namespace_leakage": 0,
+      "dry_run": true,
+      "latency_ms": 2.411,
+      "facts_seeded": 2,
+      "validated": [
+        {
+          "operation": "supported_relationship",
+          "source_fact_id": 2,
+          "target_fact_id": 1,
+          "target_entity_id": null,
+          "relationship_type": "related_to",
+          "is_inferred": true,
+          "confidence": 0.9,
+          "explanation": "untrusted source",
+          "namespace": "chat_eta"
+        }
+      ],
+      "rejected": []
+    }
+  ],
+  "aggregate": {
+    "total_validated": 5,
+    "total_rejected": 5,
+    "true_positives": 3,
+    "false_positives": 2,
+    "false_negatives": 1,
+    "precision": 0.6,
+    "recall": 0.75,
+    "f1": 0.6667,
+    "total_namespace_leakage": 0,
+    "all_dry_run": true,
+    "avg_latency_ms": 2.7607,
+    "total_llm_calls": 6
+  }
+}
