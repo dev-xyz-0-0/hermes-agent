@@ -132,16 +132,22 @@ class AuxiliaryRequestProgress:
 def resolve_task_route(task: str, *, model: str = None) -> tuple[str, Optional[str]]:
     """Resolve safe task route identity without making a provider request."""
     provider, resolved_model, _base_url, _api_key = _resolve_task_provider_model(
-        task, None, model, None, None,
+        task,
+        None,
+        model,
+        None,
+        None,
     )
     return str(provider or "auto"), resolved_model
 
 
 _SUMMARY_ROUTE_PIN: ContextVar[Optional[dict]] = ContextVar(
-    "hermes_summary_route_pin", default=None,
+    "hermes_summary_route_pin",
+    default=None,
 )
 _CONSUMED_SUMMARY_ROUTE: ContextVar[Optional[dict]] = ContextVar(
-    "hermes_consumed_summary_route", default=None,
+    "hermes_consumed_summary_route",
+    default=None,
 )
 
 
@@ -172,6 +178,7 @@ def consumed_summary_route() -> Optional[dict]:
     """Return a non-consuming copy for related work such as chunk digests."""
     route = _CONSUMED_SUMMARY_ROUTE.get()
     return dict(route) if route else None
+
 
 _PROVIDER_ALIASES = {
     "google": "gemini",
@@ -211,6 +218,7 @@ def _normalize_aux_provider(provider: Optional[str], *, for_vision: bool = False
         return "custom"
     return _PROVIDER_ALIASES.get(normalized, normalized)
 
+
 # Default auxiliary models for direct API-key providers (cheap/fast for side tasks)
 _API_KEY_PROVIDER_AUX_MODELS: Dict[str, str] = {
     "gemini": "gemini-3-flash-preview",
@@ -220,10 +228,12 @@ _API_KEY_PROVIDER_AUX_MODELS: Dict[str, str] = {
     "minimax-cn": "MiniMax-M2.7",
     "anthropic": "claude-haiku-4-5-20251001",
     "ai-gateway": "google/gemini-3-flash",
+    "copilot": "gpt-4o-mini",
     "opencode-zen": "gemini-3-flash",
     "opencode-go": "glm-5",
     "kilocode": "google/gemini-3-flash-preview",
     "xai": "grok-4-1-fast-non-reasoning",
+    "nvidia": "nvidia/nemotron-3.5-super-vl-120b-a12b",
 }
 
 # OpenRouter app attribution headers
@@ -392,10 +402,12 @@ class _CodexCompletionsAdapter:
             if role == "system":
                 instructions = content if isinstance(content, str) else str(content)
             else:
-                input_msgs.append({
-                    "role": role,
-                    "content": _convert_content_for_responses(content),
-                })
+                input_msgs.append(
+                    {
+                        "role": role,
+                        "content": _convert_content_for_responses(content),
+                    }
+                )
 
         resp_kwargs: Dict[str, Any] = {
             "model": model,
@@ -406,7 +418,7 @@ class _CodexCompletionsAdapter:
 
         # Note: the Codex endpoint (chatgpt.com/backend-api/codex) does NOT
         # support max_output_tokens or temperature — omit to avoid 400 errors.
-        
+
         # Translate extra_body.reasoning (chat.completions shape) into the
         # Responses API's top-level reasoning + include fields.  Mirrors
         # agent/transports/codex.py::build_kwargs() so auxiliary callers
@@ -443,12 +455,14 @@ class _CodexCompletionsAdapter:
                 name = fn.get("name")
                 if not name:
                     continue
-                converted.append({
-                    "type": "function",
-                    "name": name,
-                    "description": fn.get("description", ""),
-                    "parameters": fn.get("parameters", {}),
-                })
+                converted.append(
+                    {
+                        "type": "function",
+                        "name": name,
+                        "description": fn.get("description", ""),
+                        "parameters": fn.get("parameters", {}),
+                    }
+                )
             if converted:
                 resp_kwargs["tools"] = converted
 
@@ -493,13 +507,18 @@ class _CodexCompletionsAdapter:
                     # a function_call response with incidental text should not
                     # be collapsed into a plain-text message.
                     assembled = "".join(collected_text_deltas)
-                    final.output = [SimpleNamespace(
-                        type="message", role="assistant", status="completed",
-                        content=[SimpleNamespace(type="output_text", text=assembled)],
-                    )]
+                    final.output = [
+                        SimpleNamespace(
+                            type="message",
+                            role="assistant",
+                            status="completed",
+                            content=[SimpleNamespace(type="output_text", text=assembled)],
+                        )
+                    ]
                     logger.debug(
                         "Codex auxiliary: synthesized from %d deltas (%d chars)",
-                        len(collected_text_deltas), len(assembled),
+                        len(collected_text_deltas),
+                        len(assembled),
                     )
 
             # Extract text and tool calls from the Responses output.
@@ -514,19 +533,21 @@ class _CodexCompletionsAdapter:
             for item in getattr(final, "output", []):
                 item_type = _item_get(item, "type")
                 if item_type == "message":
-                    for part in (_item_get(item, "content") or []):
+                    for part in _item_get(item, "content") or []:
                         ptype = _item_get(part, "type")
                         if ptype in ("output_text", "text"):
                             text_parts.append(_item_get(part, "text", ""))
                 elif item_type == "function_call":
-                    tool_calls_raw.append(SimpleNamespace(
-                        id=_item_get(item, "call_id", ""),
-                        type="function",
-                        function=SimpleNamespace(
-                            name=_item_get(item, "name", ""),
-                            arguments=_item_get(item, "arguments", "{}"),
-                        ),
-                    ))
+                    tool_calls_raw.append(
+                        SimpleNamespace(
+                            id=_item_get(item, "call_id", ""),
+                            type="function",
+                            function=SimpleNamespace(
+                                name=_item_get(item, "name", ""),
+                                arguments=_item_get(item, "arguments", "{}"),
+                            ),
+                        )
+                    )
 
             resp_usage = getattr(final, "usage", None)
             if resp_usage:
@@ -596,6 +617,7 @@ class _AsyncCodexCompletionsAdapter:
 
     async def create(self, **kwargs) -> Any:
         import asyncio
+
         return await asyncio.to_thread(self._sync.create, **kwargs)
 
 
@@ -708,6 +730,7 @@ class _AsyncAnthropicCompletionsAdapter:
 
     async def create(self, **kwargs) -> Any:
         import asyncio
+
         return await asyncio.to_thread(self._sync.create, **kwargs)
 
 
@@ -790,6 +813,7 @@ def _read_codex_access_token() -> Optional[str]:
 
     try:
         from hermes_cli.auth import _read_codex_tokens
+
         data = _read_codex_tokens()
         tokens = data.get("tokens", {})
         access_token = tokens.get("access_token")
@@ -800,6 +824,7 @@ def _read_codex_access_token() -> Optional[str]:
         # prevent fallback to working providers (e.g. Anthropic).
         try:
             import base64
+
             payload = access_token.split(".")[1]
             payload += "=" * (-len(payload) % 4)
             claims = json.loads(base64.urlsafe_b64decode(payload))
@@ -840,9 +865,7 @@ def _resolve_api_key_provider() -> Tuple[Optional[OpenAI], Optional[str]]:
             if not api_key:
                 continue
 
-            base_url = _to_openai_base_url(
-                _pool_runtime_base_url(entry, pconfig.inference_base_url) or pconfig.inference_base_url
-            )
+            base_url = _to_openai_base_url(_pool_runtime_base_url(entry, pconfig.inference_base_url) or pconfig.inference_base_url)
             model = _API_KEY_PROVIDER_AUX_MODELS.get(provider_id, "default")
             logger.debug("Auxiliary text client: %s (%s) via pool", pconfig.name, model)
             extra = {}
@@ -859,9 +882,7 @@ def _resolve_api_key_provider() -> Tuple[Optional[OpenAI], Optional[str]]:
         if not api_key:
             continue
 
-        base_url = _to_openai_base_url(
-            str(creds.get("base_url", "")).strip().rstrip("/") or pconfig.inference_base_url
-        )
+        base_url = _to_openai_base_url(str(creds.get("base_url", "")).strip().rstrip("/") or pconfig.inference_base_url)
         model = _API_KEY_PROVIDER_AUX_MODELS.get(provider_id, "default")
         logger.debug("Auxiliary text client: %s (%s)", pconfig.name, model)
         extra = {}
@@ -877,6 +898,7 @@ def _resolve_api_key_provider() -> Tuple[Optional[OpenAI], Optional[str]]:
 
 
 # ── Provider resolution helpers ─────────────────────────────────────────────
+
 
 def _get_auxiliary_provider(task: str = "") -> str:
     """Read the provider override for a specific auxiliary task.
@@ -912,15 +934,13 @@ def _try_openrouter() -> Tuple[Optional[OpenAI], Optional[str]]:
             return None, None
         base_url = _pool_runtime_base_url(entry, OPENROUTER_BASE_URL) or OPENROUTER_BASE_URL
         logger.debug("Auxiliary client: OpenRouter via pool")
-        return OpenAI(api_key=or_key, base_url=base_url,
-                       default_headers=_OR_HEADERS), _OPENROUTER_MODEL
+        return OpenAI(api_key=or_key, base_url=base_url, default_headers=_OR_HEADERS), _OPENROUTER_MODEL
 
     or_key = os.getenv("OPENROUTER_API_KEY")
     if not or_key:
         return None, None
     logger.debug("Auxiliary client: OpenRouter")
-    return OpenAI(api_key=or_key, base_url=OPENROUTER_BASE_URL,
-                   default_headers=_OR_HEADERS), _OPENROUTER_MODEL
+    return OpenAI(api_key=or_key, base_url=OPENROUTER_BASE_URL, default_headers=_OR_HEADERS), _OPENROUTER_MODEL
 
 
 def _try_nous(vision: bool = False) -> Tuple[Optional[OpenAI], Optional[str]]:
@@ -938,10 +958,10 @@ def _try_nous(vision: bool = False) -> Tuple[Optional[OpenAI], Optional[str]]:
     # models instead: mimo-v2-omni for vision, mimo-v2-pro for text tasks.
     try:
         from hermes_cli.models import check_nous_free_tier
+
         if check_nous_free_tier():
             model = _NOUS_FREE_TIER_VISION_MODEL if vision else _NOUS_FREE_TIER_AUX_MODEL
-            logger.debug("Free-tier Nous account — using %s for auxiliary/%s",
-                         model, "vision" if vision else "text")
+            logger.debug("Free-tier Nous account — using %s for auxiliary/%s", model, "vision" if vision else "text")
     except Exception:
         pass
     return (
@@ -961,6 +981,7 @@ def _read_main_model() -> str:
     """
     try:
         from hermes_cli.config import load_config
+
         cfg = load_config()
         model_cfg = cfg.get("model", {})
         if isinstance(model_cfg, str) and model_cfg.strip():
@@ -982,6 +1003,7 @@ def _read_main_provider() -> str:
     """
     try:
         from hermes_cli.config import load_config
+
         cfg = load_config()
         model_cfg = cfg.get("model", {})
         if isinstance(model_cfg, dict):
@@ -1087,6 +1109,7 @@ def _try_anthropic() -> Tuple[Optional[Any], Optional[str]]:
     base_url = _pool_runtime_base_url(entry, _ANTHROPIC_DEFAULT_BASE_URL) if pool_present else _ANTHROPIC_DEFAULT_BASE_URL
     try:
         from hermes_cli.config import load_config
+
         cfg = load_config()
         model_cfg = cfg.get("model")
         if isinstance(model_cfg, dict):
@@ -1099,6 +1122,7 @@ def _try_anthropic() -> Tuple[Optional[Any], Optional[str]]:
         pass
 
     from agent.anthropic_adapter import _is_oauth_token
+
     is_oauth = _is_oauth_token(token)
     model = _API_KEY_PROVIDER_AUX_MODELS.get("anthropic", "claude-haiku-4-5-20251001")
     logger.debug("Auxiliary client: Anthropic native (%s) at %s (oauth=%s)", model, base_url, is_oauth)
@@ -1193,18 +1217,27 @@ def _is_payment_error(exc: Exception) -> bool:
     # Daily quota exhaustion from Bedrock, Vertex AI, and similar providers
     # uses different language but is semantically identical to credit exhaustion.
     if status in {402, 429, None}:
-        if any(kw in err_lower for kw in (
-            "credits", "insufficient funds",
-            "can only afford", "billing",
-            "payment required",
-            # Daily / monthly quota exhaustion keywords
-            "quota exceeded", "quota_exceeded",
-            "too many tokens per day", "daily limit",
-            "tokens per day", "daily quota",
-            "resource exhausted",  # Vertex AI / gRPC quota errors
-        )):
+        if any(
+            kw in err_lower
+            for kw in (
+                "credits",
+                "insufficient funds",
+                "can only afford",
+                "billing",
+                "payment required",
+                # Daily / monthly quota exhaustion keywords
+                "quota exceeded",
+                "quota_exceeded",
+                "too many tokens per day",
+                "daily limit",
+                "tokens per day",
+                "daily quota",
+                "resource exhausted",  # Vertex AI / gRPC quota errors
+            )
+        ):
             return True
     return False
+
 
 def _is_rate_limit_error(exc: Exception) -> bool:
     """Detect rate-limit errors that warrant provider fallback.
@@ -1225,16 +1258,29 @@ def _is_rate_limit_error(exc: Exception) -> bool:
     if status == 429:
         # Distinguish rate-limit from billing: billing keywords are handled
         # by _is_payment_error, everything else on 429 is a rate limit.
-        if any(kw in err_lower for kw in (
-            "rate limit", "rate_limit", "too many requests",
-            "try again", "retry after", "resets in",
-        )):
+        if any(
+            kw in err_lower
+            for kw in (
+                "rate limit",
+                "rate_limit",
+                "too many requests",
+                "try again",
+                "retry after",
+                "resets in",
+            )
+        ):
             return True
         # Generic 429 without billing keywords = likely a rate limit
-        if not any(kw in err_lower for kw in (
-            "credits", "insufficient funds", "billing",
-            "payment required", "can only afford",
-        )):
+        if not any(
+            kw in err_lower
+            for kw in (
+                "credits",
+                "insufficient funds",
+                "billing",
+                "payment required",
+                "can only afford",
+            )
+        ):
             return True
     return False
 
@@ -1249,6 +1295,7 @@ def _is_connection_error(exc: Exception) -> bool:
     """
     try:
         from openai import APIConnectionError, APITimeoutError
+
         if isinstance(exc, (APIConnectionError, APITimeoutError)):
             return True
     except ImportError:
@@ -1258,21 +1305,27 @@ def _is_connection_error(exc: Exception) -> bool:
     if any(kw in err_type for kw in ("Connection", "Timeout", "DNS", "SSL")):
         return True
     err_lower = str(exc).lower()
-    if any(kw in err_lower for kw in (
-        "connection refused", "name or service not known",
-        "no route to host", "network is unreachable",
-        "timed out", "connection reset",
-        # httpcore / httpx streaming premature-close errors.  These surface
-        # when a proxy or provider drops the connection mid-stream and are
-        # transient by nature — the request should be retried or rerouted.
-        # See issue #18458.
-        "incomplete chunked read",
-        "peer closed connection",
-        "response ended prematurely",
-        "unexpected eof",
-        "remoteprotocolerror",
-        "localprotocolerror",
-    )):
+    if any(
+        kw in err_lower
+        for kw in (
+            "connection refused",
+            "name or service not known",
+            "no route to host",
+            "network is unreachable",
+            "timed out",
+            "connection reset",
+            # httpcore / httpx streaming premature-close errors.  These surface
+            # when a proxy or provider drops the connection mid-stream and are
+            # transient by nature — the request should be retried or rerouted.
+            # See issue #18458.
+            "incomplete chunked read",
+            "peer closed connection",
+            "response ended prematurely",
+            "unexpected eof",
+            "remoteprotocolerror",
+            "localprotocolerror",
+        )
+    ):
         return True
     return False
 
@@ -1308,16 +1361,19 @@ def _is_unsupported_parameter_error(exc: Exception, param: str) -> bool:
     err_lower = str(exc).lower()
     if param_lower not in err_lower:
         return False
-    return any(marker in err_lower for marker in (
-        "unsupported parameter",
-        "unsupported_parameter",
-        "not supported",
-        "does not support",
-        "unknown parameter",
-        "unrecognized request argument",
-        "unrecognized parameter",
-        "invalid parameter",
-    ))
+    return any(
+        marker in err_lower
+        for marker in (
+            "unsupported parameter",
+            "unsupported_parameter",
+            "not supported",
+            "does not support",
+            "unknown parameter",
+            "unrecognized request argument",
+            "unrecognized parameter",
+            "invalid parameter",
+        )
+    )
 
 
 def _temperature_capability(
@@ -1336,9 +1392,7 @@ def _temperature_capability(
         return None
 
     normalized_provider = (provider or "").strip().lower()
-    metadata_provider = {"openai-api": "openai"}.get(
-        normalized_provider, normalized_provider
-    )
+    metadata_provider = {"openai-api": "openai"}.get(normalized_provider, normalized_provider)
     if metadata_provider == "custom":
         custom_base = base_url or _current_custom_base_url()
         if "api.openai.com" not in custom_base.lower():
@@ -1347,6 +1401,7 @@ def _temperature_capability(
 
     try:
         from agent.models_dev import get_cached_model_info
+
         info = get_cached_model_info(metadata_provider, model)
     except Exception:
         logger.debug(
@@ -1365,9 +1420,7 @@ def _can_correct_unsupported_parameter(exc: Exception, param: str) -> bool:
     return status in (None, 400, 422) and _is_unsupported_parameter_error(exc, param)
 
 
-def _call_with_parameter_recovery(
-    create, kwargs: Dict[str, Any], max_tokens: Optional[int]
-) -> Any:
+def _call_with_parameter_recovery(create, kwargs: Dict[str, Any], max_tokens: Optional[int]) -> Any:
     """Make a sync request with bounded, parameter-specific corrections."""
     corrected_temperature = False
     corrected_max_tokens = False
@@ -1375,19 +1428,11 @@ def _call_with_parameter_recovery(
         try:
             return create(**kwargs)
         except Exception as exc:
-            if (
-                not corrected_temperature
-                and "temperature" in kwargs
-                and _can_correct_unsupported_parameter(exc, "temperature")
-            ):
+            if not corrected_temperature and "temperature" in kwargs and _can_correct_unsupported_parameter(exc, "temperature"):
                 kwargs.pop("temperature", None)
                 corrected_temperature = True
                 continue
-            if (
-                not corrected_max_tokens
-                and "max_tokens" in kwargs
-                and _can_correct_unsupported_parameter(exc, "max_tokens")
-            ):
+            if not corrected_max_tokens and "max_tokens" in kwargs and _can_correct_unsupported_parameter(exc, "max_tokens"):
                 kwargs.pop("max_tokens", None)
                 if max_tokens is not None:
                     kwargs["max_completion_tokens"] = max_tokens
@@ -1396,9 +1441,7 @@ def _call_with_parameter_recovery(
             raise
 
 
-async def _async_call_with_parameter_recovery(
-    create, kwargs: Dict[str, Any], max_tokens: Optional[int]
-) -> Any:
+async def _async_call_with_parameter_recovery(create, kwargs: Dict[str, Any], max_tokens: Optional[int]) -> Any:
     """Async counterpart to :func:`_call_with_parameter_recovery`."""
     corrected_temperature = False
     corrected_max_tokens = False
@@ -1406,19 +1449,11 @@ async def _async_call_with_parameter_recovery(
         try:
             return await create(**kwargs)
         except Exception as exc:
-            if (
-                not corrected_temperature
-                and "temperature" in kwargs
-                and _can_correct_unsupported_parameter(exc, "temperature")
-            ):
+            if not corrected_temperature and "temperature" in kwargs and _can_correct_unsupported_parameter(exc, "temperature"):
                 kwargs.pop("temperature", None)
                 corrected_temperature = True
                 continue
-            if (
-                not corrected_max_tokens
-                and "max_tokens" in kwargs
-                and _can_correct_unsupported_parameter(exc, "max_tokens")
-            ):
+            if not corrected_max_tokens and "max_tokens" in kwargs and _can_correct_unsupported_parameter(exc, "max_tokens"):
                 kwargs.pop("max_tokens", None)
                 if max_tokens is not None:
                     kwargs["max_completion_tokens"] = max_tokens
@@ -1448,9 +1483,14 @@ def _try_payment_fallback(
     if main_provider and main_provider.lower() in skip:
         skip_labels.add(main_provider.lower())
     # Map common resolved_provider values back to chain labels.
-    _alias_to_label = {"openrouter": "openrouter", "nous": "nous",
-                       "openai-codex": "openai-codex", "codex": "openai-codex",
-                       "custom": "local/custom", "local/custom": "local/custom"}
+    _alias_to_label = {
+        "openrouter": "openrouter",
+        "nous": "nous",
+        "openai-codex": "openai-codex",
+        "codex": "openai-codex",
+        "custom": "local/custom",
+        "local/custom": "local/custom",
+    }
     skip_chain_labels = {_alias_to_label.get(s, s) for s in skip_labels}
 
     tried = []
@@ -1461,14 +1501,19 @@ def _try_payment_fallback(
         if client is not None:
             logger.info(
                 "Auxiliary %s: payment error on %s — falling back to %s (%s)",
-                task or "call", failed_provider, label, model or "default",
+                task or "call",
+                failed_provider,
+                label,
+                model or "default",
             )
             return client, model, label
         tried.append(label)
 
     logger.warning(
         "Auxiliary %s: payment error on %s and no fallback available (tried: %s)",
-        task or "call", failed_provider, ", ".join(tried),
+        task or "call",
+        failed_provider,
+        ", ".join(tried),
     )
     return None, None, ""
 
@@ -1489,13 +1534,10 @@ def _resolve_auto() -> Tuple[Optional[OpenAI], Optional[str]]:
     # ── Step 1: non-aggregator main provider → use main model directly ──
     main_provider = _read_main_provider()
     main_model = _read_main_model()
-    if (main_provider and main_model
-            and main_provider not in _AGGREGATOR_PROVIDERS
-            and main_provider not in ("auto", "custom", "")):
+    if main_provider and main_model and main_provider not in _AGGREGATOR_PROVIDERS and main_provider not in ("auto", "custom", ""):
         client, resolved = resolve_provider_client(main_provider, main_model)
         if client is not None:
-            logger.info("Auxiliary auto-detect: using main provider %s (%s)",
-                        main_provider, resolved or main_model)
+            logger.info("Auxiliary auto-detect: using main provider %s (%s)", main_provider, resolved or main_model)
             return client, resolved or main_model
 
     # ── Step 2: aggregator / fallback chain ──────────────────────────────
@@ -1504,16 +1546,17 @@ def _resolve_auto() -> Tuple[Optional[OpenAI], Optional[str]]:
         client, model = try_fn()
         if client is not None:
             if tried:
-                logger.info("Auxiliary auto-detect: using %s (%s) — skipped: %s",
-                            label, model or "default", ", ".join(tried))
+                logger.info("Auxiliary auto-detect: using %s (%s) — skipped: %s", label, model or "default", ", ".join(tried))
             else:
                 logger.info("Auxiliary auto-detect: using %s (%s)", label, model or "default")
             return client, model
         tried.append(label)
-    logger.warning("Auxiliary auto-detect: no provider available (tried: %s). "
-                   "Compression, summarization, and memory flush will not work. "
-                   "Set OPENROUTER_API_KEY or configure a local model in config.yaml.",
-                   ", ".join(tried))
+    logger.warning(
+        "Auxiliary auto-detect: no provider available (tried: %s). "
+        "Compression, summarization, and memory flush will not work. "
+        "Set OPENROUTER_API_KEY or configure a local model in config.yaml.",
+        ", ".join(tried),
+    )
     return None, None
 
 
@@ -1600,35 +1643,28 @@ def resolve_provider_client(
         # "google/gemini-3-flash-preview" won't work.  Drop it and use
         # the provider's own default model instead.
         if model and "/" in model and resolved and "/" not in resolved:
-            logger.debug(
-                "Dropping OpenRouter-format model %r for non-OpenRouter "
-                "auxiliary provider (using %r instead)", model, resolved)
+            logger.debug("Dropping OpenRouter-format model %r for non-OpenRouter auxiliary provider (using %r instead)", model, resolved)
             model = None
         final_model = model or resolved
-        return (_to_async_client(client, final_model) if async_mode
-                else (client, final_model))
+        return _to_async_client(client, final_model) if async_mode else (client, final_model)
 
     # ── OpenRouter ───────────────────────────────────────────────────
     if provider == "openrouter":
         client, default = _try_openrouter()
         if client is None:
-            logger.warning("resolve_provider_client: openrouter requested "
-                           "but OPENROUTER_API_KEY not set")
+            logger.warning("resolve_provider_client: openrouter requested but OPENROUTER_API_KEY not set")
             return None, None
         final_model = model or default
-        return (_to_async_client(client, final_model) if async_mode
-                else (client, final_model))
+        return _to_async_client(client, final_model) if async_mode else (client, final_model)
 
     # ── Nous Portal (OAuth) ──────────────────────────────────────────
     if provider == "nous":
         client, default = _try_nous()
         if client is None:
-            logger.warning("resolve_provider_client: nous requested "
-                           "but Nous Portal not configured (run: hermes auth)")
+            logger.warning("resolve_provider_client: nous requested but Nous Portal not configured (run: hermes auth)")
             return None, None
         final_model = model or default
-        return (_to_async_client(client, final_model) if async_mode
-                else (client, final_model))
+        return _to_async_client(client, final_model) if async_mode else (client, final_model)
 
     # ── OpenAI Codex (OAuth → Responses API) ─────────────────────────
     if provider == "openai-codex":
@@ -1637,8 +1673,7 @@ def resolve_provider_client(
             # access to responses.stream() (e.g., the main agent loop).
             codex_token = _read_codex_access_token()
             if not codex_token:
-                logger.warning("resolve_provider_client: openai-codex requested "
-                               "but no Codex OAuth token found (run: hermes model)")
+                logger.warning("resolve_provider_client: openai-codex requested but no Codex OAuth token found (run: hermes model)")
                 return None, None
             final_model = model or _CODEX_AUX_MODEL
             raw_client = OpenAI(api_key=codex_token, base_url=_CODEX_AUX_BASE_URL)
@@ -1646,14 +1681,11 @@ def resolve_provider_client(
         # Standard path: wrap in CodexAuxiliaryClient adapter
         client, default = _try_codex()
         if client is None:
-            logger.warning("resolve_provider_client: openai-codex requested "
-                           "but no Codex OAuth token found (run: hermes model)")
+            logger.warning("resolve_provider_client: openai-codex requested but no Codex OAuth token found (run: hermes model)")
             return None, None
         final_model = model or default
-        return (_to_async_client(client, final_model) if async_mode
-                else (client, final_model))
-        
-    
+        return _to_async_client(client, final_model) if async_mode else (client, final_model)
+
     # ── xAI Grok OAuth ───────────────────────────────────────────────
     if provider == "xai-oauth":
         try:
@@ -1663,36 +1695,23 @@ def resolve_provider_client(
 
         except Exception as exc:
             logger.warning(
-                "resolve_provider_client: xai-oauth requested "
-                "but OAuth credentials could not be resolved: %s",
+                "resolve_provider_client: xai-oauth requested but OAuth credentials could not be resolved: %s",
                 exc,
             )
             return None, None
 
-        api_key = str(
-            creds.get("api_key", "")
-        ).strip()
+        api_key = str(creds.get("api_key", "")).strip()
 
-        base_url = str(
-            creds.get("base_url", "")
-        ).strip().rstrip("/")
+        base_url = str(creds.get("base_url", "")).strip().rstrip("/")
 
         if not api_key:
-            logger.warning(
-                "resolve_provider_client: xai-oauth requested "
-                "but no OAuth access token was found "
-                "(run: hermes model)"
-            )
+            logger.warning("resolve_provider_client: xai-oauth requested but no OAuth access token was found (run: hermes model)")
             return None, None
 
         if not base_url:
             base_url = "https://api.x.ai/v1"
 
-        final_model = (
-            model
-            or _read_main_model()
-            or "grok-4.3"
-        )
+        final_model = model or _read_main_model() or "grok-4.3"
 
         client = OpenAI(
             api_key=api_key,
@@ -1705,11 +1724,7 @@ def resolve_provider_client(
             base_url,
         )
 
-        return (
-            _to_async_client(client, final_model)
-            if async_mode
-            else (client, final_model)
-        )
+        return _to_async_client(client, final_model) if async_mode else (client, final_model)
 
     # ── Custom endpoint (OPENAI_BASE_URL + OPENAI_API_KEY) ───────────
     if provider == "custom":
@@ -1721,30 +1736,24 @@ def resolve_provider_client(
                 or "no-key-required"  # local servers don't need auth
             )
             if not custom_base:
-                logger.warning(
-                    "resolve_provider_client: explicit custom endpoint requested "
-                    "but base_url is empty"
-                )
+                logger.warning("resolve_provider_client: explicit custom endpoint requested but base_url is empty")
                 return None, None
             final_model = model or _read_main_model() or "gpt-4o-mini"
             client = OpenAI(api_key=custom_key, base_url=custom_base)
-            return (_to_async_client(client, final_model) if async_mode
-                    else (client, final_model))
+            return _to_async_client(client, final_model) if async_mode else (client, final_model)
         # Try custom first, then codex, then API-key providers
-        for try_fn in (_try_custom_endpoint, _try_codex,
-                       _resolve_api_key_provider):
+        for try_fn in (_try_custom_endpoint, _try_codex, _resolve_api_key_provider):
             client, default = try_fn()
             if client is not None:
                 final_model = model or default
-                return (_to_async_client(client, final_model) if async_mode
-                        else (client, final_model))
-        logger.warning("resolve_provider_client: custom/main requested "
-                       "but no endpoint credentials found")
+                return _to_async_client(client, final_model) if async_mode else (client, final_model)
+        logger.warning("resolve_provider_client: custom/main requested but no endpoint credentials found")
         return None, None
 
     # ── Named custom providers (config.yaml custom_providers list) ───
     try:
         from hermes_cli.runtime_provider import _get_named_custom_provider
+
         custom_entry = _get_named_custom_provider(provider)
         if custom_entry:
             custom_base = custom_entry.get("base_url", "").strip()
@@ -1752,14 +1761,9 @@ def resolve_provider_client(
             if custom_base:
                 final_model = model or _read_main_model() or "gpt-4o-mini"
                 client = OpenAI(api_key=custom_key, base_url=custom_base)
-                logger.debug(
-                    "resolve_provider_client: named custom provider %r (%s)",
-                    provider, final_model)
-                return (_to_async_client(client, final_model) if async_mode
-                        else (client, final_model))
-            logger.warning(
-                "resolve_provider_client: named custom provider %r has no base_url",
-                provider)
+                logger.debug("resolve_provider_client: named custom provider %r (%s)", provider, final_model)
+                return _to_async_client(client, final_model) if async_mode else (client, final_model)
+            logger.warning("resolve_provider_client: named custom provider %r has no base_url", provider)
             return None, None
     except ImportError:
         pass
@@ -1783,7 +1787,7 @@ def resolve_provider_client(
                 logger.warning("resolve_provider_client: anthropic requested but no Anthropic credentials found")
                 return None, None
             final_model = model or default_model
-            return (_to_async_client(client, final_model) if async_mode else (client, final_model))
+            return _to_async_client(client, final_model) if async_mode else (client, final_model)
 
         creds = resolve_api_key_provider_credentials(provider)
         api_key = str(creds.get("api_key", "")).strip()
@@ -1791,14 +1795,10 @@ def resolve_provider_client(
             tried_sources = list(pconfig.api_key_env_vars)
             if provider == "copilot":
                 tried_sources.append("gh auth token")
-            logger.debug("resolve_provider_client: provider %s has no API "
-                         "key configured (tried: %s)",
-                         provider, ", ".join(tried_sources))
+            logger.debug("resolve_provider_client: provider %s has no API key configured (tried: %s)", provider, ", ".join(tried_sources))
             return None, None
 
-        base_url = _to_openai_base_url(
-            str(creds.get("base_url", "")).strip().rstrip("/") or pconfig.inference_base_url
-        )
+        base_url = _to_openai_base_url(str(creds.get("base_url", "")).strip().rstrip("/") or pconfig.inference_base_url)
 
         default_model = _API_KEY_PROVIDER_AUX_MODELS.get(provider, "")
         final_model = model or default_model
@@ -1812,11 +1812,9 @@ def resolve_provider_client(
 
             headers.update(copilot_default_headers())
 
-        client = OpenAI(api_key=api_key, base_url=base_url,
-                        **({"default_headers": headers} if headers else {}))
+        client = OpenAI(api_key=api_key, base_url=base_url, **({"default_headers": headers} if headers else {}))
         logger.debug("resolve_provider_client: %s (%s)", provider, final_model)
-        return (_to_async_client(client, final_model) if async_mode
-                else (client, final_model))
+        return _to_async_client(client, final_model) if async_mode else (client, final_model)
 
     elif pconfig.auth_type in ("oauth_device_code", "oauth_external"):
         # OAuth providers — route through their specific try functions
@@ -1825,16 +1823,15 @@ def resolve_provider_client(
         if provider == "openai-codex":
             return resolve_provider_client("openai-codex", model, async_mode)
         # Other OAuth providers not directly supported
-        logger.warning("resolve_provider_client: OAuth provider %s not "
-                       "directly supported, try 'auto'", provider)
+        logger.warning("resolve_provider_client: OAuth provider %s not directly supported, try 'auto'", provider)
         return None, None
 
-    logger.warning("resolve_provider_client: unhandled auth_type %s for %s",
-                   pconfig.auth_type, provider)
+    logger.warning("resolve_provider_client: unhandled auth_type %s for %s", pconfig.auth_type, provider)
     return None, None
 
 
 # ── Public API ──────────────────────────────────────────────────────────────
+
 
 def get_text_auxiliary_client(task: str = "") -> Tuple[Optional[OpenAI], Optional[str]]:
     """Return (client, default_model_slug) for text-only auxiliary tasks.
@@ -1923,13 +1920,11 @@ def get_available_vision_backends() -> List[str]:
     Order: OpenRouter → Nous → active provider.  This is the single source
     of truth for setup, tool gating, and runtime auto-routing of vision tasks.
     """
-    available = [p for p in _VISION_AUTO_PROVIDER_ORDER
-                 if _strict_vision_backend_available(p)]
+    available = [p for p in _VISION_AUTO_PROVIDER_ORDER if _strict_vision_backend_available(p)]
     # Also check the user's active provider (may be DeepSeek, Alibaba, named
     # custom, etc.) — resolve_provider_client handles all provider types.
     main_provider = _read_main_provider()
-    if (main_provider and main_provider not in ("auto", "")
-            and main_provider not in available):
+    if main_provider and main_provider not in ("auto", "") and main_provider not in available:
         client, _ = resolve_provider_client(main_provider, _read_main_model())
         if client is not None:
             available.append(main_provider)
@@ -1992,15 +1987,14 @@ def resolve_vision_provider_client(
         main_provider = _read_main_provider()
         main_model = _read_main_model()
         if main_provider and main_provider not in ("auto", ""):
-            sync_client, resolved_model = resolve_provider_client(
-                main_provider, main_model)
+            sync_client, resolved_model = resolve_provider_client(main_provider, main_model)
             if sync_client is not None:
                 logger.info(
                     "Vision auto-detect: using active provider %s (%s)",
-                    main_provider, resolved_model or main_model,
+                    main_provider,
+                    resolved_model or main_model,
                 )
-                return _finalize(
-                    main_provider, sync_client, resolved_model or main_model)
+                return _finalize(main_provider, sync_client, resolved_model or main_model)
 
         logger.debug("Auxiliary vision client: none available")
         return None, None, None
@@ -2029,7 +2023,7 @@ def get_async_vision_auxiliary_client():
 
 def get_auxiliary_extra_body() -> dict:
     """Return extra_body kwargs for auxiliary API calls.
-    
+
     Includes Nous Portal product tags when the auxiliary client is backed
     by Nous Portal. Returns empty dict otherwise.
     """
@@ -2038,7 +2032,7 @@ def get_auxiliary_extra_body() -> dict:
 
 def auxiliary_max_tokens_param(value: int) -> dict:
     """Return the correct max tokens kwarg for the auxiliary client's provider.
-    
+
     OpenRouter and local models use 'max_tokens'. Direct OpenAI with newer
     models (gpt-4o, o-series, gpt-5+) requires 'max_completion_tokens'.
     The Codex adapter translates max_tokens internally, so we use max_tokens
@@ -2047,9 +2041,7 @@ def auxiliary_max_tokens_param(value: int) -> dict:
     custom_base = _current_custom_base_url()
     or_key = os.getenv("OPENROUTER_API_KEY")
     # Only use max_completion_tokens for direct OpenAI custom endpoints
-    if (not or_key
-            and _read_nous_auth() is None
-            and "api.openai.com" in custom_base.lower()):
+    if not or_key and _read_nous_auth() is None and "api.openai.com" in custom_base.lower():
         return {"max_completion_tokens": value}
     return {"max_tokens": value}
 
@@ -2099,6 +2091,7 @@ def neuter_async_httpx_del() -> None:
     """
     try:
         from openai._base_client import AsyncHttpxClientWrapper
+
         AsyncHttpxClientWrapper.__del__ = lambda self: None  # type: ignore[assignment]
     except (ImportError, AttributeError):
         pass  # Graceful degradation if the SDK changes its internals
@@ -2117,6 +2110,7 @@ def _force_close_async_httpx(client: Any) -> None:
     """
     try:
         from httpx._client import ClientState
+
         inner = getattr(client, "_client", None)
         if inner is not None and not getattr(inner, "is_closed", True):
             inner._state = ClientState.CLOSED
@@ -2195,6 +2189,7 @@ def _get_cached_client(
     if async_mode:
         try:
             import asyncio as _aio
+
             current_loop = _aio.get_event_loop()
             loop_id = id(current_loop)
         except RuntimeError:
@@ -2262,6 +2257,7 @@ def _resolve_task_provider_model(
     if task:
         try:
             from hermes_cli.config import load_config
+
             config = load_config()
         except ImportError:
             config = {}
@@ -2322,6 +2318,7 @@ def _get_task_timeout(task: str, default: float = _DEFAULT_AUX_TIMEOUT) -> float
         return default
     try:
         from hermes_cli.config import load_config
+
         config = load_config()
     except ImportError:
         return default
@@ -2346,6 +2343,7 @@ def get_compression_stall_timeout(default: float = 30.0) -> float:
             pass
     try:
         from hermes_cli.config import load_config
+
         config = load_config()
         task_config = (config.get("auxiliary", {}) or {}).get("compression", {}) or {}
         raw = task_config.get("stall_timeout")
@@ -2375,9 +2373,7 @@ def _build_call_kwargs(
         "timeout": timeout,
     }
 
-    if temperature is not None and _temperature_capability(
-        provider, model, base_url=base_url
-    ) is not False:
+    if temperature is not None and _temperature_capability(provider, model, base_url=base_url) is not False:
         kwargs["temperature"] = temperature
 
     if max_tokens is not None:
@@ -2407,13 +2403,13 @@ def _build_call_kwargs(
 
 def _stream_unsupported(error: Exception) -> bool:
     text = str(error or "").lower()
-    return "stream" in text and any(
-        term in text for term in ("unsupported", "not support", "not implemented", "invalid")
-    )
+    return "stream" in text and any(term in text for term in ("unsupported", "not support", "not implemented", "invalid"))
 
 
 def _call_with_progress_stream(
-    create, kwargs: Dict[str, Any], max_tokens: Optional[int],
+    create,
+    kwargs: Dict[str, Any],
+    max_tokens: Optional[int],
     progress: AuxiliaryRequestProgress,
 ) -> Any:
     """Consume an OpenAI-compatible stream while retaining completion metadata."""
@@ -2455,10 +2451,7 @@ def _call_with_progress_stream(
                     if isinstance(content, str) and content:
                         content_parts.append(content)
                         useful = True
-                    reasoning = (
-                        getattr(delta, "reasoning_content", None)
-                        or getattr(delta, "reasoning", None)
-                    )
+                    reasoning = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
                     if isinstance(reasoning, str) and reasoning:
                         reasoning_parts.append(reasoning)
                         useful = True
@@ -2469,9 +2462,7 @@ def _call_with_progress_stream(
                 finish_reason = getattr(choice, "finish_reason", None) or finish_reason
             usage = getattr(chunk, "usage", None) or usage
             response_status = getattr(chunk, "status", None) or response_status
-            incomplete_details = (
-                getattr(chunk, "incomplete_details", None) or incomplete_details
-            )
+            incomplete_details = getattr(chunk, "incomplete_details", None) or incomplete_details
             if useful:
                 progress.mark_progress()
     finally:
@@ -2544,7 +2535,8 @@ def call_llm(
             timeout = pinned["timeout"]
 
     resolved_provider, resolved_model, resolved_base_url, resolved_api_key = _resolve_task_provider_model(
-        task, provider, model, base_url, api_key)
+        task, provider, model, base_url, api_key
+    )
 
     if task == "vision":
         effective_provider, client, final_model = resolve_vision_provider_client(
@@ -2565,10 +2557,7 @@ def call_llm(
                 async_mode=False,
             )
         if client is None:
-            raise RuntimeError(
-                f"No LLM provider configured for task={task} provider={resolved_provider}. "
-                f"Run: hermes setup"
-            )
+            raise RuntimeError(f"No LLM provider configured for task={task} provider={resolved_provider}. Run: hermes setup")
         resolved_provider = effective_provider or resolved_provider
     else:
         client, final_model = _get_cached_client(
@@ -2594,34 +2583,44 @@ def call_llm(
             # resolved_model may be an OpenRouter-format slug that doesn't
             # work on other providers.
             if not resolved_base_url:
-                logger.info("Auxiliary %s: provider %s unavailable, trying auto-detection chain",
-                            task or "call", resolved_provider)
+                logger.info("Auxiliary %s: provider %s unavailable, trying auto-detection chain", task or "call", resolved_provider)
                 client, final_model = _get_cached_client("auto")
         if client is None:
-            raise RuntimeError(
-                f"No LLM provider configured for task={task} provider={resolved_provider}. "
-                f"Run: hermes setup")
+            raise RuntimeError(f"No LLM provider configured for task={task} provider={resolved_provider}. Run: hermes setup")
 
     effective_timeout = timeout if timeout is not None else _get_task_timeout(task)
 
     # Log what we're about to do — makes auxiliary operations visible
     _base_info = str(getattr(client, "base_url", resolved_base_url) or "")
     if task:
-        logger.info("Auxiliary %s: using %s (%s)%s",
-                     task, resolved_provider or "auto", final_model or "default",
-                     f" at {_base_info}" if _base_info and "openrouter" not in _base_info else "")
+        logger.info(
+            "Auxiliary %s: using %s (%s)%s",
+            task,
+            resolved_provider or "auto",
+            final_model or "default",
+            f" at {_base_info}" if _base_info and "openrouter" not in _base_info else "",
+        )
 
     kwargs = _build_call_kwargs(
-        resolved_provider, final_model, messages,
-        temperature=temperature, max_tokens=max_tokens,
-        tools=tools, timeout=effective_timeout, extra_body=extra_body,
-        base_url=resolved_base_url)
+        resolved_provider,
+        final_model,
+        messages,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        tools=tools,
+        timeout=effective_timeout,
+        extra_body=extra_body,
+        base_url=resolved_base_url,
+    )
 
     # Correct unsupported optional parameters, then try payment fallback.
     try:
         if progress is not None:
             return _call_with_progress_stream(
-                client.chat.completions.create, kwargs, max_tokens, progress,
+                client.chat.completions.create,
+                kwargs,
+                max_tokens,
+                progress,
             )
         return _call_with_parameter_recovery(client.chat.completions.create, kwargs, max_tokens)
     except Exception as first_err:
@@ -2631,17 +2630,24 @@ def call_llm(
         # common case where a user runs out of OpenRouter credits but has
         # Codex OAuth or another provider available.
         if _is_payment_error(first_err):
-            fb_client, fb_model, fb_label = _try_payment_fallback(
-                resolved_provider, task)
+            fb_client, fb_model, fb_label = _try_payment_fallback(resolved_provider, task)
             if fb_client is not None:
                 fb_kwargs = _build_call_kwargs(
-                    fb_label, fb_model, messages,
-                    temperature=temperature, max_tokens=max_tokens,
-                    tools=tools, timeout=effective_timeout,
-                    extra_body=extra_body)
+                    fb_label,
+                    fb_model,
+                    messages,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    tools=tools,
+                    timeout=effective_timeout,
+                    extra_body=extra_body,
+                )
                 if progress is not None:
                     return _call_with_progress_stream(
-                        fb_client.chat.completions.create, fb_kwargs, max_tokens, progress,
+                        fb_client.chat.completions.create,
+                        fb_kwargs,
+                        max_tokens,
+                        progress,
                     )
                 return _call_with_parameter_recovery(fb_client.chat.completions.create, fb_kwargs, max_tokens)
         raise
@@ -2673,7 +2679,9 @@ def extract_content_or_reasoning(response) -> str:
             r"<(?:think|thinking|reasoning|thought|REASONING_SCRATCHPAD)>"
             r".*?"
             r"</(?:think|thinking|reasoning|thought|REASONING_SCRATCHPAD)>",
-            "", content, flags=re.DOTALL | re.IGNORECASE,
+            "",
+            content,
+            flags=re.DOTALL | re.IGNORECASE,
         ).strip()
         if cleaned:
             return cleaned
@@ -2689,11 +2697,7 @@ def extract_content_or_reasoning(response) -> str:
     if details and isinstance(details, list):
         for detail in details:
             if isinstance(detail, dict):
-                summary = (
-                    detail.get("summary")
-                    or detail.get("content")
-                    or detail.get("text")
-                )
+                summary = detail.get("summary") or detail.get("content") or detail.get("text")
                 if summary and summary not in reasoning_parts:
                     reasoning_parts.append(summary.strip() if isinstance(summary, str) else str(summary))
 
@@ -2722,7 +2726,8 @@ async def async_call_llm(
     Same as call_llm() but async. See call_llm() for full documentation.
     """
     resolved_provider, resolved_model, resolved_base_url, resolved_api_key = _resolve_task_provider_model(
-        task, provider, model, base_url, api_key)
+        task, provider, model, base_url, api_key
+    )
 
     if task == "vision":
         effective_provider, client, final_model = resolve_vision_provider_client(
@@ -2743,10 +2748,7 @@ async def async_call_llm(
                 async_mode=True,
             )
         if client is None:
-            raise RuntimeError(
-                f"No LLM provider configured for task={task} provider={resolved_provider}. "
-                f"Run: hermes setup"
-            )
+            raise RuntimeError(f"No LLM provider configured for task={task} provider={resolved_provider}. Run: hermes setup")
         resolved_provider = effective_provider or resolved_provider
     else:
         client, final_model = _get_cached_client(
@@ -2765,24 +2767,23 @@ async def async_call_llm(
                     f"variable, or switch to a different provider with `hermes model`."
                 )
             if not resolved_base_url:
-                logger.warning("Provider %s unavailable, falling back to openrouter",
-                               resolved_provider)
-                client, final_model = _get_cached_client(
-                    "openrouter", resolved_model or _OPENROUTER_MODEL,
-                    async_mode=True)
+                logger.warning("Provider %s unavailable, falling back to openrouter", resolved_provider)
+                client, final_model = _get_cached_client("openrouter", resolved_model or _OPENROUTER_MODEL, async_mode=True)
         if client is None:
-            raise RuntimeError(
-                f"No LLM provider configured for task={task} provider={resolved_provider}. "
-                f"Run: hermes setup")
+            raise RuntimeError(f"No LLM provider configured for task={task} provider={resolved_provider}. Run: hermes setup")
 
     effective_timeout = timeout if timeout is not None else _get_task_timeout(task)
 
     kwargs = _build_call_kwargs(
-        resolved_provider, final_model, messages,
-        temperature=temperature, max_tokens=max_tokens,
-        tools=tools, timeout=effective_timeout, extra_body=extra_body,
-        base_url=resolved_base_url)
-
-    return await _async_call_with_parameter_recovery(
-        client.chat.completions.create, kwargs, max_tokens
+        resolved_provider,
+        final_model,
+        messages,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        tools=tools,
+        timeout=effective_timeout,
+        extra_body=extra_body,
+        base_url=resolved_base_url,
     )
+
+    return await _async_call_with_parameter_recovery(client.chat.completions.create, kwargs, max_tokens)

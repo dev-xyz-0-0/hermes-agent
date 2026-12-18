@@ -13,7 +13,7 @@
         3,
         1
       ],
-      "latency_ms": 1.837,
+      "latency_ms": 2.527,
       "namespace_leakage": 0,
       "facts_seeded": 3
     },
@@ -27,7 +27,7 @@
         2,
         1
       ],
-      "latency_ms": 2.345,
+      "latency_ms": 2.03,
       "namespace_leakage": 0,
       "facts_seeded": 3
     },
@@ -41,7 +41,7 @@
         2,
         1
       ],
-      "latency_ms": 2.065,
+      "latency_ms": 1.947,
       "namespace_leakage": 0,
       "facts_seeded": 2
     },
@@ -54,7 +54,7 @@
       "result_ids": [
         1
       ],
-      "latency_ms": 1.916,
+      "latency_ms": 1.627,
       "namespace_leakage": 0,
       "facts_seeded": 1
     },
@@ -67,7 +67,7 @@
       "result_ids": [
         2
       ],
-      "latency_ms": 1.898,
+      "latency_ms": 1.942,
       "namespace_leakage": 0,
       "facts_seeded": 2
     },
@@ -80,14 +80,14 @@
       "result_ids": [
         2
       ],
-      "latency_ms": 1.651,
+      "latency_ms": 1.9,
       "namespace_leakage": 0,
       "facts_seeded": 2
     }
   ],
   "aggregate": {
     "avg_retrieval_count": 1.6667,
-    "avg_latency_ms": 1.952,
+    "avg_latency_ms": 1.9955,
     "total_namespace_leakage": 0
   }
 }

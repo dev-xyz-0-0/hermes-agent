@@ -67,7 +67,9 @@ MAX_SUPPORTING_FACTS = 5  # max evidence fact IDs per proposal
 MAX_PROPOSALS_PER_RUN = 50  # cap total proposals emitted
 MAX_CONTEXT_TOKENS = 1200  # rough token budget for the LLM prompt
 DEFAULT_TEMPERATURE = 0.0  # deterministic proposals
-DEFAULT_MAX_TOKENS = 400
+DEFAULT_MAX_TOKENS = (
+    3000  # NVIDIA Nemotron is a reasoning model; consumes ~2400 tokens on reasoning before content; budget must leave room for JSON output.
+)
 
 # Task name for call_llm routing.
 LLM_TASK = "fact_linking"
@@ -246,17 +248,44 @@ def discover_candidates(
 
 
 def _validate_candidate_fact(store: MemoryStore, fact_id: int, namespace: str) -> bool:
-    """Check that a fact exists, is active, and belongs to the namespace."""
+    """Check that a fact exists, is active, and belongs to the namespace.
+
+    Requires an explicit non-empty namespace — no fallback to "" — so that
+    an unscoped fact can never accidentally match.
+    """
+    if not namespace:
+        return False
     row = store.read(
         "SELECT status FROM facts WHERE fact_id = ? AND namespace = ?",
-        (fact_id, namespace or ""),
+        (fact_id, namespace),
     )
     return bool(row) and row[0]["status"] == "active"
 
 
-def _validate_entity_exists(store: MemoryStore, entity_id: int) -> bool:
-    row = store.read("SELECT 1 FROM entities WHERE entity_id = ?", (entity_id,))
-    return bool(row)
+def _validate_entity_authorized(store: MemoryStore, entity_id: int, namespace: str) -> bool:
+    """Check that an entity exists AND is linked to at least one active fact
+    in the authorized namespace.
+
+    Entities are global rows but become namespace-scoped through their
+    fact_entities -> facts (namespace) association. A globally existing entity
+    must not be referenceable from a namespace where it has no active facts.
+    Fails closed: returns False on any error.
+    """
+    if not namespace:
+        return False
+    try:
+        row = store.read(
+            "SELECT 1 FROM entities e "
+            "JOIN fact_entities fe ON fe.entity_id = e.entity_id "
+            "JOIN facts f ON f.fact_id = fe.fact_id "
+            "WHERE e.entity_id = ? AND f.namespace = ? AND f.status = 'active' "
+            "LIMIT 1",
+            (entity_id, namespace),
+        )
+        return bool(row)
+    except Exception:
+        logger.debug("_validate_entity_authorized failed for entity_id=%s ns=%s", entity_id, namespace, exc_info=True)
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -275,47 +304,127 @@ def _build_prompt(
 
     The prompt requests a JSON array of proposal objects. All IDs referenced
     must come from the provided candidate lists — the LLM cannot invent IDs.
+
+    Enforces MAX_CONTEXT_TOKENS by truncating lower-ranked candidates first.
+    Truncation is silent in the prompt text but the caller can check
+    `len(candidate_facts)` / `len(candidate_entities)` before vs after.
     """
     allowed_types = ", ".join(sorted(ALLOWLISTED_RELATIONSHIP_TYPES))
     allowed_ops = ", ".join(sorted(ALLOWED_OPERATIONS))
 
+    # --- Prompt budget enforcement (C7): truncate candidates to fit --------
+    # Reserve tokens for the fixed template + query + output allowance.
+    template = (
+        "You are a careful knowledge-graph linking assistant for a personal memory system.\n\n"
+        'TASK: Given a query and a bounded set of existing facts/entities (all within namespace "{ns}"), propose relationships among them.\n\n'
+        "RULES:\n"
+        "1. REUSE EXISTING IDs ONLY. Reference fact_ids and entity_ids ONLY from the lists below. Do not invent IDs.\n"
+        "2. Every proposal must reference an existing source_fact_id from the candidate facts.\n"
+        "3. target_fact_id or target_entity_id (exactly one) must reference an existing candidate.\n"
+        "4. relationship_type must be one of: {types}.\n"
+        "5. operation must be one of: {ops}.\n"
+        "6. supporting_fact_ids must reference existing candidate facts (max 5).\n"
+        "7. confidence is your proposal confidence in [0,1] — NOT factual truth. Be conservative.\n"
+        "8. is_inferred=true when the relationship is deduced, not explicitly stated in the text.\n"
+        "9. explanation must be one short sentence grounded in the provided text.\n"
+        "OPERATIONS:\n"
+        "  - same_entity: two facts/entities refer to the same real-world entity (target must be an entity_id).\n"
+        "  - related_fact: two facts are related but distinct (different topics or aspects).\n"
+        "  - supported_relationship: an explicit relationship between two facts, supported by a third evidence fact.\n"
+        "  - potential_duplicate: two facts say the same thing in different words (paraphrases). Use when the core meaning is identical.\n"
+        "  - potential_contradiction: two facts conflict or make mutually exclusive claims.\n"
+        "  - missing_evidence: a relationship claim lacks supporting facts.\n"
+        "For symmetric operations (potential_duplicate, potential_contradiction), either direction is acceptable, but prefer the lower fact_id as source.\n"
+        "10. Return a JSON array of proposal objects. Empty array [] if no relationships found (abstain when unsure).\n"
+        "11. All IDs (source_fact_id, target_fact_id, target_entity_id, supporting_fact_ids) must be integers, NOT strings.\n"
+        "12. supporting_fact_ids must NOT include the target_fact_id or source_fact_id itself (no circular/self-supporting evidence).\n"
+        '13. Do not propose relationships across namespaces. All candidates share namespace "{ns}".\n\n'
+        "CANDIDATE FACTS:\n{facts}\n\n"
+        "CANDIDATE ENTITIES:\n{entities}\n\n"
+        "QUERY: {query}\n\n"
+        "Return ONLY the JSON array, no markdown fences, no extra text."
+    )
+    # Rough estimate of fixed overhead (template with placeholders + query)
+    overhead_tokens = _token_budget(template.format(ns=namespace, types=allowed_types, ops=allowed_ops, facts="", entities="", query=query))
+    budget_for_candidates = MAX_CONTEXT_TOKENS - overhead_tokens
+
     facts_text = []
+    facts_tokens_used = 0
     for f in candidate_facts[:MAX_CANDIDATE_FACTS]:
         ents = ", ".join(e["name"] for e in f.get("entities", [])[:5])
-        facts_text.append(f"  [{f['fact_id']}] {f['content']} (category={f['category']}, trust={f['trust_score']:.2f}, entities=[{ents}])")
+        line = f"  [{f['fact_id']}] {f['content']} (category={f['category']}, trust={f['trust_score']:.2f}, entities=[{ents}])"
+        line_tokens = _token_budget(line)
+        if facts_tokens_used + line_tokens > budget_for_candidates and facts_text:
+            break
+        facts_text.append(line)
+        facts_tokens_used += line_tokens
 
+    # Remaining budget after facts goes to entities.
+    budget_for_entities = max(0, budget_for_candidates - facts_tokens_used)
     entities_text = []
+    entities_tokens_used = 0
     for e in candidate_entities[:MAX_CANDIDATE_ENTITIES]:
-        entities_text.append(f"  [{e['entity_id']}] {e['name']} (type={e['entity_type']}, linked_fact={e['linked_fact_id']})")
+        line = f"  [{e['entity_id']}] {e['name']} (type={e['entity_type']}, linked_fact={e['linked_fact_id']})"
+        line_tokens = _token_budget(line)
+        if entities_tokens_used + line_tokens > budget_for_entities and entities_text:
+            break
+        entities_text.append(line)
+        entities_tokens_used += line_tokens
 
-    prompt = f"""You are a careful knowledge-graph linking assistant for a personal memory system.
-
-TASK: Given a query and a bounded set of existing facts/entities (all within namespace "{namespace}"), propose relationships among them.
-
-RULES:
-1. REUSE EXISTING IDs ONLY. Reference fact_ids and entity_ids ONLY from the lists below. Do not invent IDs.
-2. Every proposal must reference an existing source_fact_id from the candidate facts.
-3. target_fact_id or target_entity_id (exactly one) must reference an existing candidate.
-4. relationship_type must be one of: {allowed_types}.
-5. operation must be one of: {allowed_ops}.
-6. supporting_fact_ids must reference existing candidate facts (max 5).
-7. confidence is your proposal confidence in [0,1] — NOT factual truth. Be conservative.
-8. is_inferred=true when the relationship is deduced, not explicitly stated in the text.
-9. explanation must be one short sentence grounded in the provided text.
-10. Return a JSON array of proposal objects. Empty array [] if no relationships found.
-11. Do not propose relationships across namespaces. All candidates share namespace "{namespace}".
-
-CANDIDATE FACTS:
-{chr(10).join(facts_text) if facts_text else "  (none)"}
-
-CANDIDATE ENTITIES:
-{chr(10).join(entities_text) if entities_text else "  (none)"}
-
-QUERY: {query}
-
-Return ONLY the JSON array, no markdown fences, no extra text."""
+    prompt = template.format(
+        ns=namespace,
+        types=allowed_types,
+        ops=allowed_ops,
+        facts=chr(10).join(facts_text) if facts_text else "  (none)",
+        entities=chr(10).join(entities_text) if entities_text else "  (none)",
+        query=query,
+    )
 
     return prompt
+
+
+def _coerce_scalar_id(value: Any) -> Any:
+    """Coerce a single scalar ID value from string/float to int if possible.
+
+    Non-numeric strings are returned unchanged so validation can reject them.
+    """
+    if isinstance(value, str):
+        try:
+            return int(value)
+        except (ValueError, TypeError):
+            return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
+def _coerce_int_ids(obj: Any) -> Any:
+    """Coerce string ID fields to ints where provably safe.
+
+    Nemotron (and other LLMs) may emit IDs as JSON strings ("2") instead of
+    integers (2).  Deterministic validation requires ints, so coerce here.
+    Only numeric strings are converted; non-numeric strings are left as-is so
+    validation can reject them.  This is a parse-time normalization, not a
+    trust decision — validate_proposal still fails closed on invalid IDs.
+    """
+    if isinstance(obj, dict):
+        result: dict[str, Any] = {}
+        for key, value in obj.items():
+            if key in (
+                "source_fact_id",
+                "target_fact_id",
+                "target_entity_id",
+            ):
+                value = _coerce_scalar_id(value)
+            elif key == "supporting_fact_ids" and isinstance(value, list):
+                value = [_coerce_scalar_id(v) for v in value]
+            else:
+                value = _coerce_int_ids(value)
+            result[key] = value
+        return result
+    if isinstance(obj, list):
+        return [_coerce_int_ids(v) for v in obj]
+    return obj
 
 
 def _parse_llm_proposals(raw: str, namespace: str) -> list[dict[str, Any]]:
@@ -323,6 +432,10 @@ def _parse_llm_proposals(raw: str, namespace: str) -> list[dict[str, Any]]:
 
     Returns a list of raw proposal dicts (still untrusted — full validation
     happens in validate_proposal). Malformed input yields an empty list.
+
+    Numeric-string IDs are coerced to ints (LLMs sometimes emit "2" instead of
+    2).  Coercion is best-effort; invalid values are left for validation to
+    reject.
     """
     text = raw.strip()
     # Strip accidental markdown fences if present.
@@ -341,6 +454,7 @@ def _parse_llm_proposals(raw: str, namespace: str) -> list[dict[str, Any]]:
     for item in data:
         if not isinstance(item, dict):
             continue
+        item = _coerce_int_ids(item)
         item["namespace"] = namespace
         cleaned.append(item)
     return cleaned
@@ -355,6 +469,9 @@ def generate_llm_proposals(
     namespace: str,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     temperature: float = DEFAULT_TEMPERATURE,
+    provider: str = None,
+    model: str = None,
+    timeout: float = None,
 ) -> tuple[list[dict[str, Any]], int, int]:
     """Ask the LLM for relationship proposals using existing Hermes infrastructure.
 
@@ -381,9 +498,12 @@ def generate_llm_proposals(
     try:
         response = call_llm(
             task=LLM_TASK,
+            provider=provider,
+            model=model,
             messages=messages,
             temperature=temperature,
             max_tokens=max_tokens,
+            timeout=timeout,
         )
     except Exception as exc:
         logger.info("LLM linking call failed (%s); proceeding with no LLM proposals", exc)
@@ -409,6 +529,8 @@ def validate_proposal(
     raw: dict[str, Any],
     *,
     namespace: str,
+    allowed_fact_ids: frozenset[int] | None = None,
+    allowed_entity_ids: frozenset[int] | None = None,
 ) -> LinkingProposal | None:
     """Validate one raw LLM proposal against SQLite state. Fails closed.
 
@@ -439,7 +561,7 @@ def validate_proposal(
         if relationship_type is not None and relationship_type not in ALLOWLISTED_RELATIONSHIP_TYPES:
             return None
 
-        # Explicit relationship claims require supporting evidence facts.
+        # Explicit relationship claims require a relationship type.
         if operation == "supported_relationship" and relationship_type is None:
             return None
 
@@ -453,6 +575,11 @@ def validate_proposal(
             supporting_ids.append(sid)
         if len(supporting_ids) > MAX_SUPPORTING_FACTS:
             return None
+
+        # C3: supported_relationship requires at least one supporting evidence fact.
+        if operation == "supported_relationship" and not supporting_ids:
+            return None
+
         supporting_tuple = tuple(supporting_ids)
 
         is_inferred = bool(raw.get("is_inferred", False))
@@ -475,10 +602,24 @@ def validate_proposal(
             return None
         if target_fact_id is not None and not _validate_candidate_fact(store, target_fact_id, namespace):
             return None
-        if target_entity_id is not None and not _validate_entity_exists(store, target_entity_id):
+        if target_entity_id is not None and not _validate_entity_authorized(store, target_entity_id, namespace):
             return None
         for sid in supporting_ids:
             if not _validate_candidate_fact(store, sid, namespace):
+                return None
+
+        # C4: Candidate allowlisting — every referenced ID must have been
+        # presented to the LLM in the candidate set.
+        if allowed_fact_ids is not None:
+            if source_fact_id not in allowed_fact_ids:
+                return None
+            if target_fact_id is not None and target_fact_id not in allowed_fact_ids:
+                return None
+            for sid in supporting_ids:
+                if sid not in allowed_fact_ids:
+                    return None
+        if allowed_entity_ids is not None and target_entity_id is not None:
+            if target_entity_id not in allowed_entity_ids:
                 return None
 
         # Circular inference: a proposal cannot cite itself as supporting evidence.
@@ -514,6 +655,8 @@ def validate_proposals(
     raw_proposals: list[dict[str, Any]],
     *,
     namespace: str,
+    allowed_fact_ids: frozenset[int] | None = None,
+    allowed_entity_ids: frozenset[int] | None = None,
 ) -> tuple[list[LinkingProposal], list[dict[str, Any]]]:
     """Validate a list of raw proposals.
 
@@ -523,7 +666,13 @@ def validate_proposals(
     valid: list[LinkingProposal] = []
     rejected: list[dict[str, Any]] = []
     for raw in raw_proposals:
-        proposal = validate_proposal(store, raw, namespace=namespace)
+        proposal = validate_proposal(
+            store,
+            raw,
+            namespace=namespace,
+            allowed_fact_ids=allowed_fact_ids,
+            allowed_entity_ids=allowed_entity_ids,
+        )
         if proposal is not None:
             valid.append(proposal)
         else:
@@ -552,6 +701,9 @@ def propose_links(
     temperature: float = DEFAULT_TEMPERATURE,
     min_trust: float = 0.0,
     use_llm: bool = True,
+    provider: str = None,
+    model: str = None,
+    timeout: float = None,
 ) -> LinkingResult:
     """End-to-end read-only proposal pipeline.
 
@@ -572,6 +724,10 @@ def propose_links(
         min_trust=min_trust,
     )
 
+    # C4: Build the authorized candidate ID set for allowlisting.
+    allowed_fact_ids = frozenset(int(f["fact_id"]) for f in candidate_facts)
+    allowed_entity_ids = frozenset(int(e["entity_id"]) for e in candidate_entities)
+
     llm_calls = 0
     llm_tokens = 0
     raw_proposals: list[dict[str, Any]] = []
@@ -585,9 +741,18 @@ def propose_links(
             namespace=namespace,
             max_tokens=max_tokens,
             temperature=temperature,
+            provider=provider,
+            model=model,
+            timeout=timeout,
         )
 
-    valid, rejected = validate_proposals(store, raw_proposals, namespace=namespace)
+    valid, rejected = validate_proposals(
+        store,
+        raw_proposals,
+        namespace=namespace,
+        allowed_fact_ids=allowed_fact_ids,
+        allowed_entity_ids=allowed_entity_ids,
+    )
 
     # Cap total proposals.
     valid = valid[:MAX_PROPOSALS_PER_RUN]

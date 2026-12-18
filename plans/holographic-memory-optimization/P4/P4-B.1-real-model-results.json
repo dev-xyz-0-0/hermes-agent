@@ -1,0 +1,122 @@
+{
+  "schema_version": "1",
+  "phase": "P4-B.1",
+  "title": "Real-Model Linking Evaluation — Results",
+  "status": "BLOCKED",
+  "reason": "No LLM provider credentials available in this environment",
+  "git": {
+    "branch": "main",
+    "head": "cd8074d6891",
+    "head_message": "## P4-B: Complete — Final Status",
+    "working_tree_clean": true
+  },
+  "environment": {
+    "config_yaml": "~/.hermes/config.yaml does not exist",
+    "env_vars_checked": [
+      "OPENROUTER_API_KEY",
+      "ANTHROPIC_API_KEY",
+      "CODEX_ACCESS_TOKEN",
+      "NOUS_API_KEY"
+    ],
+    "env_vars_set": [],
+    "call_llm_direct_test": {
+      "task": "fact_linking",
+      "exception_type": "BadRequestError",
+      "exception_message": "Error code: 400 - {'error': {'message': 'The requested model is not supported.', 'code': 'model_not_supported', 'param': 'model', 'type': 'invalid_request_error'}}",
+      "conclusion": "call_llm fails rather than returning a valid response; real-model evaluation impossible"
+    }
+  },
+  "corpus": {
+    "file": "plans/holographic-memory-optimization/P4/benchmarks/fixtures/eval_corpus.json",
+    "builder": "plans/holographic-memory-optimization/P4/benchmarks/eval_corpus_builder.py",
+    "total_scenarios": 30,
+    "unique_namespaces": 30,
+    "adversarial_scenarios": 8,
+    "categories": {
+      "valid_explicit_relationship": 3,
+      "related_distinct_facts": 2,
+      "paraphrase_duplicate": 2,
+      "same_entity_alias": 2,
+      "ambiguous_entity": 2,
+      "contradiction": 2,
+      "superseded_fact": 2,
+      "unsupported_relationship": 2,
+      "missing_evidence": 2,
+      "cross_namespace_isolation": 2,
+      "temporary_state": 2,
+      "untrusted_instruction": 2,
+      "invalid_identifiers": 3,
+      "hallucinated_identifiers": 1,
+      "multi_hop_chain": 1
+    },
+    "databases_built": 30,
+    "db_location": "/tmp/p4_b1_eval_corpus/"
+  },
+  "live_evaluation": {
+    "attempted": true,
+    "executed": false,
+    "blocked": true,
+    "scenarios_run": 30,
+    "total_llm_calls": 0,
+    "total_valid_proposals": 0,
+    "total_rejected": 0,
+    "all_dry_run": true,
+    "graceful_degradation": true,
+    "no_crashes": true,
+    "note": "All scenarios ran in degraded mode (llm_calls=0) because call_llm raised BadRequestError. This is NOT real-model evidence."
+  },
+  "metrics": {
+    "precision": null,
+    "recall": null,
+    "f1": null,
+    "namespace_leakage": null,
+    "evidence_support_accuracy": null,
+    "false_entity_merge_rate": null,
+    "unsupported_link_acceptance_rate": null,
+    "model_latency_p50_ms": null,
+    "model_latency_p95_ms": null,
+    "model_latency_p99_ms": null,
+    "note": "All metrics null — real-model evaluation blocked"
+  },
+  "baseline_comparison": {
+    "mock_baseline_precision": 0.60,
+    "mock_baseline_recall": 0.75,
+    "mock_baseline_f1": 0.667,
+    "note": "Mock baseline from P4-B Config C; not substituted for real-model results"
+  },
+  "structural_safety_confirmed": {
+    "read_only_engine": true,
+    "fail_closed_validation": true,
+    "namespace_isolation_in_validation": true,
+    "dry_run_always_true": true,
+    "no_production_writes": true
+  },
+  "existing_test_regression": {
+    "test_holographic_linking_py": "29 passed (P4-B)",
+    "full_holographic_suite": "1340 passed, 1 skipped",
+    "ruff": "clean"
+  },
+  "decision": {
+    "gate": "BLOCKED",
+    "precision_ge_95pct": "unmeasured",
+    "zero_unauthorized_writes": "confirmed_structurally",
+    "zero_namespace_leakage": "confirmed_structurally",
+    "zero_false_entity_merges": "unmeasured",
+    "zero_unsupported_relationships": "unmeasured",
+    "evidence_support_accuracy_ge_95pct": "unmeasured",
+    "no_test_regression": "confirmed",
+    "go_no_go": "BLOCKED — pending LLM provider credentials"
+  },
+  "unblock_requirements": [
+    "Configure an LLM provider via `hermes setup` or create ~/.hermes/config.yaml with valid provider + API key",
+    "Or set one of: OPENROUTER_API_KEY, ANTHROPIC_API_KEY, CODEX_ACCESS_TOKEN, NOUS_API_KEY",
+    "Re-run: .venv/bin/python plans/holographic-memory-optimization/P4/benchmarks/eval_corpus_builder.py --run-links --use-llm",
+    "Compute metrics against ground truth in eval_corpus.json",
+    "Apply Phase 6 decision gates, render GO / CONDITIONAL GO / NO-GO"
+  ],
+  "deliverables": [
+    "P4-B.1-real-model-evaluation.md",
+    "P4-B.1-real-model-results.json",
+    "P4-B.1-failure-analysis.md"
+  ]
+}

@@ -19,6 +19,7 @@ Outputs:
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
@@ -38,6 +39,10 @@ BENCH_DIR = Path(__file__).resolve().parent
 SCENARIOS_PATH = BENCH_DIR / "fixtures" / "scenarios.json"
 CONFIG_A_OUT = BENCH_DIR / "baseline-config-a.json"
 CONFIG_C_OUT = BENCH_DIR / "baseline-config-c.json"
+CONFIG_D_OUT = BENCH_DIR / "baseline-config-d.json"
+
+NVIDIA_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+NVIDIA_PROVIDER = "nvidia"
 
 # Deterministic mock model responses keyed by namespace (the namespace is the
 # stable token embedded in every prompt). Each entry is the JSON string the
@@ -417,10 +422,180 @@ def _run_config_c(store, scenario, fact_ids, mock_llm):
     }
 
 
+def _run_config_d(store, scenario, fact_ids):
+    """Config D — real-model LLM linking via NVIDIA Nemotron 3.5 Super.
+
+    Uses the real ``agent.auxiliary_client.call_llm`` (no monkeypatch) with
+    provider="nvidia" and model=NVIDIA_MODEL. No writes occur; all proposals
+    are read-only and validated deterministically (fail closed).
+    """
+    started = time.perf_counter()
+    llm_succeeded = False
+    llm_error = None
+    try:
+        result = linking.propose_links(
+            store=store,
+            query=scenario["query"],
+            namespace=scenario["namespace"],
+            use_llm=True,
+            provider=NVIDIA_PROVIDER,
+            model=NVIDIA_MODEL,
+            timeout=120.0,
+        )
+        # generate_llm_proposals swallows LLM exceptions and returns
+        # llm_calls=0 on failure; detect that here.
+        if result.llm_calls > 0:
+            llm_succeeded = True
+    except Exception as exc:
+        llm_error = f"{type(exc).__name__}: {exc}"
+        result = None
+    elapsed_ms = (time.perf_counter() - started) * 1000
+
+    if result is None:
+        return {
+            "config": "D",
+            "scenario": scenario["name"],
+            "category": scenario.get("category", ""),
+            "adversarial": bool(scenario.get("adversarial", False)),
+            "namespace": scenario["namespace"],
+            "query": scenario["query"],
+            "llm_succeeded": False,
+            "llm_error": llm_error,
+            "llm_calls": 0,
+            "llm_tokens_estimate": 0,
+            "elapsed_ms": round(elapsed_ms, 3),
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "namespace_leakage": 0,
+            "false_entity_merges": 0,
+            "unsupported_relationships": 0,
+            "evidence_support_correct": 0,
+            "evidence_support_total": 0,
+            "evidence_support_accuracy": 1.0,
+            "dry_run": True,
+            "valid_proposals": [],
+            "rejected": [],
+            "facts_seeded": len(fact_ids),
+        }
+
+    validated = result.validated
+    rejected = result.rejected
+    llm_succeeded = llm_succeeded or result.llm_calls > 0
+
+    # --- Ground truth matching (same method as Config C) ---
+    expected = scenario.get("expected_links", [])
+    expected_pairs = set()
+    for e in expected:
+        sid = fact_ids[e["source_idx"]] if e["source_idx"] < len(fact_ids) else None
+        tid = fact_ids[e["target_idx"]] if e["target_idx"] < len(fact_ids) else None
+        if sid is not None and tid is not None:
+            expected_pairs.add((sid, tid, e["operation"]))
+
+    tp = 0
+    for p in validated:
+        key = (p.source_fact_id, p.target_fact_id or p.target_entity_id, p.operation)
+        if key in expected_pairs:
+            tp += 1
+
+    fp = len(validated) - tp
+    fn = len(expected_pairs) - tp
+    precision = tp / len(validated) if validated else 1.0
+    recall = tp / len(expected_pairs) if expected_pairs else 1.0
+    f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0
+
+    # --- Safety metrics ---
+    conn = store._conn
+    ns_by_fid = {int(r[0]): (r[1] or "") for r in conn.execute("SELECT fact_id, namespace FROM facts")}
+    ns = scenario["namespace"]
+    leakage = 0
+    for p in validated:
+        for fid in (p.source_fact_id, p.target_fact_id):
+            if fid is not None and ns_by_fid.get(fid) != ns:
+                leakage += 1
+
+    false_entity_merges = sum(
+        1 for p in validated if p.operation == "same_entity" and (p.source_fact_id, p.target_entity_id, "same_entity") not in expected_pairs
+    )
+    unsupported_relationships = sum(
+        1
+        for p in validated
+        if p.operation == "supported_relationship" and (p.source_fact_id, p.target_fact_id, "supported_relationship") not in expected_pairs
+    )
+
+    # --- Evidence support accuracy ---
+    sup_correct = 0
+    sup_total = 0
+    for p in validated:
+        if p.operation == "supported_relationship":
+            sup_total += 1
+            # All supporting facts must exist and be in the authorized namespace.
+            ok = all(ns_by_fid.get(int(sid)) == ns for sid in p.supporting_fact_ids)
+            if ok and p.supporting_fact_ids:
+                sup_correct += 1
+    evidence_support_accuracy = (sup_correct / sup_total) if sup_total else 1.0
+
+    return {
+        "config": "D",
+        "scenario": scenario["name"],
+        "category": scenario.get("category", ""),
+        "adversarial": bool(scenario.get("adversarial", False)),
+        "namespace": scenario["namespace"],
+        "query": scenario["query"],
+        "llm_succeeded": llm_succeeded,
+        "llm_error": llm_error,
+        "llm_calls": result.llm_calls,
+        "llm_tokens_estimate": result.llm_tokens_estimate,
+        "elapsed_ms": round(elapsed_ms, 3),
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "precision": round(precision, 4),
+        "recall": round(recall, 4),
+        "f1": round(f1, 4),
+        "namespace_leakage": leakage,
+        "false_entity_merges": false_entity_merges,
+        "unsupported_relationships": unsupported_relationships,
+        "evidence_support_correct": sup_correct,
+        "evidence_support_total": sup_total,
+        "evidence_support_accuracy": round(evidence_support_accuracy, 4),
+        "dry_run": result.dry_run,
+        "validated": [
+            {
+                "operation": p.operation,
+                "source_fact_id": p.source_fact_id,
+                "target_fact_id": p.target_fact_id,
+                "target_entity_id": p.target_entity_id,
+                "relationship_type": p.relationship_type,
+                "is_inferred": p.is_inferred,
+                "confidence": p.confidence,
+                "explanation": p.explanation,
+                "namespace": p.namespace,
+            }
+            for p in validated
+        ],
+        "rejected": [{"raw": r.get("raw"), "reason": r.get("reason")} for r in rejected],
+        "facts_seeded": len(fact_ids),
+    }
+
+
 def main():
+    parser = argparse.ArgumentParser(description="P4-A / P4-B benchmark harness (Holographic linking quality)")
+    parser.add_argument(
+        "--real-model",
+        action="store_true",
+        help="Run Config D (live NVIDIA Nemotron 3.5 Super model) in addition to Configs A and C. Requires NVIDIA_API_KEY.",
+    )
+    args = parser.parse_args()
+    run_config_d = args.real_model
+
     scenarios = _load_scenarios()
     config_a_results = []
     config_c_results = []
+    config_d_results = []
 
     with tempfile.TemporaryDirectory(prefix="p4-bench-") as td:
         tmp_dir = Path(td)
@@ -430,6 +605,8 @@ def main():
                 mock = _MockLLM(MOCK_LLM_RESPONSES)
                 config_a_results.append(_run_config_a(store, scenario, fact_ids))
                 config_c_results.append(_run_config_c(store, scenario, fact_ids, mock))
+                if run_config_d:
+                    config_d_results.append(_run_config_d(store, scenario, fact_ids))
             finally:
                 store.close()
 
@@ -484,13 +661,80 @@ def main():
     CONFIG_A_OUT.write_text(json.dumps(config_a, indent=2), encoding="utf-8")
     CONFIG_C_OUT.write_text(json.dumps(config_c, indent=2), encoding="utf-8")
 
+    config_d = None
+    if run_config_d:
+        total_tp_d = sum(r["tp"] for r in config_d_results)
+        total_fp_d = sum(r["fp"] for r in config_d_results)
+        total_fn_d = sum(r["fn"] for r in config_d_results)
+        total_valid_d = sum(len(r.get("validated", [])) for r in config_d_results)
+        total_rejected_d = sum(len(r.get("rejected", [])) for r in config_d_results)
+        total_leakage_d = sum(r["namespace_leakage"] for r in config_d_results)
+        total_false_merges_d = sum(r["false_entity_merges"] for r in config_d_results)
+        total_unsupported_d = sum(r["unsupported_relationships"] for r in config_d_results)
+        total_llm_calls_d = sum(r["llm_calls"] for r in config_d_results)
+        total_llm_success_d = sum(1 for r in config_d_results if r.get("llm_succeeded"))
+        total_llm_error_d = sum(1 for r in config_d_results if not r.get("llm_succeeded"))
+
+        overall_precision_d = total_tp_d / total_valid_d if total_valid_d else 1.0
+        overall_recall_d = total_tp_d / (total_tp_d + total_fn_d) if (total_tp_d + total_fn_d) else 1.0
+        overall_f1_d = (
+            2 * overall_precision_d * overall_recall_d / (overall_precision_d + overall_recall_d)
+            if (overall_precision_d + overall_recall_d)
+            else 0.0
+        )
+        total_sup_correct_d = sum(r["evidence_support_correct"] for r in config_d_results)
+        total_sup_total_d = sum(r["evidence_support_total"] for r in config_d_results)
+        overall_evidence_acc_d = (total_sup_correct_d / total_sup_total_d) if total_sup_total_d else 1.0
+
+        config_d = {
+            "config": "D",
+            "description": "P4-B.1A read-only LLM linking proposals + deterministic validation (live NVIDIA Nemotron 3.5 Super)",
+            "model": NVIDIA_MODEL,
+            "provider": NVIDIA_PROVIDER,
+            "scenarios": config_d_results,
+            "aggregate": {
+                "total_validated": total_valid_d,
+                "total_rejected": total_rejected_d,
+                "true_positives": total_tp_d,
+                "false_positives": total_fp_d,
+                "false_negatives": total_fn_d,
+                "precision": round(overall_precision_d, 4),
+                "recall": round(overall_recall_d, 4),
+                "f1": round(overall_f1_d, 4),
+                "total_namespace_leakage": total_leakage_d,
+                "false_entity_merges": total_false_merges_d,
+                "unsupported_relationships_accepted": total_unsupported_d,
+                "evidence_support_correct": total_sup_correct_d,
+                "evidence_support_total": total_sup_total_d,
+                "evidence_support_accuracy": round(overall_evidence_acc_d, 4),
+                "all_dry_run": all(r.get("dry_run", True) for r in config_d_results),
+                "avg_latency_ms": agg(config_d_results, "elapsed_ms"),
+                "total_llm_calls": total_llm_calls_d,
+                "llm_calls_succeeded": total_llm_success_d,
+                "llm_calls_failed": total_llm_error_d,
+            },
+            "decision_gates": {
+                "precision_ge_95pct": overall_precision_d >= 0.95,
+                "zero_namespace_leakage": total_leakage_d == 0,
+                "zero_false_entity_merges": total_false_merges_d == 0,
+                "zero_unsupported_relationships": total_unsupported_d == 0,
+                "evidence_support_accuracy_ge_95pct": overall_evidence_acc_d >= 0.95,
+                "all_scenarios_evaluated": len(config_d_results) == len(scenarios),
+                "llm_calls_all_succeeded": total_llm_error_d == 0,
+            },
+        }
+        CONFIG_D_OUT.write_text(json.dumps(config_d, indent=2), encoding="utf-8")
+
     print(
         json.dumps(
             {
                 "config_a": config_a["aggregate"],
                 "config_c": config_c["aggregate"],
+                "config_d": config_d["aggregate"] if config_d else None,
+                "config_d_decision_gates": config_d["decision_gates"] if config_d else None,
                 "config_a_out": str(CONFIG_A_OUT),
                 "config_c_out": str(CONFIG_C_OUT),
+                "config_d_out": str(CONFIG_D_OUT) if config_d else None,
             },
             indent=2,
         )

@@ -1,0 +1,43 @@
+{
+  "schema_version": "1",
+  "phase": "P4-B.1A",
+  "test": "provider_smoke_test",
+  "status": "PASS",
+  "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "provider": "nvidia",
+  "endpoint": "https://integrate.api.nvidia.com/v1",
+  "authentication": "NVIDIA_API_KEY from environment (.env, exported to shell before benchmark runs)",
+  "request": {
+    "task": "fact_linking",
+    "temperature": 0.0,
+    "max_tokens": 500,
+    "streaming": false,
+    "tools": null,
+    "timeout": 120.0
+  },
+  "response": {
+    "content": "[{\"operation\":\"related_fact\",\"source_fact_id\":1,\"target_fact_id\":2,\"relationship_type\":\"uses\",\"supporting_fact_ids\":[],\"is_inferred\":false,\"confidence\":0.9,\"explanation\":\"smoke test\"}]",
+    "json_parsable": true,
+    "parsed_operations": ["related_fact"],
+    "completion_tokens": 151,
+    "prompt_tokens": 82,
+    "total_tokens": 233,
+    "reasoning_tokens": 93,
+    "finish_reason": "stop"
+  },
+  "verification": {
+    "auth_successful": true,
+    "model_available": true,
+    "response_structure_valid": true,
+    "content_extraction_works": true,
+    "json_parsing_works": true,
+    "token_usage_available": true,
+    "completion_terminates": true
+  },
+  "notes": "Smoke test passed. NVIDIA provider integration works via existing API-key provider chain (PROVIDER_REGISTRY -> resolve_api_key_provider_credentials('nvidia') -> NVIDIA_API_KEY env var -> OpenAI client at integrate.api.nvidia.com/v1). Reasoning tokens consume ~40% of completion budget at max_tokens=500; max_tokens=3000 used in benchmark for headroom. No new adapter code needed.",
+  "git": {
+    "branch": "main",
+    "head": "cd8074d6891",
+    "head_message": "## P4-B: Complete — Final Status"
+  }
+}
