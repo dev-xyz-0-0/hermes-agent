@@ -888,6 +888,7 @@ _MODEL_EXTENDED_PROVIDERS = [
     ("minimax", "MiniMax (global direct API)"),
     ("minimax-cn", "MiniMax China (domestic direct API)"),
     ("kilocode", "Kilo Code (Kilo Gateway API)"),
+    ("deepseek", "DeepSeek (direct API)"),
     ("opencode-zen", "OpenCode Zen (35+ curated models, pay-as-you-go)"),
     ("opencode-go", "OpenCode Go (open models, $10/month subscription)"),
     ("ai-gateway", "AI Gateway (Vercel — 200+ models, pay-per-use)"),
@@ -954,6 +955,7 @@ def select_provider_and_model(args=None):
         "kimi-coding": "Kimi / Moonshot",
         "minimax": "MiniMax",
         "minimax-cn": "MiniMax (China)",
+        "deepseek": "DeepSeek",
         "opencode-zen": "OpenCode Zen",
         "opencode-go": "OpenCode Go",
         "ai-gateway": "AI Gateway",
@@ -1070,7 +1072,7 @@ def select_provider_and_model(args=None):
         _model_flow_anthropic(config, current_model)
     elif selected_provider == "kimi-coding":
         _model_flow_kimi(config, current_model)
-    elif selected_provider in ("openai-api","gemini","xai","zai", "minimax", "minimax-cn", "kilocode", "opencode-zen", "opencode-go", "ai-gateway", "alibaba", "huggingface", "nvidia"):
+    elif selected_provider in ("openai-api","gemini","xai","zai", "minimax", "minimax-cn", "kilocode", "opencode-zen", "opencode-go", "ai-gateway", "alibaba", "huggingface", "nvidia", "alibaba","deepseek"):
         _model_flow_api_key_provider(config, selected_provider, current_model)
 
 

@@ -1,0 +1,34 @@
+{
+  "description": "P4-A Config A relationship linking fixture. Seeds facts, resolves entities (global by name), upserts namespace-scoped edges with supporting evidence, then checks bounded traversal, relationship listing, and cross-namespace isolation. All relationship ownership is namespace-scoped even though entity rows are shared/global (see store._resolve_entity and relationships.py).",
+  "facts": [
+    {"content": "Project Alpha uses PostgreSQL for its database.", "category": "project", "namespace": "proj_alpha"},
+    {"content": "Project Alpha now uses MySQL for its database.", "category": "project", "namespace": "proj_alpha"},
+    {"content": "The Nightjar project uses PostgreSQL for analytics.", "category": "project", "namespace": "proj_nightjar"},
+    {"content": "Alice Smith is the lead engineer on Nightjar.", "category": "general", "namespace": "proj_nightjar"},
+    {"content": "Bob Chen is the DevOps lead on Nightjar.", "category": "general", "namespace": "proj_nightjar"},
+    {"content": "I use Python uv for MCP projects.", "category": "user_pref", "namespace": ""}
+  ],
+  "edges": [
+    {"source": "Project Alpha", "target": "PostgreSQL", "type": "uses", "namespace": "proj_alpha", "strength": 0.9, "confidence": 1.0, "fact_id": 1},
+    {"source": "Project Alpha", "target": "MySQL", "type": "uses", "namespace": "proj_alpha", "strength": 0.9, "confidence": 1.0, "fact_id": 2},
+    {"source": "Nightjar", "target": "PostgreSQL", "type": "uses", "namespace": "proj_nightjar", "strength": 0.8, "confidence": 1.0, "fact_id": 3},
+    {"source": "Alice Smith", "target": "Nightjar", "type": "works_on", "namespace": "proj_nightjar", "strength": 0.9, "confidence": 1.0, "fact_id": 4},
+    {"source": "Bob Chen", "target": "Nightjar", "type": "works_on", "namespace": "proj_nightjar", "strength": 0.9, "confidence": 1.0, "fact_id": 5}
+  ],
+  "traversal_expectations": [
+    {"start": "Project Alpha", "namespace": "proj_alpha", "max_depth": 1, "expected_nodes": ["Project Alpha", "PostgreSQL", "MySQL"], "note": "Project Alpha reaches both databases in its own namespace"},
+    {"start": "Nightjar", "namespace": "proj_nightjar", "max_depth": 1, "expected_nodes": ["Alice Smith", "Bob Chen", "Nightjar", "PostgreSQL"], "note": "traverse is bidirectional: Nightjar reaches PostgreSQL via outgoing uses and Alice Smith / Bob Chen via incoming works_on"},
+    {"start": "Alice Smith", "namespace": "proj_nightjar", "max_depth": 1, "expected_nodes": ["Alice Smith", "Nightjar"], "note": "Alice Smith reaches Nightjar via works_on"},
+    {"start": "Nightjar", "namespace": "proj_alpha", "max_depth": 1, "expected_nodes": ["Nightjar"], "note": "Cross-namespace isolation: Nightjar has no edges in proj_alpha, so traversal stays at the start node"}
+  ],
+  "listing_expectations": [
+    {"entity": "Project Alpha", "namespace": "proj_alpha", "type": "uses", "expected_count": 2, "note": "Project Alpha has two 'uses' edges in proj_alpha"},
+    {"entity": "Project Alpha", "namespace": "proj_nightjar", "type": "uses", "expected_count": 0, "note": "Cross-namespace isolation: no 'uses' edges for Project Alpha in proj_nightjar"},
+    {"entity": "Nightjar", "namespace": "proj_nightjar", "direction": "both", "type": "works_on", "expected_count": 2, "note": "direction both returns incoming + outgoing; Nightjar has two incoming works_on edges (Alice Smith, Bob Chen)"},
+    {"entity": "Nightjar", "namespace": "proj_nightjar", "direction": "incoming", "type": "works_on", "expected_count": 2, "note": "Nightjar has two incoming works_on edges (Alice Smith, Bob Chen) in proj_nightjar"}
+  ],
+  "entity_linking_expectations": [
+    {"name": "PostgreSQL", "note": "PostgreSQL resolves to one global entity_id shared across namespaces"},
+    {"name": "Nightjar", "note": "Nightjar resolves to one global entity_id shared across namespaces"}
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "description": "P4-A Config A knowledge lifecycle fixture. Exercises supersede_fact and remove_fact with tombstones, then checks final state: active facts, superseded history, tombstones, relationship evidence invalidation/stale marking, and that superseded facts are excluded from normal retrieval. All operations are namespace-scoped.",
+  "operations": [
+    {"op": "add", "content": "Project Alpha uses PostgreSQL for its database.", "category": "project", "namespace": "proj_alpha", "note": "initial fact (will be superseded)"},
+    {"op": "add", "content": "The Nightjar project uses PostgreSQL for analytics.", "category": "project", "namespace": "proj_nightjar", "note": "unrelated fact that must stay active"},
+    {"op": "supersede", "old_content": "Project Alpha uses PostgreSQL for its database.", "new_content": "Project Alpha now uses MySQL for its database.", "category": "project", "namespace": "proj_alpha", "note": "correct the database choice"},
+    {"op": "add", "content": "A temporary fact to forget.", "category": "general", "namespace": "", "note": "temporary fact to be forgotten"},
+    {"op": "remove", "content": "A temporary fact to forget.", "category": "general", "namespace": "", "tombstone": true, "note": "explicit forget with tombstone"}
+  ],
+  "expected_final_state": [
+    {"description": "old superseded fact is no longer active", "sql": "SELECT COUNT(*) FROM facts WHERE content = ? AND status = 'active'", "params": ["Project Alpha uses PostgreSQL for its database."], "expected": 0},
+    {"description": "new superseding fact is active", "sql": "SELECT COUNT(*) FROM facts WHERE content = ? AND status = 'active'", "params": ["Project Alpha now uses MySQL for its database."], "expected": 1},
+    {"description": "old fact is marked superseded with superseded_by set", "sql": "SELECT COUNT(*) FROM facts WHERE content = ? AND status = 'superseded' AND superseded_by IS NOT NULL", "params": ["Project Alpha uses PostgreSQL for its database."], "expected": 1},
+    {"description": "unrelated Nightjar fact stays active", "sql": "SELECT COUNT(*) FROM facts WHERE content = ? AND status = 'active'", "params": ["The Nightjar project uses PostgreSQL for analytics."], "expected": 1},
+    {"description": "forgotten fact is hard-deleted", "sql": "SELECT COUNT(*) FROM facts WHERE content = ?", "params": ["A temporary fact to forget."], "expected": 0},
+    {"description": "tombstone recorded for forgotten fact", "sql": "SELECT COUNT(*) FROM forgotten_facts WHERE content_hash = ?", "params": ["PLACEHOLDER_HASH"], "expected": 1, "note": "content_hash computed by harness, not a literal"}
+  ],
+  "retrieval_expectations": [
+    {"query": "Project Alpha database", "namespace": "proj_alpha", "min_trust": 0.0, "must_not_contain_content": "Project Alpha uses PostgreSQL for its database.", "note": "superseded fact must not appear in normal retrieval"},
+    {"query": "Project Alpha MySQL", "namespace": "proj_alpha", "min_trust": 0.0, "must_contain_content": "Project Alpha now uses MySQL for its database.", "note": "new fact must appear in normal retrieval"}
+  ],
+  "history_expectations": [
+    {"description": "superseded fact queryable via get_history", "sql": "SELECT COUNT(*) FROM facts WHERE status = 'superseded' AND namespace = ?", "params": ["proj_alpha"], "expected": 1}
+  ]
+}

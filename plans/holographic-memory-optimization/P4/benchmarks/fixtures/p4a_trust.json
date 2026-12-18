@@ -1,0 +1,32 @@
+{
+  "description": "P4-A Config A trust fixture. Establishes the baseline trust distribution (default_trust = 0.5 on insert), trust-based ordering in search/list, and evidence independence (relationship confidence = MAX of active evidence). No trust adjustments are implemented in Config A — these are baseline measurements only.",
+  "facts": [
+    {"content": "Fact A baseline trust", "category": "general", "namespace": "", "expected_trust": 0.5},
+    {"content": "Fact B baseline trust", "category": "general", "namespace": "", "expected_trust": 0.5},
+    {"content": "Fact C baseline trust", "category": "general", "namespace": "", "expected_trust": 0.5}
+  ],
+  "feedback": [
+    {"content": "Fact A baseline trust", "helpful": true, "note": "helpful feedback raises trust by +0.05"},
+    {"content": "Fact B baseline trust", "helpful": false, "note": "unhelpful feedback lowers trust by -0.10"},
+    {"content": "Fact C baseline trust", "helpful": true, "note": "helpful feedback raises trust by +0.05"}
+  ],
+  "expected_trust_after_feedback": [
+    {"content": "Fact A baseline trust", "expected": 0.55, "note": "0.5 + 0.05"},
+    {"content": "Fact B baseline trust", "expected": 0.4, "note": "0.5 - 0.10"},
+    {"content": "Fact C baseline trust", "expected": 0.55, "note": "0.5 + 0.05"}
+  ],
+  "trust_ranking_expectation": [
+    {"query": "baseline trust", "namespace": "", "min_trust": 0.0, "expected_order": ["Fact A baseline trust", "Fact C baseline trust", "Fact B baseline trust"], "note": "search/list order by trust_score DESC; ties (A and C both 0.55) may appear in any order"}
+  ],
+  "min_trust_filter_expectation": [
+    {"query": "baseline trust", "namespace": "", "min_trust": 0.5, "expected_count": 2, "note": "post-feedback: A=0.55 and C=0.55 pass min_trust=0.5; B=0.4 is excluded"},
+    {"query": "baseline trust", "namespace": "", "min_trust": 0.51, "expected_count": 2, "note": "only the feedback-raised facts (0.55) pass min_trust=0.51"},
+    {"query": "baseline trust", "namespace": "", "min_trust": 0.6, "expected_count": 0, "note": "no fact reaches 0.6 in baseline"}
+  ],
+  "evidence_independence_expectation": [
+    {"description": "relationship confidence is MAX of active evidence, not LLM agreement", "note": "Baseline: edges store caller-provided confidence; _recalculate_relationship_confidence recomputes from active evidence. Config A measures the stored value, not an LLM-derived adjustment."}
+  ],
+  "contradiction_handling_expectation": [
+    {"description": "superseded facts excluded from normal retrieval (trust ranking never surfaces them)", "note": "Covered by p4a_lifecycle retrieval_expectations; recorded here for the trust profile."}
+  ]
+}

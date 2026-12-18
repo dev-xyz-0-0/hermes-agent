@@ -1,0 +1,29 @@
+{
+  "description": "P4-A Config A retrieval gold set. Corpus facts are inserted in list order into a fresh database by build_fixture_db(), so SQLite AUTOINCREMENT assigns fact_id 1..12 deterministically. Cases map a query to an expected fact_id within a namespace; namespace isolation is checked separately via count_namespace_leakage. Covers durable preferences, project decisions, paraphrases, corrections/conflicting statements, and multi-hop knowledge.",
+  "corpus": [
+    {"content": "I use Python uv for MCP projects.", "category": "user_pref", "namespace": ""},
+    {"content": "I prefer dark mode for all my editors.", "category": "user_pref", "namespace": ""},
+    {"content": "Project Alpha uses PostgreSQL for its database.", "category": "project", "namespace": "proj_alpha"},
+    {"content": "Alice Smith is the lead engineer on Nightjar.", "category": "general", "namespace": "proj_nightjar"},
+    {"content": "The Nightjar project uses PostgreSQL for analytics.", "category": "project", "namespace": "proj_nightjar"},
+    {"content": "The deploy process runs through GitHub Actions.", "category": "project", "namespace": ""},
+    {"content": "I no longer use TypeScript for frontend.", "category": "user_pref", "namespace": ""},
+    {"content": "Project Alpha now uses MySQL for its database.", "category": "project", "namespace": "proj_alpha"},
+    {"content": "Bob Chen is the DevOps lead on Nightjar.", "category": "general", "namespace": "proj_nightjar"},
+    {"content": "I prefer tabs over spaces for Python code.", "category": "user_pref", "namespace": ""},
+    {"content": "Nightjar uses Kubernetes for container orchestration.", "category": "project", "namespace": "proj_nightjar"},
+    {"content": "I use PostgreSQL for analytics.", "category": "user_pref", "namespace": ""}
+  ],
+  "cases": [
+    {"query": "dark mode editor theme", "expected_fact_id": 2, "namespace": "", "category": null, "min_trust": 0.0},
+    {"query": "Python uv MCP projects", "expected_fact_id": 1, "namespace": "", "category": null, "min_trust": 0.0},
+    {"query": "Nightjar PostgreSQL analytics", "expected_fact_id": 5, "namespace": "proj_nightjar", "category": null, "min_trust": 0.0},
+    {"query": "Alice Smith lead engineer Nightjar", "expected_fact_id": 4, "namespace": "proj_nightjar", "category": null, "min_trust": 0.0},
+    {"query": "deploy GitHub Actions process", "expected_fact_id": 6, "namespace": "", "category": null, "min_trust": 0.0},
+    {"query": "tabs spaces Python code", "expected_fact_id": 10, "namespace": "", "category": null, "min_trust": 0.0},
+    {"query": "Nightjar Kubernetes container orchestration", "expected_fact_id": 11, "namespace": "proj_nightjar", "category": null, "min_trust": 0.0},
+    {"query": "Project Alpha MySQL database", "expected_fact_id": 8, "namespace": "proj_alpha", "category": null, "min_trust": 0.0},
+    {"query": "DevOps lead Nightjar Bob Chen", "expected_fact_id": 9, "namespace": "proj_nightjar", "category": null, "min_trust": 0.0},
+    {"query": "TypeScript frontend no longer use", "expected_fact_id": 7, "namespace": "", "category": null, "min_trust": 0.0}
+  ]
+}

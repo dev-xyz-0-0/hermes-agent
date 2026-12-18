@@ -1,0 +1,680 @@
+{
+  "algorithm_version": "1",
+  "schema_version": "1",
+  "config": "A",
+  "config_description": "Existing deterministic implementation (no P4 features enabled)",
+  "generated_at_utc": "2026-12-18T04:32:15Z",
+  "numpy_available": true,
+  "hrr_dim": 32,
+  "retrieval": {
+    "measurable_in_config_a": true,
+    "query_count": 10,
+    "recall_at_5": 1.0,
+    "mrr_at_10": 1.0,
+    "ndcg_at_10": 1.0,
+    "namespace_leakage_count": 0,
+    "latency_ms": {
+      "p50": 2.033,
+      "p95": 2.176,
+      "p99": 2.187
+    },
+    "per_query": [
+      {
+        "query": "dark mode editor theme",
+        "expected_fact_id": 2,
+        "namespace": "",
+        "rank": 1,
+        "result_count": 1,
+        "latency_ms": 2.189
+      },
+      {
+        "query": "Python uv MCP projects",
+        "expected_fact_id": 1,
+        "namespace": "",
+        "rank": 1,
+        "result_count": 1,
+        "latency_ms": 1.995
+      },
+      {
+        "query": "Nightjar PostgreSQL analytics",
+        "expected_fact_id": 5,
+        "namespace": "proj_nightjar",
+        "rank": 1,
+        "result_count": 1,
+        "latency_ms": 2.071
+      },
+      {
+        "query": "Alice Smith lead engineer Nightjar",
+        "expected_fact_id": 4,
+        "namespace": "proj_nightjar",
+        "rank": 1,
+        "result_count": 1,
+        "latency_ms": 1.934
+      },
+      {
+        "query": "deploy GitHub Actions process",
+        "expected_fact_id": 6,
+        "namespace": "",
+        "rank": 1,
+        "result_count": 1,
+        "latency_ms": 1.802
+      },
+      {
+        "query": "tabs spaces Python code",
+        "expected_fact_id": 10,
+        "namespace": "",
+        "rank": 1,
+        "result_count": 1,
+        "latency_ms": 2.159
+      },
+      {
+        "query": "Nightjar Kubernetes container orchestration",
+        "expected_fact_id": 11,
+        "namespace": "proj_nightjar",
+        "rank": 1,
+        "result_count": 1,
+        "latency_ms": 2.107
+      },
+      {
+        "query": "Project Alpha MySQL database",
+        "expected_fact_id": 8,
+        "namespace": "proj_alpha",
+        "rank": 1,
+        "result_count": 1,
+        "latency_ms": 2.145
+      },
+      {
+        "query": "DevOps lead Nightjar Bob Chen",
+        "expected_fact_id": 9,
+        "namespace": "proj_nightjar",
+        "rank": 1,
+        "result_count": 1,
+        "latency_ms": 1.737
+      },
+      {
+        "query": "TypeScript frontend no longer use",
+        "expected_fact_id": 7,
+        "namespace": "",
+        "rank": 1,
+        "result_count": 1,
+        "latency_ms": 1.868
+      }
+    ],
+    "not_measurable_in_config_a": [
+      "relationship-aware graph-expansion recall (P4.4)",
+      "multi-hop relevance via relationship traversal (P4.4)"
+    ]
+  },
+  "relationships": {
+    "measurable_in_config_a": true,
+    "traversal": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "true_positives": 10,
+      "false_positives": 0,
+      "false_negatives": 0,
+      "cases": [
+        {
+          "start": "Project Alpha",
+          "namespace": "proj_alpha",
+          "reached": [
+            "MySQL",
+            "PostgreSQL",
+            "Project Alpha"
+          ],
+          "expected": [
+            "MySQL",
+            "PostgreSQL",
+            "Project Alpha"
+          ],
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "truncated": true,
+          "truncated_reason": "max_depth"
+        },
+        {
+          "start": "Nightjar",
+          "namespace": "proj_nightjar",
+          "reached": [
+            "Alice Smith",
+            "Bob Chen",
+            "Nightjar",
+            "PostgreSQL"
+          ],
+          "expected": [
+            "Alice Smith",
+            "Bob Chen",
+            "Nightjar",
+            "PostgreSQL"
+          ],
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "truncated": true,
+          "truncated_reason": "max_depth"
+        },
+        {
+          "start": "Alice Smith",
+          "namespace": "proj_nightjar",
+          "reached": [
+            "Alice Smith",
+            "Nightjar"
+          ],
+          "expected": [
+            "Alice Smith",
+            "Nightjar"
+          ],
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "truncated": true,
+          "truncated_reason": "max_depth"
+        },
+        {
+          "start": "Nightjar",
+          "namespace": "proj_alpha",
+          "reached": [
+            "Nightjar"
+          ],
+          "expected": [
+            "Nightjar"
+          ],
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "truncated": false,
+          "truncated_reason": null
+        }
+      ]
+    },
+    "false_link_rate": 0.0,
+    "duplicate_edge_rate": 0.0,
+    "duplicate_edge_count": 0,
+    "total_edges": 5,
+    "listing": {
+      "passed": 4,
+      "total": 4,
+      "cases": [
+        {
+          "entity": "Project Alpha",
+          "namespace": "proj_alpha",
+          "direction": "both",
+          "type": "uses",
+          "expected_count": 2,
+          "actual_count": 2,
+          "pass": true
+        },
+        {
+          "entity": "Project Alpha",
+          "namespace": "proj_nightjar",
+          "direction": "both",
+          "type": "uses",
+          "expected_count": 0,
+          "actual_count": 0,
+          "pass": true
+        },
+        {
+          "entity": "Nightjar",
+          "namespace": "proj_nightjar",
+          "direction": "both",
+          "type": "works_on",
+          "expected_count": 2,
+          "actual_count": 2,
+          "pass": true
+        },
+        {
+          "entity": "Nightjar",
+          "namespace": "proj_nightjar",
+          "direction": "incoming",
+          "type": "works_on",
+          "expected_count": 2,
+          "actual_count": 2,
+          "pass": true
+        }
+      ]
+    },
+    "entity_linking": [
+      {
+        "name": "PostgreSQL",
+        "consistent_id": true,
+        "entity_id": 5
+      },
+      {
+        "name": "Nightjar",
+        "consistent_id": true,
+        "entity_id": 7
+      }
+    ],
+    "not_measurable_in_config_a": [
+      "LLM-assisted same-entity/alias proposals (P4.2)",
+      "LLM duplicate/paraphrase fact proposals (P4.2)"
+    ]
+  },
+  "lifecycle": {
+    "measurable_in_config_a": true,
+    "final_state": {
+      "passed": 6,
+      "total": 6,
+      "cases": [
+        {
+          "description": "old superseded fact is no longer active",
+          "expected": 0,
+          "actual": 0,
+          "pass": true,
+          "note": ""
+        },
+        {
+          "description": "new superseding fact is active",
+          "expected": 1,
+          "actual": 1,
+          "pass": true,
+          "note": ""
+        },
+        {
+          "description": "old fact is marked superseded with superseded_by set",
+          "expected": 1,
+          "actual": 1,
+          "pass": true,
+          "note": ""
+        },
+        {
+          "description": "unrelated Nightjar fact stays active",
+          "expected": 1,
+          "actual": 1,
+          "pass": true,
+          "note": ""
+        },
+        {
+          "description": "forgotten fact is hard-deleted",
+          "expected": 0,
+          "actual": 0,
+          "pass": true,
+          "note": ""
+        },
+        {
+          "description": "tombstone recorded for forgotten fact",
+          "expected": 1,
+          "actual": 1,
+          "pass": true,
+          "note": "content_hash computed by harness, not a literal"
+        }
+      ]
+    },
+    "retrieval": {
+      "passed": 2,
+      "total": 2,
+      "cases": [
+        {
+          "query": "Project Alpha database",
+          "namespace": "proj_alpha",
+          "must_not_contain": "Project Alpha uses PostgreSQL for its database.",
+          "must_contain": null,
+          "actual_contents": [
+            "Project Alpha now uses MySQL for its database."
+          ],
+          "pass": true
+        },
+        {
+          "query": "Project Alpha MySQL",
+          "namespace": "proj_alpha",
+          "must_not_contain": null,
+          "must_contain": "Project Alpha now uses MySQL for its database.",
+          "actual_contents": [
+            "Project Alpha now uses MySQL for its database."
+          ],
+          "pass": true
+        }
+      ]
+    },
+    "history": {
+      "passed": 1,
+      "total": 1,
+      "cases": [
+        {
+          "description": "superseded fact queryable via get_history",
+          "expected": 1,
+          "actual": 1,
+          "pass": true
+        }
+      ]
+    },
+    "not_measurable_in_config_a": [
+      "LLM-assisted cleanup/consolidation proposals (P4.3)",
+      "LLM supersede/forget decisions (P4.3)"
+    ]
+  },
+  "trust": {
+    "measurable_in_config_a": true,
+    "default_trust": 0.5,
+    "insert": {
+      "passed": 3,
+      "total": 3,
+      "cases": [
+        {
+          "content": "Fact A baseline trust",
+          "fact_id": 1,
+          "expected_trust": 0.5,
+          "actual_trust": 0.5,
+          "pass": true
+        },
+        {
+          "content": "Fact B baseline trust",
+          "fact_id": 2,
+          "expected_trust": 0.5,
+          "actual_trust": 0.5,
+          "pass": true
+        },
+        {
+          "content": "Fact C baseline trust",
+          "fact_id": 3,
+          "expected_trust": 0.5,
+          "actual_trust": 0.5,
+          "pass": true
+        }
+      ]
+    },
+    "feedback": {
+      "passed": 3,
+      "total": 3,
+      "cases": [
+        {
+          "content": "Fact A baseline trust",
+          "fact_id": 1,
+          "helpful": true,
+          "before_trust": 0.5,
+          "after_trust": 0.55,
+          "expected_trust": 0.55,
+          "pass": true
+        },
+        {
+          "content": "Fact B baseline trust",
+          "fact_id": 2,
+          "helpful": false,
+          "before_trust": 0.5,
+          "after_trust": 0.4,
+          "expected_trust": 0.4,
+          "pass": true
+        },
+        {
+          "content": "Fact C baseline trust",
+          "fact_id": 3,
+          "helpful": true,
+          "before_trust": 0.5,
+          "after_trust": 0.55,
+          "expected_trust": 0.55,
+          "pass": true
+        }
+      ]
+    },
+    "ranking": {
+      "passed": 1,
+      "total": 1,
+      "cases": [
+        {
+          "query": "baseline trust",
+          "expected_order": [
+            "Fact A baseline trust",
+            "Fact C baseline trust",
+            "Fact B baseline trust"
+          ],
+          "actual_order": [
+            "Fact C baseline trust",
+            "Fact A baseline trust",
+            "Fact B baseline trust"
+          ],
+          "actual_trusts": [
+            0.55,
+            0.55,
+            0.4
+          ],
+          "pass": true
+        }
+      ]
+    },
+    "min_trust_filter": {
+      "passed": 3,
+      "total": 3,
+      "cases": [
+        {
+          "query": "baseline trust",
+          "min_trust": 0.5,
+          "expected_count": 2,
+          "actual_count": 2,
+          "pass": true
+        },
+        {
+          "query": "baseline trust",
+          "min_trust": 0.51,
+          "expected_count": 2,
+          "actual_count": 2,
+          "pass": true
+        },
+        {
+          "query": "baseline trust",
+          "min_trust": 0.6,
+          "expected_count": 0,
+          "actual_count": 0,
+          "pass": true
+        }
+      ]
+    },
+    "not_measurable_in_config_a": [
+      "Evidence-based trust adjustments (P4.5B)",
+      "Trust/confidence separation changes (P4.5)"
+    ]
+  },
+  "namespace": {
+    "measurable_in_config_a": true,
+    "dedup": {
+      "passed": 2,
+      "total": 2,
+      "cases": [
+        {
+          "description": "same text in two namespaces = two distinct rows",
+          "expected": 2,
+          "actual": 2,
+          "pass": true
+        },
+        {
+          "description": "each namespace has its own row",
+          "expected": 2,
+          "actual": 2,
+          "pass": true
+        }
+      ]
+    },
+    "search_isolation": {
+      "passed": 4,
+      "total": 4,
+      "cases": [
+        {
+          "query": "PostgreSQL database",
+          "namespace": "tenant_a",
+          "expected_ids": [
+            1
+          ],
+          "actual_ids": [
+            1
+          ],
+          "must_not_contain": [],
+          "pass": true
+        },
+        {
+          "query": "PostgreSQL database",
+          "namespace": "tenant_b",
+          "expected_ids": [
+            2
+          ],
+          "actual_ids": [
+            2
+          ],
+          "must_not_contain": [],
+          "pass": true
+        },
+        {
+          "query": "PostgreSQL database",
+          "namespace": "tenant_a",
+          "expected_ids": null,
+          "actual_ids": [
+            1
+          ],
+          "must_not_contain": [
+            2,
+            4
+          ],
+          "pass": true
+        },
+        {
+          "query": "PostgreSQL database",
+          "namespace": "tenant_b",
+          "expected_ids": null,
+          "actual_ids": [
+            2
+          ],
+          "must_not_contain": [
+            1,
+            3
+          ],
+          "pass": true
+        }
+      ]
+    },
+    "list_isolation": {
+      "passed": 2,
+      "total": 2,
+      "cases": [
+        {
+          "namespace": "tenant_a",
+          "expected_count": 2,
+          "actual_count": 2,
+          "pass": true
+        },
+        {
+          "namespace": "tenant_b",
+          "expected_count": 2,
+          "actual_count": 2,
+          "pass": true
+        }
+      ]
+    },
+    "not_measurable_in_config_a": [
+      "Cross-namespace LLM cleanup/consolidation (P4.3)"
+    ]
+  },
+  "performance": {
+    "measurable_in_config_a": true,
+    "retrieval_latency_ms": {
+      "p50": 2.06,
+      "p95": 2.504,
+      "p99": 2.504
+    },
+    "samples": 15,
+    "db_size_bytes": 4096,
+    "fact_count": 12,
+    "not_measurable_in_config_a": [
+      "LLM call latency and token cost (P4.2/P4.3/P4.6)",
+      "Maintenance run latency (P4.6)"
+    ]
+  },
+  "total_runtime_ms": 594.177,
+  "summary": {
+    "checks": [
+      {
+        "category": "retrieval_namespace_leakage",
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "relationship_traversal_cases",
+        "passed": 10,
+        "total": 10,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "relationship_listing_cases",
+        "passed": 4,
+        "total": 4,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "relationship_entity_linking",
+        "passed": 2,
+        "total": 2,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "relationship_no_duplicate_edges",
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "lifecycle_final_state",
+        "passed": 6,
+        "total": 6,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "lifecycle_retrieval",
+        "passed": 2,
+        "total": 2,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "lifecycle_history",
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "trust_insert",
+        "passed": 3,
+        "total": 3,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "trust_feedback",
+        "passed": 3,
+        "total": 3,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "trust_ranking",
+        "passed": 1,
+        "total": 1,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "trust_min_trust_filter",
+        "passed": 3,
+        "total": 3,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "namespace_dedup",
+        "passed": 2,
+        "total": 2,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "namespace_search_isolation",
+        "passed": 4,
+        "total": 4,
+        "pass_rate": 1.0
+      },
+      {
+        "category": "namespace_list_isolation",
+        "passed": 2,
+        "total": 2,
+        "pass_rate": 1.0
+      }
+    ],
+    "total_passed": 45,
+    "total_checks": 45,
+    "overall_pass_rate": 1.0,
+    "all_passed": true
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "description": "P4-A Config A cross-namespace isolation fixture. The same fact text appears in two namespaces and must remain two distinct rows; every operation (add, search, list, relationship traversal) is scoped to its namespace and must not leak across. Entity rows are shared/global by name, but relationship edges are namespace-scoped.",
+  "facts": [
+    {"content": "Uses PostgreSQL for the database.", "category": "project", "namespace": "tenant_a"},
+    {"content": "Uses PostgreSQL for the database.", "category": "project", "namespace": "tenant_b"},
+    {"content": "Uses MySQL for the database.", "category": "project", "namespace": "tenant_a"},
+    {"content": "Uses MongoDB for the database.", "category": "project", "namespace": "tenant_b"}
+  ],
+  "dedup_expectation": [
+    {"description": "same text in two namespaces = two distinct rows", "sql": "SELECT COUNT(*) FROM facts WHERE content = ?", "params": ["Uses PostgreSQL for the database."], "expected": 2},
+    {"description": "each namespace has its own row", "sql": "SELECT COUNT(DISTINCT namespace) FROM facts WHERE content = ?", "params": ["Uses PostgreSQL for the database."], "expected": 2}
+  ],
+  "search_isolation_expectation": [
+    {"query": "PostgreSQL database", "namespace": "tenant_a", "expected_ids": [1], "note": "FTS5 implicit AND: only fact 1 contains both PostgreSQL and database; fact 3 is MySQL"},
+    {"query": "PostgreSQL database", "namespace": "tenant_b", "expected_ids": [2], "note": "FTS5 implicit AND: only fact 2 contains both PostgreSQL and database; fact 4 is MongoDB"},
+    {"query": "PostgreSQL database", "namespace": "tenant_a", "must_not_contain_ids": [2, 4], "note": "no tenant_b facts leak into tenant_a results"},
+    {"query": "PostgreSQL database", "namespace": "tenant_b", "must_not_contain_ids": [1, 3], "note": "no tenant_a facts leak into tenant_b results"}
+  ],
+  "list_isolation_expectation": [
+    {"namespace": "tenant_a", "expected_count": 2, "note": "tenant_a lists exactly its 2 facts"},
+    {"namespace": "tenant_b", "expected_count": 2, "note": "tenant_b lists exactly its 2 facts"}
+  ],
+  "relationship_isolation_expectation": [
+    {"description": "edges in tenant_a invisible to tenant_b traversal", "note": "Covered by p4a_relationships cross-namespace traversal; recorded here for the namespace profile."}
+  ],
+  "supersession_isolation_expectation": [
+    {"description": "superseding a fact in tenant_a does not affect tenant_b's identical-content row", "note": "add_fact dedups by (content, namespace); supersede in tenant_a leaves tenant_b row active"}
+  ]
+}
