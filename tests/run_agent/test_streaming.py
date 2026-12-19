@@ -3,19 +3,24 @@
 Tests the unified streaming API call, delta callbacks, tool-call
 suppression, provider fallback, and CLI streaming display.
 """
+
 from types import SimpleNamespace
-from run_agent import ModelStreamTimeout
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from run_agent import ModelStreamTimeout
 
 # ── Helpers ──────────────────────────────────────────────────────────────
 
 
 def _make_stream_chunk(
-    content=None, tool_calls=None, finish_reason=None,
-    model=None, reasoning_content=None, usage=None,
+    content=None,
+    tool_calls=None,
+    finish_reason=None,
+    model=None,
+    reasoning_content=None,
+    usage=None,
 ):
     """Build a mock streaming chunk matching OpenAI's ChatCompletionChunk shape."""
     delta = SimpleNamespace(
@@ -101,15 +106,9 @@ class TestStreamingAccumulator:
         from run_agent import AIAgent
 
         chunks = [
-            _make_stream_chunk(tool_calls=[
-                _make_tool_call_delta(index=0, tc_id="call_123", name="terminal")
-            ]),
-            _make_stream_chunk(tool_calls=[
-                _make_tool_call_delta(index=0, arguments='{"command":')
-            ]),
-            _make_stream_chunk(tool_calls=[
-                _make_tool_call_delta(index=0, arguments=' "ls"}')
-            ]),
+            _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="call_123", name="terminal")]),
+            _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, arguments='{"command":')]),
+            _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, arguments=' "ls"}')]),
             _make_stream_chunk(finish_reason="tool_calls"),
         ]
 
@@ -142,21 +141,17 @@ class TestStreamingAccumulator:
         from run_agent import AIAgent
 
         chunks = [
-            _make_stream_chunk(tool_calls=[
-                _make_tool_call_delta(
-                    index=0,
-                    tc_id="call_gemini",
-                    name="cronjob",
-                    model_extra={
-                        "extra_content": {
-                            "google": {"thought_signature": "sig-123"}
-                        }
-                    },
-                )
-            ]),
-            _make_stream_chunk(tool_calls=[
-                _make_tool_call_delta(index=0, arguments='{"task": "deep index on ."}')
-            ]),
+            _make_stream_chunk(
+                tool_calls=[
+                    _make_tool_call_delta(
+                        index=0,
+                        tc_id="call_gemini",
+                        name="cronjob",
+                        model_extra={"extra_content": {"google": {"thought_signature": "sig-123"}}},
+                    )
+                ]
+            ),
+            _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, arguments='{"task": "deep index on ."}')]),
             _make_stream_chunk(finish_reason="tool_calls"),
         ]
 
@@ -177,9 +172,7 @@ class TestStreamingAccumulator:
 
         tc = response.choices[0].message.tool_calls
         assert tc is not None
-        assert tc[0].extra_content == {
-            "google": {"thought_signature": "sig-123"}
-        }
+        assert tc[0].extra_content == {"google": {"thought_signature": "sig-123"}}
 
     @patch("run_agent.AIAgent._create_request_openai_client")
     @patch("run_agent.AIAgent._close_request_openai_client")
@@ -189,12 +182,8 @@ class TestStreamingAccumulator:
 
         chunks = [
             _make_stream_chunk(content="Let me check"),
-            _make_stream_chunk(tool_calls=[
-                _make_tool_call_delta(index=0, tc_id="call_456", name="web_search")
-            ]),
-            _make_stream_chunk(tool_calls=[
-                _make_tool_call_delta(index=0, arguments='{"query": "test"}')
-            ]),
+            _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="call_456", name="web_search")]),
+            _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, arguments='{"query": "test"}')]),
             _make_stream_chunk(finish_reason="tool_calls"),
         ]
 
@@ -283,9 +272,7 @@ class TestStreamingCallbacks:
         agent.api_mode = "chat_completions"
         agent._interrupt_requested = False
 
-        agent._interruptible_streaming_api_call(
-            {}, on_first_delta=lambda: first_delta_calls.append(True)
-        )
+        agent._interruptible_streaming_api_call({}, on_first_delta=lambda: first_delta_calls.append(True))
 
         assert len(first_delta_calls) == 1
 
@@ -296,12 +283,8 @@ class TestStreamingCallbacks:
         from run_agent import AIAgent
 
         chunks = [
-            _make_stream_chunk(tool_calls=[
-                _make_tool_call_delta(index=0, tc_id="call_789", name="terminal")
-            ]),
-            _make_stream_chunk(tool_calls=[
-                _make_tool_call_delta(index=0, arguments='{"command": "ls"}')
-            ]),
+            _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="call_789", name="terminal")]),
+            _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, arguments='{"command": "ls"}')]),
             _make_stream_chunk(finish_reason="tool_calls"),
         ]
 
@@ -333,9 +316,7 @@ class TestStreamingCallbacks:
 
         chunks = [
             _make_stream_chunk(content="thinking..."),
-            _make_stream_chunk(tool_calls=[
-                _make_tool_call_delta(index=0, tc_id="call_abc", name="read_file")
-            ]),
+            _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="call_abc", name="read_file")]),
             _make_stream_chunk(content=" more text"),
             _make_stream_chunk(finish_reason="tool_calls"),
         ]
@@ -382,24 +363,24 @@ class TestStreamingFallback:
         from run_agent import AIAgent
 
         mock_client = MagicMock()
-        mock_client.chat.completions.create.side_effect = Exception(
-            "Streaming is not supported for this model"
-        )
+        mock_client.chat.completions.create.side_effect = Exception("Streaming is not supported for this model")
         mock_create.return_value = mock_client
 
         fallback_response = SimpleNamespace(
             id="fallback",
             model="test",
-            choices=[SimpleNamespace(
-                index=0,
-                message=SimpleNamespace(
-                    role="assistant",
-                    content="fallback response",
-                    tool_calls=None,
-                    reasoning_content=None,
-                ),
-                finish_reason="stop",
-            )],
+            choices=[
+                SimpleNamespace(
+                    index=0,
+                    message=SimpleNamespace(
+                        role="assistant",
+                        content="fallback response",
+                        tool_calls=None,
+                        reasoning_content=None,
+                    ),
+                    finish_reason="stop",
+                )
+            ],
             usage=None,
         )
         mock_non_stream.return_value = fallback_response
@@ -426,24 +407,24 @@ class TestStreamingFallback:
         from run_agent import AIAgent
 
         mock_client = MagicMock()
-        mock_client.chat.completions.create.side_effect = Exception(
-            "Connection reset by peer"
-        )
+        mock_client.chat.completions.create.side_effect = Exception("Connection reset by peer")
         mock_create.return_value = mock_client
 
         fallback_response = SimpleNamespace(
             id="fallback",
             model="test",
-            choices=[SimpleNamespace(
-                index=0,
-                message=SimpleNamespace(
-                    role="assistant",
-                    content="fallback after connection error",
-                    tool_calls=None,
-                    reasoning_content=None,
-                ),
-                finish_reason="stop",
-            )],
+            choices=[
+                SimpleNamespace(
+                    index=0,
+                    message=SimpleNamespace(
+                        role="assistant",
+                        content="fallback after connection error",
+                        tool_calls=None,
+                        reasoning_content=None,
+                    ),
+                    finish_reason="stop",
+                )
+            ],
             usage=None,
         )
         mock_non_stream.return_value = fallback_response
@@ -492,8 +473,9 @@ class TestStreamingFallback:
     @patch("run_agent.AIAgent._close_request_openai_client")
     def test_exhausted_transient_stream_error_falls_back(self, mock_close, mock_create, mock_non_stream):
         """Transient stream errors retry first, then fall back after retries are exhausted."""
-        from run_agent import AIAgent
         import httpx
+
+        from run_agent import AIAgent
 
         mock_client = MagicMock()
         mock_client.chat.completions.create.side_effect = httpx.ConnectError("socket closed")
@@ -502,16 +484,18 @@ class TestStreamingFallback:
         fallback_response = SimpleNamespace(
             id="fallback",
             model="test",
-            choices=[SimpleNamespace(
-                index=0,
-                message=SimpleNamespace(
-                    role="assistant",
-                    content="fallback after retries exhausted",
-                    tool_calls=None,
-                    reasoning_content=None,
-                ),
-                finish_reason="stop",
-            )],
+            choices=[
+                SimpleNamespace(
+                    index=0,
+                    message=SimpleNamespace(
+                        role="assistant",
+                        content="fallback after retries exhausted",
+                        tool_calls=None,
+                        reasoning_content=None,
+                    ),
+                    finish_reason="stop",
+                )
+            ],
             usage=None,
         )
         mock_non_stream.return_value = fallback_response
@@ -543,12 +527,14 @@ class TestStreamingFallback:
         this.  It should be retried at the streaming level, same as httpx connection
         errors, before falling back to non-streaming.
         """
-        from run_agent import AIAgent
         import httpx
 
         # Create an APIError that mimics what the OpenAI SDK raises from SSE error events.
         # Key: no status_code attribute (unlike APIStatusError which has one).
         from openai import APIError as OAIAPIError
+
+        from run_agent import AIAgent
+
         sse_error = OAIAPIError(
             message="Network connection lost.",
             request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
@@ -562,16 +548,18 @@ class TestStreamingFallback:
         fallback_response = SimpleNamespace(
             id="fallback",
             model="test",
-            choices=[SimpleNamespace(
-                index=0,
-                message=SimpleNamespace(
-                    role="assistant",
-                    content="fallback after SSE retries",
-                    tool_calls=None,
-                    reasoning_content=None,
-                ),
-                finish_reason="stop",
-            )],
+            choices=[
+                SimpleNamespace(
+                    index=0,
+                    message=SimpleNamespace(
+                        role="assistant",
+                        content="fallback after SSE retries",
+                        tool_calls=None,
+                        reasoning_content=None,
+                    ),
+                    finish_reason="stop",
+                )
+            ],
             usage=None,
         )
         mock_non_stream.return_value = fallback_response
@@ -600,10 +588,11 @@ class TestStreamingFallback:
     @patch("run_agent.AIAgent._close_request_openai_client")
     def test_sse_non_connection_error_falls_back_immediately(self, mock_close, mock_create, mock_non_stream):
         """SSE errors that aren't connection-related still fall back immediately (no stream retry)."""
-        from run_agent import AIAgent
         import httpx
-
         from openai import APIError as OAIAPIError
+
+        from run_agent import AIAgent
+
         sse_error = OAIAPIError(
             message="Invalid model configuration.",
             request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"),
@@ -617,16 +606,18 @@ class TestStreamingFallback:
         fallback_response = SimpleNamespace(
             id="fallback",
             model="test",
-            choices=[SimpleNamespace(
-                index=0,
-                message=SimpleNamespace(
-                    role="assistant",
-                    content="fallback no retry",
-                    tool_calls=None,
-                    reasoning_content=None,
-                ),
-                finish_reason="stop",
-            )],
+            choices=[
+                SimpleNamespace(
+                    index=0,
+                    message=SimpleNamespace(
+                        role="assistant",
+                        content="fallback no retry",
+                        tool_calls=None,
+                        reasoning_content=None,
+                    ),
+                    finish_reason="stop",
+                )
+            ],
             usage=None,
         )
         mock_non_stream.return_value = fallback_response
@@ -701,6 +692,7 @@ class TestHasStreamConsumers:
 
     def test_no_consumers(self):
         from run_agent import AIAgent
+
         agent = AIAgent(
             model="test/model",
             quiet_mode=True,
@@ -711,6 +703,7 @@ class TestHasStreamConsumers:
 
     def test_delta_callback_set(self):
         from run_agent import AIAgent
+
         agent = AIAgent(
             model="test/model",
             quiet_mode=True,
@@ -722,6 +715,7 @@ class TestHasStreamConsumers:
 
     def test_stream_callback_set(self):
         from run_agent import AIAgent
+
         agent = AIAgent(
             model="test/model",
             quiet_mode=True,
@@ -753,50 +747,35 @@ class TestCodexStreamCallbacks:
         agent.api_mode = "codex_responses"
         agent._interrupt_requested = False
 
-        # Mock the stream context manager
+        # Mock the stream from responses.create(stream=True)
         mock_event_text = SimpleNamespace(
             type="response.output_text.delta",
             delta="Hello from Codex!",
         )
         mock_event_done = SimpleNamespace(
             type="response.completed",
-            delta="",
+            response=SimpleNamespace(id="resp_123", status="completed", output=[], output_text="Hello from Codex!"),
         )
 
         mock_stream = MagicMock()
-        mock_stream.__enter__ = MagicMock(return_value=mock_stream)
-        mock_stream.__exit__ = MagicMock(return_value=False)
         mock_stream.__iter__ = MagicMock(return_value=iter([mock_event_text, mock_event_done]))
-        mock_stream.get_final_response.return_value = SimpleNamespace(
-            output=[SimpleNamespace(
-                type="message",
-                content=[SimpleNamespace(type="output_text", text="Hello from Codex!")],
-            )],
-            status="completed",
-        )
 
         mock_client = MagicMock()
-        mock_client.responses.stream.return_value = mock_stream
+        mock_client.responses.create.return_value = mock_stream
 
         response = agent._run_codex_stream({}, client=mock_client)
         assert "Hello from Codex!" in deltas
+        assert getattr(response, "id", None) == "resp_123"
 
-    def test_codex_remote_protocol_error_falls_back_to_create_stream(self):
-        from run_agent import AIAgent
+    def test_codex_create_stream_transport_error_propagates(self):
+        """Transport errors from responses.create(stream=True) propagate to caller;
+        run_codex_stream no longer catches them or falls back internally."""
         import httpx
 
-        fallback_response = SimpleNamespace(
-            output=[SimpleNamespace(
-                type="message",
-                content=[SimpleNamespace(type="output_text", text="fallback from create stream")],
-            )],
-            status="completed",
-        )
+        from run_agent import AIAgent
 
         mock_client = MagicMock()
-        mock_client.responses.stream.side_effect = httpx.RemoteProtocolError(
-            "peer closed connection without sending complete message body"
-        )
+        mock_client.responses.create.side_effect = httpx.RemoteProtocolError("peer closed connection without sending complete message body")
 
         agent = AIAgent(
             model="test/model",
@@ -807,11 +786,44 @@ class TestCodexStreamCallbacks:
         agent.api_mode = "codex_responses"
         agent._interrupt_requested = False
 
-        with patch.object(agent, "_run_codex_create_stream_fallback", return_value=fallback_response) as mock_fallback:
-            response = agent._run_codex_stream({}, client=mock_client)
+        with pytest.raises(httpx.RemoteProtocolError):
+            agent._run_codex_stream({}, client=mock_client)
 
-        assert response is fallback_response
-        mock_fallback.assert_called_once_with({}, client=mock_client)
+    def test_codex_stream_ends_without_terminal_event_returns_disconnected(self):
+        """Stream ending without response.completed/incomplete/failed → status='disconnected'
+        with captured response.id and partial output (not falsely reported as completed)."""
+        from run_agent import AIAgent
+
+        mock_event_created = SimpleNamespace(
+            type="response.created",
+            response=SimpleNamespace(id="resp_abc_123", status="in_progress"),
+        )
+        mock_event_text = SimpleNamespace(
+            type="response.output_text.delta",
+            delta="Partial answer",
+        )
+        # No response.completed / response.incomplete / response.failed — stream just ends.
+
+        mock_stream = MagicMock()
+        mock_stream.__iter__ = MagicMock(return_value=iter([mock_event_created, mock_event_text]))
+
+        mock_client = MagicMock()
+        mock_client.responses.create.return_value = mock_stream
+
+        agent = AIAgent(
+            model="test/model",
+            quiet_mode=True,
+            skip_context_files=True,
+            skip_memory=True,
+        )
+        agent.api_mode = "codex_responses"
+        agent._interrupt_requested = False
+
+        response = agent._run_codex_stream({}, client=mock_client)
+
+        assert getattr(response, "status", None) == "disconnected"
+        assert getattr(response, "id", None) == "resp_abc_123"
+        assert "Partial answer" in getattr(response, "output_text", "")
 
 
 @pytest.mark.parametrize(
@@ -823,7 +835,11 @@ class TestCodexStreamCallbacks:
     ],
 )
 def test_stream_deadline_fences_late_output(
-    monkeypatch, initial_chunk, expected_reason, partial, timeout_env,
+    monkeypatch,
+    initial_chunk,
+    expected_reason,
+    partial,
+    timeout_env,
 ):
     import threading
 
@@ -842,9 +858,11 @@ def test_stream_deadline_fences_late_output(
         release.wait(timeout=5)
         yield _make_stream_chunk(content="late")
 
-    client = SimpleNamespace(chat=SimpleNamespace(
-        completions=SimpleNamespace(create=lambda **kwargs: stream()),
-    ))
+    client = SimpleNamespace(
+        chat=SimpleNamespace(
+            completions=SimpleNamespace(create=lambda **kwargs: stream()),
+        )
+    )
     monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
     monkeypatch.setattr(agent, "_close_request_openai_client", lambda *args, **kwargs: closed.set())
     try:
@@ -879,15 +897,16 @@ def test_timeout_retry_reuses_completed_tool_result(monkeypatch, caplog, recover
         yield _make_stream_chunk(content="stale")
 
         requests = []
+
     def create(**kwargs):
         requests.append(list(kwargs["messages"]))
         if len(requests) == 1:
-            return iter([
-                _make_stream_chunk(tool_calls=[
-                    _make_tool_call_delta(index=0, tc_id="read1", name="read_file", arguments="{}")
-                ]),
-                _make_stream_chunk(finish_reason="tool_calls"),
-            ])
+            return iter(
+                [
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="read1", name="read_file", arguments="{}")]),
+                    _make_stream_chunk(finish_reason="tool_calls"),
+                ]
+            )
         if len(requests) == 2:
             return stalled()
         if recovery_fails:
@@ -896,9 +915,13 @@ def test_timeout_retry_reuses_completed_tool_result(monkeypatch, caplog, recover
 
     def execute(assistant_message, messages, *args, **kwargs):
         tool_calls.append(assistant_message.tool_calls[0].id)
-        messages.append({
-            "role": "tool", "tool_call_id": "read1", "content": f"transaction_hash: {tx_hash}",
-        })
+        messages.append(
+            {
+                "role": "tool",
+                "tool_call_id": "read1",
+                "content": f"transaction_hash: {tx_hash}",
+            }
+        )
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
     monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
@@ -946,9 +969,12 @@ def test_grok_preflight_handles_summary_failure(monkeypatch, platform):
         assert payload["messages"][-1]["content"] == "Current request"
         assert not any("oversized-history" in str(msg) for msg in payload["messages"])
         return SimpleNamespace(
-            choices=[SimpleNamespace(
-                message=SimpleNamespace(content="Done.", tool_calls=None), finish_reason="stop",
-            )],
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content="Done.", tool_calls=None),
+                    finish_reason="stop",
+                )
+            ],
             usage=None,
         )
 
@@ -980,9 +1006,12 @@ def test_initial_model_timeout_skips_retry_and_leaves_agent_ready_for_next_turn(
         if len(attempts) == 1:
             raise ModelStreamTimeout("first response deadline", partial=False)
         return SimpleNamespace(
-            choices=[SimpleNamespace(
-                message=SimpleNamespace(content="Ready.", tool_calls=None), finish_reason="stop",
-            )],
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content="Ready.", tool_calls=None),
+                    finish_reason="stop",
+                )
+            ],
             usage=None,
         )
 
@@ -1018,8 +1047,9 @@ class TestRecoveryExceptionClassification:
         Call 2: stalls → ModelStreamTimeout
         Call 3: raises recovery_exc (or returns success if None)
         """
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
         requests = []
@@ -1036,15 +1066,16 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             if recovery_exc is not None:
@@ -1063,24 +1094,27 @@ class TestRecoveryExceptionClassification:
 
         return agent, release, requests, tool_calls, statuses
 
-    @pytest.mark.parametrize("recovery_exc,expected_terminal_error", [
-        # 1. Successful retry (no exception during recovery)
-        (None, None),
-        # 2. Stream timeout followed by another timeout
-        (ModelStreamTimeout("stream timed out", partial=False), "timeout"),
-        # 3. Stream timeout followed by HTTP 401 (auth)
-        (_make_status_error(401, "invalid api key"), "auth"),
-        # 4. Stream timeout followed by HTTP 429 (rate limit)
-        (_make_status_error(429, "rate limit exceeded"), "rate_limit"),
-        # 5. Stream timeout followed by HTTP 500 (server error)
-        (_make_status_error(500, "internal server error"), "server_error"),
-        # 6. Stream timeout followed by connection failure
-        (ConnectionError("connection failed"), "timeout"),
-        # 7. Stream timeout followed by context overflow (400 + context message)
-        (_make_status_error(400, "context length exceeded"), "context_overflow"),
-        # 8. Stream timeout followed by unknown exception
-        (ValueError("something unexpected"), "unknown"),
-    ])
+    @pytest.mark.parametrize(
+        "recovery_exc,expected_terminal_error",
+        [
+            # 1. Successful retry (no exception during recovery)
+            (None, None),
+            # 2. Stream timeout followed by another timeout
+            (ModelStreamTimeout("stream timed out", partial=False), "timeout"),
+            # 3. Stream timeout followed by HTTP 401 (auth)
+            (_make_status_error(401, "invalid api key"), "auth"),
+            # 4. Stream timeout followed by HTTP 429 (rate limit)
+            (_make_status_error(429, "rate limit exceeded"), "rate_limit"),
+            # 5. Stream timeout followed by HTTP 500 (server error)
+            (_make_status_error(500, "internal server error"), "server_error"),
+            # 6. Stream timeout followed by connection failure
+            (ConnectionError("connection failed"), "timeout"),
+            # 7. Stream timeout followed by context overflow (400 + context message)
+            (_make_status_error(400, "context length exceeded"), "context_overflow"),
+            # 8. Stream timeout followed by unknown exception
+            (ValueError("something unexpected"), "unknown"),
+        ],
+    )
     def test_recovery_exception_classified(self, monkeypatch, recovery_exc, expected_terminal_error):
         agent, release, requests, tool_calls, statuses = self._setup_agent(monkeypatch, recovery_exc)
         try:
@@ -1105,8 +1139,9 @@ class TestRecoveryExceptionClassification:
 
     def test_recovery_malformed_response(self, monkeypatch):
         """8. Stream timeout followed by malformed/empty response."""
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
         requests = []
@@ -1121,15 +1156,16 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             # Return a response with empty choices (malformed)
@@ -1152,8 +1188,9 @@ class TestRecoveryExceptionClassification:
 
     def test_cancellation_during_recovery(self, monkeypatch):
         """10. Cancellation during recovery is not treated as provider failure."""
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
         requests = []
@@ -1168,15 +1205,16 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             # Simulate cancellation during recovery
@@ -1203,8 +1241,9 @@ class TestRecoveryExceptionClassification:
 
     def test_retry_budget_exhaustion(self, monkeypatch):
         """11. Retry budget is exhausted without infinite loops."""
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
         requests = []
@@ -1220,16 +1259,17 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             call_count[0] += 1
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             # Every recovery call raises a retryable error (rate limit)
@@ -1257,8 +1297,9 @@ class TestRecoveryExceptionClassification:
 
     def test_eligible_configured_fallback(self, monkeypatch):
         """12. Eligible configured fallback is used when available."""
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
         requests = []
@@ -1276,15 +1317,16 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             # Recovery fails with auth error → should trigger fallback
@@ -1313,8 +1355,9 @@ class TestRecoveryExceptionClassification:
 
     def test_no_configured_fallback(self, monkeypatch):
         """13. No configured fallback → terminate with classified error."""
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
         requests = []
@@ -1331,15 +1374,16 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             raise _make_status_error(403, "forbidden")
@@ -1363,8 +1407,9 @@ class TestRecoveryExceptionClassification:
 
     def test_sensitive_error_information_redaction(self, monkeypatch):
         """14. Sensitive exception information is redacted in user-facing messages."""
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
         requests = []
@@ -1385,15 +1430,16 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             raise _KeyLeakError()
@@ -1419,8 +1465,9 @@ class TestRecoveryExceptionClassification:
 
     def test_original_and_recovery_failure_independently_accessible(self, monkeypatch):
         """Verify original_failure and recovery_failure are separately retained."""
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
 
@@ -1434,15 +1481,16 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             # Recovery fails with rate limit
@@ -1471,8 +1519,9 @@ class TestRecoveryExceptionClassification:
 
     def test_bearer_token_redaction(self, monkeypatch):
         """Bearer tokens are redacted in user-facing messages."""
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
 
@@ -1491,15 +1540,16 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             raise _BearerLeakError()
@@ -1523,8 +1573,9 @@ class TestRecoveryExceptionClassification:
 
     def test_url_credential_redaction(self, monkeypatch):
         """Credentials embedded in URLs are redacted."""
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
 
@@ -1543,15 +1594,16 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             raise _UrlLeakError()
@@ -1575,8 +1627,9 @@ class TestRecoveryExceptionClassification:
 
     def test_persistence_failure_does_not_mask_recovery_failure(self, monkeypatch):
         """Persistence exceptions must not mask recovery failure classification."""
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
 
@@ -1592,15 +1645,16 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             raise _make_status_error(500, "internal server error")
@@ -1633,8 +1687,9 @@ class TestRecoveryExceptionClassification:
 
     def test_missing_choices_explicitly_detected(self, monkeypatch):
         """Response with missing choices attribute is explicitly detected as malformed."""
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
 
@@ -1648,15 +1703,16 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             # Response with no 'choices' attribute at all
@@ -1681,8 +1737,9 @@ class TestRecoveryExceptionClassification:
 
     def test_empty_choices_explicitly_detected(self, monkeypatch):
         """Response with empty choices list is explicitly detected as malformed."""
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
 
@@ -1696,15 +1753,16 @@ class TestRecoveryExceptionClassification:
             yield _make_stream_chunk(content="stale")
 
         requests = []
+
         def create(**kwargs):
             requests.append(list(kwargs["messages"]))
             if len(requests) == 1:
-                return iter([
-                    _make_stream_chunk(tool_calls=[
-                        _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                    ]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if len(requests) == 2:
                 return stalled()
             return SimpleNamespace(choices=[], model="test/model")
@@ -1724,6 +1782,8 @@ class TestRecoveryExceptionClassification:
 
         assert result.get("terminal_error") is not None
         assert result.get("completed") is False
+
+
 # ── P0.2: Bounded Checkpoint-Based Main-Model Recovery ──────────────────────
 
 
@@ -1749,8 +1809,9 @@ class TestCheckpointRecovery:
 
         Returns (agent, release, requests, tool_calls, statuses).
         """
-        from run_agent import AIAgent
         import threading
+
+        from run_agent import AIAgent
 
         release = threading.Event()
         requests = []
@@ -1793,9 +1854,7 @@ class TestCheckpointRecovery:
             if assistant_message and assistant_message.tool_calls:
                 for tc in assistant_message.tool_calls:
                     tool_calls.append(tc.id)
-                    messages.append(
-                        {"role": "tool", "tool_call_id": tc.id, "content": "result"}
-                    )
+                    messages.append({"role": "tool", "tool_call_id": tc.id, "content": "result"})
 
         client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
         monkeypatch.setattr(agent, "_create_request_openai_client", lambda **kwargs: client)
@@ -1813,11 +1872,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [  # call 0: tool calls + finish in one stream
-                    _make_stream_chunk(
-                        tool_calls=[
-                            _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                        ]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",  # call 1: ModelStreamTimeout
@@ -1845,11 +1900,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [
-                    _make_stream_chunk(
-                        tool_calls=[
-                            _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                        ]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",
@@ -1876,11 +1927,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [
-                    _make_stream_chunk(
-                        tool_calls=[
-                            _make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")
-                        ]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",
@@ -1923,9 +1970,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [
-                    _make_stream_chunk(
-                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",
@@ -1979,9 +2024,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [
-                    _make_stream_chunk(
-                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",
@@ -2008,9 +2051,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [
-                    _make_stream_chunk(
-                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",
@@ -2037,9 +2078,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [
-                    _make_stream_chunk(
-                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",
@@ -2110,9 +2149,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [
-                    _make_stream_chunk(
-                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",
@@ -2128,10 +2165,12 @@ class TestCheckpointRecovery:
             requests.append(list(kwargs["messages"]))
             idx = len(requests) - 1
             if idx == 0:
-                return iter([
-                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
-                    _make_stream_chunk(finish_reason="tool_calls"),
-                ])
+                return iter(
+                    [
+                        _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
+                        _make_stream_chunk(finish_reason="tool_calls"),
+                    ]
+                )
             if idx == 1:
                 return self._stalled_stream(release)
             if idx == 2:
@@ -2175,9 +2214,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [
-                    _make_stream_chunk(
-                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",
@@ -2207,9 +2244,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [
-                    _make_stream_chunk(
-                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",
@@ -2233,9 +2268,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [
-                    _make_stream_chunk(
-                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",
@@ -2263,9 +2296,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [
-                    _make_stream_chunk(
-                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",
@@ -2303,9 +2334,7 @@ class TestCheckpointRecovery:
             monkeypatch,
             [
                 [
-                    _make_stream_chunk(
-                        tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]
-                    ),
+                    _make_stream_chunk(tool_calls=[_make_tool_call_delta(index=0, tc_id="t1", name="read_file", arguments="{}")]),
                     _make_stream_chunk(finish_reason="tool_calls"),
                 ],
                 "stalled",

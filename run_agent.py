@@ -5373,6 +5373,46 @@ class AIAgent:
                             attempt=2 if stream_timeout_retried else 1,
                         )
                         self._model_wait = None
+
+                        # ── Grok (xAI) stream-disconnect reconciliation ──
+                        # If the Codex Responses stream ended without a terminal
+                        # event (status == "disconnected"), run_codex_stream has
+                        # captured response.id.  Attempt to retrieve the original
+                        # response via GET /v1/responses/{id} and finalize only
+                        # if it reached "completed".  Otherwise leave it as
+                        # disconnected so the normal validation/recovery path
+                        # handles it.
+                        if (
+                            self.api_mode == "codex_responses"
+                            and response is not None
+                            and getattr(response, "status", None) == "disconnected"
+                        ):
+                            _resp_id = getattr(response, "id", None)
+                            if _resp_id:
+                                try:
+                                    _reconcile_client = self._ensure_primary_openai_client(reason="codex_reconcile")
+                                    _retrieved = _reconcile_client.responses.retrieve(_resp_id)
+                                    _retrieved_status = getattr(_retrieved, "status", None)
+                                    if isinstance(_retrieved_status, str):
+                                        _retrieved_status = _retrieved_status.strip().lower()
+                                    if _retrieved_status == "completed":
+                                        logger.info(
+                                            "Codex response %s reconciled as completed after stream disconnect",
+                                            _resp_id,
+                                        )
+                                        response = _retrieved
+                                    else:
+                                        logger.debug(
+                                            "Codex response %s not completed (status=%s); leaving as disconnected",
+                                            _resp_id,
+                                            _retrieved_status,
+                                        )
+                                except Exception as _reconcile_exc:
+                                    logger.debug(
+                                        "Codex response %s reconciliation failed: %s",
+                                        _resp_id,
+                                        _reconcile_exc,
+                                    )
                     else:
                         response = self._interruptible_api_call(api_kwargs)
 

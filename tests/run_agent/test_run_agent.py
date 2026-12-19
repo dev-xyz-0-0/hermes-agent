@@ -4011,50 +4011,22 @@ class TestDeadRetryCode:
 class TestCodexStreamNullOutputRecovery:
     """Regression tests for Codex Responses stream output=None recovery."""
 
-    class _BrokenIterationStream:
-        """Stream context manager that raises during iteration.
-
-        This mimics the OpenAI SDK failure where the stream has already emitted
-        useful response.output_item.done events, but then crashes while parsing a
-        terminal response whose output is None.
-        """
+    class _CollectStream:
+        """Iterable stream returned by responses.create(stream=True); tracks close()."""
 
         def __init__(self, events):
             self._events = list(events)
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc, tb):
-            return False
+            self.closed = False
 
         def __iter__(self):
-            yield from self._events
-            raise TypeError("'NoneType' object is not iterable")
+            return iter(self._events)
 
-        def get_final_response(self):
-            raise AssertionError("get_final_response should not be reached")
+        def close(self):
+            self.closed = True
 
-    class _BrokenFinalResponseStream:
-        """Stream context manager that raises from get_final_response()."""
-
-        def __init__(self, events):
-            self._events = list(events)
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc, tb):
-            return False
-
-        def __iter__(self):
-            yield from self._events
-
-        def get_final_response(self):
-            raise TypeError("'NoneType' object is not iterable")
-
-    def test_recovers_output_item_when_sdk_raises_during_stream_iteration(self, agent):
-        """Codex stream should recover collected output_item.done if SDK raises during iteration."""
+    def test_collects_output_item_done_into_completed_response(self, agent):
+        """response.output_item.done events are collected into the response output;
+        response.completed yields status=completed."""
         output_item = SimpleNamespace(
             type="message",
             role="assistant",
@@ -4067,11 +4039,13 @@ class TestCodexStreamNullOutputRecovery:
             ],
         )
         events = [
+            SimpleNamespace(type="response.created", response=SimpleNamespace(id="resp_1")),
             SimpleNamespace(type="response.output_item.done", item=output_item),
+            SimpleNamespace(type="response.completed", response=SimpleNamespace(status="completed")),
         ]
 
         client = MagicMock()
-        client.responses.stream.return_value = self._BrokenIterationStream(events)
+        client.responses.create.return_value = self._CollectStream(events)
 
         response = agent._run_codex_stream(
             {
@@ -4083,20 +4057,26 @@ class TestCodexStreamNullOutputRecovery:
             client=client,
         )
 
+        client.responses.create.assert_called_once()
+        assert client.responses.create.call_args.kwargs["stream"] is True
         assert response.status == "completed"
+        assert response.id == "resp_1"
         assert response.output == [output_item]
         assert response.output[0].content[0].text == "Recovered from streamed output item."
-        client.responses.stream.assert_called_once()
 
-    def test_recovers_text_delta_when_sdk_raises_during_stream_iteration(self, agent):
-        """Codex stream should synthesize a message from text deltas if no tool calls occurred."""
+    def test_synthesizes_message_from_text_deltas(self, agent):
+        """Text deltas are synthesized into a message output when no output items
+        were collected; stream is closed in finally."""
         events = [
+            SimpleNamespace(type="response.created", response=SimpleNamespace(id="resp_2")),
             SimpleNamespace(type="response.output_text.delta", delta="Hello "),
             SimpleNamespace(type="response.output_text.delta", delta="world"),
+            SimpleNamespace(type="response.completed", response=SimpleNamespace(status="completed")),
         ]
 
         client = MagicMock()
-        client.responses.stream.return_value = self._BrokenIterationStream(events)
+        stream = self._CollectStream(events)
+        client.responses.create.return_value = stream
 
         response = agent._run_codex_stream(
             {
@@ -4108,73 +4088,27 @@ class TestCodexStreamNullOutputRecovery:
             client=client,
         )
 
+        assert stream.closed is True
         assert response.status == "completed"
+        assert response.id == "resp_2"
         assert response.output_text == "Hello world"
         assert len(response.output) == 1
         assert response.output[0].type == "message"
         assert response.output[0].content[0].text == "Hello world"
 
-    def test_falls_back_when_sdk_raises_during_iteration_without_recoverable_output(self, agent):
-        """If iteration parser crashes with no output items or text, use create(stream=True) fallback."""
-        client = MagicMock()
-        client.responses.stream.return_value = self._BrokenIterationStream([])
-
-        fallback_response = SimpleNamespace(
-            status="completed",
-            output=[
-                SimpleNamespace(
-                    type="message",
-                    role="assistant",
-                    status="completed",
-                    content=[
-                        SimpleNamespace(
-                            type="output_text",
-                            text="Recovered through fallback.",
-                        )
-                    ],
-                )
-            ],
-        )
-
-        with patch.object(
-            agent,
-            "_run_codex_create_stream_fallback",
-            return_value=fallback_response,
-        ) as mock_fallback:
-            response = agent._run_codex_stream(
-                {
-                    "model": "gpt-5.4-codex",
-                    "instructions": "test",
-                    "input": [{"role": "user", "content": "hello"}],
-                    "store": False,
-                },
-                client=client,
-            )
-
-        assert response is fallback_response
-        mock_fallback.assert_called_once()
-        assert mock_fallback.call_args.args[0]["model"] == "gpt-5.4-codex"
-        assert mock_fallback.call_args.kwargs["client"] is client
-
-    def test_recovers_output_item_when_get_final_response_raises(self, agent):
-        """Existing recovery path: stream iteration succeeds but final response parser crashes."""
-        output_item = SimpleNamespace(
-            type="message",
-            role="assistant",
-            status="completed",
-            content=[
-                SimpleNamespace(
-                    type="output_text",
-                    text="Recovered after get_final_response failed.",
-                )
-            ],
-        )
+    def test_stream_without_terminal_returns_disconnected(self, agent):
+        """A stream that ends without any terminal event is reported as
+        disconnected (not falsely completed), preserving partial output and the
+        response id captured from response.created for reconciliation."""
         events = [
-            SimpleNamespace(type="response.output_item.done", item=output_item),
+            SimpleNamespace(type="response.created", response=SimpleNamespace(id="resp_3")),
+            SimpleNamespace(type="response.output_text.delta", delta="Hello "),
+            SimpleNamespace(type="response.output_text.delta", delta="world"),
         ]
 
         client = MagicMock()
-        client.responses.stream.return_value = self._BrokenFinalResponseStream(events)
+        stream = self._CollectStream(events)
+        client.responses.create.return_value = stream
 
         response = agent._run_codex_stream(
             {
@@ -4186,9 +4120,35 @@ class TestCodexStreamNullOutputRecovery:
             client=client,
         )
 
-        assert response.status == "completed"
-        assert response.output == [output_item]
-        assert response.output[0].content[0].text == "Recovered after get_final_response failed."
+        assert stream.closed is True
+        assert response.status == "disconnected"
+        assert response.id == "resp_3"
+        assert response.output_text == "Hello world"
+
+    def test_incomplete_terminal_returns_incomplete(self, agent):
+        """response.incomplete is a distinct terminal status (not completed)."""
+        events = [
+            SimpleNamespace(type="response.created", response=SimpleNamespace(id="resp_4")),
+            SimpleNamespace(type="response.output_text.delta", delta="partial"),
+            SimpleNamespace(type="response.incomplete", response=SimpleNamespace(status="incomplete")),
+        ]
+
+        client = MagicMock()
+        client.responses.create.return_value = self._CollectStream(events)
+
+        response = agent._run_codex_stream(
+            {
+                "model": "gpt-5.4-codex",
+                "instructions": "test",
+                "input": [{"role": "user", "content": "hello"}],
+                "store": False,
+            },
+            client=client,
+        )
+
+        assert response.status == "incomplete"
+        assert response.id == "resp_4"
+        assert response.output_text == "partial"
 
     def test_create_stream_fallback_backfill_uses_keyword_only_has_tool_calls(self, agent):
         """Regression: _backfill_codex_stream_response requires has_tool_calls as keyword-only."""

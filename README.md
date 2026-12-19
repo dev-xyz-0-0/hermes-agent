@@ -327,7 +327,9 @@ python -m pytest tests/run_agent/test_run_agent_codex_responses.py -q           
  
 python -m pytest tests/run_agent/test_primary_runtime_restore.py -q                 # Tool-level tests
 
-uv run pytest tests/agent/test_context_compressor.py
+uv run pytest tests/gateway/test_approve_deny_commands.py
+
+uv run pytest tests/gateway/test_internal_event_bypass_pairing.py
 
 
 uv run ruff check .

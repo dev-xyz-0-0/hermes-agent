@@ -28,6 +28,7 @@ class StreamingRuntime(Protocol):
 
     api_mode: str
     model: str
+    provider: str
     _interrupt_requested: bool
     stream_delta_callback: Any
     _anthropic_client: Any
@@ -96,7 +97,8 @@ def interruptible_api_call(
     """
     if runtime.api_mode == "codex_responses":
         return runtime._run_stream_attempt(
-            api_kwargs, **getattr(runtime, "_codex_stream_options", {}),
+            api_kwargs,
+            **getattr(runtime, "_codex_stream_options", {}),
         )
 
     result: dict[str, Any] = {"response": None, "error": None}
@@ -107,9 +109,7 @@ def interruptible_api_call(
             if runtime.api_mode == "anthropic_messages":
                 result["response"] = runtime._anthropic_messages_create(api_kwargs)
             else:
-                request_client_holder["client"] = runtime._create_request_openai_client(
-                    reason="chat_completion_request"
-                )
+                request_client_holder["client"] = runtime._create_request_openai_client(reason="chat_completion_request")
                 result["response"] = request_client_holder["client"].chat.completions.create(**api_kwargs)
         except Exception as e:
             result["error"] = e
@@ -165,7 +165,16 @@ def run_stream_attempt(
     cancelled = threading.Event()
     started = _time.monotonic()
     first_timeout = float(os.getenv("HERMES_STREAM_FIRST_TIMEOUT", "120"))
-    idle_timeout = float(os.getenv("HERMES_STREAM_STALE_TIMEOUT", "90"))
+    # Provider-specific idle timeout override: xAI reasoning can pause for long
+    # periods without emitting text deltas.  HERMES_XAI_STREAM_STALE_TIMEOUT is
+    # opt-in and applies to the codex_responses path for both "xai" and
+    # "xai-oauth" providers (both route to the xAI Responses API at api.x.ai/v1).
+    # Global default is unchanged for all other providers.
+    _is_xai_responses = runtime.api_mode == "codex_responses" and getattr(runtime, "provider", "") in {"xai", "xai-oauth"}
+    _xai_idle_timeout = os.getenv("HERMES_XAI_STREAM_STALE_TIMEOUT")
+    idle_timeout = (
+        float(_xai_idle_timeout) if (_is_xai_responses and _xai_idle_timeout) else float(os.getenv("HERMES_STREAM_STALE_TIMEOUT", "90"))
+    )
     total_deadline = started + float(os.getenv("HERMES_STREAM_TOTAL_TIMEOUT", "300"))
     if recovery_deadline is not None:
         total_deadline = min(total_deadline, recovery_deadline)
@@ -209,6 +218,7 @@ def run_stream_attempt(
     def _call_chat_completions():
         """Stream a chat completions response."""
         import httpx as _httpx
+
         _base_timeout = runtime._api_timeout_seconds()
         _stream_read_timeout = float(os.getenv("HERMES_STREAM_READ_TIMEOUT", 60.0))
         stream_kwargs = {
@@ -222,9 +232,7 @@ def run_stream_attempt(
                 pool=30.0,
             ),
         }
-        request_client_holder["client"] = runtime._create_request_openai_client(
-            reason="chat_completion_stream_request", **client_options
-        )
+        request_client_holder["client"] = runtime._create_request_openai_client(reason="chat_completion_stream_request", **client_options)
         if cancelled.is_set():
             return None
         stream = request_client_holder["client"].chat.completions.create(**stream_kwargs)
@@ -236,7 +244,7 @@ def run_stream_attempt(
         content_parts: list = []
         tool_calls_acc: dict = {}
         tool_gen_notified: set = set()
-        _last_id_at_idx: dict = {}      # raw_index -> last seen non-empty id
+        _last_id_at_idx: dict = {}  # raw_index -> last seen non-empty id
         _active_slot_by_idx: dict = {}  # raw_index -> current slot in tool_calls_acc
         finish_reason = None
         model_name = None
@@ -288,11 +296,7 @@ def run_stream_attempt(
 
                     if raw_idx not in _active_slot_by_idx:
                         _active_slot_by_idx[raw_idx] = raw_idx
-                    if (
-                        delta_id
-                        and raw_idx in _last_id_at_idx
-                        and delta_id != _last_id_at_idx[raw_idx]
-                    ):
+                    if delta_id and raw_idx in _last_id_at_idx and delta_id != _last_id_at_idx[raw_idx]:
                         new_slot = max(tool_calls_acc, default=-1) + 1
                         _active_slot_by_idx[raw_idx] = new_slot
                     if delta_id:
@@ -339,15 +343,17 @@ def run_stream_attempt(
             mock_tool_calls = []
             for idx in sorted(tool_calls_acc):
                 tc = tool_calls_acc[idx]
-                mock_tool_calls.append(SimpleNamespace(
-                    id=tc["id"],
-                    type=tc["type"],
-                    extra_content=tc.get("extra_content"),
-                    function=SimpleNamespace(
-                        name=tc["function"]["name"],
-                        arguments=tc["function"]["arguments"],
-                    ),
-                ))
+                mock_tool_calls.append(
+                    SimpleNamespace(
+                        id=tc["id"],
+                        type=tc["type"],
+                        extra_content=tc.get("extra_content"),
+                        function=SimpleNamespace(
+                            name=tc["function"]["name"],
+                            arguments=tc["function"]["arguments"],
+                        ),
+                    )
+                )
 
         full_reasoning = "".join(reasoning_parts) or None
         mock_message = SimpleNamespace(
@@ -399,9 +405,7 @@ def run_stream_attempt(
                     delta = getattr(event, "delta", None)
                     if delta:
                         delta_type = getattr(delta, "type", None)
-                        meaningful = any(
-                            getattr(delta, field, None) for field in ("text", "thinking", "partial_json")
-                        )
+                        meaningful = any(getattr(delta, field, None) for field in ("text", "thinking", "partial_json"))
                         if meaningful and not _progress():
                             return None
                         if delta_type == "text_delta":
@@ -437,8 +441,13 @@ def run_stream_attempt(
                     request_client_holder["client"] = client
                     if not cancelled.is_set():
                         result["response"] = runtime._run_codex_stream(
-                            api_kwargs, client=client, on_first_delta=_fire_first_delta,
-                            cancelled=cancelled, progress=_progress, on_text=_deliver_text, recovery=attempt > 1,
+                            api_kwargs,
+                            client=client,
+                            on_first_delta=_fire_first_delta,
+                            cancelled=cancelled,
+                            progress=_progress,
+                            on_text=_deliver_text,
+                            recovery=attempt > 1,
                         )
                 except Exception as error:
                     result["error"] = error
@@ -460,22 +469,17 @@ def run_stream_attempt(
                         result["error"] = e
                         return
                     if deltas_were_sent["yes"]:
-                        _logger.warning(
-                            "Streaming failed after partial delivery, not retrying: %s", e
-                        )
+                        _logger.warning("Streaming failed after partial delivery, not retrying: %s", e)
                         result["error"] = e
                         return
 
-                    _is_timeout = isinstance(
-                        e, (_httpx.ReadTimeout, _httpx.ConnectTimeout, _httpx.PoolTimeout)
-                    )
-                    _is_conn_err = isinstance(
-                        e, (_httpx.ConnectError, _httpx.RemoteProtocolError, ConnectionError)
-                    )
+                    _is_timeout = isinstance(e, (_httpx.ReadTimeout, _httpx.ConnectTimeout, _httpx.PoolTimeout))
+                    _is_conn_err = isinstance(e, (_httpx.ConnectError, _httpx.RemoteProtocolError, ConnectionError))
 
                     _is_sse_conn_err = False
                     if not _is_timeout and not _is_conn_err:
                         from openai import APIError as _APIError
+
                         if isinstance(e, _APIError) and not getattr(e, "status_code", None):
                             _err_lower_sse = str(e).lower()
                             _SSE_CONN_PHRASES = (
@@ -490,16 +494,12 @@ def run_stream_attempt(
                                 "broken pipe",
                                 "upstream connect error",
                             )
-                            _is_sse_conn_err = any(
-                                phrase in _err_lower_sse
-                                for phrase in _SSE_CONN_PHRASES
-                            )
+                            _is_sse_conn_err = any(phrase in _err_lower_sse for phrase in _SSE_CONN_PHRASES)
 
                     if _is_timeout or _is_conn_err or _is_sse_conn_err:
                         if _stream_attempt < _max_stream_retries:
                             _logger.info(
-                                "Streaming attempt %s/%s failed (%s: %s), "
-                                "retrying with fresh connection...",
+                                "Streaming attempt %s/%s failed (%s: %s), retrying with fresh connection...",
                                 _stream_attempt + 1,
                                 _max_stream_retries + 1,
                                 type(e).__name__,
@@ -512,14 +512,10 @@ def run_stream_attempt(
                             )
                             stale = request_client_holder.get("client")
                             if stale is not None:
-                                runtime._close_request_openai_client(
-                                    stale, reason="stream_retry_cleanup"
-                                )
+                                runtime._close_request_openai_client(stale, reason="stream_retry_cleanup")
                                 request_client_holder["client"] = None
                             try:
-                                runtime._replace_primary_openai_client(
-                                    reason="stream_retry_pool_cleanup"
-                                )
+                                runtime._replace_primary_openai_client(reason="stream_retry_pool_cleanup")
                             except Exception:
                                 pass
                             continue
@@ -530,17 +526,13 @@ def run_stream_attempt(
                             "try again in a moment."
                         )
                         _logger.warning(
-                            "Streaming exhausted %s retries on transient error, "
-                            "falling back to non-streaming: %s",
+                            "Streaming exhausted %s retries on transient error, falling back to non-streaming: %s",
                             _max_stream_retries + 1,
                             e,
                         )
                     else:
                         _err_lower = str(e).lower()
-                        _is_stream_unsupported = (
-                            "stream" in _err_lower
-                            and "not supported" in _err_lower
-                        )
+                        _is_stream_unsupported = "stream" in _err_lower and "not supported" in _err_lower
                         if _is_stream_unsupported:
                             runtime._safe_print(
                                 "\n⚠  Streaming is not supported for this "
@@ -583,9 +575,7 @@ def run_stream_attempt(
 
         closer = threading.Thread(target=close, daemon=True)
         closer.start()
-        remaining = 2.0 if recovery_deadline is None else max(
-            0.0, min(2.0, recovery_deadline - _time.monotonic())
-        )
+        remaining = 2.0 if recovery_deadline is None else max(0.0, min(2.0, recovery_deadline - _time.monotonic()))
         closer.join(timeout=remaining)
 
     runtime._touch_activity("waiting for provider response (streaming)")
@@ -598,12 +588,17 @@ def run_stream_attempt(
             "model_stream session=%s model=%s attempt=%s input_tokens_est=%s "
             "first_meaningful_event_ms=%s first_token_ms=%s max_inter_event_gap_ms=%s "
             "compression_outcome=%s retry_used=%s outcome=%s timeout_reason=%s",
-            session_id, runtime.model, attempt, getattr(runtime, "_model_input_estimate", None),
+            session_id,
+            runtime.model,
+            attempt,
+            getattr(runtime, "_model_input_estimate", None),
             round((first_progress - started) * 1000) if first_progress is not None else None,
             round((first_text - started) * 1000) if first_text is not None else None,
             round(gap * 1000) if last_progress is not None else None,
             getattr(compressor, "last_compaction_outcome", None),
-            attempt > 1, outcome, timeout_reason,
+            attempt > 1,
+            outcome,
+            timeout_reason,
         )
 
     finished_at = None
@@ -629,12 +624,19 @@ def run_stream_attempt(
         deadline = min(total_deadline, progress_deadline)
         if now >= deadline:
             reason = (
-                "attempt deadline" if total_deadline <= progress_deadline else
-                "first response deadline" if last_progress is None else "stream idle deadline"
+                "attempt deadline"
+                if total_deadline <= progress_deadline
+                else "first response deadline"
+                if last_progress is None
+                else "stream idle deadline"
             )
             _logger.warning(
                 "Model stream timed out: session=%s model=%s attempt=%s reason=%s request_id=%s",
-                session_id, runtime.model, attempt, reason, model_wait.get("request_id"),
+                session_id,
+                runtime.model,
+                attempt,
+                reason,
+                model_wait.get("request_id"),
             )
             log_timing("timeout", now, reason)
             _abort("stream_timeout")
@@ -648,12 +650,13 @@ def run_stream_attempt(
             raise ModelStreamTimeout("recovery stream failed", partial=True) from result["error"]
         if deltas_were_sent["yes"]:
             _logger.warning(
-                "Partial stream delivered before error; returning stub "
-                "response to prevent duplicate messages: %s",
+                "Partial stream delivered before error; returning stub response to prevent duplicate messages: %s",
                 result["error"],
             )
             _stub_msg = SimpleNamespace(
-                role="assistant", content=None, tool_calls=None,
+                role="assistant",
+                content=None,
+                tool_calls=None,
                 reasoning_content=None,
             )
             return SimpleNamespace(

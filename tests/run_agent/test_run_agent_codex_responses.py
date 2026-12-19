@@ -367,54 +367,71 @@ def test_build_api_kwargs_copilot_responses_omits_reasoning_for_non_reasoning_mo
     assert "prompt_cache_key" not in kwargs
 
 
-def test_run_codex_stream_retries_when_completed_event_missing(monkeypatch):
+def test_run_codex_stream_missing_terminal_returns_disconnected(monkeypatch):
+    """A stream that ends without ``response.completed`` must be reported as
+    ``disconnected`` (not falsely completed), preserving partial output and the
+    response id captured from ``response.created`` for reconciliation.
+    """
     agent = _build_agent(monkeypatch)
-    calls = {"stream": 0}
+    calls = {"create": 0}
 
-    def _fake_stream(**kwargs):
-        calls["stream"] += 1
-        if calls["stream"] == 1:
-            return _FakeResponsesStream(final_error=RuntimeError("Didn't receive a `response.completed` event."))
-        return _FakeResponsesStream(final_response=_codex_message_response("stream ok"))
-
-    agent.client = SimpleNamespace(
-        responses=SimpleNamespace(
-            stream=_fake_stream,
-            create=lambda **kwargs: _codex_message_response("fallback"),
+    def _fake_create(**kwargs):
+        calls["create"] += 1
+        assert kwargs.get("stream") is True
+        return _FakeCreateStream(
+            [
+                SimpleNamespace(type="response.created", response=SimpleNamespace(id="resp_123")),
+                SimpleNamespace(type="response.output_text.delta", delta="Hello"),
+                SimpleNamespace(type="response.output_text.delta", delta=" world"),
+                # No response.completed / response.incomplete / response.failed.
+            ]
         )
-    )
+
+    agent.client = SimpleNamespace(responses=SimpleNamespace(create=_fake_create))
 
     response = agent._run_codex_stream(_codex_request_kwargs())
-    assert calls["stream"] == 2
-    assert response.output[0].content[0].text == "stream ok"
+    assert calls["create"] == 1
+    assert response.status == "disconnected"
+    assert response.id == "resp_123"
+    assert response.output_text == "Hello world"
 
 
-def test_run_codex_stream_falls_back_to_create_after_stream_completion_error(monkeypatch):
+def test_run_codex_stream_completed_event_returns_completed(monkeypatch):
+    """A stream emitting ``response.completed`` returns ``status="completed"``
+    with the terminal response's output, using ``responses.create(stream=True)``.
+    """
     agent = _build_agent(monkeypatch)
     calls = {"stream": 0, "create": 0}
 
     def _fake_stream(**kwargs):
         calls["stream"] += 1
-        return _FakeResponsesStream(final_error=RuntimeError("Didn't receive a `response.completed` event."))
+        return _FakeResponsesStream(final_response=_codex_message_response("should not be used"))
 
     def _fake_create(**kwargs):
         calls["create"] += 1
-        return _codex_message_response("create fallback ok")
-
-    agent.client = SimpleNamespace(
-        responses=SimpleNamespace(
-            stream=_fake_stream,
-            create=_fake_create,
+        assert kwargs.get("stream") is True
+        return _FakeCreateStream(
+            [
+                SimpleNamespace(type="response.created", response=SimpleNamespace(id="resp_456")),
+                SimpleNamespace(type="response.output_text.delta", delta="done"),
+                SimpleNamespace(type="response.completed", response=_codex_message_response("streamed create ok")),
+            ]
         )
-    )
+
+    agent.client = SimpleNamespace(responses=SimpleNamespace(stream=_fake_stream, create=_fake_create))
 
     response = agent._run_codex_stream(_codex_request_kwargs())
-    assert calls["stream"] == 2
+    assert calls["stream"] == 0
     assert calls["create"] == 1
-    assert response.output[0].content[0].text == "create fallback ok"
+    assert response.status == "completed"
+    assert response.id == "resp_456"
+    assert response.output[0].content[0].text == "streamed create ok"
 
 
-def test_run_codex_stream_fallback_parses_create_stream_events(monkeypatch):
+def test_run_codex_stream_parses_create_stream_events_and_closes(monkeypatch):
+    """``responses.create(stream=True)`` events are assembled, the stream is
+    closed in ``finally``, and ``responses.stream()`` is not used.
+    """
     agent = _build_agent(monkeypatch)
     calls = {"stream": 0, "create": 0}
     create_stream = _FakeCreateStream(
@@ -442,9 +459,10 @@ def test_run_codex_stream_fallback_parses_create_stream_events(monkeypatch):
     )
 
     response = agent._run_codex_stream(_codex_request_kwargs())
-    assert calls["stream"] == 2
+    assert calls["stream"] == 0
     assert calls["create"] == 1
     assert create_stream.closed is True
+    assert response.status == "completed"
     assert response.output[0].content[0].text == "streamed create ok"
 
 

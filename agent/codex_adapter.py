@@ -28,13 +28,15 @@ def responses_tools(
         name = fn.get("name")
         if not isinstance(name, str) or not name.strip():
             continue
-        converted.append({
-            "type": "function",
-            "name": name,
-            "description": fn.get("description", ""),
-            "strict": False,
-            "parameters": fn.get("parameters", {"type": "object", "properties": {}}),
-        })
+        converted.append(
+            {
+                "type": "function",
+                "name": name,
+                "description": fn.get("description", ""),
+                "strict": False,
+                "parameters": fn.get("parameters", {"type": "object", "properties": {}}),
+            }
+        )
     return converted or None
 
 
@@ -81,13 +83,13 @@ def derive_responses_function_call_id(
     if source.startswith("fc_"):
         return source
     if source.startswith("call_") and len(source) > len("call_"):
-        return f"fc_{source[len('call_'):]}"
+        return f"fc_{source[len('call_') :]}"
 
     sanitized = re.sub(r"[^A-Za-z0-9_-]", "", source)
     if sanitized.startswith("fc_"):
         return sanitized
     if sanitized.startswith("call_") and len(sanitized) > len("call_"):
-        return f"fc_{sanitized[len('call_'):]}"
+        return f"fc_{sanitized[len('call_') :]}"
     if sanitized:
         return f"fc_{sanitized[:48]}"
 
@@ -193,7 +195,7 @@ def chat_messages_to_responses_input(
                                 and embedded_response_item_id.startswith("fc_")
                                 and len(embedded_response_item_id) > len("fc_")
                             ):
-                                call_id = f"call_{embedded_response_item_id[len('fc_'):]}"
+                                call_id = f"call_{embedded_response_item_id[len('fc_') :]}"
                             else:
                                 _raw_args = str(fn.get("arguments", "{}"))
                                 call_id = _det_id(fn_name, _raw_args, len(items))
@@ -206,12 +208,14 @@ def chat_messages_to_responses_input(
                             arguments = str(arguments)
                         arguments = arguments.strip() or "{}"
 
-                        items.append({
-                            "type": "function_call",
-                            "call_id": call_id,
-                            "name": fn_name,
-                            "arguments": arguments,
-                        })
+                        items.append(
+                            {
+                                "type": "function_call",
+                                "call_id": call_id,
+                                "name": fn_name,
+                                "arguments": arguments,
+                            }
+                        )
                 continue
 
             items.append({"role": role, "content": content_text})
@@ -225,11 +229,13 @@ def chat_messages_to_responses_input(
                     call_id = raw_tool_call_id.strip()
             if not isinstance(call_id, str) or not call_id.strip():
                 continue
-            items.append({
-                "type": "function_call_output",
-                "call_id": call_id,
-                "output": str(msg.get("content", "") or ""),
-            })
+            items.append(
+                {
+                    "type": "function_call_output",
+                    "call_id": call_id,
+                    "output": str(msg.get("content", "") or ""),
+                }
+            )
 
     return items
 
@@ -288,13 +294,17 @@ def normalize_codex_response(
         out_text = getattr(response, "output_text", None)
         if isinstance(out_text, str) and out_text.strip():
             logger.debug(
-                "Codex response has empty output but output_text is present (%d chars); "
-                "synthesizing output item.", len(out_text.strip()),
+                "Codex response has empty output but output_text is present (%d chars); synthesizing output item.",
+                len(out_text.strip()),
             )
-            output = [SimpleNamespace(
-                type="message", role="assistant", status="completed",
-                content=[SimpleNamespace(type="output_text", text=out_text.strip())],
-            )]
+            output = [
+                SimpleNamespace(
+                    type="message",
+                    role="assistant",
+                    status="completed",
+                    content=[SimpleNamespace(type="output_text", text=out_text.strip())],
+                )
+            ]
             response.output = output
         else:
             raise RuntimeError("Responses API returned no output items")
@@ -504,9 +514,7 @@ def preflight_codex_input_items(raw_items: Any) -> List[Dict[str, Any]]:
             normalized.append({"role": role, "content": content})
             continue
 
-        raise ValueError(
-            f"Codex Responses input[{idx}] has unsupported item shape (type={item_type!r}, role={role!r})."
-        )
+        raise ValueError(f"Codex Responses input[{idx}] has unsupported item shape (type={item_type!r}, role={role!r}).")
 
     return normalized
 
@@ -593,9 +601,18 @@ def preflight_codex_api_kwargs(
         raise ValueError("Codex Responses contract requires 'store' to be false.")
 
     allowed_keys = {
-        "model", "instructions", "input", "tools", "store",
-        "reasoning", "include", "max_output_tokens", "temperature",
-        "tool_choice", "parallel_tool_calls", "prompt_cache_key",
+        "model",
+        "instructions",
+        "input",
+        "tools",
+        "store",
+        "reasoning",
+        "include",
+        "max_output_tokens",
+        "temperature",
+        "tool_choice",
+        "parallel_tool_calls",
+        "prompt_cache_key",
     }
     normalized: Dict[str, Any] = {
         "model": model,
@@ -654,9 +671,7 @@ def preflight_codex_api_kwargs(
 
     unexpected = sorted(key for key in api_kwargs if key not in allowed_keys)
     if unexpected:
-        raise ValueError(
-            f"Codex Responses request has unsupported field(s): {', '.join(unexpected)}."
-        )
+        raise ValueError(f"Codex Responses request has unsupported field(s): {', '.join(unexpected)}.")
 
     return normalized
 
@@ -664,11 +679,7 @@ def preflight_codex_api_kwargs(
 def is_codex_none_output_parser_error(exc: Exception) -> bool:
     """Detect OpenAI SDK parser crash when Codex response.output is None."""
     msg = str(exc)
-    return (
-        isinstance(exc, TypeError)
-        and "NoneType" in msg
-        and "iterable" in msg
-    )
+    return isinstance(exc, TypeError) and "NoneType" in msg and "iterable" in msg
 
 
 def backfill_codex_stream_response(
@@ -758,246 +769,187 @@ def run_codex_stream(
     backfill_fn: Optional[Callable[..., Any]] = None,
     create_stream_fallback_fn: Optional[Callable[..., Any]] = None,
 ) -> Any:
-    """Execute one streaming Responses API request and return the final response."""
+    """Execute one streaming Responses API request and return the final response.
+
+    Uses ``responses.create(stream=True)`` with a manual event assembler instead of
+    the SDK ``responses.stream()`` context manager.  This avoids two xAI-specific
+    failure modes:
+
+    1. ``TypeError`` from ``get_final_response()`` when ``response.output=None``.
+    2. ``RuntimeError`` when the stream closes without emitting ``response.completed``.
+
+    Transport errors (httpx.ReadTimeout, RemoteProtocolError, etc.) are *not* caught
+    here — they propagate to the caller's existing recovery flow
+    (``run_stream_attempt`` watchdog → ``run_conversation`` bounded retry).
+
+    Reasoning deltas (``response.reasoning.delta``) always count as meaningful
+    progress, even when they carry no ``.delta`` content, so long reasoning pauses
+    do not trip the stream idle deadline.
+
+    Returns a response-like object with ``status`` (``completed`` / ``incomplete`` /
+    ``failed`` / ``disconnected``), ``id``, ``output``, ``output_text``,
+    ``incomplete_details`` and ``error`` fields.
+    """
     import httpx as _httpx
 
-    max_stream_retries = 0 if recovery else 1
     has_tool_calls = False
     first_delta_fired = False
+    response_id: Optional[str] = None
     if streamed_text_parts is None:
         streamed_text_parts = []
 
-    _is_parser_error = is_parser_error_fn or is_codex_none_output_parser_error
+    collected_output_items: list = []
+    collected_text_parts: list = []
+
+    terminal_status: Optional[str] = None  # "completed" | "incomplete" | "failed" | None -> disconnected
+    terminal_response_obj: Any = None
+
     _backfill = backfill_fn or backfill_codex_stream_response
     _log_context = log_context_fn or (lambda: "")
 
-    fallback_control = {"cancelled": cancelled, "progress": progress} if cancelled is not None else {}
-    for attempt in range(max_stream_retries + 1):
-        collected_output_items: list = []
+    stream = None
+    try:
+        stream = active_client.responses.create(stream=True, **api_kwargs)
 
-        try:
-            with active_client.responses.stream(**api_kwargs) as stream:
-                for event in stream:
-                    if cancelled is not None and cancelled.is_set():
-                        return None
-                    if is_interrupted_fn is not None and is_interrupted_fn():
-                        break
+        for event in stream:
+            if cancelled is not None and cancelled.is_set():
+                return None
+            if is_interrupted_fn is not None and is_interrupted_fn():
+                break
 
-                    event_type = getattr(event, "type", "")
-                    meaningful = (
-                        (event_type.endswith(".delta") and getattr(event, "delta", None))
-                        or "function_call" in event_type
-                        or getattr(getattr(event, "item", None), "type", None) == "function_call"
-                    )
-                    if meaningful and progress and not progress():
-                        return None
+            event_type = getattr(event, "type", "")
 
-                    # Fire callbacks on text content deltas.
-                    if "output_text.delta" in event_type or event_type == "response.output_text.delta":
-                        delta_text = getattr(event, "delta", "")
-                        if delta_text:
-                            streamed_text_parts.append(delta_text)
+            # response.created — capture the response ID for reconciliation
+            if event_type == "response.created":
+                resp_obj = getattr(event, "response", None)
+                if resp_obj is not None:
+                    response_id = getattr(resp_obj, "id", None)
+                    terminal_response_obj = resp_obj
+                continue
 
-                        if delta_text and not has_tool_calls:
-                            if not first_delta_fired:
-                                first_delta_fired = True
-                                if on_first_delta:
-                                    try:
-                                        on_first_delta()
-                                    except Exception:
-                                        pass
-                            text_cb = on_text or fire_stream_delta_fn
-                            if text_cb is not None:
-                                text_cb(delta_text)
+            # Meaningful progress: text deltas with content, function-call events,
+            # and reasoning deltas (even without .delta content — xAI may emit
+            # empty reasoning deltas during long thinking pauses).
+            meaningful = (
+                (event_type.endswith(".delta") and getattr(event, "delta", None))
+                or "function_call" in event_type
+                or getattr(getattr(event, "item", None), "type", None) == "function_call"
+                or event_type == "response.reasoning.delta"
+            )
+            if meaningful and progress and not progress():
+                return None
 
-                    # Track tool calls to avoid synthesizing final text from
-                    # text deltas that may be commentary around a tool call.
-                    elif "function_call" in event_type:
-                        has_tool_calls = True
+            # Fire callbacks on text content deltas.
+            if "output_text.delta" in event_type or event_type == "response.output_text.delta":
+                delta_text = getattr(event, "delta", "")
+                if delta_text:
+                    streamed_text_parts.append(delta_text)
+                    collected_text_parts.append(delta_text)
 
-                    # Fire reasoning callbacks.
-                    elif "reasoning" in event_type and "delta" in event_type:
-                        reasoning_text = getattr(event, "delta", "")
-                        if reasoning_text and fire_reasoning_delta_fn is not None:
-                            fire_reasoning_delta_fn(reasoning_text)
+                if delta_text and not has_tool_calls:
+                    if not first_delta_fired:
+                        first_delta_fired = True
+                        if on_first_delta:
+                            try:
+                                on_first_delta()
+                            except Exception:
+                                pass
+                    text_cb = on_text or fire_stream_delta_fn
+                    if text_cb is not None:
+                        text_cb(delta_text)
 
-                    # Collect completed output items. This is the key recovery
-                    # source when the final SDK response has output=None.
-                    elif event_type == "response.output_item.done":
-                        done_item = getattr(event, "item", None)
-                        if done_item is not None:
-                            collected_output_items.append(done_item)
+            # Track tool calls to avoid synthesizing final text from
+            # text deltas that may be commentary around a tool call.
+            elif "function_call" in event_type:
+                has_tool_calls = True
 
-                    # Log terminal non-completed events for diagnostics.
-                    elif event_type in ("response.incomplete", "response.failed"):
-                        resp_obj = getattr(event, "response", None)
-                        status = getattr(resp_obj, "status", None) if resp_obj else None
-                        incomplete_details = getattr(resp_obj, "incomplete_details", None) if resp_obj else None
-                        logger.warning(
-                            "Codex Responses stream received terminal event %s "
-                            "(status=%s, incomplete_details=%s, streamed_chars=%d). %s",
-                            event_type,
-                            status,
-                            incomplete_details,
-                            sum(len(p) for p in streamed_text_parts),
-                            _log_context(),
-                        )
+            # Fire reasoning callbacks.  Reasoning deltas always count as
+            # meaningful progress (checked above) so reasoning pauses do not
+            # trip the idle deadline.
+            elif "reasoning" in event_type and "delta" in event_type:
+                reasoning_text = getattr(event, "delta", "")
+                if reasoning_text and fire_reasoning_delta_fn is not None:
+                    fire_reasoning_delta_fn(reasoning_text)
 
-                if cancelled is not None and cancelled.is_set():
-                    return None
+            # Collect completed output items — recovery source when the
+            # final response has output=None or output=[].
+            elif event_type == "response.output_item.done":
+                done_item = getattr(event, "item", None)
+                if done_item is not None:
+                    collected_output_items.append(done_item)
+
+            # Terminal events — record status and response object, then stop.
+            elif event_type == "response.completed":
+                terminal_status = "completed"
+                resp_obj = getattr(event, "response", None)
+                if resp_obj is not None:
+                    terminal_response_obj = resp_obj
+                    if not response_id:
+                        response_id = getattr(resp_obj, "id", None)
+                break
+            elif event_type == "response.incomplete":
+                terminal_status = "incomplete"
+                resp_obj = getattr(event, "response", None)
+                if resp_obj is not None:
+                    terminal_response_obj = resp_obj
+                    if not response_id:
+                        response_id = getattr(resp_obj, "id", None)
+                break
+            elif event_type == "response.failed":
+                terminal_status = "failed"
+                resp_obj = getattr(event, "response", None)
+                if resp_obj is not None:
+                    terminal_response_obj = resp_obj
+                    if not response_id:
+                        response_id = getattr(resp_obj, "id", None)
+                break
+
+        # Build the response object based on the terminal state observed.
+        if terminal_status is not None:
+            response_obj = terminal_response_obj or SimpleNamespace(
+                status=terminal_status,
+                id=response_id,
+                output=collected_output_items or [],
+                output_text="".join(collected_text_parts),
+            )
+            if response_id:
+                response_obj.id = response_id
+            return _backfill(
+                response_obj,
+                collected_output_items,
+                streamed_text_parts,
+                has_tool_calls=has_tool_calls,
+                source="responses.create(stream=True)",
+            )
+
+        # Stream ended without any terminal event — disconnected.
+        # Return status="disconnected" with the captured response ID (if any)
+        # and partial output so the caller can attempt reconciliation via
+        # GET /v1/responses/{id}.
+        response_obj = SimpleNamespace(
+            status="disconnected",
+            id=response_id,
+            output=collected_output_items or [],
+            output_text="".join(collected_text_parts),
+            incomplete_details=None,
+            error=None,
+        )
+        return _backfill(
+            response_obj,
+            collected_output_items,
+            streamed_text_parts,
+            has_tool_calls=has_tool_calls,
+            source="responses.create(stream=True)",
+        )
+
+    finally:
+        if stream is not None:
+            close_fn = getattr(stream, "close", None)
+            if callable(close_fn):
                 try:
-                    final_response = stream.get_final_response()
-                except TypeError as exc:
-                    if recovery:
-                        raise
-                    # OpenAI SDK parser bug/edge case:
-                    # Codex backend can leave response.output=None.
-                    # The SDK then crashes with:
-                    # TypeError: 'NoneType' object is not iterable
-                    if _is_parser_error(exc):
-                        logger.warning(
-                            "Codex stream final parser failed with output=None; "
-                            "attempting local stream backfill. collected_items=%d "
-                            "streamed_chars=%d %s",
-                            len(collected_output_items),
-                            sum(len(p) for p in streamed_text_parts),
-                            _log_context(),
-                        )
-
-                        if collected_output_items or (
-                            streamed_text_parts and not has_tool_calls
-                        ):
-                            final_response = SimpleNamespace(
-                                status="completed",
-                                output=[],
-                                output_text="".join(streamed_text_parts),
-                            )
-                        else:
-                            logger.warning(
-                                "Codex stream final parser failed but no stream output "
-                                "was available to backfill; using create(stream=True) fallback. %s",
-                                _log_context(),
-                            )
-                            return create_stream_fallback_fn(
-                                api_kwargs,
-                                client=active_client,
-                                **fallback_control,
-                            )
-                    else:
-                        raise
-
-                final_response = _backfill(
-                    final_response,
-                    collected_output_items,
-                    streamed_text_parts,
-                    has_tool_calls=has_tool_calls,
-                    source="responses.stream",
-                )
-                return final_response
-
-        except TypeError as exc:
-            if recovery:
-                raise
-            if cancelled is not None and cancelled.is_set():
-                return None
-            # Important: the SDK can raise the same output=None parser crash
-            # during `for event in stream`, before get_final_response() runs.
-            if _is_parser_error(exc):
-                logger.warning(
-                    "Codex stream parser failed during stream iteration with output=None; "
-                    "attempting local stream backfill. collected_items=%d "
-                    "streamed_chars=%d %s",
-                    len(collected_output_items),
-                    sum(len(p) for p in streamed_text_parts),
-                    _log_context(),
-                )
-
-                if collected_output_items or (
-                    streamed_text_parts and not has_tool_calls
-                ):
-                    final_response = SimpleNamespace(
-                        status="completed",
-                        output=[],
-                        output_text="".join(streamed_text_parts),
-                    )
-
-                    return _backfill(
-                        final_response,
-                        collected_output_items,
-                        streamed_text_parts,
-                        has_tool_calls=has_tool_calls,
-                        source="responses.stream.iteration",
-                    )
-
-                logger.warning(
-                    "Codex stream parser failed during iteration but no stream output "
-                    "was available to backfill; using create(stream=True) fallback. %s",
-                    _log_context(),
-                )
-                return create_stream_fallback_fn(
-                    api_kwargs,
-                    client=active_client,
-                    **fallback_control,
-                )
-
-            raise
-
-        except (
-            _httpx.RemoteProtocolError,
-            _httpx.ReadTimeout,
-            _httpx.ConnectError,
-            ConnectionError,
-        ) as exc:
-            if recovery:
-                raise
-            if cancelled is not None and cancelled.is_set():
-                return None
-            if attempt < max_stream_retries:
-                logger.debug(
-                    "Codex Responses stream transport failed (attempt %s/%s); retrying. %s error=%s",
-                    attempt + 1,
-                    max_stream_retries + 1,
-                    _log_context(),
-                    exc,
-                )
-                continue
-
-            logger.debug(
-                "Codex Responses stream transport failed; falling back to create(stream=True). %s error=%s",
-                _log_context(),
-                exc,
-            )
-            return create_stream_fallback_fn(
-                api_kwargs, client=active_client, **fallback_control,
-            )
-
-        except RuntimeError as exc:
-            if recovery:
-                raise
-            if cancelled is not None and cancelled.is_set():
-                return None
-            err_text = str(exc)
-            missing_completed = "response.completed" in err_text
-
-            if missing_completed and attempt < max_stream_retries:
-                logger.debug(
-                    "Responses stream closed before completion (attempt %s/%s); retrying. %s",
-                    attempt + 1,
-                    max_stream_retries + 1,
-                    _log_context(),
-                )
-                continue
-
-            if missing_completed:
-                logger.debug(
-                    "Responses stream did not emit response.completed; falling back to create(stream=True). %s",
-                    _log_context(),
-                )
-                return create_stream_fallback_fn(
-                    api_kwargs, client=active_client, **fallback_control,
-                )
-
-            raise
+                    close_fn()
+                except Exception:
+                    pass
 
 
 def run_codex_create_stream_fallback(
@@ -1013,11 +965,7 @@ def run_codex_create_stream_fallback(
     """Fallback path for stream completion edge cases on Codex-style Responses backends."""
     if cancelled is not None and cancelled.is_set():
         return None
-    active_client = client or (
-        ensure_client_fn(reason="codex_create_stream_fallback")
-        if ensure_client_fn is not None
-        else None
-    )
+    active_client = client or (ensure_client_fn(reason="codex_create_stream_fallback") if ensure_client_fn is not None else None)
     _preflight = preflight_api_kwargs_fn or preflight_codex_api_kwargs
     _backfill = backfill_fn or backfill_codex_stream_response
 
