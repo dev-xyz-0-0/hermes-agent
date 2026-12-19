@@ -424,6 +424,8 @@ def _strip_budget_warnings_from_history(messages: list) -> None:
 
 from agent.streaming import (
     ModelStreamTimeout,
+    XAI_PROVIDERS,
+    stream_timeouts,
 )
 from agent.streaming import (
     run_stream_attempt as _streaming_run_stream_attempt,
@@ -587,7 +589,7 @@ class AIAgent:
             self.api_mode = api_mode
         elif self.provider == "openai-codex":
             self.api_mode = "codex_responses"
-        elif self.provider == "xai":
+        elif self.provider in XAI_PROVIDERS:
             self.api_mode = "codex_responses"
         elif (provider_name is None) and "chatgpt.com/backend-api/codex" in self._base_url_lower:
             self.api_mode = "codex_responses"
@@ -2985,13 +2987,15 @@ class AIAgent:
         progress=None,
         on_text=None,
         recovery=False,
+        watchdog=None,
+        text_parts=None,
     ):
         """Execute one streaming Responses API request and return the final response."""
         from agent.codex_adapter import run_codex_stream
 
         active_client = client or self._ensure_primary_openai_client(reason="codex_stream_direct")
-        self._reasoning_deltas_fired = False
-        streamed_text_parts: list = []
+        self._reasoning_deltas_fired = watchdog is not None and recovery
+        streamed_text_parts: list = text_parts if text_parts is not None else []
         self._codex_streamed_text_parts = streamed_text_parts
 
         return run_codex_stream(
@@ -3002,6 +3006,7 @@ class AIAgent:
             progress=progress,
             on_text=on_text,
             recovery=recovery,
+            watchdog=watchdog,
             streamed_text_parts=streamed_text_parts,
             is_interrupted_fn=lambda: self._interrupt_requested,
             fire_stream_delta_fn=self._fire_stream_delta,
@@ -3678,7 +3683,7 @@ class AIAgent:
             if not is_github_responses:
                 kwargs["prompt_cache_key"] = self.session_id
 
-            is_xai_responses = self.provider == "xai" or "api.x.ai" in (self.base_url or "").lower()
+            is_xai_responses = self.provider in XAI_PROVIDERS or "api.x.ai" in (self.base_url or "").lower()
 
             if reasoning_enabled and is_xai_responses:
                 # xAI reasons automatically — no effort param, just include encrypted content
@@ -3953,7 +3958,9 @@ class AIAgent:
             # (gateway, batch, quiet) still get reasoning.
             # Any reasoning that wasn't shown during streaming is caught by the
             # CLI post-response display fallback (cli.py _reasoning_shown_this_turn).
-            if not self.stream_delta_callback:
+            if not self.stream_delta_callback and not (
+                getattr(self, "provider", None) in XAI_PROVIDERS and self._reasoning_deltas_fired
+            ):
                 try:
                     self.reasoning_callback(reasoning_text)
                 except Exception:
@@ -5030,6 +5037,7 @@ class AIAgent:
         context_preflight_compacted = False
         grok_compression_attempts = 0
         completed_tool_batch = False
+        tool_batch_recorded = None  # Retain across intervening reasoning turns.
         while api_call_count < self.max_iterations and self.iteration_budget.remaining > 0:
             # Reset per-turn checkpoint dedup so each iteration can take one snapshot
             self._checkpoint_mgr.new_turn()
@@ -5289,7 +5297,9 @@ class AIAgent:
             retry_after_tools = completed_tool_batch
             completed_tool_batch = False
             stream_timeout_retried = False
-            stream_recovery_deadline = time.monotonic() + 600
+            xai_responses = self.api_mode == "codex_responses" and self.provider in XAI_PROVIDERS
+            saved_tool_results = tool_batch_recorded is True
+            stream_recovery_deadline = time.monotonic() + stream_timeouts(self.provider if xai_responses else "").recovery
             max_retries = 3
             primary_recovery_attempted = False
             max_compression_attempts = 3
@@ -5310,6 +5320,9 @@ class AIAgent:
                     api_kwargs = self._build_api_kwargs(api_messages)
                     if self.api_mode == "codex_responses":
                         api_kwargs = self._preflight_codex_api_kwargs(api_kwargs, allow_stream=False)
+                        if stream_timeout_retried and xai_responses and saved_tool_results:
+                            api_kwargs["tools"] = []
+                            api_kwargs["tool_choice"] = "none"
 
                     try:
                         from hermes_cli.plugins import invoke_hook as _invoke_hook
@@ -5494,6 +5507,17 @@ class AIAgent:
                             else:
                                 error_details.append("response.choices is empty")
 
+                    if stream_timeout_retried and xai_responses:
+                        if getattr(response, "status", None) != "completed":
+                            response_invalid = True
+                        if saved_tool_results and not response_invalid:
+                            # Verify dispatch semantics even if the provider ignored tool_choice.
+                            recovered, reason = self._normalize_codex_response(response)
+                            response_invalid = reason != "stop" or not recovered.content
+                        logger.info(
+                            "model_recovery provider=%s outcome=%s session=%s", self.provider,
+                            "invalid" if response_invalid else "completed", self.session_id,
+                        )
                     if response_invalid and stream_timeout_retried:
                         response = None
                         from agent.error_classifier import classify_api_error
@@ -5955,13 +5979,19 @@ class AIAgent:
                         thinking_spinner = None
                     if self.thinking_callback:
                         self.thinking_callback("")
-                    if (
-                        retry_after_tools
-                        and not error.partial
+                    retry = (
+                        (retry_after_tools or (xai_responses and tool_batch_recorded is not False))
+                        and not error.partial and not error.text
                         and not stream_timeout_retried
                         and not self._interrupt_requested
                         and time.monotonic() < stream_recovery_deadline
-                    ):
+                    )
+                    logger.info(
+                        "model_recovery provider=%s retry=%s partial=%s outcome=%s session=%s",
+                        self.provider, retry, error.partial or bool(error.text),
+                        "retrying" if retry else "stopped", self.session_id,
+                    )
+                    if retry:
                         # ── Capture recovery checkpoint before retrying ──
                         # Preserves a consistent snapshot of conversation state
                         # so that if recovery also fails, we can validate
@@ -5987,7 +6017,7 @@ class AIAgent:
                         original_failure = "model_timeout"
                         stream_timeout_retried = True
                         self._touch_activity("retrying model after timeout")
-                        logger.warning("Retrying model request after %s using completed tool results", error)
+                        logger.warning("Retrying model request after %s (saved_tools=%s)", error, saved_tool_results)
                         # Only report a possible send when recorded results contain
                         # an explicit transaction marker. Never infer from the title.
                         for tool_result in reversed(messages):
@@ -6036,8 +6066,10 @@ class AIAgent:
                         original_failure = "model_timeout"
                         terminal_error = original_failure
                         final_response = f"Model stalled ({error})."
-                        if error.partial:
-                            final_response += " The streamed response is incomplete."
+                    if error.text:
+                        messages.append({"role": "assistant", "content": error.text})
+                    if error.partial or error.text:
+                        final_response += " The streamed response is incomplete."
                     self._touch_activity("model timed out")
                     try:
                         self._persist_session(messages, conversation_history)
@@ -6187,7 +6219,7 @@ class AIAgent:
                                 logger.exception("Failed to persist session on recovery failure")
                             break
 
-                        if self._has_pending_fallback() and _classified_error.should_fallback:
+                        if not xai_responses and self._has_pending_fallback() and _classified_error.should_fallback:
                             self._emit_status(f"⚠️ Recovery failed ({_recovery_reason}) — trying fallback...")
                             if self._try_activate_fallback():
                                 # Share recovery budget across retries and fallback:
@@ -7374,6 +7406,7 @@ class AIAgent:
                         api_call_count=api_call_count,
                         estimate_messages_tokens_rough_fn=estimate_messages_tokens_rough,
                     )
+                    tool_batch_recorded = completed_tool_batch
                     if _compressed:
                         conversation_history = None
 

@@ -324,7 +324,7 @@ async def test_full_status_uses_turn_title_and_model_attempt(monkeypatch):
     runner._running_agents[session_entry.session_key] = SimpleNamespace(
         get_activity_summary=lambda: {
             "last_activity_desc": "waiting for provider response (streaming)",
-            "model_wait": {"deadline": 120, "attempt": 2, "request_id": "request-42"},
+            "model_wait": {"deadline": 120, "attempt": 2, "request_id": "request-42", "response_id": "resp-99"},
             "model_input_estimate": 176_000,
         },
     )
@@ -335,4 +335,5 @@ async def test_full_status_uses_turn_title_and_model_attempt(monkeypatch):
     assert "**Model attempt:** 2" in status
     assert "**Model deadline:** 20s remaining" in status
     assert "**Provider request ID:** request-42" in status
+    assert "**Provider response ID:** resp-99" in status
     assert "**Estimated current input:** 176,000 tokens" in status

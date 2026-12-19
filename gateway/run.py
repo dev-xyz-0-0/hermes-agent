@@ -3901,6 +3901,8 @@ class GatewayRunner:
             lines.append(f"**Model deadline:** {seconds}s remaining")
             if full and model_wait.get("request_id"):
                 lines.append(f"**Provider request ID:** {self._status_text(model_wait['request_id'])}")
+            if full and model_wait.get("response_id"):
+                lines.append(f"**Provider response ID:** {self._status_text(model_wait['response_id'])}")
         if full and isinstance(activity.get("model_input_estimate"), int):
             lines.append(f"**Estimated current input:** {activity['model_input_estimate']:,} tokens")
         if phase:

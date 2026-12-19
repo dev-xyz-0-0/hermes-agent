@@ -9,6 +9,7 @@ import json
 import logging
 import re
 import uuid
+from collections import deque
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional
 
@@ -740,7 +741,9 @@ def backfill_codex_stream_response(
                     ],
                 )
             ]
-            response.output_text = assembled
+            # The SDK computes output_text from output via a read-only property.
+            if not isinstance(getattr(type(response), "output_text", None), property):
+                response.output_text = assembled
             logger.debug(
                 "Codex %s: synthesized output from %d text delta(s), %d chars",
                 source,
@@ -760,6 +763,7 @@ def run_codex_stream(
     progress: Any = None,
     on_text: Optional[Callable[[str], Any]] = None,
     recovery: bool = False,
+    watchdog: Optional[dict] = None,
     streamed_text_parts: Optional[list] = None,
     is_interrupted_fn: Optional[Callable[[], bool]] = None,
     fire_stream_delta_fn: Optional[Callable[[str], Any]] = None,
@@ -782,16 +786,14 @@ def run_codex_stream(
     here — they propagate to the caller's existing recovery flow
     (``run_stream_attempt`` watchdog → ``run_conversation`` bounded retry).
 
-    Reasoning deltas (``response.reasoning.delta``) always count as meaningful
-    progress, even when they carry no ``.delta`` content, so long reasoning pauses
-    do not trip the stream idle deadline.
+    Direct progress observers receive reasoning events, including empty ones.
+    The xAI watchdog only renews its deadline on substantive new fragments.
 
     Returns a response-like object with ``status`` (``completed`` / ``incomplete`` /
     ``failed`` / ``disconnected``), ``id``, ``output``, ``output_text``,
     ``incomplete_details`` and ``error`` fields.
     """
-    import httpx as _httpx
-
+    recent_reasoning = deque(maxlen=32)
     has_tool_calls = False
     first_delta_fired = False
     response_id: Optional[str] = None
@@ -810,6 +812,9 @@ def run_codex_stream(
     stream = None
     try:
         stream = active_client.responses.create(stream=True, **api_kwargs)
+        if watchdog is not None:
+            headers = getattr(getattr(stream, "response", None), "headers", {})
+            watchdog["request_id"] = headers.get("x-request-id")
 
         for event in stream:
             if cancelled is not None and cancelled.is_set():
@@ -818,6 +823,11 @@ def run_codex_stream(
                 break
 
             event_type = getattr(event, "type", "")
+
+            if watchdog is not None:
+                event_id = getattr(getattr(event, "response", None), "id", None)
+                if event_id:
+                    watchdog["response_id"] = event_id
 
             # response.created — capture the response ID for reconciliation
             if event_type == "response.created":
@@ -836,8 +846,15 @@ def run_codex_stream(
                 or getattr(getattr(event, "item", None), "type", None) == "function_call"
                 or event_type == "response.reasoning.delta"
             )
-            if meaningful and progress and not progress():
-                return None
+            if watchdog is not None and "reasoning" in event_type and event_type.endswith(".delta"):
+                delta = getattr(event, "delta", None)
+                meaningful = isinstance(delta, str) and bool(delta.strip()) and delta not in recent_reasoning
+                if meaningful:
+                    recent_reasoning.append(delta)
+            if meaningful and progress:
+                accepted = progress(event_type) if watchdog is not None else progress()
+                if not accepted:
+                    return None
 
             # Fire callbacks on text content deltas.
             if "output_text.delta" in event_type or event_type == "response.output_text.delta":
@@ -863,13 +880,12 @@ def run_codex_stream(
             elif "function_call" in event_type:
                 has_tool_calls = True
 
-            # Fire reasoning callbacks.  Reasoning deltas always count as
-            # meaningful progress (checked above) so reasoning pauses do not
-            # trip the idle deadline.
+            # Suppress replayed reasoning on the recovery attempt.
             elif "reasoning" in event_type and "delta" in event_type:
                 reasoning_text = getattr(event, "delta", "")
-                if reasoning_text and fire_reasoning_delta_fn is not None:
-                    fire_reasoning_delta_fn(reasoning_text)
+                if reasoning_text and fire_reasoning_delta_fn is not None and not (watchdog is not None and recovery):
+                    if cancelled is None or not cancelled.is_set():
+                        fire_reasoning_delta_fn(reasoning_text)
 
             # Collect completed output items — recovery source when the
             # final response has output=None or output=[].
@@ -912,6 +928,7 @@ def run_codex_stream(
                 output=collected_output_items or [],
                 output_text="".join(collected_text_parts),
             )
+            response_obj.status = terminal_status
             if response_id:
                 response_obj.id = response_id
             return _backfill(

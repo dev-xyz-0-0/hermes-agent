@@ -1,5 +1,7 @@
 # Grok Adapter Streaming Reliability — Implementation Plan
 
+For the current xAI timeout policy, recovery rules and test results, see [P0.5 progress](progress.md). The original plan follows.
+
 ## Goal
 
 Fix streaming reliability in the Grok (xAI) adapter so it:

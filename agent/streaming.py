@@ -5,16 +5,56 @@ persistent agent state, locks, clients, and callbacks.
 """
 
 import logging
+import math
 import os
 import threading
 import time
 import uuid
 from types import SimpleNamespace
-from typing import Any, Callable, Protocol
+from typing import Any, Callable, NamedTuple, Protocol
+
+logger = logging.getLogger(__name__)
+XAI_PROVIDERS = frozenset({"xai", "xai-oauth"})
+
+
+class StreamTimeouts(NamedTuple):
+    first: float
+    stale: float
+    read: float
+    total: float
+    recovery: float
+
+
+_DEFAULT = StreamTimeouts(120, 90, 60, 300, 600)
+_XAI = StreamTimeouts(180, 300, 300, 900, 1200)
+
+
+def stream_timeouts(provider: str) -> StreamTimeouts:
+    """Valid xAI setting > valid global setting > provider default."""
+    xai = provider in XAI_PROVIDERS
+
+    def resolve(field, default):
+        for prefix in (("HERMES_XAI", "HERMES") if xai else ("HERMES",)):
+            key = f"{prefix}_STREAM_{field.upper()}_TIMEOUT"
+            raw = os.getenv(key)
+            if raw is None:
+                continue
+            try:
+                value = float(raw)
+                if math.isfinite(value) and value > 0:
+                    return value
+            except ValueError:
+                pass
+            logger.warning("Ignoring invalid %s (expected finite positive seconds)", key)
+        return default
+
+    defaults = _XAI if xai else _DEFAULT
+    return StreamTimeouts(*(resolve(k, v) for k, v in defaults._asdict().items()))
 
 
 class ModelStreamTimeout(TimeoutError):
-    def __init__(self, reason: str, partial: bool):
+    def __init__(self, reason: str, partial: bool, text: str = ""):
+        self.text = text
         super().__init__(reason)
         self.partial = partial
 
@@ -164,24 +204,24 @@ def run_stream_attempt(
     deltas_were_sent = {"yes": False}  # Track if any deltas were fired (for fallback)
     cancelled = threading.Event()
     started = _time.monotonic()
-    first_timeout = float(os.getenv("HERMES_STREAM_FIRST_TIMEOUT", "120"))
-    # Provider-specific idle timeout override: xAI reasoning can pause for long
-    # periods without emitting text deltas.  HERMES_XAI_STREAM_STALE_TIMEOUT is
-    # opt-in and applies to the codex_responses path for both "xai" and
-    # "xai-oauth" providers (both route to the xAI Responses API at api.x.ai/v1).
-    # Global default is unchanged for all other providers.
-    _is_xai_responses = runtime.api_mode == "codex_responses" and getattr(runtime, "provider", "") in {"xai", "xai-oauth"}
-    _xai_idle_timeout = os.getenv("HERMES_XAI_STREAM_STALE_TIMEOUT")
-    idle_timeout = (
-        float(_xai_idle_timeout) if (_is_xai_responses and _xai_idle_timeout) else float(os.getenv("HERMES_STREAM_STALE_TIMEOUT", "90"))
-    )
-    total_deadline = started + float(os.getenv("HERMES_STREAM_TOTAL_TIMEOUT", "300"))
+    provider = getattr(runtime, "provider", "")
+    xai = runtime.api_mode == "codex_responses" and provider in XAI_PROVIDERS
+    policy = stream_timeouts(provider if xai else "")
+    first_timeout, idle_timeout = policy.first, policy.stale
+    total_deadline = started + policy.total
+    partial_text = []
     if recovery_deadline is not None:
         total_deadline = min(total_deadline, recovery_deadline)
     last_progress = first_progress = first_text = None
     max_gap = 0.0
-    client_options = {"max_retries": 0} if attempt > 1 else {}
+    client_options = {"max_retries": 0} if xai or attempt > 1 else {}
     model_wait = runtime._model_wait = {
+        "provider": provider,
+        "timeouts": policy._asdict(),
+        "input_tokens_est": getattr(runtime, "_model_input_estimate", None),
+        "last_event": None,
+        "response_id": None,
+        "request_id": None,
         "started_at": started,
         "attempt": attempt,
         "last_progress": None,
@@ -192,7 +232,7 @@ def run_stream_attempt(
         previous = last_progress
         return started + first_timeout if previous is None else previous + idle_timeout
 
-    def _progress():
+    def _progress(event="delta"):
         nonlocal last_progress, first_progress, max_gap
         now = _time.monotonic()
         if cancelled.is_set() or now >= min(total_deadline, _progress_deadline()):
@@ -202,6 +242,7 @@ def run_stream_attempt(
         if last_progress is not None:
             max_gap = max(max_gap, now - last_progress)
         last_progress = now
+        model_wait["last_event"] = event
         model_wait["last_progress"] = now
         model_wait["deadline"] = min(total_deadline, now + idle_timeout)
         runtime._touch_activity("receiving stream response")
@@ -220,7 +261,7 @@ def run_stream_attempt(
         import httpx as _httpx
 
         _base_timeout = runtime._api_timeout_seconds()
-        _stream_read_timeout = float(os.getenv("HERMES_STREAM_READ_TIMEOUT", 60.0))
+        _stream_read_timeout = policy.read
         stream_kwargs = {
             **api_kwargs,
             "stream": True,
@@ -432,26 +473,34 @@ def run_stream_attempt(
     def _call():
         import httpx as _httpx
 
-        _max_stream_retries = int(os.getenv("HERMES_STREAM_RETRIES", 2))
-
         try:
             if runtime.api_mode == "codex_responses":
                 try:
                     client = runtime._create_request_openai_client(reason="codex_stream_request", **client_options)
                     request_client_holder["client"] = client
                     if not cancelled.is_set():
+                        options = {}
+                        if xai:
+                            api_request = dict(api_kwargs, timeout=_httpx.Timeout(policy.read), store=False)
+                            options = {"watchdog": model_wait, "text_parts": partial_text}
+                        else:
+                            api_request = api_kwargs
                         result["response"] = runtime._run_codex_stream(
-                            api_kwargs,
+                            api_request,
                             client=client,
                             on_first_delta=_fire_first_delta,
                             cancelled=cancelled,
                             progress=_progress,
                             on_text=_deliver_text,
                             recovery=attempt > 1,
+                            **options,
                         )
+                        if xai and getattr(result["response"], "status", None) == "disconnected":
+                            raise ModelStreamTimeout("stream disconnected", deltas_were_sent["yes"])
                 except Exception as error:
                     result["error"] = error
                 return
+            _max_stream_retries = int(os.getenv("HERMES_STREAM_RETRIES", 2))
             for _stream_attempt in range(_max_stream_retries + 1):
                 if cancelled.is_set():
                     return
@@ -587,11 +636,12 @@ def run_stream_attempt(
         _logger.info(
             "model_stream session=%s model=%s attempt=%s input_tokens_est=%s "
             "first_meaningful_event_ms=%s first_token_ms=%s max_inter_event_gap_ms=%s "
-            "compression_outcome=%s retry_used=%s outcome=%s timeout_reason=%s",
+            "compression_outcome=%s retry_used=%s outcome=%s timeout_reason=%s "
+            "provider=%s policy=%s last_event=%s response_id=%s request_id=%s timeout_owner=%s",
             session_id,
             runtime.model,
             attempt,
-            getattr(runtime, "_model_input_estimate", None),
+            model_wait["input_tokens_est"],
             round((first_progress - started) * 1000) if first_progress is not None else None,
             round((first_text - started) * 1000) if first_text is not None else None,
             round(gap * 1000) if last_progress is not None else None,
@@ -599,6 +649,8 @@ def run_stream_attempt(
             attempt > 1,
             outcome,
             timeout_reason,
+            provider, policy, model_wait["last_event"], model_wait["response_id"],
+            model_wait["request_id"], model_wait.get("timeout_owner"),
         )
 
     finished_at = None
@@ -610,6 +662,8 @@ def run_stream_attempt(
         finally:
             finished_at = _time.monotonic()
 
+    if started >= total_deadline:
+        raise ModelStreamTimeout("recovery deadline", False)
     worker = threading.Thread(target=_run_worker, daemon=True)
     worker.start()
     while True:
@@ -630,18 +684,41 @@ def run_stream_attempt(
                 if last_progress is None
                 else "stream idle deadline"
             )
+            cancelled.set()
+            if deadline == recovery_deadline:
+                reason = "recovery deadline"
+            model_wait["timeout_owner"] = "watchdog"
             _logger.warning(
-                "Model stream timed out: session=%s model=%s attempt=%s reason=%s request_id=%s",
+                "Model stream timed out: session=%s model=%s attempt=%s reason=%s request_id=%s response_id=%s",
                 session_id,
                 runtime.model,
                 attempt,
                 reason,
                 model_wait.get("request_id"),
+                model_wait.get("response_id"),
             )
             log_timing("timeout", now, reason)
             _abort("stream_timeout")
-            raise ModelStreamTimeout(reason, deltas_were_sent["yes"])
+            raise ModelStreamTimeout(reason, deltas_were_sent["yes"], "".join(partial_text))
         if finished is not None:
+            error = result["error"]
+            if xai and error:
+                import httpx
+                from openai import APIConnectionError, APITimeoutError
+
+                reason = None
+                if isinstance(error, ModelStreamTimeout):
+                    reason = str(error)
+                elif isinstance(error, (httpx.TimeoutException, APITimeoutError)):
+                    reason = "HTTP timeout"
+                elif isinstance(error, (httpx.TransportError, APIConnectionError, ConnectionError)):
+                    reason = "stream disconnected"
+                elif partial_text:
+                    reason = "partial stream failed"
+                if reason:
+                    model_wait["timeout_owner"] = "transport"
+                    log_timing("timeout", now, reason)
+                    raise ModelStreamTimeout(reason, deltas_were_sent["yes"], "".join(partial_text)) from error
             log_timing("error" if result["error"] else "complete", finished)
             break
         worker.join(timeout=min(0.1, deadline - now))
