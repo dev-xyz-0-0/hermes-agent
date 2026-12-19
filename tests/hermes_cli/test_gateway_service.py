@@ -513,15 +513,19 @@ class TestGeneratedUnitUsesDetectedVenv:
 class TestGeneratedUnitIncludesLocalBin:
     """~/.local/bin must be in PATH so uvx/pipx tools are discoverable."""
 
-    def test_user_unit_includes_local_bin_in_path(self):
+    def test_user_unit_includes_local_bin_in_path(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
+        (tmp_path / ".local" / "bin").mkdir(parents=True)
         unit = gateway_cli.generate_systemd_unit(system=False)
         home = str(Path.home())
         assert f"{home}/.local/bin" in unit
 
-    def test_system_unit_includes_local_bin_in_path(self):
+    def test_system_unit_includes_local_bin_in_path(self, tmp_path, monkeypatch):
+        local_bin = tmp_path / ".local" / "bin"
+        local_bin.mkdir(parents=True)
+        monkeypatch.setattr(gateway_cli, "_system_service_identity", lambda user: ("alice", "users", str(tmp_path)))
         unit = gateway_cli.generate_systemd_unit(system=True)
-        # System unit uses the resolved home dir from _system_service_identity
-        assert "/.local/bin" in unit
+        assert str(local_bin) in unit
 
 
 class TestSystemServiceIdentityRootHandling:
@@ -548,6 +552,7 @@ class TestSystemServiceIdentityRootHandling:
 
         username, group, home = gateway_cli._system_service_identity(run_as_user="root")
         assert username == "root"
+        assert group == root_group
         assert home == root_info.pw_dir
 
     def test_non_root_user_passes_through(self, monkeypatch):

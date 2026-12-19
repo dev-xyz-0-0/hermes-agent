@@ -14,15 +14,18 @@ Improvements over v1:
 """
 
 import logging
+import re
 import threading
 import time
 from contextvars import copy_context
 from dataclasses import dataclass
+from http import HTTPStatus
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 from agent.auxiliary_client import (
     AuxiliaryRequestProgress,
+    _normalize_aux_provider,
     call_llm,
     pin_summary_route,
     resolve_provider_client,
@@ -107,18 +110,39 @@ class SummaryValidationError(RuntimeError):
         self.classification = classification
 
 
+def _summary_http_status(error: Any) -> Optional[int]:
+    status = getattr(error, "status_code", None) or getattr(getattr(error, "response", None), "status_code", None)
+    if re.fullmatch(r"[45]\d{2}", str(status)):
+        return int(status)
+    match = re.search(r"\b(401|402|403|429|502|503|504)\b", str(error))
+    return int(match.group()) if match else None
+
+
 def classify_summary_failure(error: Any) -> str:
-    """Classify summary failures for diagnostics without changing retry policy."""
+    """Prefer an explicit provider status over ambiguous transport wording."""
+    if isinstance(error, SummaryValidationError):
+        return error.classification
+    status = _summary_http_status(error)
+    if status in (502, 503, 504):
+        return "provider_unavailable"
+    if status in (401, 402, 403):
+        return "authentication_or_quota"
+    if status == 429:
+        return "overload"
     text = str(error or "").lower()
     if not text:
         return "empty_output"
-    if any(term in text for term in ("unauthorized", "forbidden", "api key", "authentication", "quota", "billing")):
+    if any(term in text for term in ("unavailable", "bad gateway", "gateway timeout")):
+        return "provider_unavailable"
+    if "too many requests" in text:
+        return "overload"
+    if any(term in text for term in ("unauthorized", "forbidden", "api key", "invalid_api_key", "authentication", "quota", "billing")):
         return "authentication_or_quota"
     if "context" in text and any(term in text for term in ("length", "window", "overflow", "too long")):
         return "context_overflow"
     if any(term in text for term in ("timeout", "timed out", "deadline")):
         return "timeout"
-    if any(term in text for term in ("overload", "capacity", "503", "529", "rate limit")):
+    if any(term in text for term in ("overload", "capacity", "529", "rate limit")):
         return "overload"
     if any(term in text for term in ("network", "connection", "dns", "socket")):
         return "network"
@@ -245,6 +269,13 @@ class ContextCompressor:
             self._attempt_generation = 0
         with self._attempt_lock:
             self._attempt_generation += 1
+            if getattr(self, "commit_fence_state", None) in {"active", "pending"}:
+                self.commit_fence_state = "revoked"
+                self.primary_attempt_status = "cancelled"
+                self.compression_cancellation_state = "cancelled"
+                self.last_compaction_outcome = "cancelled"
+                if self.fallback_attempted:
+                    self.last_fallback_outcome = "cancelled"
 
     def _begin_attempt(self) -> int:
         with self._attempt_lock:
@@ -255,11 +286,15 @@ class ContextCompressor:
         with self._attempt_lock:
             return attempt == self._attempt_generation
 
-    def _owned_update(self, attempt: int, **values: Any) -> bool:
+    def _owned_update(self, attempt: int, *, retire: bool = False, **values: Any) -> bool:
         """Apply attempt-owned state atomically if *attempt* still owns it."""
         with self._attempt_lock:
             if attempt != self._attempt_generation:
                 return False
+            if retire:
+                # Retire ownership in the same critical section as diagnostics.
+                # Detached workers may still be returning from the provider.
+                self._attempt_generation += 1
             for name, value in values.items():
                 setattr(self, name, value)
             return True
@@ -463,9 +498,8 @@ class ContextCompressor:
         inspired by Pi-mono and OpenCode. When a previous summary exists,
         generates an iterative update instead of summarizing from scratch.
 
-        Returns None if all attempts fail — the caller should drop
-        the middle turns without a summary rather than inject a useless
-        placeholder.
+        A monitored failure is re-raised for the recovery coordinator.
+        Direct callers receive None and must preserve the transcript.
         """
         now = time.monotonic()
         if not bypass_cooldown and now < self._summary_failure_cooldown_until:
@@ -616,30 +650,44 @@ Write only the summary body. Do not include any preamble or prefix."""
                     _summary_failure_cooldown_until=time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS,
                 )
                 return None
-            if not self._attempt_update(
-                attempt,
-                summary_completion_metadata_available=metadata_available,
-                _summary_failure_cooldown_until=0.0,
-                last_summary_failure=None,
-                last_compaction_outcome="summary_generated",
-            ):
+            # Managed calls must not clear a cooldown before validation and commit.
+            updates = {"summary_completion_metadata_available": metadata_available}
+            if not defer_failure:
+                updates.update(_summary_failure_cooldown_until=0.0, last_summary_failure=None, last_compaction_outcome="summary_generated")
+            if not self._attempt_update(attempt, **updates):
                 return None
             return self._with_summary_prefix(summary)
         except Exception as e:
             if attempt is not None and not self._attempt_is_current(attempt):
                 return None
+            # Provider errors can embed the full prompt, URL and authorization
+            # headers. Log only bounded diagnostic fields, never the raw exception.
+            status = _summary_http_status(e)
+            classification = classify_summary_failure(e)
+            try:
+                reason = HTTPStatus(status).phrase
+            except ValueError:
+                reason = "unspecified"
+            origin = e.__traceback__
+            while origin.tb_next:
+                origin = origin.tb_next
+            logger.warning(
+                "Summary generation failed: type=%s classification=%s http_status=%s reason=%s deferred=%s origin=%s:%d",
+                type(e).__name__,
+                classification,
+                status,
+                reason,
+                defer_failure,
+                origin.tb_frame.f_code.co_name,
+                origin.tb_lineno,
+            )
             if defer_failure:
                 raise
             self._attempt_update(
                 attempt,
                 _summary_failure_cooldown_until=time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS,
-                last_summary_failure=classify_summary_failure(e),
+                last_summary_failure=classification,
                 last_compaction_outcome="summary_failed",
-            )
-            logging.warning(
-                "Failed to generate context summary: %s. Further summary attempts paused for %d seconds.",
-                e,
-                _SUMMARY_FAILURE_COOLDOWN_SECONDS,
             )
             return None
 
@@ -930,6 +978,8 @@ Write only the summary body. Do not include any preamble or prefix."""
     @staticmethod
     def _control_publish(control, generation: int, cancel, expected=None):
         if control is None:
+            if expected is not None:
+                expected.active = False
             return SimpleNamespace(generation=generation, active=True)
         try:
             return control.publish(generation, cancel, expected=expected)
@@ -941,7 +991,7 @@ Write only the summary body. Do not include any preamble or prefix."""
         if fence is None:
             return False
         if control is None:
-            return bool(getattr(fence, "active", False))
+            return fence.active and fence.generation == generation
         try:
             return bool(control.valid(fence, generation))
         except Exception:
@@ -1007,7 +1057,11 @@ Write only the summary body. Do not include any preamble or prefix."""
         )
         thread.start()
         while thread.is_alive():
-            if self._control_cancelled(control) or not self._control_valid(control, fence, generation):
+            if (
+                not self._attempt_is_current(generation)
+                or self._control_cancelled(control)
+                or not self._control_valid(control, fence, generation)
+            ):
                 progress.cancel()
                 return SimpleNamespace(summary=None, error=None, stalled=False, cancelled=True)
             if detect_stall and progress.supported is True and time.monotonic() - progress.last_progress >= max(0.01, stall_timeout):
@@ -1028,7 +1082,15 @@ Write only the summary body. Do not include any preamble or prefix."""
             cancelled=False,
         )
 
-    def _select_fallback_route(self, routes, primary_provider: str, primary_model: str) -> Optional[dict]:
+    def _select_fallback_route(self, routes, primary_provider: str, primary_model: str, *, primary_client=None) -> Optional[dict]:
+        """Prefer independent providers, including when auto routed the primary."""
+        primary_provider = _normalize_aux_provider(primary_provider)
+        primary_url = str(getattr(primary_client, "base_url", "") or "").rstrip("/")
+        primary_key = getattr(primary_client, "api_key", None)
+        if primary_client is None and primary_provider == _normalize_aux_provider(self.provider):
+            primary_url = (self.base_url or "").rstrip("/")
+            primary_key = self.api_key
+        secondary = None
         if isinstance(routes, dict):
             routes = [routes]
         for candidate in routes or ():
@@ -1038,10 +1100,11 @@ Write only the summary body. Do not include any preamble or prefix."""
             model = str(candidate.get("model") or "").strip()
             if not provider or not model:
                 continue
-            if provider == str(primary_provider or "").strip().lower() and model == str(primary_model or "").strip():
-                continue
+            same_provider = _normalize_aux_provider(provider) == primary_provider
             base_url = str(candidate.get("base_url") or "").strip() or None
             api_key = str(candidate.get("api_key") or "").strip() or None
+            if same_provider and model == primary_model and not (base_url or api_key):
+                continue
             try:
                 client, resolved_model = resolve_provider_client(
                     provider,
@@ -1053,17 +1116,25 @@ Write only the summary body. Do not include any preamble or prefix."""
                 continue
             if client is None:
                 continue
-            return {
-                "provider": provider,
-                "model": resolved_model or model,
-                "base_url": base_url,
-                "api_key": api_key,
-            }
-        return None
+            url = str(getattr(client, "base_url", None) or base_url or "").rstrip("/")
+            key = getattr(client, "api_key", None) or api_key
+            same_endpoint = bool(primary_url and url == primary_url)
+            same_key = bool(primary_key and primary_key in (key, api_key))
+            if client is primary_client or same_key or (same_endpoint and (resolved_model or model) == primary_model):
+                continue
+            route = {"provider": provider, "model": resolved_model or model, "base_url": base_url, "api_key": api_key}
+            if not same_provider and not same_endpoint and provider != "auto":
+                return route
+            if secondary is None:
+                secondary = route
+        return secondary
 
     def _finalize_failure(self, generation: int, classification: str, outcome: str) -> None:
         self._owned_update(
             generation,
+            retire=True,
+            primary_attempt_status="failed",
+            commit_fence_state="failed",
             last_summary_failure=classification,
             last_compaction_outcome=outcome,
             _summary_failure_cooldown_until=time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS,
@@ -1193,10 +1264,13 @@ Write only the summary body. Do not include any preamble or prefix."""
         display_tokens = current_tokens if current_tokens else self.last_prompt_tokens or estimate_messages_tokens_rough(messages)
 
         # Track request-local compression diagnostics for observability.
-        self.effective_threshold_tokens = effective_threshold
-        self.pre_compression_tokens = display_tokens
-        self.post_compression_tokens = None
-        self.request_budget_valid = None
+        self._owned_update(
+            attempt,
+            effective_threshold_tokens=effective_threshold,
+            pre_compression_tokens=display_tokens,
+            post_compression_tokens=None,
+            request_budget_valid=None,
+        )
 
         # If below the effective compression threshold, preserve the transcript unchanged.
         if display_tokens < effective_threshold:
@@ -1300,15 +1374,19 @@ Write only the summary body. Do not include any preamble or prefix."""
             primary_progress.cancel,
         )
         if primary_fence is None:
+            cancelled = self._control_cancelled(attempt_control)
             self._owned_update(
                 attempt,
-                last_compaction_outcome="fence_unavailable",
-                primary_attempt_status="failed",
-                commit_fence_state="unavailable",
-                compression_cancellation_state="inactive",
+                retire=True,
+                last_compaction_outcome="cancelled" if cancelled else "fence_unavailable",
+                primary_attempt_status="cancelled" if cancelled else "failed",
+                commit_fence_state="revoked" if cancelled else "unavailable",
+                compression_cancellation_state="cancelled" if cancelled else "inactive",
             )
             return original_messages
-        self._owned_update(attempt, commit_fence_state="active")
+        if not self._owned_update(attempt, commit_fence_state="active"):
+            self._control_clear(attempt_control, primary_fence, attempt)
+            return original_messages
 
         # _run_monitored_summary owns its request progress bridge; publish a
         # cancellation closure that is rebound to that bridge by the control.
@@ -1335,10 +1413,14 @@ Write only the summary body. Do not include any preamble or prefix."""
                 ),
             )
 
-        if run.cancelled:
+        def cancel_attempt():
+            if self.fallback_attempted:
+                self._owned_update(attempt, last_fallback_outcome="cancelled")
             self._owned_update(
                 attempt,
+                retire=True,
                 primary_attempt_status="cancelled",
+                commit_fence_state="revoked",
                 compression_cancellation_state="cancelled",
                 last_compaction_outcome="cancelled",
                 transcript_outcome="preserved",
@@ -1346,61 +1428,105 @@ Write only the summary body. Do not include any preamble or prefix."""
             self._control_clear(attempt_control, active_fence, attempt)
             return original_messages
 
-        if run.stalled:
-            if run.generation is None:
-                self._control_clear(attempt_control, active_fence, attempt)
-                return original_messages
-            attempt = run.generation
-            self._owned_update(
-                attempt,
-                primary_attempt_status="stalled",
-                stall_detection_outcome="confirmed_stall",
-                commit_fence_state="revoked",
-            )
-            if self._control_cancelled(attempt_control):
-                self._control_clear(attempt_control, active_fence, attempt)
-                return original_messages
-            primary_provider, primary_model = resolve_task_route(
-                "compression",
-                model=self.summary_model or None,
-            )
-            route = self._select_fallback_route(
-                fallback_routes,
-                primary_provider,
-                primary_model or self.summary_model or self.model,
-            )
-            if route is None:
-                self._finalize_failure(attempt, "timeout", "fallback_unavailable")
-                self._control_clear(attempt_control, active_fence, attempt)
-                return original_messages
-            fallback_generation = self._claim_recovery(attempt, new_generation=False)
-            if fallback_generation is None:
-                self._control_clear(attempt_control, active_fence, attempt)
-                return original_messages
-            fallback_progress = AuxiliaryRequestProgress()
-            fallback_fence = self._control_publish(
-                attempt_control,
-                fallback_generation,
-                fallback_progress.cancel,
-                expected=active_fence,
-            )
-            if fallback_fence is None:
-                self._finalize_failure(
-                    fallback_generation,
-                    "unknown",
-                    "fallback_fence_unavailable",
+        def owns_result():
+            if self._control_cancelled(attempt_control) or not self._control_valid(attempt_control, active_fence, attempt):
+                return False
+            try:
+                return ownership_check is None or bool(ownership_check())
+            except Exception:
+                return False
+
+        primary_generation = attempt
+        if run.cancelled or not owns_result():
+            if run.stalled and run.generation is not None:
+                attempt = run.generation
+            return cancel_attempt()
+
+        if run.stalled or run.error is not None:
+            if run.stalled:
+                if run.generation is None:
+                    self._control_clear(attempt_control, active_fence, attempt)
+                    return original_messages
+                attempt = run.generation
+                self._owned_update(
+                    attempt,
+                    primary_attempt_status="stalled",
+                    stall_detection_outcome="confirmed_stall",
+                    commit_fence_state="revoked",
                 )
+                classification = "timeout"
+            else:
+                classification = classify_summary_failure(run.error)
+            if not self._attempt_is_current(attempt) or self._control_cancelled(attempt_control):
+                return cancel_attempt()
+            if classification == "summary_cooldown":
+                self._owned_update(
+                    attempt,
+                    retire=True,
+                    primary_attempt_status="skipped",
+                    commit_fence_state="unavailable",
+                    last_compaction_outcome="summary_cooldown",
+                    transcript_outcome="preserved",
+                    compression_cancellation_state="inactive",
+                )
+                self._control_clear(attempt_control, active_fence, attempt)
                 return original_messages
-            attempt = fallback_generation
-            active_fence = fallback_fence
-            self._owned_update(
-                attempt,
-                fallback_attempted=True,
-                fallback_provider=route["provider"],
-                fallback_model=route["model"],
-                last_fallback_outcome="running",
-                commit_fence_state="active",
-            )
+
+            # Overflow keeps its same-route retry. Every other failure shares
+            # the stall path's single permit and pinned fallback request.
+            overflow = classification == "context_overflow"
+            route = None
+            if not overflow:
+                if fallback_routes:
+                    try:
+                        provider, model = resolve_task_route("compression", model=self.summary_model or None)
+                        route = self._select_fallback_route(
+                            fallback_routes,
+                            provider,
+                            model or self.summary_model or self.model,
+                            primary_client=primary_progress.summary_client,
+                        )
+                    except Exception as exc:
+                        logger.warning("Summary route resolution failed: type=%s", type(exc).__name__)
+                if route is None:
+                    outcome = "fallback_unavailable" if run.stalled else "summary_failed"
+                    self._finalize_failure(attempt, classification, outcome)
+                    self._control_clear(attempt_control, active_fence, attempt)
+                    return original_messages
+
+            if not self._control_valid(attempt_control, active_fence, primary_generation):
+                return cancel_attempt()
+            generation = self._claim_recovery(attempt, new_generation=not run.stalled)
+            if generation is None:
+                self._finalize_failure(attempt, classification, "summary_failed")
+                self._control_clear(attempt_control, active_fence, attempt)
+                return original_messages
+            attempt = generation
+            progress = AuxiliaryRequestProgress()
+            fence = self._control_publish(attempt_control, attempt, progress.cancel, expected=active_fence)
+            if fence is None:
+                if self._control_cancelled(attempt_control):
+                    return cancel_attempt()
+                self._finalize_failure(attempt, classification, "overflow_recovery_failed" if overflow else "fallback_fence_unavailable")
+                self._control_clear(attempt_control, active_fence, attempt)
+                return original_messages
+            active_fence = fence
+            if not owns_result() or not self._attempt_is_current(attempt):
+                return cancel_attempt()
+            if overflow:
+                self._owned_update(
+                    attempt, last_compaction_outcome="overflow_recovery_attempted", primary_attempt_status="overflow_recovery"
+                )
+            else:
+                self._owned_update(
+                    attempt,
+                    primary_attempt_status="stalled" if run.stalled else "failed",
+                    fallback_attempted=True,
+                    fallback_provider=route["provider"],
+                    fallback_model=route["model"],
+                    last_fallback_outcome="running",
+                    commit_fence_state="active",
+                )
             run = self._run_monitored_summary(
                 turns_to_summarize,
                 generation=attempt,
@@ -1409,113 +1535,24 @@ Write only the summary body. Do not include any preamble or prefix."""
                 control=attempt_control,
                 fence=active_fence,
                 route=route,
-                detect_stall=True,
-                progress=fallback_progress,
+                progress=progress,
             )
             summary = run.summary
             if run.cancelled:
-                self._owned_update(
-                    attempt,
-                    last_fallback_outcome="cancelled",
-                    compression_cancellation_state="cancelled",
-                    last_compaction_outcome="cancelled",
-                )
-                self._control_clear(attempt_control, active_fence, attempt)
-                return original_messages
-            if run.stalled:
-                attempt = run.generation or attempt
-                self._finalize_failure(attempt, "timeout", "fallback_stalled")
-                self._owned_update(attempt, last_fallback_outcome="stalled")
-                self._control_clear(attempt_control, active_fence, attempt)
-                return original_messages
-            if run.error is not None:
-                classification = (
-                    run.error.classification if isinstance(run.error, SummaryValidationError) else classify_summary_failure(run.error)
-                )
-                self._finalize_failure(attempt, classification, "fallback_failed")
-                self._owned_update(attempt, last_fallback_outcome="failed")
-                self._control_clear(attempt_control, active_fence, attempt)
-                return original_messages
-            self._owned_update(attempt, last_fallback_outcome="succeeded")
-        elif run.error is not None:
-            classification = (
-                run.error.classification if isinstance(run.error, SummaryValidationError) else classify_summary_failure(run.error)
-            )
-            if classification == "summary_cooldown":
-                self._owned_update(
-                    attempt,
-                    last_compaction_outcome="summary_cooldown",
-                    transcript_outcome="preserved",
-                    compression_cancellation_state="inactive",
-                )
-                self._control_clear(attempt_control, active_fence, attempt)
-                return original_messages
-            if classification == "context_overflow":
-                recovery_generation = self._claim_recovery(attempt, new_generation=False)
-                if recovery_generation is not None:
-                    self._owned_update(
-                        attempt,
-                        last_compaction_outcome="overflow_recovery_attempted",
-                        primary_attempt_status="overflow_recovery",
-                    )
-                    recovery_progress = AuxiliaryRequestProgress()
-                    recovery_fence = self._control_publish(
-                        attempt_control,
-                        attempt,
-                        recovery_progress.cancel,
-                        expected=active_fence,
-                    )
-                    if recovery_fence is None:
-                        self._finalize_failure(attempt, "unknown", "overflow_recovery_failed")
-                        return original_messages
-                    active_fence = recovery_fence
-                    run = self._run_monitored_summary(
-                        turns_to_summarize,
-                        generation=attempt,
-                        manual=True,
-                        stall_timeout=stall_timeout,
-                        control=attempt_control,
-                        fence=active_fence,
-                        detect_stall=True,
-                        progress=recovery_progress,
-                    )
-                    summary = run.summary
-                    if run.cancelled:
-                        self._control_clear(attempt_control, active_fence, attempt)
-                        return original_messages
-                    if run.stalled:
-                        attempt = run.generation or attempt
-                        self._finalize_failure(attempt, "timeout", "overflow_recovery_stalled")
-                        self._control_clear(attempt_control, active_fence, attempt)
-                        return original_messages
-                    if run.error is not None:
-                        retry_classification = (
-                            run.error.classification
-                            if isinstance(run.error, SummaryValidationError)
-                            else classify_summary_failure(run.error)
-                        )
-                        self._finalize_failure(attempt, retry_classification, "overflow_recovery_failed")
-                        self._control_clear(attempt_control, active_fence, attempt)
-                        return original_messages
-                else:
-                    self._finalize_failure(attempt, classification, "summary_failed")
-                    self._control_clear(attempt_control, active_fence, attempt)
-                    return original_messages
-            else:
-                self._finalize_failure(attempt, classification, "summary_failed")
+                return cancel_attempt()
+            if run.stalled or run.error is not None:
+                if run.stalled:
+                    attempt = run.generation or attempt
+                failure = "timeout" if run.stalled else classify_summary_failure(run.error)
+                state = "stalled" if run.stalled else "failed"
+                if not overflow:
+                    self._owned_update(attempt, last_fallback_outcome=state)
+                self._finalize_failure(attempt, failure, ("overflow_recovery_" if overflow else "fallback_") + state)
                 self._control_clear(attempt_control, active_fence, attempt)
                 return original_messages
 
-        owns_result = self._attempt_is_current(attempt)
-        if ownership_check is not None:
-            try:
-                owns_result = owns_result and bool(ownership_check())
-            except Exception:
-                owns_result = False
-        owns_result = owns_result and self._control_valid(attempt_control, active_fence, attempt)
-        if not summary or not owns_result:
-            self._control_clear(attempt_control, active_fence, attempt)
-            return original_messages
+        if not summary or not self._attempt_is_current(attempt):
+            return cancel_attempt()
 
         # Commit iterative state only after validation and ownership checks.
         summary_body = summary
@@ -1566,44 +1603,61 @@ Write only the summary body. Do not include any preamble or prefix."""
 
         compressed = self._sanitize_tool_pairs(compressed)
 
-        with self._attempt_lock:
-            if attempt != self._attempt_generation:
-                self._control_clear(attempt_control, active_fence, attempt)
-                return original_messages
-            self._previous_summary = summary_body
-            self.compression_count += 1
-            self.last_compaction_outcome = "compacted"
-            self.primary_attempt_status = "succeeded" if not self.fallback_attempted else "stalled"
-            self.commit_fence_state = "committed"
-            self.compression_cancellation_state = "inactive"
-            self.transcript_outcome = "committed"
-
-        self._control_clear(attempt_control, active_fence, attempt)
-
-        # Include tool schemas (and system prompt) in the post-compression
-        # anchor so it matches the provider-visible request estimate used
-        # by run_agent.py's request_budget_valid check.  Without this, the
-        # compressor under-counts by dropping tool-schema tokens, causing
-        # a false 'budget valid' reading.
-        self.post_compression_tokens = estimate_messages_tokens_rough(compressed) + tool_schema_tokens + system_prompt_tokens
-
-        # Request-budget validity: does the post-compression request fit
-        # within the recovery target?  Mirrors run_agent.py's check but
-        # uses the compressor-local budget so it is available even when
-        # run_agent.py does not overwrite it.
-        self.request_budget_valid = (
-            self.post_compression_tokens is not None and budget is not None and self.post_compression_tokens < budget.recovery_target
-        )
-        self.estimated_reclaimed_tokens = max(0, display_tokens - self.post_compression_tokens)
-        if budget is not None:
-            budget.estimated_reclaimed_tokens = self.estimated_reclaimed_tokens
-            budget.remaining_budget = max(0, budget.available_history_budget - self.post_compression_tokens)
-            # Publish the final diagnostic snapshot under this attempt's
-            # generation ownership so a stale attempt cannot overwrite it.
-            self._owned_update(
-                attempt,
-                _request_budget=budget,
+        # Check all provider-visible buckets before publishing iterative state.
+        overhead = (
+            budget.fixed_request_overhead
+            if budget is not None
+            else (
+                system_prompt_tokens
+                + tool_schema_tokens
+                + ephemeral_injection_tokens
+                + prefill_message_tokens
+                + serialization_overhead_tokens
             )
+        )
+        post_tokens = estimate_messages_tokens_rough(compressed) + overhead
+        target = budget.recovery_target if budget is not None else effective_threshold
+        # Primary candidates retain the caller's two-pass planning semantics.
+        # A recovered candidate must fit the recovery target on this attempt.
+        limit = target if attempt != primary_generation else effective_threshold
+        if not owns_result():
+            return cancel_attempt()
+        with self._attempt_lock:
+            can_commit = (
+                attempt == self._attempt_generation
+                and self.commit_fence_state == "active"
+                and self._control_valid(attempt_control, active_fence, attempt)
+            )
+            if can_commit:
+                self.post_compression_tokens = post_tokens
+                self.request_budget_valid = post_tokens < target
+                if budget is not None:
+                    budget.remaining_budget = max(0, target - post_tokens)
+            if can_commit and post_tokens < limit:
+                self._previous_summary = summary_body
+                self.compression_count += 1
+                self.last_compaction_outcome = "compacted"
+                if self.fallback_attempted:
+                    self.last_fallback_outcome = "succeeded"
+                else:
+                    self.primary_attempt_status = "succeeded"
+                self.commit_fence_state = "committed"
+                self.compression_cancellation_state = "inactive"
+                self.transcript_outcome = "committed"
+                self.last_summary_failure = None
+                self._summary_failure_cooldown_until = 0.0
+                self.estimated_reclaimed_tokens = max(0, display_tokens - post_tokens)
+                if budget is not None:
+                    budget.estimated_reclaimed_tokens = self.estimated_reclaimed_tokens
+        if not can_commit:
+            return cancel_attempt()
+        if post_tokens >= limit:
+            if self.fallback_attempted:
+                self._owned_update(attempt, last_fallback_outcome="failed")
+            self._finalize_failure(attempt, "context_overflow", "request_budget_exceeded")
+        self._control_clear(attempt_control, active_fence, attempt)
+        if post_tokens >= limit:
+            return original_messages
 
         if not self.quiet_mode:
             new_estimate = estimate_messages_tokens_rough(compressed)

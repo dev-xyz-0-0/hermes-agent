@@ -118,7 +118,7 @@ class TestValidateAudioFile:
 
 class TestTranscribeLocal:
 
-    def test_successful_transcription(self, tmp_path):
+    def test_successful_transcription(self, tmp_path, whisper_model):
         audio_file = tmp_path / "test.ogg"
         audio_file.write_bytes(b"fake audio")
 
@@ -131,11 +131,9 @@ class TestTranscribeLocal:
         mock_model = MagicMock()
         mock_model.transcribe.return_value = ([mock_segment], mock_info)
 
-        with patch("tools.transcription_tools._HAS_FASTER_WHISPER", True), \
-             patch("faster_whisper.WhisperModel", return_value=mock_model), \
-             patch("tools.transcription_tools._local_model", None):
-            from tools.transcription_tools import _transcribe_local
-            result = _transcribe_local(str(audio_file), "base")
+        whisper_model.return_value = mock_model
+        from tools.transcription_tools import _transcribe_local
+        result = _transcribe_local(str(audio_file), "base")
 
         assert result["success"] is True
         assert result["transcript"] == "Hello world"

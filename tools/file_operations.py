@@ -32,7 +32,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any
 from pathlib import Path
-from hermes_constants import get_hermes_home
+from hermes_constants import get_hermes_home, get_native_hermes_home
 from tools.binary_extensions import BINARY_EXTENSIONS
 
 
@@ -48,6 +48,7 @@ WRITE_DENIED_PATHS = {
         os.path.join(_HOME, ".ssh", "id_rsa"),
         os.path.join(_HOME, ".ssh", "id_ed25519"),
         os.path.join(_HOME, ".ssh", "config"),
+        str(get_native_hermes_home() / ".env"),
         str(get_hermes_home() / ".env"),
         os.path.join(_HOME, ".bashrc"),
         os.path.join(_HOME, ".zshrc"),
@@ -101,7 +102,8 @@ def _is_write_denied(path: str) -> bool:
     resolved = os.path.realpath(os.path.expanduser(str(path)))
 
     # 1) Static deny list
-    if resolved in WRITE_DENIED_PATHS:
+    # A profile switch can change HERMES_HOME after this module was imported.
+    if resolved in WRITE_DENIED_PATHS or resolved == os.path.realpath(get_hermes_home() / ".env"):
         return True
     for prefix in WRITE_DENIED_PREFIXES:
         if resolved.startswith(prefix):

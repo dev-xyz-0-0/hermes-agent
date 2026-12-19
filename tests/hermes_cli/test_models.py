@@ -43,7 +43,7 @@ class TestMenuLabels:
         assert "recommended" in labels[0].lower()
 
     def test_each_label_contains_its_model_id(self):
-        for label, mid in zip(menu_labels(), model_ids()):
+        for label, mid in zip(menu_labels(), model_ids(), strict=True):
             assert mid in label, f"Label '{label}' doesn't contain model ID '{mid}'"
 
     def test_non_recommended_labels_have_no_tag(self):
@@ -153,18 +153,18 @@ class TestDetectProviderForModel:
         assert result[1] == "anthropic/claude-opus-4.6"
 
     def test_bare_name_gets_openrouter_slug(self, monkeypatch):
-        for env_var in (
-            "ANTHROPIC_API_KEY",
-            "ANTHROPIC_TOKEN",
-            "CLAUDE_CODE_TOKEN",
-            "CLAUDE_CODE_OAUTH_TOKEN",
-        ):
-            monkeypatch.delenv(env_var, raising=False)
-        """Bare model names should get mapped to full OpenRouter slugs."""
+        """A bare name without direct credentials resolves through OpenRouter."""
+        from hermes_cli.auth import PROVIDER_REGISTRY
+
+        for provider in ("anthropic", "copilot"):
+            for env_var in PROVIDER_REGISTRY[provider].api_key_env_vars:
+                monkeypatch.delenv(env_var, raising=False)
         result = detect_provider_for_model("claude-opus-4.6", "openai-codex")
-        assert result is not None
-        # Should find it on OpenRouter with full slug
-        assert result[1] == "anthropic/claude-opus-4.6"
+        assert result == ("openrouter", "anthropic/claude-opus-4.6")
+
+    def test_bare_name_prefers_authenticated_copilot(self, monkeypatch):
+        monkeypatch.setenv("GH_TOKEN", "test-token")
+        assert detect_provider_for_model("claude-opus-4.6", "openai-codex") == ("copilot", "claude-opus-4.6")
 
     def test_unknown_model_returns_none(self):
         """Completely unknown model names should return None."""

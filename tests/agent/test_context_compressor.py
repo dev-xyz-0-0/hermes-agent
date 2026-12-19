@@ -12,7 +12,7 @@ from agent.context_compressor import ContextCompressor, SUMMARY_PREFIX, classify
     ("401 unauthorized API key", "authentication_or_quota"),
     ("connection reset by peer", "network"),
     ("request timed out", "timeout"),
-    ("provider overloaded 503", "overload"),
+    ("provider overloaded 503", "provider_unavailable"),
     ("output truncated at max_tokens", "truncated_output"),
     ("context length exceeded", "context_overflow"),
     ("", "empty_output"),

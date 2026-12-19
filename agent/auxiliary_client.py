@@ -68,6 +68,9 @@ class AuxiliaryRequestProgress:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._changed = threading.Event()
+        # Attempt-local only. The compressor compares resolved routes without
+        # copying credentials into diagnostics or persistent state.
+        self.summary_client = None
         self._supported: Optional[bool] = None
         self._last_progress = time.monotonic()
         self._cancel = None
@@ -2127,7 +2130,7 @@ def shutdown_cached_clients() -> None:
     import inspect
 
     with _client_cache_lock:
-        for key, entry in list(_client_cache.items()):
+        for entry in list(_client_cache.values()):
             client = entry[0]
             if client is None:
                 continue
@@ -2582,11 +2585,15 @@ def call_llm(
             # Pass model=None so each provider uses its own default —
             # resolved_model may be an OpenRouter-format slug that doesn't
             # work on other providers.
-            if not resolved_base_url:
+            if not resolved_base_url and not pinned:
                 logger.info("Auxiliary %s: provider %s unavailable, trying auto-detection chain", task or "call", resolved_provider)
                 client, final_model = _get_cached_client("auto")
         if client is None:
             raise RuntimeError(f"No LLM provider configured for task={task} provider={resolved_provider}. Run: hermes setup")
+
+    monitored_summary = task == "compression" and progress is not None
+    if monitored_summary:
+        progress.summary_client = client
 
     effective_timeout = timeout if timeout is not None else _get_task_timeout(task)
 
@@ -2598,7 +2605,7 @@ def call_llm(
             task,
             resolved_provider or "auto",
             final_model or "default",
-            f" at {_base_info}" if _base_info and "openrouter" not in _base_info else "",
+            f" at {_base_info}" if not monitored_summary and _base_info and "openrouter" not in _base_info else "",
         )
 
     kwargs = _build_call_kwargs(
@@ -2629,7 +2636,9 @@ def call_llm(
         # try alternative providers instead of giving up.  This handles the
         # common case where a user runs out of OpenRouter credits but has
         # Codex OAuth or another provider available.
-        if _is_payment_error(first_err):
+        # Monitored compression owns a single recovery permit, including
+        # quota errors. Do not spend a second fallback behind its back.
+        if not monitored_summary and _is_payment_error(first_err):
             fb_client, fb_model, fb_label = _try_payment_fallback(resolved_provider, task)
             if fb_client is not None:
                 fb_kwargs = _build_call_kwargs(

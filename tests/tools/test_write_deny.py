@@ -35,6 +35,15 @@ class TestWriteDenyExactPaths:
         path = os.path.join(str(Path.home()), ".hermes", ".env")
         assert _is_write_denied(path) is True
 
+    def test_profile_switch_protects_active_and_default_env(self, tmp_path, monkeypatch):
+        from hermes_constants import get_native_hermes_home
+
+        profile = tmp_path / "profile"
+        monkeypatch.setenv("HERMES_HOME", str(profile))
+        assert _is_write_denied(profile / ".env") is True
+        assert _is_write_denied(get_native_hermes_home() / ".env") is True
+        assert _is_write_denied(profile / "config.yaml") is False
+
     def test_shell_profiles(self):
         home = str(Path.home())
         for name in [".bashrc", ".zshrc", ".profile", ".bash_profile", ".zprofile"]:
