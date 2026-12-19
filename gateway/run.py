@@ -2069,6 +2069,12 @@ class GatewayRunner:
                     self.pairing_store._record_rate_limit(platform_name, source.user_id)
             return None
 
+        # Internal events (system-generated, e.g. background-process completion
+        # notifications) skip authorization, pairing, AND agent invocation.
+        # They are not user input and must never be routed to the model.
+        if getattr(event, "internal", False):
+            return None
+
         # Intercept messages that are responses to a pending /update prompt.
         # The update process (detached) wrote .update_prompt.json; the watcher
         # forwarded it to the user; now the user's reply goes back via
