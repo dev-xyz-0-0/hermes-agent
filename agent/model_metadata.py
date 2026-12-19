@@ -125,6 +125,8 @@ DEFAULT_CONTEXT_LENGTHS = {
     "gemma": 8192,  # fallback for older gemma models
     # DeepSeek
     "deepseek": 128000,
+    "deepseek-flash": 1048576,
+    "deepseek-v4-pro": 1048576,
     # Meta
     "llama": 131072,
     # Qwen

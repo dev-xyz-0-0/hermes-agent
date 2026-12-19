@@ -11,8 +11,10 @@ Different LLM providers expect model identifiers in different formats:
 - **OpenCode Zen** follows the same dot-to-hyphen convention as
   Anthropic: ``claude-sonnet-4-6``.
 - **OpenCode Go** preserves dots in model names: ``minimax-m2.7``.
-- **DeepSeek** only accepts two model identifiers:
-  ``deepseek-chat`` and ``deepseek-reasoner``.
+- **DeepSeek** accepts its native identifiers (``deepseek-chat``,
+  ``deepseek-reasoner``, ``deepseek-flash``, ``deepseek-v4-pro``) and
+  passes them through unchanged.  Unknown aliases are still mapped to the
+  closest canonical chat/reasoner identifier.
 - **Custom** and remaining providers pass the name through as-is.
 
 This module centralises that translation so callers can simply write::
@@ -106,14 +108,18 @@ _DEEPSEEK_REASONER_KEYWORDS: frozenset[str] = frozenset({
 _DEEPSEEK_CANONICAL_MODELS: frozenset[str] = frozenset({
     "deepseek-chat",
     "deepseek-reasoner",
+    "deepseek-flash",
+    "deepseek-v4-pro",
 })
 
 
 def _normalize_for_deepseek(model_name: str) -> str:
-    """Map any model input to one of DeepSeek's two accepted identifiers.
+    """Map a model input to the identifier DeepSeek's API expects.
 
     Rules:
-    - Already ``deepseek-chat`` or ``deepseek-reasoner`` -> pass through.
+    - Already a canonical identifier
+      (``deepseek-chat``, ``deepseek-reasoner``, ``deepseek-flash``,
+      ``deepseek-v4-pro``) -> pass through unchanged.
     - Contains any reasoner keyword (r1, think, reasoning, cot, reasoner)
       -> ``deepseek-reasoner``.
     - Everything else -> ``deepseek-chat``.
@@ -122,7 +128,8 @@ def _normalize_for_deepseek(model_name: str) -> str:
         model_name: The bare model name (vendor prefix already stripped).
 
     Returns:
-        One of ``"deepseek-chat"`` or ``"deepseek-reasoner"``.
+        One of ``"deepseek-chat"``, ``"deepseek-reasoner"``,
+        ``"deepseek-flash"`` or ``"deepseek-v4-pro"``.
     """
     bare = _strip_vendor_prefix(model_name).lower()
 
@@ -294,6 +301,12 @@ def normalize_model_for_provider(model_input: str, target_provider: str) -> str:
         >>> normalize_model_for_provider("deepseek-r1", "deepseek")
         'deepseek-reasoner'
 
+        >>> normalize_model_for_provider("deepseek-flash", "deepseek")
+        'deepseek-flash'
+
+        >>> normalize_model_for_provider("deepseek-v4-pro", "deepseek")
+        'deepseek-v4-pro'
+
         >>> normalize_model_for_provider("my-model", "custom")
         'my-model'
 
@@ -319,7 +332,8 @@ def normalize_model_for_provider(model_input: str, target_provider: str) -> str:
     if provider in _STRIP_VENDOR_ONLY_PROVIDERS:
         return _strip_vendor_prefix(name)
 
-    # --- DeepSeek: map to one of two canonical names ---
+    # --- DeepSeek: canonical identifiers pass through, aliases map to
+    #     chat/reasoner ---
     if provider == "deepseek":
         return _normalize_for_deepseek(name)
 

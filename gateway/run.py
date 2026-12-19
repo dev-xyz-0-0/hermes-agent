@@ -2038,7 +2038,9 @@ class GatewayRunner:
 
         # Internal events (e.g. background-process completion notifications)
         # are system-generated and must skip user authorization.
-        if getattr(event, "internal", False):
+        # Compare with ``is True`` so a missing/mocked attribute (MagicMock is
+        # truthy) is not treated as an internal event.
+        if getattr(event, "internal", False) is True:
             pass
         elif not self._is_user_authorized(source):
             logger.warning("Unauthorized user: %s (%s) on %s", source.user_id, source.user_name, source.platform.value)
@@ -2072,7 +2074,9 @@ class GatewayRunner:
         # Internal events (system-generated, e.g. background-process completion
         # notifications) skip authorization, pairing, AND agent invocation.
         # They are not user input and must never be routed to the model.
-        if getattr(event, "internal", False):
+        # ``is True`` avoids treating MagicMock events as internal (which
+        # short-circuits slash/quick commands before they can run).
+        if getattr(event, "internal", False) is True:
             return None
 
         # Intercept messages that are responses to a pending /update prompt.

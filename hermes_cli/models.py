@@ -248,6 +248,8 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
     "deepseek": [
         "deepseek-chat",
         "deepseek-reasoner",
+        "deepseek-flash",
+        "deepseek-v4-pro",
     ],
     "opencode-zen": [
         "gpt-5.4-pro",

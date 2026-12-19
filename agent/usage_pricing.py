@@ -299,6 +299,36 @@ _OFFICIAL_DOCS_PRICING: Dict[tuple[str, str], PricingEntry] = {
         source_url="https://api-docs.deepseek.com/quick_start/pricing",
         pricing_version="deepseek-pricing-2026-03-16",
     ),
+    # DeepSeek V4.1 Flash — 1M context, tool-calling + thinking mode.
+    # Off-peak cache-miss input $0.15 / output $0.60 per 1M tokens;
+    # cache-hit input $0.003 per 1M tokens (peak ~2x).
+    # Source: https://api-docs.deepseek.com/quick_start/pricing
+    (
+        "deepseek",
+        "deepseek-flash",
+    ): PricingEntry(
+        input_cost_per_million=Decimal("0.15"),
+        output_cost_per_million=Decimal("0.60"),
+        cache_read_cost_per_million=Decimal("0.003"),
+        source="official_docs_snapshot",
+        source_url="https://api-docs.deepseek.com/quick_start/pricing",
+        pricing_version="deepseek-pricing-2026-06-01",
+    ),
+    # DeepSeek V4 Pro — 1M context, tool-calling + thinking mode.
+    # Off-peak cache-miss input $0.66 / output $1.98 per 1M tokens;
+    # cache-hit input $0.022 per 1M tokens (peak ~2x).
+    # Source: https://api-docs.deepseek.com/quick_start/pricing
+    (
+        "deepseek",
+        "deepseek-v4-pro",
+    ): PricingEntry(
+        input_cost_per_million=Decimal("0.66"),
+        output_cost_per_million=Decimal("1.98"),
+        cache_read_cost_per_million=Decimal("0.022"),
+        source="official_docs_snapshot",
+        source_url="https://api-docs.deepseek.com/quick_start/pricing",
+        pricing_version="deepseek-pricing-2026-06-01",
+    ),
     # Google Gemini
     (
         "google",

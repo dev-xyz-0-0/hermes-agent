@@ -12,7 +12,7 @@ Usage:
     uv run python scripts/release.py --bump patch
     uv run python scripts/release.py --bump patch --publish --first-release
     uv run python scripts/release.py --bump patch --publish --date 2026.12.11
-    uv run python  scripts/release.py --bump minor --publish --date 2026.12.11.2
+    uv run python  scripts/release.py --bump minor --publish --date 2026.12.12.19
 
     uv run python scripts/release.py --bump patch --publish
     

@@ -129,6 +129,18 @@ class TestDetectProviderForModel:
         # Provider is deepseek (direct) or openrouter (fallback) depending on creds
         assert result[0] in ("deepseek", "openrouter")
 
+    def test_deepseek_flash_detected(self):
+        """deepseek-flash should resolve to deepseek provider."""
+        result = detect_provider_for_model("deepseek-flash", "openai-codex")
+        assert result is not None
+        assert result[0] in ("deepseek", "openrouter")
+
+    def test_deepseek_v4_pro_detected(self):
+        """deepseek-v4-pro should resolve to deepseek provider."""
+        result = detect_provider_for_model("deepseek-v4-pro", "openai-codex")
+        assert result is not None
+        assert result[0] in ("deepseek", "openrouter")
+
     def test_current_provider_model_returns_none(self):
         """Models belonging to the current provider should not trigger a switch."""
         assert detect_provider_for_model("gpt-5.3-codex", "openai-codex") is None
