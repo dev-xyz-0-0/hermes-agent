@@ -28,6 +28,8 @@ import hashlib
 import json
 import logging
 
+from hermes_cli.openai_models import OPENAI_PROVIDERS, native_models, normalize_openai_model_id
+
 logger = logging.getLogger(__name__)
 import os
 import random
@@ -613,6 +615,9 @@ class AIAgent:
 
             self.model = normalize_xai_model_id(self.model)
 
+        if self.provider in OPENAI_PROVIDERS:
+            self.model = normalize_openai_model_id(self.model)
+
         # Direct OpenAI sessions use the Responses API path.  GPT-5.x tool
         # calls with reasoning are rejected on /v1/chat/completions, and
         # Hermes is a tool-using client by default.
@@ -904,6 +909,11 @@ class AIAgent:
             disabled_toolsets=disabled_toolsets,
             quiet_mode=self.quiet_mode,
         )
+
+        # GPT-6 tool support varies on Chat Completions. Responses supports
+        # reasoning and tools together across the native catalog.
+        if self.model in native_models(self.provider) and (self.tools or self.provider == "openai-codex"):
+            self.api_mode = "codex_responses"
 
         # Show tool configuration and store valid tool names for validation
         self.valid_tool_names = set()
@@ -1438,6 +1448,11 @@ class AIAgent:
         # ── Determine api_mode if not provided ──
         if not api_mode:
             api_mode = determine_api_mode(new_provider, base_url)
+
+        if new_provider in OPENAI_PROVIDERS:
+            new_model = normalize_openai_model_id(new_model)
+            if new_model in native_models(new_provider) and (self.tools or new_provider == "openai-codex"):
+                api_mode = "codex_responses"
 
         old_model = self.model
         old_provider = self.provider
@@ -2685,7 +2700,7 @@ class AIAgent:
 
         return chat_messages_to_responses_input(
             messages,
-            xai_multimodal=getattr(self, "provider", None) in XAI_PROVIDERS,
+            multimodal=getattr(self, "provider", None) in (XAI_PROVIDERS | OPENAI_PROVIDERS),
             split_tool_id=self._split_responses_tool_id,
             deterministic_id=self._deterministic_call_id,
         )
@@ -2693,7 +2708,9 @@ class AIAgent:
     def _preflight_codex_input_items(self, raw_items: Any) -> List[Dict[str, Any]]:
         from agent.codex_adapter import preflight_codex_input_items
 
-        return preflight_codex_input_items(raw_items, xai_multimodal=getattr(self, "provider", None) in XAI_PROVIDERS)
+        return preflight_codex_input_items(
+            raw_items, multimodal=getattr(self, "provider", None) in (XAI_PROVIDERS | OPENAI_PROVIDERS)
+        )
 
     def _preflight_codex_api_kwargs(
         self,
@@ -3691,6 +3708,7 @@ class AIAgent:
 
             is_xai_responses = self.provider in XAI_PROVIDERS or "api.x.ai" in (self.base_url or "").lower()
 
+            openai_spec = native_models(self.provider).get(self.model)
             if is_xai_responses:
                 from hermes_cli.xai_models import XAI_CHAT_MODELS, normalize_xai_model_id
 
@@ -3709,6 +3727,16 @@ class AIAgent:
                 else:
                     kwargs["include"] = []
 
+            elif openai_spec:
+                effort = reasoning_effort if reasoning_enabled else "none"
+                if effort not in openai_spec["efforts"]:
+                    effort = "low" if effort == "none" else "medium"
+                kwargs["reasoning"] = {"effort": effort}
+                kwargs["include"] = []
+                if effort != "none":
+                    kwargs["reasoning"]["summary"] = "auto"
+                    kwargs["include"] = ["reasoning.encrypted_content"]
+
             elif reasoning_enabled:
                 if is_github_responses:
                     # Copilot's Responses route advertises reasoning-effort support,
@@ -3725,7 +3753,9 @@ class AIAgent:
                 kwargs["include"] = []
 
             if self.max_tokens is not None:
-                kwargs["max_output_tokens"] = self.max_tokens
+                kwargs["max_output_tokens"] = (
+                    min(self.max_tokens, openai_spec["limit"]["output"]) if openai_spec else self.max_tokens
+                )
 
             return kwargs
 
@@ -3811,7 +3841,14 @@ class AIAgent:
                     configured_effort = str(self.reasoning_config["effort"])
             api_kwargs["reasoning_effort"] = "none" if self.tools else configured_effort
 
-        if self.max_tokens is not None:
+        openai_spec = native_models(self.provider).get(self.model)
+        if openai_spec:
+            config = self.reasoning_config if isinstance(self.reasoning_config, dict) else {}
+            effort = config.get("effort", "medium") if config.get("enabled", True) else "none"
+            api_kwargs["reasoning_effort"] = effort if effort in openai_spec["efforts"] else "low"
+            if self.max_tokens is not None:
+                api_kwargs["max_completion_tokens"] = min(self.max_tokens, openai_spec["limit"]["output"])
+        elif self.max_tokens is not None:
             api_kwargs.update(self._max_tokens_param(self.max_tokens))
         elif self._is_openrouter_url() and "claude" in (self.model or "").lower():
             # OpenRouter translates requests to Anthropic's Messages API,

@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from hermes_cli.openai_models import native_models, normalize_openai_model_id
 from hermes_cli.xai_models import XAI_CHAT_MODELS, normalize_xai_model_id
 from utils import atomic_json_write
 
@@ -260,6 +261,11 @@ def lookup_models_dev_context(provider: str, model: str) -> Optional[int]:
     Returns the context window in tokens, or None if not found.
     Handles case-insensitive matching and filters out context=0 entries.
     """
+    if catalog := native_models(provider):
+        entry = catalog.get(normalize_openai_model_id(model))
+        if entry:
+            return entry["limit"]["context"]
+
     if provider in {"xai", "xai-oauth"}:
         entry = XAI_CHAT_MODELS.get(normalize_xai_model_id(model))
         if entry:
@@ -336,6 +342,8 @@ def _get_provider_models(provider: str) -> Optional[Dict[str, Any]]:
     """
     if provider in {"xai", "xai-oauth"}:
         return XAI_CHAT_MODELS
+    if catalog := native_models(provider):
+        return catalog
 
     mdev_provider_id = PROVIDER_TO_MODELS_DEV.get(provider)
     if not mdev_provider_id:
@@ -389,6 +397,8 @@ def get_model_capabilities(provider: str, model: str) -> Optional[ModelCapabilit
 
     if provider in {"xai", "xai-oauth"}:
         model = normalize_xai_model_id(model)
+    if native_models(provider):
+        model = normalize_openai_model_id(model)
     entry = _find_model_entry(models, model)
     if entry is None:
         return None
@@ -688,6 +698,10 @@ def _get_model_info_from_data(
     data: Dict[str, Any], provider_id: str, model_id: str
 ) -> Optional[ModelInfo]:
     """Resolve model metadata from an already-loaded registry."""
+    if catalog := native_models(provider_id):
+        mid = normalize_openai_model_id(model_id)
+        if mid in catalog:
+            return _parse_model_info(mid, catalog[mid], provider_id)
     if provider_id in {"xai", "xai-oauth"}:
         mid = normalize_xai_model_id(model_id)
         if mid in XAI_CHAT_MODELS:
@@ -736,6 +750,8 @@ def get_model_info(
     Accepts Hermes or models.dev provider ID. Tries exact match then
     case-insensitive fallback. Returns None if not found.
     """
+    if (catalog := native_models(provider_id)) and normalize_openai_model_id(model_id) in catalog:
+        return _get_model_info_from_data({}, provider_id, model_id)
     if provider_id in {"xai", "xai-oauth"} and normalize_xai_model_id(model_id) in XAI_CHAT_MODELS:
         return _get_model_info_from_data({}, provider_id, model_id)
     return _get_model_info_from_data(fetch_models_dev(), provider_id, model_id)
@@ -793,16 +809,16 @@ def list_provider_model_infos(provider_id: str) -> List[ModelInfo]:
     """
     if provider_id in {"xai", "xai-oauth"}:
         return [_parse_model_info(mid, raw, provider_id) for mid, raw in XAI_CHAT_MODELS.items()]
+    catalog = native_models(provider_id)
     mdev_id = PROVIDER_TO_MODELS_DEV.get(provider_id, provider_id)
 
     data = fetch_models_dev()
     pdata = data.get(mdev_id)
-    if not isinstance(pdata, dict):
-        return []
-
-    models = pdata.get("models", {})
+    models = pdata.get("models") if isinstance(pdata, dict) else None
     if not isinstance(models, dict):
-        return []
+        models = {}
+    if catalog:
+        models = {**models, **catalog}
 
     result: List[ModelInfo] = []
     for mid, mdata in models.items():

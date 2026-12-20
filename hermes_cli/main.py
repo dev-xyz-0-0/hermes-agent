@@ -2440,6 +2440,8 @@ def _model_flow_api_key_provider(config, provider_id, current_model=""):
 
     if mdev_models:
         model_list = mdev_models
+        if provider_id == "openai-api":
+            model_list = list(dict.fromkeys([*model_list, *curated]))
         print(f"  Found {len(model_list)} model(s) from models.dev registry")
     elif curated and len(curated) >= 8:
         # Curated list is substantial — use it directly, skip live probe

@@ -14,6 +14,7 @@ import urllib.error
 from difflib import get_close_matches
 from typing import Any, Optional
 
+from hermes_cli.openai_models import CODEX_MODELS, OPENAI_MODELS, native_models, normalize_openai_model_id
 from hermes_cli.xai_models import DEFAULT_XAI_MODELS, normalize_xai_model_id
 
 COPILOT_BASE_URL = "https://api.githubcopilot.com"
@@ -93,6 +94,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
     # Native OpenAI Chat Completions (api.openai.com). Used by /model counts and
     # provider_model_ids fallback when /v1/models is unavailable.
     "openai": [
+        *OPENAI_MODELS,
         "gpt-5.4",
         "gpt-5.4-mini",
         "gpt-5-mini",
@@ -103,6 +105,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "gpt-4o-mini",
     ],
     "openai-api": [
+        *OPENAI_MODELS,
         "gpt-5.6-sol",
         "gpt-5.6-terra",
         "gpt-5.6-luna",
@@ -118,6 +121,7 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "gpt-4o-mini",
     ],
     "openai-codex": [
+        *CODEX_MODELS,
         "gpt-5.6-sol",
         "gpt-5.6-terra",
         "gpt-5.6-luna",
@@ -541,6 +545,7 @@ _PROVIDER_LABELS = {
 }
 
 _PROVIDER_ALIASES = {
+    "openai": "openai-api",
     "x-ai": "xai",
     "x.ai": "xai",
     "grok": "xai",
@@ -839,7 +844,7 @@ def list_available_providers() -> list[dict[str, str]]:
     """
     # Canonical providers in display order
     _PROVIDER_ORDER = [
-        "openrouter", "nous", "openai-codex", "copilot", "copilot-acp",
+        "openrouter", "nous", "openai-api", "openai-codex", "copilot", "copilot-acp",
         "gemini", "huggingface", "nvidia", "xai", "xai-oauth",
         "zai", "kimi-coding", "minimax", "minimax-cn", "kilocode", "anthropic", "alibaba",
         "opencode-zen", "opencode-go",
@@ -990,6 +995,8 @@ def detect_provider_for_model(
     # If the model belongs to the current provider's catalog, don't suggest switching
     if current_provider in {"xai", "xai-oauth"} and normalize_xai_model_id(name) in DEFAULT_XAI_MODELS:
         return None
+    if normalize_openai_model_id(name) in native_models(current_provider):
+        return None
     current_models = _PROVIDER_MODELS.get(current_provider, [])
     if any(name_lower == m.lower() for m in current_models):
         return None
@@ -1000,7 +1007,7 @@ def detect_provider_for_model(
         if pid == current_provider or pid in _AGGREGATORS:
             continue
         if any(name_lower == m.lower() for m in models):
-            direct_match = pid
+            direct_match = normalize_provider(pid)
             break
 
     if direct_match:
@@ -1711,6 +1718,9 @@ def validate_requested_model(
             "recognized": False,
             "message": "Model names cannot contain spaces.",
         }
+
+    if normalize_openai_model_id(requested) in native_models(normalized):
+        return {"accepted": True, "persist": True, "recognized": True, "message": None}
 
     if normalized in {"xai", "xai-oauth"}:
         if normalize_xai_model_id(requested) in DEFAULT_XAI_MODELS:

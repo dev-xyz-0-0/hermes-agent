@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 import requests
 import yaml
 
+from hermes_cli.openai_models import OPENAI_MODELS
 from hermes_constants import OPENROUTER_MODELS_URL
 
 logger = logging.getLogger(__name__)
@@ -100,6 +101,7 @@ DEFAULT_CONTEXT_LENGTHS = {
     "claude-sonnet-4.6": 1000000,
     # Catch-all for older Claude models (must sort after specific entries)
     "claude": 200000,
+    **{mid: spec["limit"]["context"] for mid, spec in OPENAI_MODELS.items()},
     # OpenAI — GPT-5 family (most have 400k; specific overrides first)
     # Source: https://developers.openai.com/api/docs/models
     "gpt-5.6-luna": 1050000,

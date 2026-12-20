@@ -9,9 +9,12 @@ from typing import List, Optional
 
 import os
 
+from hermes_cli.openai_models import CODEX_MODELS
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_CODEX_MODELS: List[str] = [
+    *CODEX_MODELS,
     "gpt-5.6-sol",
     "gpt-5.6-terra",
     "gpt-5.6-luna",

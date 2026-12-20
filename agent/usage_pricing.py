@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, Literal, Optional
 
+from hermes_cli.openai_models import OPENAI_MODELS, normalize_openai_model_id
 from agent.model_metadata import fetch_endpoint_model_metadata, fetch_model_metadata
 
 DEFAULT_PRICING = {"input": 0.0, "output": 0.0}
@@ -399,7 +400,7 @@ def resolve_billing_route(
         return BillingRoute(provider="openrouter", model=model, base_url=base_url or "", billing_mode="official_models_api")
     if provider_name == "anthropic":
         return BillingRoute(provider="anthropic", model=model.split("/")[-1], base_url=base_url or "", billing_mode="official_docs_snapshot")
-    if provider_name == "openai":
+    if provider_name in {"openai", "openai-api"}:
         return BillingRoute(provider="openai", model=model.split("/")[-1], base_url=base_url or "", billing_mode="official_docs_snapshot")
     if provider_name in {"custom", "local"} or (base and "localhost" in base):
         return BillingRoute(provider=provider_name or "custom", model=model, base_url=base_url or "", billing_mode="unknown")
@@ -481,6 +482,19 @@ def get_pricing_entry(
         )
     if route.provider == "openrouter":
         return _openrouter_pricing_entry(route)
+    if route.provider == "openai":
+        mid = normalize_openai_model_id(route.model)
+        if mid in OPENAI_MODELS:
+            rates = OPENAI_MODELS[mid]["cost"]
+            return PricingEntry(
+                input_cost_per_million=_to_decimal(rates["input"]),
+                output_cost_per_million=_to_decimal(rates["output"]),
+                cache_read_cost_per_million=_to_decimal(rates["cache_read"]),
+                cache_write_cost_per_million=_to_decimal(rates["cache_write"]),
+                source="official_docs_snapshot",
+                source_url="https://developers.openai.com/api/docs/pricing",
+                pricing_version="openai-gpt-6-standard",
+            )
     if route.provider == "xai":
         from hermes_cli.xai_models import XAI_CHAT_MODELS, normalize_xai_model_id
 
@@ -624,6 +638,10 @@ def estimate_usage_cost(
         amount += Decimal(usage.cache_read_tokens) * entry.cache_read_cost_per_million / _ONE_MILLION
     if entry.cache_write_cost_per_million is not None:
         amount += Decimal(usage.cache_write_tokens) * entry.cache_write_cost_per_million / _ONE_MILLION
+    if entry.pricing_version == "openai-gpt-6-standard" and usage.prompt_tokens > 272_000:
+        # Long rates apply to the whole request. Double input/cache, 1.5x output.
+        amount = amount * 2 - Decimal(usage.output_tokens) * entry.output_cost_per_million / (2 * _ONE_MILLION)
+        notes.append("OpenAI long-context rate above 272k input tokens")
     if route.provider == "xai" and entry.source == "official_docs_snapshot" and usage.prompt_tokens > 200_000:
         amount *= 2
         notes.append("xAI long-context rate above 200k input tokens")

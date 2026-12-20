@@ -319,6 +319,13 @@ def normalize_model_for_provider(model_input: str, target_provider: str) -> str:
 
     provider = (target_provider or "").strip().lower()
 
+    if provider in {"openai", "openai-api", "openai-codex"}:
+        from hermes_cli.openai_models import normalize_openai_model_id
+
+        normalized = normalize_openai_model_id(name)
+        if normalized != name:
+            return normalized
+
     if provider in {"xai", "xai-oauth"}:
         from hermes_cli.xai_models import normalize_xai_model_id
 

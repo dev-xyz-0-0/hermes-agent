@@ -114,3 +114,31 @@ def test_responses_tool_payload_keeps_reasoning():
 
     assert kwargs["tools"]
     assert kwargs["reasoning"]["effort"] == "high"
+
+
+def test_gpt6_proxy_chat_without_tools():
+    agent = _agent(model="openai/gpt-6.2-sol", tools=False)
+    agent.reasoning_config = {"effort": "high"}
+    agent.max_tokens = 2048
+    kwargs = agent._build_api_kwargs([{"role": "user", "content": "hello"}])
+    assert agent.api_mode == "chat_completions"
+    assert kwargs["model"] == "gpt-6.2-sol"
+    assert kwargs["reasoning_effort"] == "high"
+    assert kwargs["max_completion_tokens"] == 2048 and "max_tokens" not in kwargs
+
+
+def test_gpt6_proxy_tools_and_switch_to_codex():
+    from hermes_constants import parse_reasoning_effort
+
+    agent = _agent(model="terra")
+    agent.reasoning_config = parse_reasoning_effort("max")
+    kwargs = agent._build_api_kwargs([{"role": "user", "content": "hello"}])
+    assert agent.api_mode == "codex_responses"
+    assert kwargs["model"] == "gpt-6.1-terra"
+    assert kwargs["tools"][0]["name"] == "terminal"
+    assert kwargs["reasoning"]["effort"] == "max"
+    with patch.object(agent, "_create_openai_client"):
+        agent.switch_model("sol", "openai-codex", "offline", "https://chatgpt.com/backend-api/codex", "chat_completions")
+    assert agent.model == "gpt-6.2-sol" and agent.api_mode == "codex_responses"
+    assert agent.context_compressor.context_length == 500000
+    assert agent.context_compressor.threshold_tokens == int(500000 * agent.context_compressor.threshold_percent)

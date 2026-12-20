@@ -176,7 +176,7 @@ class ProviderDef:
 
 ALIASES: Dict[str, str] = {
     # openrouter
-    "openai": "openai",     # bare "openai" → route through aggregator
+    "openai": "openai-api",
 
     # zai
     "glm": "zai",

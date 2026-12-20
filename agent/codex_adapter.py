@@ -133,7 +133,7 @@ def extract_responses_reasoning_text(item: Any) -> str:
     return ""
 
 
-def _xai_user_content(parts: list) -> list:
+def _responses_user_content(parts: list) -> list:
     """Convert chat image blocks to Responses input without stringifying them."""
     result = []
     for part in parts:
@@ -145,17 +145,17 @@ def _xai_user_content(parts: list) -> list:
             image = part.get("image_url")
             url = image.get("url") if isinstance(image, dict) else image
             if not isinstance(url, str) or not url:
-                raise ValueError("xAI image input requires an image URL")
+                raise ValueError("Responses image input requires an image URL")
             result.append({"type": "input_image", "image_url": url})
         else:
-            raise ValueError("Unsupported xAI user content block")
+            raise ValueError("Unsupported Responses user content block")
     return result
 
 
 def chat_messages_to_responses_input(
     messages: List[Dict[str, Any]],
     *,
-    xai_multimodal: bool = False,
+    multimodal: bool = False,
     split_tool_id: Optional[Callable[[Any], tuple[Optional[str], Optional[str]]]] = None,
     deterministic_id: Optional[Callable[[str, str, int], str]] = None,
 ) -> List[Dict[str, Any]]:
@@ -173,8 +173,8 @@ def chat_messages_to_responses_input(
 
         if role in {"user", "assistant"}:
             content = msg.get("content", "")
-            if xai_multimodal and role == "user" and isinstance(content, list):
-                items.append({"role": role, "content": _xai_user_content(content)})
+            if multimodal and role == "user" and isinstance(content, list):
+                items.append({"role": role, "content": _responses_user_content(content)})
                 continue
             content_text = str(content) if content is not None else ""
 
@@ -457,7 +457,7 @@ def normalize_codex_response(
     return assistant_message, finish_reason
 
 
-def preflight_codex_input_items(raw_items: Any, *, xai_multimodal: bool = False) -> List[Dict[str, Any]]:
+def preflight_codex_input_items(raw_items: Any, *, multimodal: bool = False) -> List[Dict[str, Any]]:
     """Validate and normalize Codex Responses API input items."""
     if not isinstance(raw_items, list):
         raise ValueError("Codex Responses input must be a list of input items.")
@@ -532,8 +532,8 @@ def preflight_codex_input_items(raw_items: Any, *, xai_multimodal: bool = False)
             content = item.get("content", "")
             if content is None:
                 content = ""
-            if xai_multimodal and role == "user" and isinstance(content, list):
-                content = _xai_user_content(content)
+            if multimodal and role == "user" and isinstance(content, list):
+                content = _responses_user_content(content)
             elif not isinstance(content, str):
                 content = str(content)
 

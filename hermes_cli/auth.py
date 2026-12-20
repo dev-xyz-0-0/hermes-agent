@@ -840,6 +840,7 @@ def resolve_provider(
 
     # Normalize provider aliases
     _PROVIDER_ALIASES = {
+        "openai": "openai-api",
         "glm": "zai",
         "z-ai": "zai",
         "z.ai": "zai",
