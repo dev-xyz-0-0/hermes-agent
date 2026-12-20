@@ -58,8 +58,6 @@ _SUMMARY_TOKENS_CEILING = 12_000
 # Placeholder used when pruning old tool results
 _PRUNED_TOOL_PLACEHOLDER = "[Old tool output cleared to save context space]"
 
-# Chars per token rough estimate
-_CHARS_PER_TOKEN = 4
 _SUMMARY_FAILURE_COOLDOWN_SECONDS = 600
 
 # Initial recovery-target ratio: recovery_target = effective_threshold * 0.90
@@ -326,7 +324,7 @@ class ContextCompressor:
 
     @property
     def minimum_messages_to_compress(self) -> int:
-        """Minimum provider-visible messages required to retain both boundaries."""
+        """History length for full count-based retention when below threshold."""
         return self.protect_first_n + self.protect_last_n + 2
 
     def _claim_recovery(self, attempt: int, *, new_generation: bool) -> Optional[int]:
@@ -816,55 +814,27 @@ Write only the summary body. Do not include any preamble or prefix."""
         token_budget: int | None = None,
         recovery_mode: bool = False,
     ) -> int:
-        """Walk backward from the end of messages, accumulating tokens until
-        the budget is reached. Returns the index where the tail starts.
-
-        ``token_budget`` defaults to ``self.tail_token_budget`` which is
-        derived from ``summary_target_ratio * context_length``, so it
-        scales automatically with the model's context window.
-
-        When ``recovery_mode`` is True (request-local recovery budget is
-        active), ``protect_last_n`` is treated as a soft retention target
-        rather than a hard floor: the budget is the deciding factor, so a
-        tight budget may protect fewer than ``protect_last_n`` messages.
-
-        Never cuts inside a tool_call/result group.
-        """
+        """Keep a contiguous recent suffix. Charge each tool group as a unit."""
         if token_budget is None:
             token_budget = self.tail_token_budget
-            recovery_mode = False
-        n = len(messages)
-        min_tail = self.protect_last_n
-        accumulated = 0
-        cut_idx = n  # start from beyond the end
-
-        for i in range(n - 1, head_end - 1, -1):
-            msg = messages[i]
-            content = msg.get("content") or ""
-            msg_tokens = len(content) // _CHARS_PER_TOKEN + 10  # +10 for role/metadata
-            # Include tool call arguments in estimate
-            for tc in msg.get("tool_calls") or []:
-                if isinstance(tc, dict):
-                    args = tc.get("function", {}).get("arguments", "")
-                    msg_tokens += len(args) // _CHARS_PER_TOKEN
-            if accumulated + msg_tokens > token_budget:
-                if not recovery_mode and (n - i) < min_tail:
-                    continue
+        cut = len(messages)
+        remaining = token_budget
+        while cut > head_end:
+            start = cut - 1
+            if messages[start].get("role") == "tool":
+                start = max(head_end, self._align_boundary_backward(messages, start))
+            cost = estimate_messages_tokens_rough(messages[start:cut])
+            if cost > remaining:
                 break
-            accumulated += msg_tokens
-            cut_idx = i
+            remaining -= cost
+            cut = start
 
-        if not recovery_mode:
-            fallback_cut = n - min_tail
-            if cut_idx > fallback_cut:
-                cut_idx = fallback_cut
-
-        if cut_idx <= head_end:
-            cut_idx = n - min_tail if not recovery_mode else head_end + 1
-
-        cut_idx = self._align_boundary_backward(messages, cut_idx)
-
-        return max(cut_idx, head_end + 1)
+        if cut == head_end and head_end < len(messages):
+            # All remaining turns fit. Prefer the requested recent count
+            # where possible, leaving a whole segment for summarization.
+            cut = head_end + 1 if recovery_mode else max(head_end + 1, len(messages) - self.protect_last_n)
+            cut = self._align_boundary_forward(messages, min(cut, len(messages)))
+        return cut
 
     # ------------------------------------------------------------------
     # Request-local compression budget
@@ -1160,6 +1130,7 @@ Write only the summary body. Do not include any preamble or prefix."""
         serialization_overhead_tokens: int = 0,
         provider_input_cap: int | None = None,
         recovery_tail_ratio: float | None = None,
+        candidate_tokens=None,
     ) -> List[Dict[str, Any]]:
         """Compress conversation messages by summarizing middle turns.
 
@@ -1243,25 +1214,11 @@ Write only the summary body. Do not include any preamble or prefix."""
                 _request_budget=None,
             )
         n_messages = len(messages)
-        if n_messages < self.minimum_messages_to_compress:
-            if not self.quiet_mode:
-                logger.warning(
-                    "Cannot compress: only %d messages (need > %d)",
-                    n_messages,
-                    self.minimum_messages_to_compress - 1,
-                )
-            self._owned_update(
-                attempt,
-                last_compaction_outcome="insufficient_messages",
-                primary_attempt_status="skipped",
-                stall_detection_outcome="not_attempted",
-                commit_fence_state="unavailable",
-                compression_cancellation_state="inactive",
-                transcript_outcome="preserved",
-            )
-            return messages
-
-        display_tokens = current_tokens if current_tokens else self.last_prompt_tokens or estimate_messages_tokens_rough(messages)
+        overhead = (
+            system_prompt_tokens + tool_schema_tokens + ephemeral_injection_tokens
+            + prefill_message_tokens + serialization_overhead_tokens
+        )
+        display_tokens = current_tokens or max(self.last_prompt_tokens, estimate_messages_tokens_rough(messages) + overhead)
 
         # Track request-local compression diagnostics for observability.
         self._owned_update(
@@ -1273,10 +1230,10 @@ Write only the summary body. Do not include any preamble or prefix."""
         )
 
         # If below the effective compression threshold, preserve the transcript unchanged.
-        if display_tokens < effective_threshold:
+        if not manual and display_tokens < effective_threshold:
             self._owned_update(
                 attempt,
-                last_compaction_outcome="below_threshold",
+                last_compaction_outcome="insufficient_messages" if n_messages < self.minimum_messages_to_compress else "below_threshold",
                 primary_attempt_status="skipped",
                 stall_detection_outcome="not_attempted",
                 commit_fence_state="unavailable",
@@ -1294,41 +1251,48 @@ Write only the summary body. Do not include any preamble or prefix."""
             logger.info("Pre-compression: pruned %d old tool result(s)", pruned_count)
 
         # Phase 2: Determine boundaries
-        compress_start = self.protect_first_n
-        compress_start = self._align_boundary_forward(messages, compress_start)
+        latest_user = next((i for i in reversed(range(n_messages)) if messages[i].get("role") == "user"), None)
+        compress_start = self._align_boundary_forward(messages, min(self.protect_first_n, n_messages))
+        # Even the first exchange can contain the entire oversized tool
+        # response. Keep system instructions and the active user request.
+        available = budget.available_history_budget if budget else effective_threshold - overhead
+        reserve = budget.summary_allocation_tokens if budget else self.max_summary_tokens
+        history_limit = min(available, display_tokens - overhead) - reserve
+        head_tokens = estimate_messages_tokens_rough(messages[:compress_start])
+        user_tokens = (
+            estimate_messages_tokens_rough([messages[latest_user]])
+            if latest_user is not None and latest_user >= compress_start else 0
+        )
+        if head_tokens + user_tokens >= history_limit or all(i == latest_user for i in range(compress_start, n_messages)):
+            compress_start = 0
+            while compress_start < n_messages and (
+                messages[compress_start].get("role") == "system" or compress_start == latest_user
+            ):
+                compress_start += 1
+            head_tokens = estimate_messages_tokens_rough(messages[:compress_start])
 
-        # Use token-budget tail protection instead of fixed message count.
-        # When a request-local recovery budget is active, pass the derived
-        # tail budget so tail selection respects the recovery target, not
-        # the legacy configured-threshold budget.  Without recovery mode,
-        # token_budget=None preserves legacy behaviour (self.tail_token_budget).
-        tail_budget = None
-        if recovery_mode and budget is not None:
+        # Reserve space for the aligned head and summary before retaining
+        # recent turns. A manual request can be far below the trigger.
+        max_tail = max(0, history_limit - head_tokens)
+        if manual:
+            max_tail = min(max_tail, int(estimate_messages_tokens_rough(messages) * self.summary_target_ratio))
+        tail_budget = max_tail if max_tail < self.tail_token_budget else None
+        if budget is not None:
+            budget.protected_head_tokens = head_tokens
+            budget.tail_budget = min(budget.tail_budget, max_tail)
             tail_budget = budget.tail_budget
-            if tail_budget > 0:
-                # Estimate protected-head tokens from the first protect_first_n messages.
-                head_msgs = messages[: self.protect_first_n]
-                budget.protected_head_tokens = estimate_messages_tokens_rough(head_msgs)
-                # Account for protected head, but never exceed the ratio-based
-                # preferred tail from the request budget.  The maximum available
-                # allocation is NOT automatically the preferred retention target.
-                max_tail_after_head = max(
-                    0,
-                    budget.available_history_budget - budget.summary_allocation_tokens - budget.protected_head_tokens,
-                )
-                budget.tail_budget = max(0, min(budget.tail_budget, max_tail_after_head))
-                tail_budget = budget.tail_budget
-                # Publish the head-aware tail budget as a diagnostic snapshot
-                # under this attempt's generation ownership.
-                self._owned_update(
-                    attempt,
-                    protected_head_tokens=budget.protected_head_tokens,
-                    tail_budget_from_budget=budget.tail_budget,
-                    _request_budget=budget,
-                )
+            self._owned_update(
+                attempt,
+                protected_head_tokens=head_tokens,
+                tail_budget_from_budget=tail_budget,
+                _request_budget=budget,
+            )
         compress_end = self._find_tail_cut_by_tokens(messages, compress_start, token_budget=tail_budget, recovery_mode=recovery_mode)
 
-        if compress_start >= compress_end:
+        # A large result can move the suffix past the latest user turn.
+        # Keep that turn verbatim outside the generated summary.
+        turns_to_summarize = [messages[i] for i in range(compress_start, compress_end) if i != latest_user]
+        if not turns_to_summarize:
             self._owned_update(
                 attempt,
                 last_compaction_outcome="no_compressible_middle",
@@ -1340,11 +1304,9 @@ Write only the summary body. Do not include any preamble or prefix."""
             )
             return original_messages
 
-        turns_to_summarize = messages[compress_start:compress_end]
-
         if not self.quiet_mode:
             logger.info(
-                "Context compression triggered (%d tokens >= %d effective threshold; configured=%d trigger=%s)",
+                "Context compression triggered (%d tokens, %d effective threshold; configured=%d trigger=%s)",
                 display_tokens,
                 effective_threshold,
                 self.threshold_tokens,
@@ -1569,9 +1531,12 @@ Write only the summary body. Do not include any preamble or prefix."""
                 )
             compressed.append(msg)
 
+        if latest_user is not None and compress_start <= latest_user < compress_end:
+            compressed.append(messages[latest_user].copy())
+
         _merge_summary_into_tail = False
         if summary:
-            last_head_role = messages[compress_start - 1].get("role", "user") if compress_start > 0 else "user"
+            last_head_role = compressed[-1].get("role", "user") if compressed else "user"
             first_tail_role = messages[compress_end].get("role", "user") if compress_end < n_messages else "user"
             # Pick a role that avoids consecutive same-role with both neighbors.
             # Priority: avoid colliding with head (already committed), then tail.
@@ -1581,7 +1546,7 @@ Write only the summary body. Do not include any preamble or prefix."""
                 summary_role = "assistant"
             # If the chosen role collides with the tail AND flipping wouldn't
             # collide with the head, flip it.
-            if summary_role == first_tail_role:
+            if compress_end < n_messages and summary_role == first_tail_role:
                 flipped = "assistant" if summary_role == "user" else "user"
                 if flipped != last_head_role:
                     summary_role = flipped
@@ -1590,7 +1555,7 @@ Write only the summary body. Do not include any preamble or prefix."""
                     # (e.g. head=assistant, tail=user — neither role works).
                     # Merge the summary into the first tail message instead
                     # of inserting a standalone message that breaks alternation.
-                    _merge_summary_into_tail = True
+                    _merge_summary_into_tail = compress_end != latest_user and isinstance(messages[compress_end].get("content"), str)
             if not _merge_summary_into_tail:
                 compressed.append({"role": summary_role, "content": summary})
         for i in range(compress_end, n_messages):
@@ -1604,22 +1569,22 @@ Write only the summary body. Do not include any preamble or prefix."""
         compressed = self._sanitize_tool_pairs(compressed)
 
         # Check all provider-visible buckets before publishing iterative state.
-        overhead = (
-            budget.fixed_request_overhead
-            if budget is not None
-            else (
-                system_prompt_tokens
-                + tool_schema_tokens
-                + ephemeral_injection_tokens
-                + prefill_message_tokens
-                + serialization_overhead_tokens
-            )
-        )
         post_tokens = estimate_messages_tokens_rough(compressed) + overhead
+        if candidate_tokens is not None:
+            if not owns_result():
+                return cancel_attempt()
+            try:
+                post_tokens = candidate_tokens(compressed)
+            except Exception as exc:
+                logger.warning("Compression request rebuild failed (%s)", type(exc).__name__)
+                self._finalize_failure(attempt, "request_rebuild", "request_rebuild_failed")
+                self._control_clear(attempt_control, active_fence, attempt)
+                return original_messages
         target = budget.recovery_target if budget is not None else effective_threshold
-        # Primary candidates retain the caller's two-pass planning semantics.
-        # A recovered candidate must fit the recovery target on this attempt.
-        limit = target if attempt != primary_generation else effective_threshold
+        # Standalone primary planning retains its two-pass semantics. A
+        # rebuilt request or fallback must fit the target before publication.
+        limit = target if candidate_tokens is not None or attempt != primary_generation else effective_threshold
+        limit = min(limit, display_tokens)
         if not owns_result():
             return cancel_attempt()
         with self._attempt_lock:
@@ -1630,7 +1595,7 @@ Write only the summary body. Do not include any preamble or prefix."""
             )
             if can_commit:
                 self.post_compression_tokens = post_tokens
-                self.request_budget_valid = post_tokens < target
+                self.request_budget_valid = post_tokens < min(target, display_tokens)
                 if budget is not None:
                     budget.remaining_budget = max(0, target - post_tokens)
             if can_commit and post_tokens < limit:
@@ -1660,8 +1625,7 @@ Write only the summary body. Do not include any preamble or prefix."""
             return original_messages
 
         if not self.quiet_mode:
-            new_estimate = estimate_messages_tokens_rough(compressed)
-            saved_estimate = display_tokens - new_estimate
+            saved_estimate = display_tokens - post_tokens
             logger.info(
                 "Compressed: %d -> %d messages (~%d tokens saved)",
                 n_messages,

@@ -307,6 +307,7 @@ class PostToolRuntime(Protocol):
         *,
         approx_tokens: int = 0,
         task_id: Optional[str] = None,
+        user_context: str = "",
     ) -> tuple[List[Dict[str, Any]], Optional[str]]: ...
     def _save_session_log(self, messages: List[Dict[str, Any]]) -> None: ...
 
@@ -321,6 +322,8 @@ def coordinate_post_tool_execution(
     effective_task_id: str,
     api_call_count: int,
     estimate_messages_tokens_rough_fn: Callable[[List[Dict[str, Any]]], int],
+    user_context: str = "",
+    tokens_before_tools: Optional[int] = None,
 ) -> tuple[List[Dict[str, Any]], Optional[str], bool, bool]:
     """Execute tool batch, refund execute_code-only turns, run compaction if needed, and save session log.
 
@@ -350,11 +353,11 @@ def coordinate_post_tool_execution(
         runtime.iteration_budget.refund()
 
     _compressor = runtime.context_compressor
-    if _compressor.last_prompt_tokens > 0:
-        _real_tokens = (
-            _compressor.last_prompt_tokens
-            + _compressor.last_completion_tokens
-        )
+    # Usage from the last response predates execution of this tool batch.
+    if tokens_before_tools is None:
+        tokens_before_tools = _compressor.last_prompt_tokens + _compressor.last_completion_tokens
+    if tokens_before_tools:
+        _real_tokens = tokens_before_tools + estimate_messages_tokens_rough_fn(messages[tool_result_start:])
     else:
         _real_tokens = estimate_messages_tokens_rough_fn(messages)
 
@@ -366,13 +369,15 @@ def coordinate_post_tool_execution(
 
     compressed = False
     if runtime.compression_enabled and _compressor.should_compress(_real_tokens):
+        previous_messages = messages
         messages, active_system_prompt = runtime._compress_context(
             messages,
             system_message,
-            approx_tokens=runtime.context_compressor.last_prompt_tokens,
+            approx_tokens=_real_tokens,
             task_id=effective_task_id,
+            **({"user_context": user_context} if user_context else {}),
         )
-        compressed = True
+        compressed = messages is not previous_messages
 
     runtime._session_messages = messages
     runtime._save_session_log(messages)

@@ -4245,6 +4245,81 @@ class AIAgent:
             if messages and messages[-1].get("_flush_sentinel") == _sentinel:
                 messages.pop()
 
+    def _prepare_context_messages(self, messages, active_system_prompt, user_idx, user_context):
+        """Build the same provider-visible messages for validation and dispatch."""
+        api_messages = []
+        for idx, msg in enumerate(messages):
+            api_msg = msg.copy()
+            if idx == user_idx and user_context and msg.get("role") == "user":
+                base = msg.get("content", "")
+                if isinstance(base, str):
+                    api_msg["content"] = base + "\n\n" + user_context
+
+            # For ALL assistant messages, pass reasoning back to the API
+            # This ensures multi-turn reasoning context is preserved
+            if msg.get("role") == "assistant":
+                reasoning_text = msg.get("reasoning")
+                if reasoning_text:
+                    # Add reasoning_content for API compatibility (Moonshot AI, Novita, OpenRouter)
+                    api_msg["reasoning_content"] = reasoning_text
+
+            # Remove 'reasoning' field - it's for trajectory storage only
+            # We've copied it to 'reasoning_content' for the API above
+            if "reasoning" in api_msg:
+                api_msg.pop("reasoning")
+            # Remove finish_reason - not accepted by strict APIs (e.g. Mistral)
+            if "finish_reason" in api_msg:
+                api_msg.pop("finish_reason")
+            # Strip internal thinking-prefill marker
+            api_msg.pop("_thinking_prefill", None)
+            # Strip Codex Responses API fields (call_id, response_item_id) for
+            # strict providers like Mistral, Fireworks, etc. that reject unknown fields.
+            # Uses new dicts so the internal messages list retains the fields
+            # for Codex Responses compatibility.
+            if getattr(self, "api_mode", None) and self._should_sanitize_tool_calls():
+                self._sanitize_tool_calls_for_strict_api(api_msg)
+            # Keep 'reasoning_details' - OpenRouter uses this for multi-turn reasoning context
+            # The signature field helps maintain reasoning continuity
+            api_messages.append(api_msg)
+
+        # Build the final system message: cached prompt + ephemeral system prompt.
+        # Ephemeral additions are API-call-time only (not persisted to session DB).
+        # External recall context is injected into the user message, not the system
+        # prompt, so the stable cache prefix remains unchanged.
+        effective_system = active_system_prompt or ""
+        if getattr(self, "ephemeral_system_prompt", None):
+            effective_system = (effective_system + "\n\n" + self.ephemeral_system_prompt).strip()
+        # NOTE: Plugin context from pre_llm_call hooks is injected into the
+        # user message (see injection block above), NOT the system prompt.
+        # This is intentional — system prompt modifications break the prompt
+        # cache prefix.  The system prompt is reserved for Hermes internals.
+        if effective_system:
+            api_messages = [{"role": "system", "content": effective_system}] + api_messages
+
+        # Inject ephemeral prefill messages right after the system prompt
+        # but before conversation history. Same API-call-time-only pattern.
+        if getattr(self, "prefill_messages", None):
+            sys_offset = 1 if effective_system else 0
+            for idx, pfm in enumerate(self.prefill_messages):
+                api_messages.insert(sys_offset + idx, pfm.copy())
+
+        # Apply Anthropic prompt caching for Claude models via OpenRouter.
+        # Auto-detected: if model name contains "claude" and base_url is OpenRouter,
+        # inject cache_control breakpoints (system + last 3 messages) to reduce
+        # input token costs by ~75% on multi-turn conversations.
+        if getattr(self, "_use_prompt_caching", False):
+            api_messages = apply_anthropic_cache_control(
+                api_messages, cache_ttl=self._cache_ttl, native_anthropic=(self.api_mode == "anthropic_messages")
+            )
+
+        # Safety net: strip orphaned tool results / add stubs for missing
+        # results before sending to the API.  Runs unconditionally — not
+        # gated on context_compressor — so orphans from session loading or
+        # manual message manipulation are always caught.
+        api_messages = self._sanitize_api_messages(api_messages)
+
+        return api_messages
+
     def _compress_context(
         self,
         messages: list,
@@ -4253,7 +4328,7 @@ class AIAgent:
         approx_tokens: int = None,
         task_id: str = "default",
         manual: bool = False,
-        continuation: list | None = None,
+        user_context: str = "",
         effective_threshold_tokens: int | None = None,
         system_prompt_tokens: int = 0,
         tool_schema_tokens: int = 0,
@@ -4298,8 +4373,39 @@ class AIAgent:
             _tool_schema_tokens = estimate_tokens_rough(str(_tools))
         _prefill_messages = getattr(self, "prefill_messages", None) or []
         _prefill_tokens = estimate_messages_tokens_rough(_prefill_messages) if _prefill_messages else 0
-        _sys_prompt_tokens = estimate_tokens_rough(system_message or "")
+        _sys_prompt_tokens = estimate_tokens_rough(self._cached_system_prompt or system_message or "")
         _serialization_overhead = len(messages) * _SERIALIZATION_OVERHEAD_PER_MESSAGE
+        if "grok" in self.model.lower():
+            cap = int(os.getenv("HERMES_GROK_CONTEXT_CAP", "120000"))
+            if cap > 0:
+                provider_input_cap = min(provider_input_cap or cap, cap)
+
+        todo_snapshot = self._todo_store.format_for_injection()
+        ephemeral = getattr(self, "ephemeral_system_prompt", "") or ""
+        extra_tokens = estimate_tokens_rough(user_context + ephemeral + (todo_snapshot or ""))
+        new_system_prompt = None
+        candidate_estimate = None
+
+        def candidate_tokens(candidate):
+            # Stage the exact prompt and todo snapshot once. Publication waits
+            # for budget, generation and ownership checks in the compressor.
+            nonlocal new_system_prompt, candidate_estimate
+            new_system_prompt = self._build_system_prompt(system_message)
+            user_idx = next((i for i in reversed(range(len(candidate))) if candidate[i]["role"] == "user"), None)
+            if todo_snapshot:
+                candidate.append({"role": "user", "content": todo_snapshot})
+            rebuilt = self._prepare_context_messages(candidate, new_system_prompt, user_idx, user_context)
+            candidate_estimate = estimate_request_tokens_rough(rebuilt, tools=_tools)
+            # Respect explicit costs supplied by callers for fields outside
+            # the rebuilt payload without counting visible fields twice.
+            candidate_estimate += (
+                max(0, system_prompt_tokens - estimate_tokens_rough(new_system_prompt or ""))
+                + max(0, tool_schema_tokens - _tool_schema_tokens)
+                + max(0, ephemeral_injection_tokens - extra_tokens)
+                + max(0, prefill_message_tokens - _prefill_tokens)
+                + serialization_overhead_tokens
+            )
+            return candidate_estimate
 
         _compress_kwargs = dict(
             messages=messages,
@@ -4309,11 +4415,12 @@ class AIAgent:
             fallback_routes=getattr(self, "_fallback_chain", None),
             attempt_control=getattr(self, "_compression_control", None),
             stall_timeout=get_compression_stall_timeout(),
-            system_prompt_tokens=_sys_prompt_tokens,
-            tool_schema_tokens=_tool_schema_tokens,
-            ephemeral_injection_tokens=ephemeral_injection_tokens,
-            prefill_message_tokens=_prefill_tokens,
-            serialization_overhead_tokens=_serialization_overhead,
+            system_prompt_tokens=max(system_prompt_tokens, _sys_prompt_tokens),
+            tool_schema_tokens=max(tool_schema_tokens, _tool_schema_tokens),
+            ephemeral_injection_tokens=max(ephemeral_injection_tokens, extra_tokens),
+            prefill_message_tokens=max(prefill_message_tokens, _prefill_tokens),
+            serialization_overhead_tokens=max(serialization_overhead_tokens, _serialization_overhead),
+            candidate_tokens=candidate_tokens,
         )
         if effective_threshold_tokens is not None:
             _compress_kwargs["effective_threshold_tokens"] = effective_threshold_tokens
@@ -4322,21 +4429,6 @@ class AIAgent:
         if recovery_tail_ratio is not None:
             _compress_kwargs["recovery_tail_ratio"] = recovery_tail_ratio
         compressed = self.context_compressor.compress(**_compress_kwargs)
-
-        if (
-            compressed is messages
-            and continuation is not None
-            and self.session_id == _attempt_session_id
-            and not self._interrupt_requested
-            and self.context_compressor.last_compaction_outcome in {"summary_failed", "summary_cooldown"}
-        ):
-            self._persist_session(messages)
-            logger.warning(
-                "Continuing session %s with %d recent messages after summary failure",
-                _attempt_session_id,
-                len(continuation),
-            )
-            compressed = continuation
 
         # Summary failure, cooldown, reset, or a superseding attempt: preserve
         # the exact transcript, prompt, session identity, and usage anchor.
@@ -4353,12 +4445,9 @@ class AIAgent:
 
         install_usage_anchor(self, None)
 
-        todo_snapshot = self._todo_store.format_for_injection()
-        if todo_snapshot:
-            compressed.append({"role": "user", "content": todo_snapshot})
-
+        if candidate_estimate is None:
+            candidate_tokens(compressed)
         self._invalidate_system_prompt()
-        new_system_prompt = self._build_system_prompt(system_message)
         self._cached_system_prompt = new_system_prompt
 
         if self._session_db:
@@ -4408,11 +4497,9 @@ class AIAgent:
         # Include tool schemas to match the provider-visible request estimate
         # used by request_budget_valid — avoids the double-counting/mismatch
         # where the compressor's anchor excluded tool schemas.
-        _compressed_est = estimate_request_tokens_rough(
-            compressed,
-            system_prompt=new_system_prompt,
-            tools=getattr(self, "tools", None),
-        )
+        _compressed_est = candidate_estimate
+        self.context_compressor.last_total_tokens = _compressed_est
+        self._session_messages = compressed
         self.context_compressor.last_prompt_tokens = _compressed_est
         self.context_compressor.last_completion_tokens = 0
         self.context_compressor.last_prompt_tokens_source = "local_estimate"
@@ -4894,64 +4981,6 @@ class AIAgent:
 
         active_system_prompt = self._cached_system_prompt
 
-        # ── Preflight context compression ──
-        # Before entering the main loop, check if the loaded conversation
-        # history already exceeds the model's context threshold.  This handles
-        # cases where a user switches to a model with a smaller context window
-        # while having a large existing session — compress proactively rather
-        # than waiting for an API error (which might be caught as a non-retryable
-        # 4xx and abort the request entirely).
-        if (
-            self.compression_enabled
-            and len(messages) > self.context_compressor.protect_first_n + self.context_compressor.protect_last_n + 1
-        ):
-            # Include tool schema tokens — with many tools these can add
-            # 20-30K+ tokens that the old sys+msg estimate missed entirely.
-            _preflight_tokens = estimate_request_tokens_rough(
-                messages,
-                system_prompt=active_system_prompt or "",
-                tools=self.tools or None,
-            )
-
-            if _preflight_tokens >= self.context_compressor.threshold_tokens:
-                logger.info(
-                    "Preflight compression: ~%s tokens >= %s threshold (model %s, ctx %s)",
-                    f"{_preflight_tokens:,}",
-                    f"{self.context_compressor.threshold_tokens:,}",
-                    self.model,
-                    f"{self.context_compressor.context_length:,}",
-                )
-                if not self.quiet_mode:
-                    self._safe_print(
-                        f"📦 Preflight compression: ~{_preflight_tokens:,} tokens >= {self.context_compressor.threshold_tokens:,} threshold"
-                    )
-                # May need multiple passes for very large sessions with small
-                # context windows (each pass summarises the middle N turns).
-                for _pass in range(3):
-                    _orig_len = len(messages)
-                    messages, active_system_prompt = self._compress_context(
-                        messages,
-                        system_message,
-                        approx_tokens=_preflight_tokens,
-                        task_id=effective_task_id,
-                    )
-                    if len(messages) >= _orig_len:
-                        break  # Cannot compress further
-                    # Compression created a new session — clear the history
-                    # reference so _flush_messages_to_session_db writes ALL
-                    # compressed messages to the new session's SQLite, not
-                    # skipping them because conversation_history is still the
-                    # pre-compression length.
-                    conversation_history = None
-                    # Re-estimate after compression
-                    _preflight_tokens = estimate_request_tokens_rough(
-                        messages,
-                        system_prompt=active_system_prompt or "",
-                        tools=self.tools or None,
-                    )
-                    if _preflight_tokens < self.context_compressor.threshold_tokens:
-                        break  # Under threshold
-
         # Plugin hook: pre_llm_call
         # Fired once per turn before the tool-calling loop.  Plugins can
         # return a dict with a ``context`` key (or a plain string) whose
@@ -5034,7 +5063,28 @@ class AIAgent:
                 "turn": self._user_turn_count,
             }
 
-        context_preflight_compacted = False
+        user_context = "\n\n".join(part for part in (_ext_prefetch_block, _plugin_user_context) if part)
+
+        compression_context = {"user_context": user_context} if user_context else {}
+
+        # Check the loaded request after ephemeral inputs are known. A
+        # successful candidate has already passed the complete budget check.
+        if self.compression_enabled:
+            preflight = self._prepare_context_messages(messages, active_system_prompt, current_turn_user_idx, user_context)
+            preflight_tokens = estimate_request_tokens_rough(preflight, tools=self.tools)
+            del preflight
+            # Grok checks the tighter of these limits immediately before
+            # dispatch. Avoid starting a second attempt on the same history.
+            grok_preflight = "grok" in self.model.lower() and int(os.getenv("HERMES_GROK_CONTEXT_CAP", "120000")) > 0
+            if not grok_preflight and preflight_tokens >= self.context_compressor.threshold_tokens:
+                previous_messages = messages
+                messages, active_system_prompt = self._compress_context(
+                    messages, system_message, approx_tokens=preflight_tokens,
+                    task_id=effective_task_id, **compression_context,
+                )
+                if messages is not previous_messages:
+                    conversation_history = None
+
         grok_compression_attempts = 0
         completed_tool_batch = False
         tool_batch_recorded = None  # Retain across intervening reasoning turns.
@@ -5092,99 +5142,17 @@ class AIAgent:
             if self._skill_nudge_interval > 0 and "skill_manage" in self.valid_tool_names:
                 self._iters_since_skill += 1
 
-            # Prepare messages for API call
-            # If we have an ephemeral system prompt, prepend it to the messages
-            # Note: Reasoning is embedded in content via <think> tags for trajectory storage.
-            # However, providers like Moonshot AI require a separate 'reasoning_content' field
-            # on assistant messages with tool_calls. We handle both cases here.
-            api_messages = []
-            for idx, msg in enumerate(messages):
-                api_msg = msg.copy()
-
-                # Inject ephemeral context into the current turn's user message.
-                # Sources: memory manager prefetch + plugin pre_llm_call hooks
-                # with target="user_message" (the default).  Both are
-                # API-call-time only — the original message in `messages` is
-                # never mutated, so nothing leaks into session persistence.
-                if idx == current_turn_user_idx and msg.get("role") == "user":
-                    _injections = []
-                    if _ext_prefetch_block:
-                        _injections.append(_ext_prefetch_block)
-                        if _holographic_active:
-                            self._holographic_recall_attribution = {
-                                **self._holographic_recall_attribution,
-                                "provenance": "injected_fenced_block",
-                                "api_call": api_call_count,
-                            }
-                    if _plugin_user_context:
-                        _injections.append(_plugin_user_context)
-                    if _injections:
-                        _base = api_msg.get("content", "")
-                        if isinstance(_base, str):
-                            api_msg["content"] = _base + "\n\n" + "\n\n".join(_injections)
-
-                # For ALL assistant messages, pass reasoning back to the API
-                # This ensures multi-turn reasoning context is preserved
-                if msg.get("role") == "assistant":
-                    reasoning_text = msg.get("reasoning")
-                    if reasoning_text:
-                        # Add reasoning_content for API compatibility (Moonshot AI, Novita, OpenRouter)
-                        api_msg["reasoning_content"] = reasoning_text
-
-                # Remove 'reasoning' field - it's for trajectory storage only
-                # We've copied it to 'reasoning_content' for the API above
-                if "reasoning" in api_msg:
-                    api_msg.pop("reasoning")
-                # Remove finish_reason - not accepted by strict APIs (e.g. Mistral)
-                if "finish_reason" in api_msg:
-                    api_msg.pop("finish_reason")
-                # Strip internal thinking-prefill marker
-                api_msg.pop("_thinking_prefill", None)
-                # Strip Codex Responses API fields (call_id, response_item_id) for
-                # strict providers like Mistral, Fireworks, etc. that reject unknown fields.
-                # Uses new dicts so the internal messages list retains the fields
-                # for Codex Responses compatibility.
-                if self._should_sanitize_tool_calls():
-                    self._sanitize_tool_calls_for_strict_api(api_msg)
-                # Keep 'reasoning_details' - OpenRouter uses this for multi-turn reasoning context
-                # The signature field helps maintain reasoning continuity
-                api_messages.append(api_msg)
-
-            # Build the final system message: cached prompt + ephemeral system prompt.
-            # Ephemeral additions are API-call-time only (not persisted to session DB).
-            # External recall context is injected into the user message, not the system
-            # prompt, so the stable cache prefix remains unchanged.
-            effective_system = active_system_prompt or ""
-            if self.ephemeral_system_prompt:
-                effective_system = (effective_system + "\n\n" + self.ephemeral_system_prompt).strip()
-            # NOTE: Plugin context from pre_llm_call hooks is injected into the
-            # user message (see injection block above), NOT the system prompt.
-            # This is intentional — system prompt modifications break the prompt
-            # cache prefix.  The system prompt is reserved for Hermes internals.
-            if effective_system:
-                api_messages = [{"role": "system", "content": effective_system}] + api_messages
-
-            # Inject ephemeral prefill messages right after the system prompt
-            # but before conversation history. Same API-call-time-only pattern.
-            if self.prefill_messages:
-                sys_offset = 1 if effective_system else 0
-                for idx, pfm in enumerate(self.prefill_messages):
-                    api_messages.insert(sys_offset + idx, pfm.copy())
-
-            # Apply Anthropic prompt caching for Claude models via OpenRouter.
-            # Auto-detected: if model name contains "claude" and base_url is OpenRouter,
-            # inject cache_control breakpoints (system + last 3 messages) to reduce
-            # input token costs by ~75% on multi-turn conversations.
-            if self._use_prompt_caching:
-                api_messages = apply_anthropic_cache_control(
-                    api_messages, cache_ttl=self._cache_ttl, native_anthropic=(self.api_mode == "anthropic_messages")
-                )
-
-            # Safety net: strip orphaned tool results / add stubs for missing
-            # results before sending to the API.  Runs unconditionally — not
-            # gated on context_compressor — so orphans from session loading or
-            # manual message manipulation are always caught.
-            api_messages = self._sanitize_api_messages(api_messages)
+            # Compaction can change the position of the active user turn.
+            if not 0 <= current_turn_user_idx < len(messages) or messages[current_turn_user_idx] != user_msg:
+                current_turn_user_idx = next((i for i in reversed(range(len(messages))) if messages[i] == user_msg), -1)
+                self._persist_user_message_idx = current_turn_user_idx
+            if _ext_prefetch_block and _holographic_active and current_turn_user_idx >= 0:
+                self._holographic_recall_attribution = {
+                    **self._holographic_recall_attribution,
+                    "provenance": "injected_fenced_block",
+                    "api_call": api_call_count,
+                }
+            api_messages = self._prepare_context_messages(messages, active_system_prompt, current_turn_user_idx, user_context)
 
             # Calculate approximate request size for logging
             total_chars = sum(len(str(msg)) for msg in api_messages)
@@ -5198,31 +5166,15 @@ class AIAgent:
                     compressor.threshold_tokens,
                     int(os.getenv("HERMES_GROK_CONTEXT_CAP", "120000")),
                 )
+                if grok_compression_attempts:
+                    compressor.post_compression_tokens = input_tokens
+                    compressor.request_budget_valid = input_tokens < cap
                 if cap > 0 and input_tokens >= cap:
                     if grok_compression_attempts >= 2:
                         terminal_error = "context_recovery"
                         final_response = "Context recovery could not fit this request within the model input budget."
                         break
                     grok_compression_attempts += 1
-                    # Preserve the full active turn including completed tool pairs.
-                    # A new conversation starts at a user-message boundary.
-                    turn_start = next((idx for idx, item in enumerate(messages) if item is user_msg), None)
-                    continuation = None
-                    if self.platform != "telegram" and turn_start is not None and turn_start > 0:
-                        todo_snapshot = self._todo_store.format_for_injection()
-                        boundaries = [idx for idx, item in enumerate(messages[: turn_start + 1]) if item.get("role") == "user"]
-                        for boundary in reversed(boundaries):
-                            tail = messages[boundary:]
-                            if (
-                                estimate_request_tokens_rough(
-                                    tail,
-                                    system_prompt=effective_system + (todo_snapshot or ""),
-                                    tools=self.tools,
-                                )
-                                >= cap
-                            ):
-                                break
-                            continuation = tail
                     # Record compression trigger source and provider preflight cap for diagnostics.
                     compressor.compression_trigger_source = "grok_preflight"
                     compressor.provider_preflight_cap = cap
@@ -5231,34 +5183,46 @@ class AIAgent:
                         system_message,
                         approx_tokens=input_tokens,
                         task_id=effective_task_id,
-                        continuation=continuation,
+                        user_context=user_context,
                         effective_threshold_tokens=cap,
                         provider_input_cap=cap,
                         recovery_tail_ratio=0.25 if grok_compression_attempts >= 2 else None,
                     )
-                    if new_messages is messages:
+                    if new_messages is not messages:
+                        messages, active_system_prompt = new_messages, new_prompt
+                        conversation_history = None
+                        api_call_count -= 1
+                        self.iteration_budget.refund()
+                        continue
+
+                    # On summary failure the existing non-Telegram continuation
+                    # is a request-only view. Never publish it as a compaction.
+                    if (
+                        self.platform != "telegram"
+                        and current_turn_user_idx > 0
+                        and not self._interrupt_requested
+                        and compressor.last_compaction_outcome in {"summary_failed", "summary_cooldown"}
+                    ):
+                        todo = self._todo_store.format_for_injection()
+                        for boundary in range(current_turn_user_idx, -1, -1):
+                            if messages[boundary].get("role") != "user":
+                                continue
+                            tail = messages[boundary:]
+                            if todo:
+                                tail.append({"role": "user", "content": todo})
+                            candidate = self._prepare_context_messages(
+                                tail, active_system_prompt, current_turn_user_idx - boundary, user_context
+                            )
+                            size = estimate_request_tokens_rough(candidate, tools=self.tools)
+                            if size >= cap:
+                                break
+                            api_messages, input_tokens = candidate, size
+                        self._model_input_estimate = input_tokens
+                        approx_tokens = input_tokens
+                    if input_tokens >= cap:
                         terminal_error = "context_recovery"
                         final_response = "Context recovery failed. Start a fresh session with a short checkpoint covering decisions, completed work, and the next step."
                         break
-                    messages, active_system_prompt = new_messages, new_prompt
-                    conversation_history = None
-                    api_call_count -= 1
-                    self.iteration_budget.refund()
-                    # Re-estimate the full rebuilt request (system prompt + compressed messages + tool schemas)
-                    # so diagnostics record whether the post-compression request fits within the provider cap.
-                    _post_tokens = estimate_request_tokens_rough(
-                        messages,
-                        system_prompt=active_system_prompt or "",
-                        tools=self.tools,
-                    )
-                    compressor.post_compression_tokens = _post_tokens
-                    compressor.request_budget_valid = _post_tokens < cap
-                    continue
-            # Enforce candidate validation before publication: never dispatch
-            # an oversized request to the provider.
-            if grok_compression_attempts > 0 and compressor.request_budget_valid is False:
-                terminal_error = "context_recovery"
-                final_response = "Context recovery could not fit this request within the model input budget."
             grok_compression_attempts = 0
             # Thinking spinner for quiet mode (animated during API call)
             thinking_spinner = None
@@ -6467,14 +6431,15 @@ class AIAgent:
 
                         compression_attempts += 1
                         if compression_attempts <= max_compression_attempts:
-                            original_len = len(messages)
+                            original_messages = messages
                             messages, active_system_prompt = self._compress_context(
                                 messages,
                                 system_message,
-                                approx_tokens=approx_tokens,
+                                approx_tokens=input_tokens,
                                 task_id=effective_task_id,
+                                **compression_context,
                             )
-                            if len(messages) < original_len or old_ctx > _reduced_ctx:
+                            if messages != original_messages or old_ctx > _reduced_ctx:
                                 self._emit_status(f"🗜️ Context reduced to {_reduced_ctx:,} tokens (was {old_ctx:,}), retrying...")
                                 time.sleep(2)
                                 restart_with_compressed_messages = True
@@ -6538,15 +6503,17 @@ class AIAgent:
                             f"⚠️  Request payload too large (413) — compression attempt {compression_attempts}/{max_compression_attempts}..."
                         )
 
+                        original_messages = messages
                         original_len = len(messages)
                         messages, active_system_prompt = self._compress_context(
                             messages,
                             system_message,
-                            approx_tokens=approx_tokens,
+                            approx_tokens=input_tokens,
                             task_id=effective_task_id,
+                            **compression_context,
                         )
 
-                        if len(messages) < original_len:
+                        if messages != original_messages:
                             self._emit_status(f"🗜️ Compressed {original_len} → {len(messages)} messages, retrying...")
                             time.sleep(2)  # Brief pause between compression retries
                             restart_with_compressed_messages = True
@@ -6693,16 +6660,18 @@ class AIAgent:
                             f"🗜️ Context too large (~{approx_tokens:,} tokens) — compressing ({compression_attempts}/{max_context_overflow_recovery_attempts})..."
                         )
 
+                        original_messages = messages
                         original_len = len(messages)
                         messages, active_system_prompt = self._compress_context(
                             messages,
                             system_message,
-                            approx_tokens=approx_tokens,
+                            approx_tokens=input_tokens,
                             task_id=effective_task_id,
+                            **compression_context,
                         )
 
-                        if len(messages) < original_len or new_ctx and new_ctx < old_ctx:
-                            if len(messages) < original_len:
+                        if messages != original_messages or new_ctx and new_ctx < old_ctx:
+                            if messages != original_messages:
                                 self._emit_status(f"🗜️ Compressed {original_len} → {len(messages)} messages, retrying...")
                             time.sleep(2)  # Brief pause between compression retries
                             restart_with_compressed_messages = True
@@ -7405,6 +7374,12 @@ class AIAgent:
                         effective_task_id=effective_task_id,
                         api_call_count=api_call_count,
                         estimate_messages_tokens_rough_fn=estimate_messages_tokens_rough,
+                        tokens_before_tools=(
+                            sum(_usage_for_anchor)
+                            if _usage_for_anchor and _usage_for_anchor[0]
+                            else input_tokens + estimate_messages_tokens_rough([assistant_msg])
+                        ),
+                        user_context=user_context,
                     )
                     tool_batch_recorded = completed_tool_batch
                     if _compressed:
