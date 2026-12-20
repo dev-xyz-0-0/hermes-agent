@@ -48,6 +48,7 @@ def _runner(chat_ids=("chat-a",), *, cached=True):
     from gateway.run import GatewayRunner
 
     runner = object.__new__(GatewayRunner)
+    runner._session_model_overrides = {}
     entries = {}
     transcripts = {}
     cache = {}
@@ -139,7 +140,8 @@ async def test_stop_targets_registered_compression_owner():
 
 
 @pytest.mark.asyncio
-async def test_gateway_manual_compress_passes_manual_and_releases_owner(monkeypatch):
+@pytest.mark.parametrize("override", [False, True])
+async def test_gateway_manual_compress_passes_manual_and_releases_owner(monkeypatch, override):
     runner = _runner()
     source = _source()
     key = build_session_key(source)
@@ -155,12 +157,19 @@ async def test_gateway_manual_compress_passes_manual_and_releases_owner(monkeypa
     runner.session_store.update_session = lambda *_args, **_kwargs: None
     runner.session_store._save = lambda: None
 
+    if override:
+        runner._session_model_overrides[key] = {
+            "model": "nvidia/test", "provider": "nvidia", "api_key": "session",
+            "base_url": "https://example.invalid", "api_mode": "chat_completions",
+        }
+
     class FakeAgent:
         instance = None
 
         def __init__(self, **kwargs):
             self.session_id = kwargs["session_id"]
             self.interrupted = False
+            self.runtime = kwargs
             self.manual = None
             FakeAgent.instance = self
 
@@ -177,7 +186,7 @@ async def test_gateway_manual_compress_passes_manual_and_releases_owner(monkeypa
 
     monkeypatch.setattr("run_agent.AIAgent", FakeAgent)
     monkeypatch.setattr("gateway.run._resolve_runtime_agent_kwargs", lambda: {"api_key": "test"})
-    monkeypatch.setattr("gateway.run._resolve_gateway_model", lambda: "model")
+    monkeypatch.setattr("gateway.run._resolve_gateway_model", lambda config=None: "model")
     class InlineLoop:
         async def run_in_executor(self, _executor, callback):
             return callback()
@@ -187,6 +196,11 @@ async def test_gateway_manual_compress_passes_manual_and_releases_owner(monkeypa
 
     assert "Compressed" in result
     assert FakeAgent.instance.manual is True
+    if override:
+        for field, value in runner._session_model_overrides[key].items():
+            assert FakeAgent.instance.runtime[field] == value
+    else:
+        assert FakeAgent.instance.runtime["model"] == "model"
     assert key not in runner._running_agents
     assert rewritten
 
@@ -232,7 +246,7 @@ async def test_gateway_manual_compress_failure_preserves_transcript(monkeypatch)
 
     monkeypatch.setattr("run_agent.AIAgent", FailedAgent)
     monkeypatch.setattr("gateway.run._resolve_runtime_agent_kwargs", lambda: {"api_key": "test"})
-    monkeypatch.setattr("gateway.run._resolve_gateway_model", lambda: "model")
+    monkeypatch.setattr("gateway.run._resolve_gateway_model", lambda config=None: "model")
     monkeypatch.setattr("gateway.run.asyncio.get_event_loop", lambda: InlineLoop())
 
     result = await runner._handle_compress_command(_event("/compress"))

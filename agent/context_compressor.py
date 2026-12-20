@@ -223,16 +223,15 @@ class ContextCompressor:
             config_context_length=config_context_length,
             provider=provider,
         )
-        self.threshold_tokens = int(self.context_length * threshold_percent)
         self.compression_count = 0
+        self.summary_model = summary_model_override or ""
 
-        # Derive token budgets: ratio is relative to the threshold, not total context
-        target_tokens = int(self.threshold_tokens * self.summary_target_ratio)
-        self.tail_token_budget = target_tokens
-        self.max_summary_tokens = min(
-            int(self.context_length * 0.05),
-            _SUMMARY_TOKENS_CEILING,
-        )
+        # Stores the previous compaction summary for iterative updates
+        self._previous_summary: Optional[str] = None
+        self._local_scope = object()
+        self._attempt_lock = threading.Lock()
+        self._attempt_generation = 0
+        self.refresh_model_limits()
 
         if not quiet_mode:
             logger.info(
@@ -248,6 +247,15 @@ class ContextCompressor:
                 provider or "none",
                 base_url or "none",
             )
+
+    def refresh_model_limits(self, context_length: int | None = None) -> None:
+        """Recompute budgets for the active runtime, retaining committed history."""
+        if self._attempt_generation:
+            self.invalidate_pending_attempts()
+        if context_length is not None:
+            self.context_length = context_length
+        self._request_budget = None
+        self.estimated_reclaimed_tokens = 0
         self._context_probed = False  # True after a step-down from context error
 
         self.last_prompt_tokens = 0
@@ -271,18 +279,11 @@ class ContextCompressor:
         self.tail_budget_from_budget: int = 0
         self.infeasibility_reason: Optional[str] = None
 
-        self.summary_model = summary_model_override or ""
-
-        # Stores the previous compaction summary for iterative updates
-        self._previous_summary: Optional[str] = None
         self._summary_failure_cooldown_until: float = 0.0
         self.last_summary_failure: Optional[str] = None
         self.last_compaction_outcome: str = "not_attempted"
         self.summary_completion_metadata_available: Optional[bool] = None
-        self._local_scope = object()
         self._reset_route_diagnostics()
-        self._attempt_lock = threading.Lock()
-        self._attempt_generation = 0
         self.primary_attempt_status = "unavailable"
         self.stall_detection_outcome = "unavailable"
         self.fallback_attempted = False
@@ -293,6 +294,10 @@ class ContextCompressor:
         self.compression_cancellation_state = "inactive"
         self.last_fallback_outcome = "unavailable"
         self.transcript_outcome = "unchanged"
+
+        self.threshold_tokens = int(self.context_length * self.threshold_percent)
+        self.tail_token_budget = int(self.threshold_tokens * self.summary_target_ratio)
+        self.max_summary_tokens = min(int(self.context_length * 0.05), _SUMMARY_TOKENS_CEILING)
 
     def invalidate_pending_attempts(self) -> None:
         """Prevent in-flight summary results from committing after a reset."""
@@ -1333,7 +1338,11 @@ Write only the summary body. Do not include any preamble or prefix."""
             system_prompt_tokens + tool_schema_tokens + ephemeral_injection_tokens
             + prefill_message_tokens + serialization_overhead_tokens
         )
-        display_tokens = current_tokens or max(self.last_prompt_tokens, estimate_messages_tokens_rough(messages) + overhead)
+        # The caller may report history alone or an already assembled request.
+        display_tokens = max(
+            current_tokens or self.last_prompt_tokens,
+            estimate_messages_tokens_rough(messages) + overhead,
+        )
 
         # Track request-local compression diagnostics for observability.
         self._owned_update(
@@ -1731,8 +1740,10 @@ Write only the summary body. Do not include any preamble or prefix."""
         target = budget.recovery_target if budget is not None else effective_threshold
         # Standalone primary planning retains its two-pass semantics. A
         # rebuilt request or fallback must fit the target before publication.
-        limit = target if candidate_tokens is not None or attempt != primary_generation else effective_threshold
-        limit = min(limit, display_tokens)
+        budget_limit = target if candidate_tokens is not None or attempt != primary_generation else effective_threshold
+        # Only local estimates share a basis. Rebuilding can introduce prompt
+        # material that was unavailable when the history was measured.
+        limit = budget_limit if candidate_tokens is not None else min(budget_limit, display_tokens)
         if not owns_result():
             return cancel_attempt()
         with self._attempt_lock:
@@ -1743,7 +1754,7 @@ Write only the summary body. Do not include any preamble or prefix."""
             )
             if can_commit:
                 self.post_compression_tokens = post_tokens
-                self.request_budget_valid = post_tokens < min(target, display_tokens)
+                self.request_budget_valid = post_tokens < min(target, limit)
                 if budget is not None:
                     budget.remaining_budget = max(0, target - post_tokens)
             if can_commit and post_tokens < limit:
@@ -1769,6 +1780,11 @@ Write only the summary body. Do not include any preamble or prefix."""
         if not can_commit:
             return cancel_attempt()
         if post_tokens >= limit:
+            logger.warning(
+                "Compression candidate rejected provider=%s model=%s request_tokens=%d "
+                "budget_limit=%d acceptance_limit=%d",
+                _safe_label(self.provider), _safe_label(self.model), post_tokens, budget_limit, limit,
+            )
             if self.fallback_attempted:
                 self._owned_update(attempt, last_fallback_outcome="failed")
             self._finalize_failure(attempt, "context_overflow", "request_budget_exceeded")
@@ -1777,7 +1793,7 @@ Write only the summary body. Do not include any preamble or prefix."""
             return original_messages
 
         if not self.quiet_mode:
-            saved_estimate = display_tokens - post_tokens
+            saved_estimate = self.estimated_reclaimed_tokens
             logger.info(
                 "Compressed: %d -> %d messages (~%d tokens saved)",
                 n_messages,

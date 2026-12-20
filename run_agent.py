@@ -1198,7 +1198,12 @@ class AIAgent:
 
         # Read explicit context_length override from model config
         _model_cfg = _agent_cfg.get("model", {})
-        if isinstance(_model_cfg, dict):
+        # A session override must not inherit the global model's context window.
+        if (
+            isinstance(_model_cfg, dict)
+            and (_model_cfg.get("default") or self.model) == self.model
+            and (_model_cfg.get("provider") or "auto") in ("auto", self.provider)
+        ):
             _config_context_length = _model_cfg.get("context_length")
         else:
             _config_context_length = None
@@ -1519,8 +1524,7 @@ class AIAgent:
             self.context_compressor.base_url = self.base_url
             self.context_compressor.api_key = self.api_key
             self.context_compressor.provider = self.provider
-            self.context_compressor.context_length = new_context_length
-            self.context_compressor.threshold_tokens = int(new_context_length * self.context_compressor.threshold_percent)
+            self.context_compressor.refresh_model_limits(new_context_length)
 
         # ── Invalidate cached system prompt so it rebuilds next turn ──
         self._cached_system_prompt = None
