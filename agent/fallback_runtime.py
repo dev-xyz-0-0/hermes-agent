@@ -6,6 +6,7 @@ through explicit callbacks/setters passed at invocation time.
 
 import logging
 import os
+from urllib.parse import urlsplit
 from typing import Any, Callable
 
 
@@ -40,22 +41,31 @@ def try_activate_fallback(
             continue
 
         try:
-            from agent.auxiliary_client import resolve_provider_client
+            from agent.auxiliary_client import _normalize_aux_provider, resolve_checked_client
+            from hermes_cli.model_normalize import normalize_model_for_provider
+
+            # Keep the configured OpenAI label for runtime and compressor state.
+            if fb_provider != "openai":
+                fb_provider = _normalize_aux_provider(fb_provider)
+            if fb_provider in {"openai", "openai-api", "openai-codex", "xai", "xai-oauth"}:
+                fb_model = normalize_model_for_provider(fb_model, fb_provider)
 
             fb_base_url_hint = (fb.get("base_url") or "").strip() or None
             fb_api_key_hint = (fb.get("api_key") or "").strip() or None
+            if not fb_api_key_hint and fb.get("api_key_env"):
+                fb_api_key_hint = os.getenv(fb["api_key_env"], "").strip() or None
             if (
                 fb_base_url_hint
-                and "ollama.com" in fb_base_url_hint.lower()
+                and urlsplit(fb_base_url_hint).hostname in {"ollama.com", "api.ollama.com"}
                 and not fb_api_key_hint
             ):
                 fb_api_key_hint = os.getenv("OLLAMA_API_KEY") or None
-            fb_client, _ = resolve_provider_client(
+            fb_client, _ = resolve_checked_client(
                 fb_provider,
                 model=fb_model,
                 raw_codex=True,
-                explicit_base_url=fb_base_url_hint,
-                explicit_api_key=fb_api_key_hint,
+                base_url=fb_base_url_hint,
+                api_key=fb_api_key_hint,
             )
             if fb_client is None:
                 logging.warning(
@@ -66,7 +76,7 @@ def try_activate_fallback(
 
             fb_api_mode = "chat_completions"
             fb_base_url = str(fb_client.base_url)
-            if fb_provider == "openai-codex":
+            if fb_provider in {"openai-codex", "xai", "xai-oauth"}:
                 fb_api_mode = "codex_responses"
             elif fb_provider == "anthropic" or fb_base_url.rstrip("/").lower().endswith("/anthropic"):
                 fb_api_mode = "anthropic_messages"
@@ -154,7 +164,7 @@ def try_activate_fallback(
             )
             return True
         except Exception as e:
-            logging.error("Failed to activate fallback %s: %s", fb_model, e)
+            logging.error("Failed to activate fallback %s: %s", fb_model, type(e).__name__)
             continue
 
 

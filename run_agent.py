@@ -4470,6 +4470,7 @@ class AIAgent:
             manual=manual,
             ownership_check=lambda: self.session_id == _attempt_session_id,
             fallback_routes=getattr(self, "_fallback_chain", None),
+            session_id=_attempt_session_id,
             attempt_control=getattr(self, "_compression_control", None),
             stall_timeout=get_compression_stall_timeout(),
             system_prompt_tokens=max(system_prompt_tokens, _sys_prompt_tokens),

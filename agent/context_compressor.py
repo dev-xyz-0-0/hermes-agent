@@ -13,7 +13,11 @@ Improvements over v1:
   - Richer tool call/result detail in summarizer input
 """
 
+import hashlib
 import logging
+import os
+import secrets
+from collections import OrderedDict
 import re
 import threading
 import time
@@ -25,6 +29,8 @@ from typing import Any, Dict, List, Optional
 
 from agent.auxiliary_client import (
     AuxiliaryRequestProgress,
+    SummaryRoute,
+    resolve_checked_client,
     _normalize_aux_provider,
     call_llm,
     pin_summary_route,
@@ -149,6 +155,32 @@ def classify_summary_failure(error: Any) -> str:
     return "unknown"
 
 
+# Shared by recreated agents within a process. No token or client references.
+_ROUTE_LOCK = threading.Lock()
+_ROUTE_SALT = secrets.token_bytes(32)
+_ROUTE_FAILURES = OrderedDict()
+_ROUTE_ERRORS = {"authentication_or_quota", "overload", "provider_unavailable"}
+
+
+def _route_key(session, route):
+    secret = str(getattr(route.client, "api_key", "") or "")
+    # Include the endpoint in the opaque identity as custom URLs can carry secrets.
+    identity = (route.endpoint + "\0" + secret).encode()
+    generation = hashlib.blake2b(identity, key=_ROUTE_SALT, digest_size=16).digest()
+    return session, route.provider, route.model, generation
+
+
+def _cooling(session, route):
+    with _ROUTE_LOCK:
+        return _ROUTE_FAILURES.get(_route_key(session, route), 0) > time.monotonic()
+
+
+def _safe_label(value):
+    if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_./:-]{1,128}", value) and "://" not in value:
+        return value
+    return "unknown"
+
+
 class ContextCompressor:
     """Compresses conversation context when approaching the model's context limit.
 
@@ -247,6 +279,8 @@ class ContextCompressor:
         self.last_summary_failure: Optional[str] = None
         self.last_compaction_outcome: str = "not_attempted"
         self.summary_completion_metadata_available: Optional[bool] = None
+        self._local_scope = object()
+        self._reset_route_diagnostics()
         self._attempt_lock = threading.Lock()
         self._attempt_generation = 0
         self.primary_attempt_status = "unavailable"
@@ -305,10 +339,56 @@ class ContextCompressor:
             setattr(self, name, value)
         return True
 
+    def _reset_route_diagnostics(self):
+        for phase in ("primary", "fallback", "overflow"):
+            for field in ("provider", "model", "failure_classification", "failure_http_status",
+                          "failure_detail", "auth_source", "transport", "duration_ms"):
+                setattr(self, f"{phase}_{field}", None)
+        self._route_failure = False
+
+    def _record_route(self, generation, session, phase, progress, run):
+        route = progress.summary_route
+        if route is None and not progress.requested_provider:
+            return
+        status = _summary_http_status(run.error) if run.error else None
+        failure = "timeout" if run.stalled else classify_summary_failure(run.error) if run.error else None
+        detail = {401: "authentication_failed", 402: "payment_required", 403: "access_denied",
+                  429: "rate_limited", 502: "provider_unavailable", 503: "provider_unavailable",
+                  504: "provider_unavailable"}.get(status, failure)
+        if getattr(run.error, "code", None) in ("insufficient_quota", "quota_exceeded"):
+            detail = "quota_exhausted"
+        duration = int((time.monotonic() - progress.started_at) * 1000)
+        fields = dict(
+            provider=_safe_label(route.provider if route else progress.requested_provider),
+            model=_safe_label(route.model if route else progress.requested_model),
+            failure_classification=failure, failure_http_status=status, failure_detail=detail,
+            auth_source=route.auth_source if route else "unavailable",
+            transport=route.transport if route else "unavailable", duration_ms=duration,
+        )
+        with self._attempt_lock:
+            if generation != self._attempt_generation:
+                return
+            for name, value in fields.items():
+                setattr(self, f"{phase}_{name}", value)
+            self._route_failure = failure in _ROUTE_ERRORS or failure == "route_cooldown"
+            if route and failure in _ROUTE_ERRORS:
+                with _ROUTE_LOCK:
+                    key = _route_key(session, route)
+                    _ROUTE_FAILURES[key] = time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS
+                    _ROUTE_FAILURES.move_to_end(key)
+                    if len(_ROUTE_FAILURES) > 4096:
+                        _ROUTE_FAILURES.popitem(last=False)
+        logger.info("Compression %s outcome=%s provider=%s model=%s auth=%s transport=%s "
+                    "classification=%s http_status=%s detail=%s duration_ms=%d",
+                    phase, "skipped" if failure == "route_cooldown" else "failed" if failure else "generated",
+                    fields["provider"], fields["model"], fields["auth_source"], fields["transport"],
+                    failure, status, detail, duration)
+
     def _begin_logical_attempt(self) -> int:
         with self._attempt_lock:
             self._attempt_generation += 1
             generation = self._attempt_generation
+            self._reset_route_diagnostics()
             self.primary_attempt_status = "running"
             self.last_compaction_outcome = "summary_running"
             self.stall_detection_outcome = "pending"
@@ -601,6 +681,9 @@ Write only the summary body. Do not include any preamble or prefix."""
         if self.summary_model:
             call_kwargs["model"] = self.summary_model
         try:
+            if progress is not None:
+                progress.request_tokens = estimate_messages_tokens_rough(call_kwargs["messages"])
+                progress.output_tokens = call_kwargs["max_tokens"]
             response = call_llm(**call_kwargs, progress=progress)
             if attempt is not None and not self._attempt_is_current(attempt):
                 return None
@@ -658,6 +741,8 @@ Write only the summary body. Do not include any preamble or prefix."""
         except Exception as e:
             if attempt is not None and not self._attempt_is_current(attempt):
                 return None
+            if defer_failure and isinstance(e, SummaryValidationError) and e.classification == "route_cooldown":
+                raise
             # Provider errors can embed the full prompt, URL and authorization
             # headers. Log only bounded diagnostic fields, never the raw exception.
             status = _summary_http_status(e)
@@ -993,6 +1078,7 @@ Write only the summary body. Do not include any preamble or prefix."""
         progress: Optional[AuxiliaryRequestProgress] = None,
     ) -> SimpleNamespace:
         progress = progress or AuxiliaryRequestProgress()
+        progress.started_at = time.monotonic()
         result = {"summary": None, "error": None}
 
         def worker() -> None:
@@ -1052,8 +1138,9 @@ Write only the summary body. Do not include any preamble or prefix."""
             cancelled=False,
         )
 
-    def _select_fallback_route(self, routes, primary_provider: str, primary_model: str, *, primary_client=None) -> Optional[dict]:
-        """Prefer independent providers, including when auto routed the primary."""
+    def _select_fallback_route(self, routes, primary_provider, primary_model, *, primary_client=None,
+                               session=None, manual=False, request_tokens=0, output_tokens=0):
+        """Preflight candidates locally and pin the very client that passed."""
         primary_provider = _normalize_aux_provider(primary_provider)
         primary_url = str(getattr(primary_client, "base_url", "") or "").rstrip("/")
         primary_key = getattr(primary_client, "api_key", None)
@@ -1063,40 +1150,65 @@ Write only the summary body. Do not include any preamble or prefix."""
         secondary = None
         if isinstance(routes, dict):
             routes = [routes]
-        for candidate in routes or ():
-            if not isinstance(candidate, dict):
+        for index, candidate in enumerate(routes or ()):
+            def skip(reason, index=index):
+                logger.info("Compression fallback skipped index=%d reason=%s", index, reason)
+
+            if not isinstance(candidate, dict) or not candidate.get("provider") or not candidate.get("model"):
+                skip("invalid_configuration")
                 continue
-            provider = str(candidate.get("provider") or "").strip().lower()
-            model = str(candidate.get("model") or "").strip()
-            if not provider or not model:
+            provider = _normalize_aux_provider(str(candidate["provider"]))
+            model = str(candidate["model"]).strip()
+            if not model or provider == "auto":
+                skip("ambiguous_route")
                 continue
-            same_provider = _normalize_aux_provider(provider) == primary_provider
             base_url = str(candidate.get("base_url") or "").strip() or None
             api_key = str(candidate.get("api_key") or "").strip() or None
-            if same_provider and model == primary_model and not (base_url or api_key):
-                continue
+            key_env = str(candidate.get("api_key_env") or "").strip()
+            if key_env and not api_key:
+                api_key = os.getenv(key_env, "").strip()
+                if not api_key:
+                    skip("missing_configured_key")
+                    continue
             try:
-                client, resolved_model = resolve_provider_client(
-                    provider,
-                    model=model,
-                    explicit_base_url=base_url,
-                    explicit_api_key=api_key,
+                client, resolved_model = resolve_checked_client(
+                    provider, model, base_url, api_key, resolver=resolve_provider_client,
                 )
+                if client is None:
+                    skip("credentials_or_endpoint_unavailable")
+                    continue
+                route = SummaryRoute.from_client(provider, resolved_model or model, client, api_key)
             except Exception:
+                skip("resolution_failed")
                 continue
-            if client is None:
-                continue
-            url = str(getattr(client, "base_url", None) or base_url or "").rstrip("/")
+            same_provider = provider == primary_provider
+            same_endpoint = bool(primary_url and route.endpoint == primary_url)
             key = getattr(client, "api_key", None) or api_key
-            same_endpoint = bool(primary_url and url == primary_url)
-            same_key = bool(primary_key and primary_key in (key, api_key))
-            if client is primary_client or same_key or (same_endpoint and (resolved_model or model) == primary_model):
-                continue
-            route = {"provider": provider, "model": resolved_model or model, "base_url": base_url, "api_key": api_key}
-            if not same_provider and not same_endpoint and provider != "auto":
-                return route
-            if secondary is None:
-                secondary = route
+            if client is primary_client or (primary_key and primary_key == key and key != "no-key-required"):
+                skip("same_credential")
+            elif (same_endpoint or same_provider) and route.model == primary_model and not (key and primary_key and key != primary_key):
+                skip("same_route")
+            elif not manual and _cooling(session, route):
+                skip("cooldown")
+            elif not route.supports_text:
+                skip("unsupported_modality")
+            elif candidate.get("api_mode") not in (None, "", route.transport):
+                skip("unsupported_transport")
+            elif ((route.context_limit and request_tokens + output_tokens > route.context_limit)
+                  or (route.input_limit and request_tokens > route.input_limit)
+                  or (route.output_limit and output_tokens > route.output_limit)):
+                skip("insufficient_capacity")
+            else:
+                pinned = {"provider": provider, "model": route.model, "resolved": route}
+                if not same_provider and not same_endpoint:
+                    if secondary:
+                        secondary["resolved"].close()
+                    return pinned
+                if secondary is None:
+                    secondary = pinned
+                    continue
+                skip("lower_priority")
+            route.close()
         return secondary
 
     def _finalize_failure(self, generation: int, classification: str, outcome: str) -> None:
@@ -1107,7 +1219,9 @@ Write only the summary body. Do not include any preamble or prefix."""
             commit_fence_state="failed",
             last_summary_failure=classification,
             last_compaction_outcome=outcome,
-            _summary_failure_cooldown_until=time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS,
+            _summary_failure_cooldown_until=(
+                0.0 if self._route_failure else time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS
+            ),
             transcript_outcome="preserved",
             compression_cancellation_state="inactive",
         )
@@ -1120,6 +1234,7 @@ Write only the summary body. Do not include any preamble or prefix."""
         manual: bool = False,
         ownership_check=None,
         fallback_routes=None,
+        session_id=None,
         attempt_control=None,
         stall_timeout: float = 30.0,
         effective_threshold_tokens: int | None = None,
@@ -1329,7 +1444,14 @@ Write only the summary body. Do not include any preamble or prefix."""
             )
 
         # Phase 3: Generate structured summary under a published commit fence.
+        session = session_id or self._local_scope
+
+        def guard(route):
+            if not manual and _cooling(session, route):
+                raise SummaryValidationError("route_cooldown")
+
         primary_progress = AuxiliaryRequestProgress()
+        primary_progress.route_guard = guard
         primary_fence = self._control_publish(
             attempt_control,
             attempt,
@@ -1404,6 +1526,7 @@ Write only the summary body. Do not include any preamble or prefix."""
                 attempt = run.generation
             return cancel_attempt()
 
+        self._record_route(run.generation if run.stalled else attempt, session, "primary", primary_progress, run)
         if run.stalled or run.error is not None:
             if run.stalled:
                 if run.generation is None:
@@ -1441,25 +1564,43 @@ Write only the summary body. Do not include any preamble or prefix."""
             if not overflow:
                 if fallback_routes:
                     try:
-                        provider, model = resolve_task_route("compression", model=self.summary_model or None)
+                        if primary_progress.summary_route:
+                            provider = primary_progress.summary_route.provider
+                            model = primary_progress.summary_route.model
+                        else:
+                            provider, model = resolve_task_route("compression", model=self.summary_model or None)
                         route = self._select_fallback_route(
                             fallback_routes,
                             provider,
                             model or self.summary_model or self.model,
                             primary_client=primary_progress.summary_client,
+                            session=session, manual=manual, request_tokens=primary_progress.request_tokens,
+                            output_tokens=primary_progress.output_tokens,
                         )
                     except Exception as exc:
                         logger.warning("Summary route resolution failed: type=%s", type(exc).__name__)
                 if route is None:
+                    if classification == "route_cooldown":
+                        self._owned_update(attempt, retire=True, primary_attempt_status="skipped",
+                                           commit_fence_state="unavailable", last_compaction_outcome="summary_cooldown",
+                                           transcript_outcome="preserved", compression_cancellation_state="inactive")
+                        self._control_clear(attempt_control, active_fence, attempt)
+                        return original_messages
                     outcome = "fallback_unavailable" if run.stalled else "summary_failed"
                     self._finalize_failure(attempt, classification, outcome)
                     self._control_clear(attempt_control, active_fence, attempt)
                     return original_messages
 
+            def release_unused_route():
+                if route and route.get("resolved"):
+                    route["resolved"].close()
+
             if not self._control_valid(attempt_control, active_fence, primary_generation):
+                release_unused_route()
                 return cancel_attempt()
             generation = self._claim_recovery(attempt, new_generation=not run.stalled)
             if generation is None:
+                release_unused_route()
                 self._finalize_failure(attempt, classification, "summary_failed")
                 self._control_clear(attempt_control, active_fence, attempt)
                 return original_messages
@@ -1467,6 +1608,7 @@ Write only the summary body. Do not include any preamble or prefix."""
             progress = AuxiliaryRequestProgress()
             fence = self._control_publish(attempt_control, attempt, progress.cancel, expected=active_fence)
             if fence is None:
+                release_unused_route()
                 if self._control_cancelled(attempt_control):
                     return cancel_attempt()
                 self._finalize_failure(attempt, classification, "overflow_recovery_failed" if overflow else "fallback_fence_unavailable")
@@ -1474,6 +1616,7 @@ Write only the summary body. Do not include any preamble or prefix."""
                 return original_messages
             active_fence = fence
             if not owns_result() or not self._attempt_is_current(attempt):
+                release_unused_route()
                 return cancel_attempt()
             if overflow:
                 self._owned_update(
@@ -1482,7 +1625,8 @@ Write only the summary body. Do not include any preamble or prefix."""
             else:
                 self._owned_update(
                     attempt,
-                    primary_attempt_status="stalled" if run.stalled else "failed",
+                    primary_attempt_status=("skipped" if classification == "route_cooldown"
+                                            else "stalled" if run.stalled else "failed"),
                     fallback_attempted=True,
                     fallback_provider=route["provider"],
                     fallback_model=route["model"],
@@ -1502,6 +1646,10 @@ Write only the summary body. Do not include any preamble or prefix."""
             summary = run.summary
             if run.cancelled:
                 return cancel_attempt()
+            self._record_route(
+                run.generation if run.stalled else attempt, session,
+                "overflow" if overflow else "fallback", progress, run,
+            )
             if run.stalled or run.error is not None:
                 if run.stalled:
                     attempt = run.generation or attempt
@@ -1599,6 +1747,10 @@ Write only the summary body. Do not include any preamble or prefix."""
                 if budget is not None:
                     budget.remaining_budget = max(0, target - post_tokens)
             if can_commit and post_tokens < limit:
+                successful = progress if self.logical_attempt_count > 1 else primary_progress
+                if successful.summary_route:
+                    with _ROUTE_LOCK:
+                        _ROUTE_FAILURES.pop(_route_key(session, successful.summary_route), None)
                 self._previous_summary = summary_body
                 self.compression_count += 1
                 self.last_compaction_outcome = "compacted"

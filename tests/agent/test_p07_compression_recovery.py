@@ -288,6 +288,8 @@ def test_auxiliary_payment_error_cannot_spend_extra_fallback(compressor, message
         aux, "_resolve_task_provider_model", lambda task, provider, model, url, key: (provider or "primary", model or "model-a", url, key)
     )
     monkeypatch.setattr(aux, "_get_cached_client", lambda provider, model, **kw: (clients[provider], model))
+    # Selection now pins the executable client instead of re-resolving it through the cache.
+    monkeypatch.setattr(cc, "resolve_provider_client", lambda provider, model, **kw: (clients[provider], model))
     monkeypatch.setattr(aux, "_build_call_kwargs", lambda *args, **kw: {})
     monkeypatch.setattr(aux, "_try_payment_fallback", Mock())
     assert compress(compressor, messages) is messages
