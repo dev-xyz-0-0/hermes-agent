@@ -481,6 +481,20 @@ def get_pricing_entry(
         )
     if route.provider == "openrouter":
         return _openrouter_pricing_entry(route)
+    if route.provider == "xai":
+        from hermes_cli.xai_models import XAI_CHAT_MODELS, normalize_xai_model_id
+
+        mid = normalize_xai_model_id(route.model)
+        if mid in XAI_CHAT_MODELS:
+            rates = XAI_CHAT_MODELS[mid]["cost"]
+            return PricingEntry(
+                input_cost_per_million=_to_decimal(rates["input"]),
+                output_cost_per_million=_to_decimal(rates["output"]),
+                cache_read_cost_per_million=_to_decimal(rates["cache_read"]),
+                source="official_docs_snapshot",
+                source_url="https://docs.x.ai/developers/models",
+                pricing_version="xai-pricing-2026-12-07",
+            )
     if route.base_url:
         entry = _pricing_entry_from_metadata(
             fetch_endpoint_model_metadata(route.base_url, api_key=api_key or ""),
@@ -610,6 +624,9 @@ def estimate_usage_cost(
         amount += Decimal(usage.cache_read_tokens) * entry.cache_read_cost_per_million / _ONE_MILLION
     if entry.cache_write_cost_per_million is not None:
         amount += Decimal(usage.cache_write_tokens) * entry.cache_write_cost_per_million / _ONE_MILLION
+    if route.provider == "xai" and entry.source == "official_docs_snapshot" and usage.prompt_tokens > 200_000:
+        amount *= 2
+        notes.append("xAI long-context rate above 200k input tokens")
     if entry.request_cost is not None and usage.request_count:
         amount += Decimal(usage.request_count) * entry.request_cost
 

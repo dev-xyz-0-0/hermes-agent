@@ -319,6 +319,11 @@ def normalize_model_for_provider(model_input: str, target_provider: str) -> str:
 
     provider = (target_provider or "").strip().lower()
 
+    if provider in {"xai", "xai-oauth"}:
+        from hermes_cli.xai_models import normalize_xai_model_id
+
+        return normalize_xai_model_id(name)
+
     # --- Aggregators: need vendor/model format ---
     if provider in _AGGREGATOR_PROVIDERS:
         return _prepend_vendor(name)

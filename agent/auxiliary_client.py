@@ -235,7 +235,7 @@ _API_KEY_PROVIDER_AUX_MODELS: Dict[str, str] = {
     "opencode-zen": "gemini-3-flash",
     "opencode-go": "glm-5",
     "kilocode": "google/gemini-3-flash-preview",
-    "xai": "grok-4-1-fast-non-reasoning",
+    "xai": "grok-4.20-0309-non-reasoning",
     "nvidia": "nvidia/nemotron-3.5-super-vl-120b-a12b",
 }
 

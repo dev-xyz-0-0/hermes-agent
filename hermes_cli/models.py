@@ -14,6 +14,8 @@ import urllib.error
 from difflib import get_close_matches
 from typing import Any, Optional
 
+from hermes_cli.xai_models import DEFAULT_XAI_MODELS, normalize_xai_model_id
+
 COPILOT_BASE_URL = "https://api.githubcopilot.com"
 COPILOT_MODELS_URL = f"{COPILOT_BASE_URL}/models"
 COPILOT_EDITOR_VERSION = "vscode/1.104.1"
@@ -164,38 +166,8 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "glm-4.5",
         "glm-4.5-flash",
     ],
-    "xai": [
-        "grok-4.5", 
-        "grok-4.6",
-        "grok-4.20",
-        "grok-4.20-reasoning",
-        "grok-4.20-0309-reasoning",
-        "grok-4.20-0309-non-reasoning",
-        "grok-4.20-multi-agent-0309",
-        "grok-4-1-fast",
-        "grok-4-1-fast-reasoning",
-        "grok-4-1-fast-non-reasoning",
-        "grok-4-fast-reasoning",
-        "grok-4-fast-non-reasoning",
-        "grok-4-0709",
-        "grok-4-fast",
-        "grok-4",
-        "grok-code-fast-1",
-        "grok-3",
-        "grok-3-mini",
-    ],
-    "xai-oauth": [
-        "grok-4.5", 
-        "grok-4.6",
-        "grok-4.20",
-        "grok-4.20-reasoning",
-        "grok-4.20-non-reasoning",
-        "grok-4.20-multi-agent",
-        "grok-build-0.1",
-        "grok-4",
-        "grok-3",
-        "grok-3-mini",
-    ],
+    "xai": list(DEFAULT_XAI_MODELS),
+    "xai-oauth": list(DEFAULT_XAI_MODELS),
     "nvidia": [
         # Provider-native IDs documented by NVIDIA's hosted NIM catalog.
         "nvidia/nemotron-3.5-bolt-e4b",
@@ -543,6 +515,8 @@ def check_nous_free_tier() -> bool:
 
 
 _PROVIDER_LABELS = {
+    "xai": "xAI",
+    "xai-oauth": "xAI Grok OAuth",
     "openrouter": "OpenRouter",
     "openai-codex": "OpenAI Codex",
     "openai-api": "OpenAI API",
@@ -567,6 +541,10 @@ _PROVIDER_LABELS = {
 }
 
 _PROVIDER_ALIASES = {
+    "x-ai": "xai",
+    "x.ai": "xai",
+    "grok": "xai",
+    "grok-oauth": "xai-oauth",
     "glm": "zai",
     "z-ai": "zai",
     "z.ai": "zai",
@@ -862,7 +840,7 @@ def list_available_providers() -> list[dict[str, str]]:
     # Canonical providers in display order
     _PROVIDER_ORDER = [
         "openrouter", "nous", "openai-codex", "copilot", "copilot-acp",
-        "gemini", "huggingface", "nvidia",
+        "gemini", "huggingface", "nvidia", "xai", "xai-oauth",
         "zai", "kimi-coding", "minimax", "minimax-cn", "kilocode", "anthropic", "alibaba",
         "opencode-zen", "opencode-go",
         "ai-gateway", "deepseek", "custom",
@@ -1010,6 +988,8 @@ def detect_provider_for_model(
     _AGGREGATORS = {"nous", "openrouter"}
 
     # If the model belongs to the current provider's catalog, don't suggest switching
+    if current_provider in {"xai", "xai-oauth"} and normalize_xai_model_id(name) in DEFAULT_XAI_MODELS:
+        return None
     current_models = _PROVIDER_MODELS.get(current_provider, [])
     if any(name_lower == m.lower() for m in current_models):
         return None
@@ -1731,6 +1711,10 @@ def validate_requested_model(
             "recognized": False,
             "message": "Model names cannot contain spaces.",
         }
+
+    if normalized in {"xai", "xai-oauth"}:
+        if normalize_xai_model_id(requested) in DEFAULT_XAI_MODELS:
+            return {"accepted": True, "persist": True, "recognized": True, "message": None}
 
     if normalized == "custom":
         probe = probe_api_models(api_key, base_url)

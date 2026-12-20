@@ -608,6 +608,11 @@ class AIAgent:
         else:
             self.api_mode = "chat_completions"
 
+        if self.provider in XAI_PROVIDERS:
+            from hermes_cli.xai_models import normalize_xai_model_id
+
+            self.model = normalize_xai_model_id(self.model)
+
         # Direct OpenAI sessions use the Responses API path.  GPT-5.x tool
         # calls with reasoning are rejected on /v1/chat/completions, and
         # Hermes is a tool-using client by default.
@@ -2680,6 +2685,7 @@ class AIAgent:
 
         return chat_messages_to_responses_input(
             messages,
+            xai_multimodal=getattr(self, "provider", None) in XAI_PROVIDERS,
             split_tool_id=self._split_responses_tool_id,
             deterministic_id=self._deterministic_call_id,
         )
@@ -2687,7 +2693,7 @@ class AIAgent:
     def _preflight_codex_input_items(self, raw_items: Any) -> List[Dict[str, Any]]:
         from agent.codex_adapter import preflight_codex_input_items
 
-        return preflight_codex_input_items(raw_items)
+        return preflight_codex_input_items(raw_items, xai_multimodal=getattr(self, "provider", None) in XAI_PROVIDERS)
 
     def _preflight_codex_api_kwargs(
         self,
@@ -3685,9 +3691,23 @@ class AIAgent:
 
             is_xai_responses = self.provider in XAI_PROVIDERS or "api.x.ai" in (self.base_url or "").lower()
 
-            if reasoning_enabled and is_xai_responses:
-                # xAI reasons automatically — no effort param, just include encrypted content
-                kwargs["include"] = ["reasoning.encrypted_content"]
+            if is_xai_responses:
+                from hermes_cli.xai_models import XAI_CHAT_MODELS, normalize_xai_model_id
+
+                kwargs["model"] = normalize_xai_model_id(self.model)
+                spec = XAI_CHAT_MODELS.get(kwargs["model"], {})
+                # Omit effort by default so xAI can choose the model default.
+                effort = self.reasoning_config.get("effort") if isinstance(self.reasoning_config, dict) else None
+                if not reasoning_enabled:
+                    effort = "none"
+                if effort == "minimal":
+                    effort = "low"
+                if effort in spec.get("efforts", ()):
+                    kwargs["reasoning"] = {"effort": effort}
+                if reasoning_enabled and spec.get("reasoning", True) and effort != "none":
+                    kwargs["include"] = ["reasoning.encrypted_content"]
+                else:
+                    kwargs["include"] = []
 
             elif reasoning_enabled:
                 if is_github_responses:

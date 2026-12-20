@@ -28,14 +28,47 @@ logger = logging.getLogger(__name__)
 DEFAULT_XAI_BASE_URL = "https://api.x.ai/v1"
 
 
-# Conservative fallback catalog.
-#
-# Live API discovery should be preferred whenever an OAuth access token is
-# available. Keep this list limited to models that Hermes should expose when
-# live discovery is unavailable.
-DEFAULT_XAI_MODELS: List[str] = [
-    "grok-4.6",
-]
+# Direct xAI Responses models only. Prices are standard-context USD per
+# million tokens. See https://docs.x.ai/developers/models and the reasoning
+# guide for the supported Responses effort values.
+def _chat_model(context, prices, efforts=(), *, reasoning=True):
+    prompt, cached, completion = prices
+    return {
+        "family": "grok",
+        "limit": {"context": context},
+        "cost": {"input": prompt, "cache_read": cached, "output": completion},
+        "modalities": {"input": ["text", "image"], "output": ["text"]},
+        "attachment": True,
+        "tool_call": True,
+        "structured_output": True,
+        "reasoning": reasoning,
+        "efforts": efforts,
+    }
+
+
+_EFFORTS = ("low", "medium", "high", "xhigh")
+XAI_CHAT_MODELS = {
+    "grok-4.7": _chat_model(500_000, (2, 0.50, 6), _EFFORTS),
+    "grok-4.6": _chat_model(500_000, (2, 0.50, 6), _EFFORTS),
+    "grok-4.5": _chat_model(500_000, (2, 0.30, 6), ("low", "medium", "high")),
+    "grok-4.3": _chat_model(1_000_000, (1.25, 0.20, 2.50), ("none", "low", "medium")),
+    "grok-4.20-0309-reasoning": _chat_model(1_000_000, (1.25, 0.20, 2.50)),
+    "grok-4.20-0309-non-reasoning": _chat_model(1_000_000, (1.25, 0.20, 2.50), reasoning=False),
+    "grok-4.20-multi-agent-0309": _chat_model(1_000_000, (1.25, 0.20, 2.50), _EFFORTS),
+}
+DEFAULT_XAI_MODELS = list(XAI_CHAT_MODELS)
+_XAI_ALIASES = {
+    "grok": "grok-4.7",
+    "grok-build-latest": "grok-4.5",
+    "grok-4.20": "grok-4.20-0309-reasoning",
+    "grok-4.20-0309": "grok-4.20-0309-reasoning",
+    "grok-4.20-reasoning": "grok-4.20-0309-reasoning",
+    "grok-4.20-non-reasoning": "grok-4.20-0309-non-reasoning",
+    "grok-4.20-multi-agent": "grok-4.20-multi-agent-0309",
+    **{f"grok-{version}-latest": f"grok-{version}" for version in ("4.3", "4.5", "4.6", "4.7")},
+    **{f"grok-4.20-{variant}-latest": f"grok-4.20-0309-{variant}" for variant in ("reasoning", "non-reasoning")},
+    "grok-4.20-multi-agent-latest": "grok-4.20-multi-agent-0309",
+}
 
 
 # =============================================================================
@@ -151,14 +184,19 @@ def normalize_xai_model_id(model_id: str) -> str:
 
     for prefix in (
         "x-ai/",
+        "x.ai/",
         "xai/",
         "xai-oauth/",
+        "grok-oauth/",
     ):
         if normalized.startswith(prefix):
             normalized = normalized[len(prefix):]
             break
 
-    return normalized
+    prefix, separator, name = normalized.partition(":")
+    if separator and prefix in {"xai", "xai-oauth", "x-ai", "x.ai", "grok", "grok-oauth"}:
+        normalized = name.strip()
+    return _XAI_ALIASES.get(normalized, normalized)
 
 
 def _is_grok_model(model_id: str) -> bool:
@@ -242,7 +280,7 @@ def _filter_xai_models(model_ids: List[str]) -> List[str]:
         if not normalized:
             continue
 
-        if not _is_grok_model(normalized):
+        if not _is_grok_model(normalized) or normalized.startswith(("grok-imagine", "grok-voice", "grok-tts", "grok-stt")):
             logger.debug(
                 "Skipping non-Grok xAI model: %s",
                 model_id,

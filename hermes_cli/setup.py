@@ -19,6 +19,8 @@ import sys
 from pathlib import Path
 from typing import Optional, Dict, Any
 
+from hermes_cli.xai_models import DEFAULT_XAI_MODELS, normalize_xai_model_id
+
 from hermes_cli.nous_subscription import (
     apply_nous_provider_defaults,
     get_nous_subscription_features,
@@ -117,11 +119,8 @@ _DEFAULT_PROVIDER_MODELS = {
         "Qwen/Qwen3-Coder-480B-A35B-Instruct", "deepseek-ai/DeepSeek-R1-0528",
         "deepseek-ai/DeepSeek-V3.2", "moonshotai/Kimi-K2.5",
     ],
-    "xai": [
-        "grok-4.20-0309-reasoning", "grok-4.20-0309-non-reasoning",
-        "grok-4-1-fast-reasoning", "grok-4-1-fast-non-reasoning",
-        "grok-code-fast-1",
-    ],
+    "xai": list(DEFAULT_XAI_MODELS),
+    "xai-oauth": list(DEFAULT_XAI_MODELS),
 }
 
 
@@ -230,7 +229,9 @@ def _setup_provider_model_selection(config, provider_id, current_model, prompt_c
         catalog = None
 
     # Try live /models endpoint
-    if is_copilot_catalog_provider and catalog:
+    if provider_id in {"xai", "xai-oauth"}:
+        live_models = None
+    elif is_copilot_catalog_provider and catalog:
         live_models = [item.get("id", "") for item in catalog if item.get("id")]
     else:
         live_models = fetch_api_models(api_key, base_url)
@@ -241,7 +242,7 @@ def _setup_provider_model_selection(config, provider_id, current_model, prompt_c
     else:
         fallback_provider_id = "copilot" if provider_id == "copilot-acp" else provider_id
         provider_models = _DEFAULT_PROVIDER_MODELS.get(fallback_provider_id, [])
-        if provider_models:
+        if provider_models and provider_id not in {"xai", "xai-oauth"}:
             print_warning(
                 f"Could not auto-detect models from {pconfig.name} API — showing defaults.\n"
                 f"    Use \"Custom model\" if the model you expect isn't listed."
@@ -283,6 +284,8 @@ def _setup_provider_model_selection(config, provider_id, current_model, prompt_c
                 ) or custom
             elif provider_id in {"opencode-zen", "opencode-go"}:
                 selected_model = normalize_opencode_model_id(provider_id, custom)
+            elif provider_id in {"xai", "xai-oauth"}:
+                selected_model = normalize_xai_model_id(custom)
             else:
                 selected_model = custom
             _set_default_model(config, selected_model)
