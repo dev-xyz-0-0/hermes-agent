@@ -389,10 +389,12 @@ class ContextCompressor:
                     fields["provider"], fields["model"], fields["auth_source"], fields["transport"],
                     failure, status, detail, duration)
 
-    def _begin_logical_attempt(self) -> int:
+    def _begin_logical_attempt(self, *, manual: bool = False) -> int:
         with self._attempt_lock:
             self._attempt_generation += 1
             generation = self._attempt_generation
+            self.compression_trigger_source = "manual" if manual else None
+            self.provider_preflight_cap = None
             self._reset_route_diagnostics()
             self.primary_attempt_status = "running"
             self.last_compaction_outcome = "summary_running"
@@ -1278,7 +1280,7 @@ Write only the summary body. Do not include any preamble or prefix."""
             effective_threshold = min(effective_threshold, provider_input_cap)
 
         original_messages = messages
-        attempt = self._begin_logical_attempt()
+        attempt = self._begin_logical_attempt(manual=manual)
 
         # Compute the request-local compression budget (recovery mode only).
         # The budget is a local, attempt-local CompressionBudget so an older

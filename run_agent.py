@@ -2670,6 +2670,14 @@ class AIAgent:
         return responses_tools(source_tools)
 
     @staticmethod
+    def _responses_tool_params(tools: Optional[List[Dict[str, Any]]]) -> dict:
+        return {
+            "tools": tools or [],
+            "tool_choice": "auto" if tools else "none",
+            "parallel_tool_calls": bool(tools),
+        }
+
+    @staticmethod
     def _deterministic_call_id(fn_name: str, arguments: str, index: int = 0) -> str:
         """Generate a deterministic call_id from tool call content.
 
@@ -3025,6 +3033,10 @@ class AIAgent:
         streamed_text_parts: list = text_parts if text_parts is not None else []
         self._codex_streamed_text_parts = streamed_text_parts
 
+        # Summary and recovery calls can remove tools after the initial build.
+        # Keep any explicit tool selection on requests that still have tools.
+        if not api_kwargs.get("tools"):
+            api_kwargs = {**api_kwargs, **self._responses_tool_params([])}
         return run_codex_stream(
             api_kwargs,
             active_client=active_client,
@@ -3701,9 +3713,7 @@ class AIAgent:
                 "model": self.model,
                 "instructions": instructions,
                 "input": self._chat_messages_to_responses_input(payload_messages),
-                "tools": self._responses_tools(),
-                "tool_choice": "auto",
-                "parallel_tool_calls": True,
+                **self._responses_tool_params(self._responses_tools()),
                 "store": False,
             }
 
@@ -4231,7 +4241,7 @@ class AIAgent:
             if not _aux_available and self.api_mode == "codex_responses":
                 # No auxiliary client -- use the Codex Responses path directly
                 codex_kwargs = self._build_api_kwargs(api_messages)
-                codex_kwargs["tools"] = self._responses_tools([memory_tool_def])
+                codex_kwargs.update(self._responses_tool_params(self._responses_tools([memory_tool_def])))
                 codex_kwargs["temperature"] = 0.3
                 if "max_output_tokens" in codex_kwargs:
                     codex_kwargs["max_output_tokens"] = 5120
@@ -5237,9 +5247,6 @@ class AIAgent:
                         final_response = "Context recovery could not fit this request within the model input budget."
                         break
                     grok_compression_attempts += 1
-                    # Record compression trigger source and provider preflight cap for diagnostics.
-                    compressor.compression_trigger_source = "grok_preflight"
-                    compressor.provider_preflight_cap = cap
                     new_messages, new_prompt = self._compress_context(
                         messages,
                         system_message,
@@ -5250,6 +5257,10 @@ class AIAgent:
                         provider_input_cap=cap,
                         recovery_tail_ratio=0.25 if grok_compression_attempts >= 2 else None,
                     )
+                    # compress() resets per-attempt diagnostics. The cap above
+                    # drives validation independently of these display fields.
+                    compressor.compression_trigger_source = "grok_preflight"
+                    compressor.provider_preflight_cap = cap
                     if new_messages is not messages:
                         messages, active_system_prompt = new_messages, new_prompt
                         conversation_history = None
@@ -5347,8 +5358,7 @@ class AIAgent:
                     if self.api_mode == "codex_responses":
                         api_kwargs = self._preflight_codex_api_kwargs(api_kwargs, allow_stream=False)
                         if stream_timeout_retried and xai_responses and saved_tool_results:
-                            api_kwargs["tools"] = []
-                            api_kwargs["tool_choice"] = "none"
+                            api_kwargs.update(self._responses_tool_params([]))
 
                     try:
                         from hermes_cli.plugins import invoke_hook as _invoke_hook
