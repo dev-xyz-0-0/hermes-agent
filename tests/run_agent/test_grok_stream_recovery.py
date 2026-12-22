@@ -159,7 +159,9 @@ def test_committed_tool_not_replayed(grok, monkeypatch, repeat):
     assert len(grok.requests) == 3
     assert grok.requests[1]["input"] == grok.requests[2]["input"]
     assert any(item.get("output") == "saved result" for item in grok.requests[2]["input"])
-    assert grok.requests[2]["tool_choice"] == "none"
+    assert "tool_choice" not in grok.requests[2]
+    assert "tools" not in grok.requests[2]
+    assert "parallel_tool_calls" not in grok.requests[2]
     if repeat:
         assert result["original_failure"] == "model_timeout"
         assert result["recovery_failure"] == result["terminal_error"] == "unknown"

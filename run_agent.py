@@ -2679,10 +2679,12 @@ class AIAgent:
 
     @staticmethod
     def _responses_tool_params(tools: Optional[List[Dict[str, Any]]]) -> dict:
+        if not tools:
+            return {}
         return {
-            "tools": tools or [],
-            "tool_choice": "auto" if tools else "none",
-            "parallel_tool_calls": bool(tools),
+            "tools": tools,
+            "tool_choice": "auto",
+            "parallel_tool_calls": True,
         }
 
     @staticmethod
@@ -3032,17 +3034,15 @@ class AIAgent:
         text_parts=None,
     ):
         """Execute one streaming Responses API request and return the final response."""
-        from agent.codex_adapter import run_codex_stream
+        from agent.codex_adapter import normalize_responses_tool_payload, run_codex_stream
 
         active_client = client or self._ensure_primary_openai_client(reason="codex_stream_direct")
         self._reasoning_deltas_fired = watchdog is not None and recovery
         streamed_text_parts: list = text_parts if text_parts is not None else []
         self._codex_streamed_text_parts = streamed_text_parts
 
-        # Summary and recovery calls can remove tools after the initial build.
-        # Keep any explicit tool selection on requests that still have tools.
-        if not api_kwargs.get("tools"):
-            api_kwargs = {**api_kwargs, **self._responses_tool_params([])}
+        # Normalize tool payload before create — xAI rejects tool_choice without tools.
+        api_kwargs = normalize_responses_tool_payload(api_kwargs)
         return run_codex_stream(
             api_kwargs,
             active_client=active_client,
@@ -4808,7 +4808,9 @@ class AIAgent:
 
             if self.api_mode == "codex_responses":
                 codex_kwargs = self._build_api_kwargs(api_messages)
-                codex_kwargs.pop("tools", None)
+                from agent.codex_adapter import normalize_responses_tool_payload
+
+                codex_kwargs = normalize_responses_tool_payload(codex_kwargs, disable_tools=True)
                 summary_response = self._run_codex_stream(codex_kwargs)
                 assistant_message, _ = self._normalize_codex_response(summary_response)
                 final_response = (assistant_message.content or "").strip() if assistant_message else ""
@@ -4873,7 +4875,9 @@ class AIAgent:
                 # Retry summary generation
                 if self.api_mode == "codex_responses":
                     codex_kwargs = self._build_api_kwargs(api_messages)
-                    codex_kwargs.pop("tools", None)
+                    from agent.codex_adapter import normalize_responses_tool_payload
+
+                    codex_kwargs = normalize_responses_tool_payload(codex_kwargs, disable_tools=True)
                     retry_response = self._run_codex_stream(codex_kwargs)
                     retry_msg, _ = self._normalize_codex_response(retry_response)
                     final_response = (retry_msg.content or "").strip() if retry_msg else ""
@@ -5363,7 +5367,9 @@ class AIAgent:
                     if self.api_mode == "codex_responses":
                         api_kwargs = self._preflight_codex_api_kwargs(api_kwargs, allow_stream=False)
                         if stream_timeout_retried and xai_responses and saved_tool_results:
-                            api_kwargs.update(self._responses_tool_params([]))
+                            from agent.codex_adapter import normalize_responses_tool_payload
+
+                            api_kwargs = normalize_responses_tool_payload(api_kwargs, disable_tools=True)
 
                     try:
                         from hermes_cli.plugins import invoke_hook as _invoke_hook

@@ -21,8 +21,13 @@ TOOL = {"type": "function", "name": "write_file", "parameters": {"type": "object
 def test_default_builder_and_text_recovery(grok, monkeypatch, tools):
     monkeypatch.setattr(grok.agent, "_responses_tools", lambda: tools)
     payload = grok.agent._build_api_kwargs([{"role": "user", "content": "hello"}])
-    expected = "auto" if tools else "none"
-    assert payload["tool_choice"] == expected
+    if tools:
+        assert payload["tool_choice"] == "auto"
+        assert payload["parallel_tool_calls"] is True
+    else:
+        assert "tool_choice" not in payload
+        assert "parallel_tool_calls" not in payload
+        assert "tools" not in payload
 
     def stall():
         grok.clock.now += 181
@@ -32,9 +37,17 @@ def test_default_builder_and_text_recovery(grok, monkeypatch, tools):
     assert grok.agent.run_conversation("hello")["final_response"] == "Done."
     assert len(grok.requests) == 2
     for request in grok.requests:
-        assert request["tool_choice"] == expected
+        if tools:
+            assert request["tool_choice"] == "auto"
+            assert request["parallel_tool_calls"] is True
+        else:
+            assert "tool_choice" not in request
+            assert "parallel_tool_calls" not in request
         assert request["store"] is False
-        assert [tool["name"] for tool in request["tools"]] == (["write_file"] if tools else [])
+        if tools:
+            assert [tool["name"] for tool in request["tools"]] == ["write_file"]
+        else:
+            assert "tools" not in request
 
 
 @pytest.mark.parametrize("tools", [None, [], [TOOL]])
@@ -57,9 +70,14 @@ def test_sdk_dispatch_after_tool_list_changes(grok, tools):
         grok.agent._run_codex_stream(payload, client=client, recovery=True)
     (body,) = sent
     assert body["store"] is False and body["stream"] is True
-    assert body["tools"] == (tools or [])
-    assert body["tool_choice"] == ("auto" if tools else "none")
-    assert bool(body.get("parallel_tool_calls")) == bool(tools)
+    if tools:
+        assert body["tools"] == tools
+        assert body["tool_choice"] == "auto"
+        assert body["parallel_tool_calls"] is True
+    else:
+        assert "tools" not in body
+        assert "tool_choice" not in body
+        assert "parallel_tool_calls" not in body
 
 
 def test_post_tool_retry_rejects_repeated_side_effect(grok, monkeypatch):
@@ -96,8 +114,9 @@ def test_post_tool_retry_rejects_repeated_side_effect(grok, monkeypatch):
     first, second, retry = grok.requests
     assert first["tool_choice"] == second["tool_choice"] == "auto"
     assert second["input"] == retry["input"]
-    assert retry["tools"] == [] and retry["tool_choice"] == "none"
-    assert not retry.get("parallel_tool_calls")
+    assert "tools" not in retry
+    assert "tool_choice" not in retry
+    assert "parallel_tool_calls" not in retry
     assert result["original_failure"] == "model_timeout"
 
 

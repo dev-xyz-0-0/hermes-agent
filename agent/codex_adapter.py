@@ -41,6 +41,41 @@ def responses_tools(
     return converted or None
 
 
+def normalize_responses_tool_payload(
+    kwargs: Dict[str, Any],
+    *,
+    disable_tools: bool = False,
+) -> Dict[str, Any]:
+    """Normalize the Responses tool payload shape for xAI compatibility.
+
+    xAI rejects any tool_choice unless tools is a real non-empty list.
+    Tool-free requests must omit tools, tool_choice, and parallel_tool_calls
+    entirely — not send an empty list or tool_choice=none.
+
+    Args:
+        kwargs: The API kwargs dict (mutated and returned).
+        disable_tools: When True, always strip all three tool keys even if
+            a non-empty tools list is present. Used for xAI post-tool recovery.
+
+    Returns:
+        The normalized kwargs dict.
+    """
+    tools = kwargs.get("tools")
+    has_tools = isinstance(tools, list) and len(tools) > 0
+
+    if disable_tools or not has_tools:
+        kwargs.pop("tools", None)
+        kwargs.pop("tool_choice", None)
+        kwargs.pop("parallel_tool_calls", None)
+    else:
+        if kwargs.get("tool_choice") is None:
+            kwargs["tool_choice"] = "auto"
+        if kwargs.get("parallel_tool_calls") is None:
+            kwargs["parallel_tool_calls"] = True
+
+    return kwargs
+
+
 def deterministic_call_id(fn_name: str, arguments: str, index: int = 0) -> str:
     """Generate a deterministic call_id from tool call content.
 
@@ -699,6 +734,9 @@ def preflight_codex_api_kwargs(
     if unexpected:
         raise ValueError(f"Codex Responses request has unsupported field(s): {', '.join(unexpected)}.")
 
+    # xAI rejects tool_choice unless tools is a real non-empty list.
+    normalized = normalize_responses_tool_payload(normalized)
+
     return normalized
 
 
@@ -836,6 +874,16 @@ def run_codex_stream(
 
     stream = None
     try:
+        api_kwargs = normalize_responses_tool_payload(api_kwargs)
+        _tool_count = len(api_kwargs.get("tools") or [])
+        logger.info(
+            "api_request_shape provider=codex_responses api_mode=codex_responses recovery=%s tool_count=%s has_tools=%s has_tool_choice=%s has_parallel_tool_calls=%s",
+            recovery,
+            _tool_count,
+            bool(api_kwargs.get("tools")),
+            api_kwargs.get("tool_choice") is not None,
+            api_kwargs.get("parallel_tool_calls") is not None,
+        )
         stream = active_client.responses.create(stream=True, **api_kwargs)
         if watchdog is not None:
             headers = getattr(getattr(stream, "response", None), "headers", {})
@@ -1013,7 +1061,16 @@ def run_codex_create_stream_fallback(
 
     fallback_kwargs = dict(api_kwargs)
     fallback_kwargs["stream"] = True
+    fallback_kwargs = normalize_responses_tool_payload(fallback_kwargs)
     fallback_kwargs = _preflight(fallback_kwargs, allow_stream=True)
+    _tool_count = len(fallback_kwargs.get("tools") or [])
+    logger.info(
+        "api_request_shape provider=codex_responses api_mode=codex_responses recovery=false tool_count=%s has_tools=%s has_tool_choice=%s has_parallel_tool_calls=%s",
+        _tool_count,
+        bool(fallback_kwargs.get("tools")),
+        fallback_kwargs.get("tool_choice") is not None,
+        fallback_kwargs.get("parallel_tool_calls") is not None,
+    )
     stream_or_response = active_client.responses.create(**fallback_kwargs)
 
     # Compatibility shim for mocks or providers that still return a concrete response.
