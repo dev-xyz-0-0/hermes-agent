@@ -9,6 +9,9 @@ Covers:
 - text recovery omit: text-only recovery omits tool keys
 - post-tool recovery omit + no replay: disable_tools=True strips everything, committed results stay in input
 - log sanitization: api_request_shape log has counts/bools only, no tool names/schemas/secrets
+- preflight_codex_api_kwargs direct normalization (missing + empty tools strip all keys)
+- exact P0.11 regression payload (tools=[], tool_choice=none, parallel_tool_calls=false) stripped in stream
+- all normalize combinations parametrized
 """
 
 import json
@@ -19,11 +22,21 @@ import httpx
 import pytest
 from openai import OpenAI
 
-from agent.codex_adapter import normalize_responses_tool_payload
+from agent.codex_adapter import (
+    normalize_responses_tool_payload,
+    preflight_codex_api_kwargs,
+)
 from tests.run_agent import test_grok_stream_recovery as recovery
 
 grok = recovery.grok
 TOOL = {"type": "function", "name": "write_file", "parameters": {"type": "object"}}
+NORMALIZED_TOOL = {
+    "type": "function",
+    "name": "write_file",
+    "description": "",
+    "strict": False,
+    "parameters": {"type": "object"},
+}
 
 
 # ── Builder: _responses_tool_params ─────────────────────────────────────────
@@ -297,3 +310,120 @@ def test_api_request_shape_log_with_tools(grok, caplog):
     # No tool names or schema details in the log
     assert "write_file" not in log_text
     assert "parameters" not in log_text
+
+
+# ── preflight_codex_api_kwargs direct tests ──────────────────────────────
+
+
+def test_preflight_strips_tool_keys_when_no_tools():
+    """preflight strips tool_choice/parallel_tool_calls when tools is missing/empty."""
+    base = {
+        "model": "grok-4.5",
+        "instructions": "hi",
+        "input": [{"role": "user", "content": "hello"}],
+    }
+
+    # tools missing + tool_choice set → stripped
+    out = preflight_codex_api_kwargs({**base, "tool_choice": "auto", "parallel_tool_calls": True})
+    assert "tools" not in out
+    assert "tool_choice" not in out
+    assert "parallel_tool_calls" not in out
+
+    # tools=[] + tool_choice=none (P0.11 regression) → all stripped
+    out = preflight_codex_api_kwargs({**base, "tools": [], "tool_choice": "none", "parallel_tool_calls": False})
+    assert "tools" not in out
+    assert "tool_choice" not in out
+    assert "parallel_tool_calls" not in out
+
+
+def test_preflight_keeps_tool_keys_with_tools():
+    """preflight keeps/fills tool keys when tools is non-empty."""
+    base = {
+        "model": "grok-4.5",
+        "instructions": "hi",
+        "input": [{"role": "user", "content": "hello"}],
+    }
+
+    # Non-empty tools + no tool_choice → auto filled
+    out = preflight_codex_api_kwargs({**base, "tools": [TOOL]})
+    assert out["tool_choice"] == "auto"
+    assert out["parallel_tool_calls"] is True
+    assert out["tools"] == [NORMALIZED_TOOL]
+
+    # Non-empty tools + explicit tool_choice=required → preserved
+    out = preflight_codex_api_kwargs({**base, "tools": [TOOL], "tool_choice": "required", "parallel_tool_calls": False})
+    assert out["tool_choice"] == "required"
+    assert out["parallel_tool_calls"] is False
+    assert out["tools"] == [NORMALIZED_TOOL]
+
+
+# ── _run_codex_stream with exact P0.11 payload ──────────────────────────
+
+
+def test_stream_p011_regression_none_with_empty_tools(grok):
+    """Exact P0.11 payload: tools=[], tool_choice=none, parallel_tool_calls=false → all stripped."""
+    sent = []
+
+    def respond(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=b'data: {"type":"response.completed","response":{"id":"r","output":[]}}\n\n',
+        )
+
+    payload = {
+        "model": "grok-4.5",
+        "instructions": "hi",
+        "input": [{"role": "user", "content": "hello"}],
+        "store": False,
+        "tools": [],
+        "tool_choice": "none",
+        "parallel_tool_calls": False,
+    }
+    with OpenAI(
+        api_key="offline", base_url="https://api.x.ai/v1", max_retries=0, http_client=httpx.Client(transport=httpx.MockTransport(respond))
+    ) as client:
+        grok.agent._run_codex_stream(payload, client=client)
+
+    (body,) = sent
+    assert "tools" not in body
+    assert "tool_choice" not in body
+    assert "parallel_tool_calls" not in body
+
+
+# ── Parametrized normalize combinations ──────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "tools,tool_choice,parallel,expected_tools,expected_choice,expected_parallel",
+    [
+        (None, None, None, None, None, None),
+        ([], None, None, None, None, None),
+        ([], "none", False, None, None, None),
+        ([], "auto", True, None, None, None),
+        ([TOOL], None, None, [TOOL], "auto", True),
+        ([TOOL], "required", False, [TOOL], "required", False),
+        ([TOOL], "auto", True, [TOOL], "auto", True),
+    ],
+)
+def test_normalize_all_combinations(tools, tool_choice, parallel, expected_tools, expected_choice, expected_parallel):
+    """All combinations of tools/tool_choice/parallel_tool_calls through normalize."""
+    kwargs = {"model": "grok-4.5", "instructions": "hi", "input": []}
+    if tools is not None:
+        kwargs["tools"] = tools
+    if tool_choice is not None:
+        kwargs["tool_choice"] = tool_choice
+    if parallel is not None:
+        kwargs["parallel_tool_calls"] = parallel
+
+    out = normalize_responses_tool_payload(dict(kwargs))
+
+    if expected_tools is None:
+        assert "tools" not in out
+        assert "tool_choice" not in out
+        assert "parallel_tool_calls" not in out
+    else:
+        assert out["tools"] == expected_tools
+        assert out["tool_choice"] == expected_choice
+        assert out["parallel_tool_calls"] == expected_parallel
