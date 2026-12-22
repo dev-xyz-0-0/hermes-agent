@@ -8,28 +8,28 @@ import sys
 import pytest
 
 from agent.prompt_builder import (
-    _scan_context_content,
-    _truncate_content,
-    _parse_skill_file,
-    _read_skill_conditions,
-    _skill_should_show,
-    _find_hermes_md,
-    _find_git_root,
-    _strip_yaml_frontmatter,
-    build_skills_system_prompt,
-    build_nous_subscription_prompt,
-    build_context_files_prompt,
     CONTEXT_FILE_MAX_CHARS,
     DEFAULT_AGENT_IDENTITY,
+    MEMORY_GUIDANCE,
+    MESSAGING_CLARIFY_GUIDANCE,
+    OPENAI_MODEL_EXECUTION_GUIDANCE,
+    PLATFORM_HINTS,
+    SESSION_SEARCH_GUIDANCE,
     TOOL_USE_ENFORCEMENT_GUIDANCE,
     TOOL_USE_ENFORCEMENT_MODELS,
-    OPENAI_MODEL_EXECUTION_GUIDANCE,
-    MEMORY_GUIDANCE,
-    SESSION_SEARCH_GUIDANCE,
-    PLATFORM_HINTS,
+    _find_git_root,
+    _find_hermes_md,
+    _parse_skill_file,
+    _read_skill_conditions,
+    _scan_context_content,
+    _skill_should_show,
+    _strip_yaml_frontmatter,
+    _truncate_content,
+    build_context_files_prompt,
+    build_nous_subscription_prompt,
+    build_skills_system_prompt,
 )
 from hermes_cli.nous_subscription import NousFeatureState, NousSubscriptionFeatures
-
 
 # =========================================================================
 # Guidance constants
@@ -47,6 +47,32 @@ class TestGuidanceConstants:
     def test_session_search_guidance_is_simple_cross_session_recall(self):
         assert "relevant cross-session context exists" in SESSION_SEARCH_GUIDANCE
         assert "recent turns of the current session" not in SESSION_SEARCH_GUIDANCE
+
+
+class TestMessagingClarifyGuidance:
+    """Tests for clarify guidance injected on interactive messaging platforms."""
+
+    def test_guidance_is_non_empty_string(self):
+        assert isinstance(MESSAGING_CLARIFY_GUIDANCE, str)
+        assert len(MESSAGING_CLARIFY_GUIDANCE) > 100
+
+    def test_guidance_encourages_clarify_tool(self):
+        text = MESSAGING_CLARIFY_GUIDANCE.lower()
+        assert "clarify" in text
+        assert "clarifying question" in text
+
+    def test_guidance_prefers_clarify_over_guessing(self):
+        text = MESSAGING_CLARIFY_GUIDANCE.lower()
+        assert "guess" in text or "assumption" in text
+        assert "instead of" in text
+
+    def test_guidance_still_uses_lookup_tools(self):
+        text = MESSAGING_CLARIFY_GUIDANCE.lower()
+        assert "search_files" in text or "lookup tool" in text
+
+    def test_guidance_uses_xml_tags(self):
+        assert "<clarify_on_messaging>" in MESSAGING_CLARIFY_GUIDANCE
+        assert "</clarify_on_messaging>" in MESSAGING_CLARIFY_GUIDANCE
 
 
 # =========================================================================
@@ -1022,6 +1048,7 @@ class TestOpenAIModelExecutionGuidance:
 class TestStripBudgetWarningsFromHistory:
     def test_strips_json_budget_warning_key(self):
         import json
+
         from run_agent import _strip_budget_warnings_from_history
 
         messages = [
@@ -1082,6 +1109,7 @@ class TestStripBudgetWarningsFromHistory:
 
     def test_strips_caution_variant(self):
         import json
+
         from run_agent import _strip_budget_warnings_from_history
 
         messages = [

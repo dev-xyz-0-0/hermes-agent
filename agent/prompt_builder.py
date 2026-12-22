@@ -11,8 +11,6 @@ import re
 import threading
 from collections import OrderedDict
 from pathlib import Path
-
-from hermes_constants import get_hermes_home
 from typing import Optional
 
 from agent.skill_utils import (
@@ -24,6 +22,7 @@ from agent.skill_utils import (
     parse_frontmatter,
     skill_matches_platform,
 )
+from hermes_constants import get_hermes_home
 from utils import atomic_json_write
 
 logger = logging.getLogger(__name__)
@@ -355,6 +354,24 @@ PLATFORM_HINTS = {
         "characters, so be brief and direct."
     ),
 }
+
+# Guidance injected for interactive messaging platforms (Telegram, WhatsApp,
+# Signal, Discord, Slack, etc.) where the clarify tool renders as a native
+# chat prompt (numbered list or inline buttons). Encourages the model to ask
+# clarifying questions instead of guessing, since a clarification round is
+# cheap and expected here — unlike the CLI, where it interrupts a live session.
+MESSAGING_CLARIFY_GUIDANCE = (
+    "\n<clarify_on_messaging>\n"
+    "You are running on an interactive messaging platform. When a user request "
+    "is ambiguous, missing required details, or offers multiple reasonable "
+    "approaches, prefer asking a clarifying question with the `clarify` tool "
+    "instead of guessing or proceeding on assumptions. A short clarification "
+    "round is cheap and expected here and produces better outcomes than acting "
+    "on incomplete information.\n"
+    "Still use lookup tools (search_files, web_search, read_file, etc.) when "
+    "the answer can be retrieved automatically.\n"
+    "</clarify_on_messaging>\n"
+)
 
 CONTEXT_FILE_MAX_CHARS = 20_000
 CONTEXT_TRUNCATE_HEAD_RATIO = 0.7

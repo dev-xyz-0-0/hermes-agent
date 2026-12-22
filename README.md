@@ -342,7 +342,7 @@ tests/tools/test_send_message_missing_platforms.py
 
 uv run pytest tests/tools/test_approval_mcp.py -q
 uv run pytest tests/tools/test_approval.py -q
-uv run pytest tests/gateway/test_status_command.py -q
+uv run pytest tests/agent/test_prompt_builder.py -q
 
 
 

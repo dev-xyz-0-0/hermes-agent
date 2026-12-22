@@ -97,6 +97,7 @@ from agent.prompt_builder import (
     DEVELOPER_ROLE_MODELS,
     GOOGLE_MODEL_OPERATIONAL_GUIDANCE,
     MEMORY_GUIDANCE,
+    MESSAGING_CLARIFY_GUIDANCE,
     OPENAI_MODEL_EXECUTION_GUIDANCE,
     PLATFORM_HINTS,
     SESSION_SEARCH_GUIDANCE,
@@ -425,8 +426,8 @@ def _strip_budget_warnings_from_history(messages: list) -> None:
 
 
 from agent.streaming import (
-    ModelStreamTimeout,
     XAI_PROVIDERS,
+    ModelStreamTimeout,
     stream_timeouts,
 )
 from agent.streaming import (
@@ -2481,6 +2482,14 @@ class AIAgent:
         platform_key = (self.platform or "").lower().strip()
         if platform_key in PLATFORM_HINTS:
             prompt_parts.append(PLATFORM_HINTS[platform_key])
+
+        # Encourage clarifying questions on interactive messaging platforms
+        # (Telegram, WhatsApp, Signal, Discord, Slack, ...) where clarify
+        # renders as a native chat prompt. Keep CLI/cron/api_server
+        # conservative: clarification interrupts a live terminal session,
+        # cron has no user present, and api_server is programmatic.
+        if platform_key and platform_key not in ("cli", "api_server", "cron"):
+            prompt_parts.append(MESSAGING_CLARIFY_GUIDANCE)
 
         return "\n\n".join(prompt_parts)
 
