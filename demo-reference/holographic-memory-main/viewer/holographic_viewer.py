@@ -33,8 +33,7 @@ for _p in [str(_HERMES_AGENT), str(_HERMES_AGENT / "plugins" / "memory")]:
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-logging.basicConfig(stream=sys.stderr, level=logging.INFO,
-                    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("memviewer")
 
 from fastapi import FastAPI, Query
@@ -85,6 +84,7 @@ def quick_conn() -> sqlite3.Connection | None:
 # API
 # ---------------------------------------------------------------------------
 
+
 @app.get("/api/health")
 async def api_health():
     """系统健康状态 + 基础统计"""
@@ -98,22 +98,16 @@ async def api_health():
         relationships = conn.execute("SELECT COUNT(*) FROM entity_relationships").fetchone()[0]
         banks = conn.execute("SELECT COUNT(*) FROM memory_banks").fetchone()[0]
         # Category breakdown
-        cats = conn.execute(
-            "SELECT category, COUNT(*) as cnt FROM facts GROUP BY category ORDER BY cnt DESC"
-        ).fetchall()
+        cats = conn.execute("SELECT category, COUNT(*) as cnt FROM facts GROUP BY category ORDER BY cnt DESC").fetchall()
         # Trust distribution
         trust = conn.execute(
-            "SELECT ROUND(trust_score * 10, 0) * 10 AS bucket, COUNT(*) as cnt "
-            "FROM facts GROUP BY bucket ORDER BY bucket"
+            "SELECT ROUND(trust_score * 10, 0) * 10 AS bucket, COUNT(*) as cnt FROM facts GROUP BY bucket ORDER BY bucket"
         ).fetchall()
         # Avg trust across all facts
-        avg_trust_row = conn.execute(
-            "SELECT ROUND(AVG(trust_score), 2) as avg_trust FROM facts"
-        ).fetchone()
+        avg_trust_row = conn.execute("SELECT ROUND(AVG(trust_score), 2) as avg_trust FROM facts").fetchone()
         # Recent facts
         recent = conn.execute(
-            "SELECT fact_id, content, category, trust_score, created_at "
-            "FROM facts ORDER BY fact_id DESC LIMIT 5"
+            "SELECT fact_id, content, category, trust_score, created_at FROM facts ORDER BY fact_id DESC LIMIT 5"
         ).fetchall()
     finally:
         conn.close()
@@ -143,8 +137,13 @@ async def api_health():
         "trust_distribution": [{"bucket": r["bucket"], "count": r["cnt"]} for r in trust],
         "avg_trust": avg_trust_row["avg_trust"] if avg_trust_row else None,
         "recent_facts": [
-            {"id": r["fact_id"], "content": r["content"][:100], "category": r["category"],
-             "trust": r["trust_score"], "created": r["created_at"]}
+            {
+                "id": r["fact_id"],
+                "content": r["content"][:100],
+                "category": r["category"],
+                "trust": r["trust_score"],
+                "created": r["created_at"],
+            }
             for r in recent
         ],
         "benchmark": bench if bench else None,
@@ -186,16 +185,14 @@ async def api_facts(
         sort_col = {"id": "fact_id", "trust": "trust_score", "created": "created_at", "updated": "updated_at"}[sort]
         sort_dir = "DESC" if order == "desc" else "ASC"
 
-        total = conn.execute(
-            f"SELECT COUNT(*) FROM facts WHERE {' AND '.join(where)}", params
-        ).fetchone()[0]
+        total = conn.execute(f"SELECT COUNT(*) FROM facts WHERE {' AND '.join(where)}", params).fetchone()[0]
 
         rows = conn.execute(
             f"SELECT fact_id, content, category, tags, trust_score, "
             f"retrieval_count, helpful_count, created_at, updated_at "
             f"FROM facts WHERE {' AND '.join(where)} "
             f"ORDER BY {sort_col} {sort_dir} LIMIT ? OFFSET ?",
-            params + [limit, offset]
+            params + [limit, offset],
         ).fetchall()
     finally:
         conn.close()
@@ -219,9 +216,7 @@ async def api_facts_by_day(
         return {"facts": [], "total": 0}
 
     try:
-        total = conn.execute(
-            "SELECT COUNT(*) FROM facts WHERE DATE(created_at) = ?", (date,)
-        ).fetchone()[0]
+        total = conn.execute("SELECT COUNT(*) FROM facts WHERE DATE(created_at) = ?", (date,)).fetchone()[0]
         rows = conn.execute(
             "SELECT fact_id, content, category, tags, trust_score, "
             "retrieval_count, helpful_count, created_at, updated_at "
@@ -260,19 +255,17 @@ async def api_facts_timeline(days: int = Query(30, ge=1, le=365)):
         for r in rows:
             day = r["day"]
             samples = conn.execute(
-                "SELECT fact_id, content FROM facts "
-                "WHERE DATE(created_at) = ? ORDER BY trust_score DESC LIMIT 5",
+                "SELECT fact_id, content FROM facts WHERE DATE(created_at) = ? ORDER BY trust_score DESC LIMIT 5",
                 (day,),
             ).fetchall()
-            timeline.append({
-                "date": day,
-                "count": r["count"],
-                "avg_trust": r["avg_trust"],
-                "sample_facts": [
-                    {"fact_id": s["fact_id"], "content_preview": s["content"][:120]}
-                    for s in samples
-                ],
-            })
+            timeline.append(
+                {
+                    "date": day,
+                    "count": r["count"],
+                    "avg_trust": r["avg_trust"],
+                    "sample_facts": [{"fact_id": s["fact_id"], "content_preview": s["content"][:120]} for s in samples],
+                }
+            )
     finally:
         conn.close()
 
@@ -342,10 +335,7 @@ async def api_tiers():
                     tname = part.replace("tier:", "")
                     day_buckets[day][tname] = day_buckets[day].get(tname, 0) + 1
 
-        timeline = [
-            {"date": d, "tiers": day_buckets[d]}
-            for d in sorted(day_buckets.keys())
-        ]
+        timeline = [{"date": d, "tiers": day_buckets[d]} for d in sorted(day_buckets.keys())]
     finally:
         conn.close()
 
@@ -471,7 +461,7 @@ async def api_activity(
     op_type: str | None = Query(None, pattern="^(all|add|update)$"),
 ):
     """Live activity feed — facts ordered by updated_at desc.
-    
+
     op_type: 'all' (default, shows everything), 'add' (created=updated, i.e. never modified),
              'update' (created != updated, i.e. modified after creation)
     """
@@ -487,16 +477,14 @@ async def api_activity(
         elif op_type == "update":
             where.append("created_at != updated_at")
 
-        total = conn.execute(
-            f"SELECT COUNT(*) FROM facts WHERE {' AND '.join(where)}", params
-        ).fetchone()[0]
+        total = conn.execute(f"SELECT COUNT(*) FROM facts WHERE {' AND '.join(where)}", params).fetchone()[0]
 
         rows = conn.execute(
             f"SELECT fact_id, content, category, tags, trust_score, "
             f"retrieval_count, helpful_count, created_at, updated_at "
             f"FROM facts WHERE {' AND '.join(where)} "
             f"ORDER BY updated_at DESC LIMIT ? OFFSET ?",
-            params + [limit, offset]
+            params + [limit, offset],
         ).fetchall()
     finally:
         conn.close()

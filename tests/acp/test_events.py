@@ -230,8 +230,10 @@ class TestStepCallback:
 
         cb = make_step_cb(mock_conn, "session-1", loop, tool_call_ids)
 
-        with patch("acp_adapter.events.asyncio.run_coroutine_threadsafe") as mock_rcts, \
-             patch("acp_adapter.events.build_tool_complete") as mock_btc:
+        with (
+            patch("acp_adapter.events.asyncio.run_coroutine_threadsafe") as mock_rcts,
+            patch("acp_adapter.events.build_tool_complete") as mock_btc,
+        ):
             future = MagicMock(spec=Future)
             future.result.return_value = None
             mock_rcts.side_effect = _fake_run_coroutine_threadsafe(future)
@@ -239,9 +241,7 @@ class TestStepCallback:
             # Provide a result string in the tool info dict
             cb(1, [{"name": "terminal", "result": '{"output": "hello"}'}])
 
-        mock_btc.assert_called_once_with(
-            "tc-xyz789", "terminal", result='{"output": "hello"}'
-        )
+        mock_btc.assert_called_once_with("tc-xyz789", "terminal", result='{"output": "hello"}')
 
     def test_none_result_passed_through(self, mock_conn, event_loop_fixture):
         """When result is None (e.g. first iteration), None is passed through."""
@@ -252,8 +252,10 @@ class TestStepCallback:
 
         cb = make_step_cb(mock_conn, "session-1", loop, tool_call_ids)
 
-        with patch("acp_adapter.events.asyncio.run_coroutine_threadsafe") as mock_rcts, \
-             patch("acp_adapter.events.build_tool_complete") as mock_btc:
+        with (
+            patch("acp_adapter.events.asyncio.run_coroutine_threadsafe") as mock_rcts,
+            patch("acp_adapter.events.build_tool_complete") as mock_btc,
+        ):
             future = MagicMock(spec=Future)
             future.result.return_value = None
             mock_rcts.side_effect = _fake_run_coroutine_threadsafe(future)

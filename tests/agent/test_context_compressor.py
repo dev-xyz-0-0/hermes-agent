@@ -8,15 +8,18 @@ from unittest.mock import patch, MagicMock
 from agent.context_compressor import ContextCompressor, SUMMARY_PREFIX, classify_summary_failure
 
 
-@pytest.mark.parametrize(("message", "expected"), [
-    ("401 unauthorized API key", "authentication_or_quota"),
-    ("connection reset by peer", "network"),
-    ("request timed out", "timeout"),
-    ("provider overloaded 503", "provider_unavailable"),
-    ("output truncated at max_tokens", "truncated_output"),
-    ("context length exceeded", "context_overflow"),
-    ("", "empty_output"),
-])
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("401 unauthorized API key", "authentication_or_quota"),
+        ("connection reset by peer", "network"),
+        ("request timed out", "timeout"),
+        ("provider overloaded 503", "provider_unavailable"),
+        ("output truncated at max_tokens", "truncated_output"),
+        ("context length exceeded", "context_overflow"),
+        ("", "empty_output"),
+    ],
+)
 def test_summary_failure_classifier(message, expected):
     assert classify_summary_failure(message) == expected
 
@@ -66,11 +69,13 @@ class TestShouldCompressPreflight:
 
 class TestUpdateFromResponse:
     def test_updates_fields(self, compressor):
-        compressor.update_from_response({
-            "prompt_tokens": 5000,
-            "completion_tokens": 1000,
-            "total_tokens": 6000,
-        })
+        compressor.update_from_response(
+            {
+                "prompt_tokens": 5000,
+                "completion_tokens": 1000,
+                "total_tokens": 6000,
+            }
+        )
         assert compressor.last_prompt_tokens == 5000
         assert compressor.last_completion_tokens == 1000
         assert compressor.last_total_tokens == 6000
@@ -161,9 +166,7 @@ class TestGenerateSummaryNoneContent:
 
         messages = [
             {"role": "user", "content": "do something"},
-            {"role": "assistant", "content": None, "tool_calls": [
-                {"function": {"name": "search"}}
-            ]},
+            {"role": "assistant", "content": None, "tool_calls": [{"function": {"name": "search"}}]},
             {"role": "tool", "content": "result"},
             {"role": "assistant", "content": None},
             {"role": "user", "content": "thanks"},
@@ -180,8 +183,7 @@ class TestGenerateSummaryNoneContent:
             c = ContextCompressor(model="test", quiet_mode=True, protect_first_n=2, protect_last_n=2)
 
         msgs = [{"role": "system", "content": None}] + [
-            {"role": "user" if i % 2 == 0 else "assistant", "content": f"msg {i}"}
-            for i in range(10)
+            {"role": "user" if i % 2 == 0 else "assistant", "content": f"msg {i}"} for i in range(10)
         ]
         result = c.compress(msgs)
         assert result is msgs
@@ -269,10 +271,12 @@ class TestSummaryFailureCooldown:
             c = ContextCompressor(model="test", quiet_mode=True)
         c._summary_failure_cooldown_until = 10**12
         response = SimpleNamespace(
-            choices=[SimpleNamespace(
-                finish_reason="stop",
-                message=SimpleNamespace(content="short but valid"),
-            )]
+            choices=[
+                SimpleNamespace(
+                    finish_reason="stop",
+                    message=SimpleNamespace(content="short but valid"),
+                )
+            ]
         )
         with patch("agent.context_compressor.call_llm", return_value=response) as call:
             assert c._generate_summary([{"role": "user", "content": "x"}], bypass_cooldown=True)
@@ -284,20 +288,26 @@ class TestSafeSummaryValidation:
     def _compressor():
         with patch("agent.context_compressor.get_model_context_length", return_value=100000):
             return ContextCompressor(
-                model="test", quiet_mode=True, protect_first_n=2, protect_last_n=2,
+                model="test",
+                quiet_mode=True,
+                protect_first_n=2,
+                protect_last_n=2,
             )
 
     @staticmethod
     def _messages():
-        return [
-            {"role": "user" if i % 2 == 0 else "assistant", "content": f"message {i}"}
-            for i in range(12)
-        ]
+        return [{"role": "user" if i % 2 == 0 else "assistant", "content": f"message {i}"} for i in range(12)]
 
-    @pytest.mark.parametrize("error", [
-        "401 unauthorized API key", "connection reset by peer", "request timed out",
-        "provider overloaded 503", "unclassified terminal failure",
-    ])
+    @pytest.mark.parametrize(
+        "error",
+        [
+            "401 unauthorized API key",
+            "connection reset by peer",
+            "request timed out",
+            "provider overloaded 503",
+            "unclassified terminal failure",
+        ],
+    )
     def test_terminal_failures_preserve_original_transcript(self, error):
         c = self._compressor()
         messages = self._messages()
@@ -310,17 +320,27 @@ class TestSafeSummaryValidation:
         c = self._compressor()
         c.last_prompt_tokens = 90000  # above 50% of 100k threshold
         messages = self._messages()
-        empty = SimpleNamespace(choices=[SimpleNamespace(
-            finish_reason="stop", message=SimpleNamespace(content="   "),
-        )])
+        empty = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    finish_reason="stop",
+                    message=SimpleNamespace(content="   "),
+                )
+            ]
+        )
         with patch("agent.context_compressor.call_llm", return_value=empty):
             assert c.compress(messages) is messages
         assert c.last_summary_failure == "empty_output"
 
         c._summary_failure_cooldown_until = 0
-        truncated = SimpleNamespace(choices=[SimpleNamespace(
-            finish_reason="length", message=SimpleNamespace(content="partial"),
-        )])
+        truncated = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    finish_reason="length",
+                    message=SimpleNamespace(content="partial"),
+                )
+            ]
+        )
         with patch("agent.context_compressor.call_llm", return_value=truncated):
             assert c.compress(messages) is messages
         assert c.last_summary_failure == "truncated_output"
@@ -329,9 +349,14 @@ class TestSafeSummaryValidation:
         c = self._compressor()
         c.last_prompt_tokens = 90000  # above 50% of 100k threshold
         messages = self._messages()
-        response = SimpleNamespace(choices=[SimpleNamespace(
-            finish_reason="stop", message=SimpleNamespace(content="Done."),
-        )])
+        response = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    finish_reason="stop",
+                    message=SimpleNamespace(content="Done."),
+                )
+            ]
+        )
         with patch("agent.context_compressor.call_llm", return_value=response):
             result = c.compress(messages)
         assert result is not messages
@@ -356,9 +381,14 @@ class TestSafeSummaryValidation:
         messages = self._messages()
         started = threading.Event()
         release = threading.Event()
-        response = SimpleNamespace(choices=[SimpleNamespace(
-            finish_reason="stop", message=SimpleNamespace(content="valid"),
-        )])
+        response = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    finish_reason="stop",
+                    message=SimpleNamespace(content="valid"),
+                )
+            ]
+        )
 
         def delayed(**_kwargs):
             started.set()
@@ -386,9 +416,14 @@ class TestSafeSummaryValidation:
         calls = 0
 
         def response(content):
-            return SimpleNamespace(choices=[SimpleNamespace(
-                finish_reason="stop", message=SimpleNamespace(content=content),
-            )])
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="stop",
+                        message=SimpleNamespace(content=content),
+                    )
+                ]
+            )
 
         def side_effect(**_kwargs):
             nonlocal calls
@@ -484,11 +519,7 @@ class TestCompressWithClient:
         with patch("agent.context_compressor.call_llm", return_value=mock_response):
             result = c.compress(msgs)
 
-        answered_ids = {
-            msg.get("tool_call_id")
-            for msg in result
-            if msg.get("role") == "tool" and msg.get("tool_call_id")
-        }
+        answered_ids = {msg.get("tool_call_id") for msg in result if msg.get("role") == "tool" and msg.get("tool_call_id")}
         for msg in result:
             if msg.get("role") == "assistant" and msg.get("tool_calls"):
                 for tc in msg["tool_calls"]:
@@ -517,9 +548,7 @@ class TestCompressWithClient:
         ]
         with patch("agent.context_compressor.call_llm", return_value=mock_response):
             result = c.compress(msgs)
-        summary_msg = [
-            m for m in result if (m.get("content") or "").startswith(SUMMARY_PREFIX)
-        ]
+        summary_msg = [m for m in result if (m.get("content") or "").startswith(SUMMARY_PREFIX)]
         assert len(summary_msg) == 1
         assert summary_msg[0]["role"] == "user"
 
@@ -548,9 +577,7 @@ class TestCompressWithClient:
         ]
         with patch("agent.context_compressor.call_llm", return_value=mock_response):
             result = c.compress(msgs)
-        summary_msg = [
-            m for m in result if (m.get("content") or "").startswith(SUMMARY_PREFIX)
-        ]
+        summary_msg = [m for m in result if (m.get("content") or "").startswith(SUMMARY_PREFIX)]
         assert len(summary_msg) == 1
         assert summary_msg[0]["role"] == "assistant"
 
@@ -570,9 +597,13 @@ class TestCompressWithClient:
         # Flip to "assistant" → tool→assistant is fine.
         msgs = [
             {"role": "user", "content": "msg 0"},
-            {"role": "assistant", "content": "", "tool_calls": [
-                {"id": "call_1", "type": "function", "function": {"name": "t", "arguments": "{}"}},
-            ]},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {"id": "call_1", "type": "function", "function": {"name": "t", "arguments": "{}"}},
+                ],
+            },
             {"role": "tool", "tool_call_id": "call_1", "content": "result 1"},
             {"role": "assistant", "content": "msg 3"},
             {"role": "user", "content": "msg 4"},
@@ -587,7 +618,7 @@ class TestCompressWithClient:
             r1 = result[i - 1].get("role")
             r2 = result[i].get("role")
             if r1 in ("user", "assistant") and r2 in ("user", "assistant"):
-                assert r1 != r2, f"consecutive {r1} at indices {i-1},{i}"
+                assert r1 != r2, f"consecutive {r1} at indices {i - 1},{i}"
 
     def test_double_collision_merges_summary_into_tail(self):
         """When neither role avoids collision with both neighbors, the summary
@@ -612,10 +643,10 @@ class TestCompressWithClient:
             {"role": "system", "content": "system prompt"},
             {"role": "user", "content": "msg 1"},
             {"role": "assistant", "content": "msg 2"},
-            {"role": "user", "content": "msg 3"},      # compressed
+            {"role": "user", "content": "msg 3"},  # compressed
             {"role": "assistant", "content": "msg 4"},  # compressed
-            {"role": "user", "content": "msg 5"},       # compressed
-            {"role": "user", "content": "msg 6"},       # tail start
+            {"role": "user", "content": "msg 5"},  # compressed
+            {"role": "user", "content": "msg 6"},  # tail start
             {"role": "assistant", "content": "msg 7"},
             {"role": "user", "content": "msg 8"},
         ]
@@ -627,7 +658,7 @@ class TestCompressWithClient:
             r1 = result[i - 1].get("role")
             r2 = result[i].get("role")
             if r1 in ("user", "assistant") and r2 in ("user", "assistant"):
-                assert r1 != r2, f"consecutive {r1} at indices {i-1},{i}"
+                assert r1 != r2, f"consecutive {r1} at indices {i - 1},{i}"
 
         # The summary text should be merged into the first tail message
         first_tail = [m for m in result if "msg 6" in (m.get("content") or "")]
@@ -651,10 +682,10 @@ class TestCompressWithClient:
         msgs = [
             {"role": "system", "content": "system prompt"},
             {"role": "user", "content": "msg 1"},
-            {"role": "assistant", "content": "msg 2"},   # compressed
-            {"role": "user", "content": "msg 3"},        # compressed
-            {"role": "assistant", "content": "msg 4"},   # compressed
-            {"role": "assistant", "content": "msg 5"},   # tail start
+            {"role": "assistant", "content": "msg 2"},  # compressed
+            {"role": "user", "content": "msg 3"},  # compressed
+            {"role": "assistant", "content": "msg 4"},  # compressed
+            {"role": "assistant", "content": "msg 5"},  # tail start
             {"role": "user", "content": "msg 6"},
         ]
         with patch("agent.context_compressor.call_llm", return_value=mock_response):
@@ -665,7 +696,7 @@ class TestCompressWithClient:
             r1 = result[i - 1].get("role")
             r2 = result[i].get("role")
             if r1 in ("user", "assistant") and r2 in ("user", "assistant"):
-                assert r1 != r2, f"consecutive {r1} at indices {i-1},{i}"
+                assert r1 != r2, f"consecutive {r1} at indices {i - 1},{i}"
 
         # The summary should be merged into the first tail message (assistant)
         first_tail = [m for m in result if "msg 5" in (m.get("content") or "")]
@@ -730,12 +761,7 @@ class TestCompressWithClient:
         with patch("agent.context_compressor.call_llm", return_value=mock_response):
             result = c.compress(msgs)
 
-        called_ids = {
-            tc["id"]
-            for msg in result
-            if msg.get("role") == "assistant" and msg.get("tool_calls")
-            for tc in msg["tool_calls"]
-        }
+        called_ids = {tc["id"] for msg in result if msg.get("role") == "assistant" and msg.get("tool_calls") for tc in msg["tool_calls"]}
         for msg in result:
             if msg.get("role") == "tool" and msg.get("tool_call_id"):
                 assert msg["tool_call_id"] in called_ids

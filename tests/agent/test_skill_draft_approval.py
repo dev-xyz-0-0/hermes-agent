@@ -44,9 +44,7 @@ def _make_validated_draft(name="approval-test-skill"):
 
 class TestApproveDraft:
     def test_approve_requires_validated_state(self):
-        ok, manifest = create_draft("not-validated-skill", VALID_CONTENT.replace(
-            "approval-test-skill", "not-validated-skill"
-        ))
+        ok, manifest = create_draft("not-validated-skill", VALID_CONTENT.replace("approval-test-skill", "not-validated-skill"))
         assert ok
         with _human_approval(True):
             ok2, err = approve_draft(manifest.draft_id)
@@ -97,9 +95,7 @@ class TestApproveDraft:
         assert "session_key" in result.approval
 
     def test_approve_rejects_failed_draft(self):
-        ok, manifest = create_draft("blocked-draft-skill", VALID_CONTENT.replace(
-            "approval-test-skill", "blocked-draft-skill"
-        ))
+        ok, manifest = create_draft("blocked-draft-skill", VALID_CONTENT.replace("approval-test-skill", "blocked-draft-skill"))
         assert ok
         with patch(
             "agent.skill_creation.validation._check_security",
@@ -124,7 +120,10 @@ class TestApproveDraft:
         # Force a blocked report onto an otherwise-validated manifest to
         # simulate a data inconsistency and confirm approve() still refuses.
         manifest.validation = ValidationReport(
-            overall="blocked", checks={}, content_hash=manifest.content_hash, validated_at="t",
+            overall="blocked",
+            checks={},
+            content_hash=manifest.content_hash,
+            validated_at="t",
         )
         registry.save_manifest(manifest)
 
@@ -155,6 +154,7 @@ class TestAgentCannotSelfApprove:
         assert "not approved by a human" in err.lower()
 
         from agent.skill_creation import registry
+
         reloaded = registry.load_manifest(manifest.draft_id)
         assert reloaded.state == DraftState.VALIDATED  # never moved to awaiting_approval
         assert reloaded.approval is None
@@ -170,6 +170,7 @@ class TestAgentCannotSelfApprove:
         monkeypatch.setenv("HERMES_SESSION_KEY", session_key)
 
         import threading
+
         manifest = _make_validated_draft("self-approve-deny-skill")
         result = {}
 
@@ -188,6 +189,7 @@ class TestAgentCannotSelfApprove:
 
         assert result["ok"] is False
         from agent.skill_creation import registry
+
         reloaded = registry.load_manifest(manifest.draft_id)
         assert reloaded.state == DraftState.VALIDATED
 
@@ -204,6 +206,7 @@ class TestAgentCannotSelfApprove:
         monkeypatch.setenv("HERMES_SESSION_KEY", session_key)
 
         import threading
+
         manifest = _make_validated_draft("human-approves-for-real-skill")
         result = {}
 
@@ -238,6 +241,7 @@ class TestAgentCannotSelfApprove:
         monkeypatch.setenv("HERMES_SESSION_KEY", session_key)
 
         import threading
+
         manifest = _make_validated_draft("session-choice-skill")
         result = {}
 

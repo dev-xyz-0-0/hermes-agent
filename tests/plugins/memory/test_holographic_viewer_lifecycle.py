@@ -28,6 +28,7 @@ from .test_holographic_viewer import _RunningServer, _start_server  # noqa: F401
 # F2 — unknown status is never silently classified as active
 # ---------------------------------------------------------------------------
 
+
 class TestUnknownStatusSemantics:
     @pytest.fixture
     def db_with_weird_status(self, tmp_path):
@@ -40,9 +41,7 @@ class TestUnknownStatusSemantics:
         # No real code path produces this — simulating a hand-edited row /
         # migration bug / future status value, which is exactly what F2
         # must defend against regardless of how it got there.
-        store._conn.execute(
-            "UPDATE facts SET status = 'quarantined' WHERE content = 'A normal active fact.'"
-        )
+        store._conn.execute("UPDATE facts SET status = 'quarantined' WHERE content = 'A normal active fact.'")
         store._conn.commit()
         store.close()
         return db_path, ns
@@ -66,7 +65,7 @@ class TestUnknownStatusSemantics:
         try:
             resp = s.get(f"/namespace?ns={digest}")
             body = resp.body.decode("utf-8")
-            assert "class=\"badge status-unknown\"" in body
+            assert 'class="badge status-unknown"' in body
             assert ">quarantined<" in body
         finally:
             s.stop()
@@ -79,11 +78,12 @@ class TestUnknownStatusSemantics:
             resp = s.get(f"/namespace?ns={digest}")
             body = resp.body.decode("utf-8")
             import re
+
             m = re.search(r"/fact\?ns=" + re.escape(digest) + r"&id=(\d+)[^<]*</a></td><td><span class=\"badge status-unknown\"", body)
             assert m, "expected the quarantined fact's row to link a fact id next to the unknown badge"
             detail = s.get(f"/fact?ns={digest}&id={m.group(1)}")
             detail_body = detail.body.decode("utf-8")
-            assert "class=\"badge status-unknown\"" in detail_body
+            assert 'class="badge status-unknown"' in detail_body
         finally:
             s.stop()
 
@@ -106,6 +106,7 @@ class TestUnknownStatusSemantics:
 # F4 — server lifecycle: clean startup message, graceful shutdown,
 # bind-failure handling
 # ---------------------------------------------------------------------------
+
 
 class TestServerLifecycle:
     def test_clean_startup_message_names_database_and_read_only(self, tmp_path, capsys, monkeypatch):

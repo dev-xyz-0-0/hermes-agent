@@ -109,10 +109,7 @@ def _try_acquire(lock_path: Path) -> bool:
             # no call site needs this, and silently returning True here
             # would let two "concurrent" operations on one call stack both
             # believe they hold exclusive access).
-            raise DraftLockError(
-                f"Nested acquisition of {lock_path} is not supported -- "
-                "this thread already holds it."
-            )
+            raise DraftLockError(f"Nested acquisition of {lock_path} is not supported -- this thread already holds it.")
         if not _is_stale(existing_raw):
             return False
         try:

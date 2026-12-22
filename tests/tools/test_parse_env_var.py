@@ -7,6 +7,7 @@ import pytest
 
 import sys
 import tools.terminal_tool  # noqa: F401 -- ensure module is loaded
+
 _tt_mod = sys.modules["tools.terminal_tool"]
 from tools.terminal_tool import _parse_env_var
 
@@ -31,10 +32,14 @@ class TestParseEnvVar:
             assert result == ["/host:/container"]
 
     def test_get_env_config_parses_docker_forward_env_json(self):
-        with patch.dict("os.environ", {
-            "TERMINAL_ENV": "docker",
-            "TERMINAL_DOCKER_FORWARD_ENV": '["GITHUB_TOKEN", "NPM_TOKEN"]',
-        }, clear=False):
+        with patch.dict(
+            "os.environ",
+            {
+                "TERMINAL_ENV": "docker",
+                "TERMINAL_DOCKER_FORWARD_ENV": '["GITHUB_TOKEN", "NPM_TOKEN"]',
+            },
+            clear=False,
+        ):
             config = _tt_mod._get_env_config()
             assert config["docker_forward_env"] == ["GITHUB_TOKEN", "NPM_TOKEN"]
 
@@ -56,6 +61,7 @@ class TestParseEnvVar:
         with patch.dict("os.environ", {}, clear=False):
             # Remove the var if it exists, rely on default
             import os
+
             env = os.environ.copy()
             env.pop("TERMINAL_TIMEOUT", None)
             with patch.dict("os.environ", env, clear=True):

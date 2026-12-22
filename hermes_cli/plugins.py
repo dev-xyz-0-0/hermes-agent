@@ -78,6 +78,7 @@ def _get_disabled_plugins() -> set:
     """Read the disabled plugins list from config.yaml."""
     try:
         from hermes_cli.config import load_config
+
         config = load_config()
         disabled = config.get("plugins", {}).get("disabled", [])
         return set(disabled) if isinstance(disabled, list) else set()
@@ -88,6 +89,7 @@ def _get_disabled_plugins() -> set:
 # ---------------------------------------------------------------------------
 # Data classes
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class PluginManifest:
@@ -100,7 +102,7 @@ class PluginManifest:
     requires_env: List[Union[str, Dict[str, Any]]] = field(default_factory=list)
     provides_tools: List[str] = field(default_factory=list)
     provides_hooks: List[str] = field(default_factory=list)
-    source: str = ""        # "user", "project", or "entrypoint"
+    source: str = ""  # "user", "project", or "entrypoint"
     path: Optional[str] = None
 
 
@@ -119,6 +121,7 @@ class LoadedPlugin:
 # ---------------------------------------------------------------------------
 # PluginContext  – handed to each plugin's ``register()`` function
 # ---------------------------------------------------------------------------
+
 
 class PluginContext:
     """Facade given to plugins so they can register tools and hooks."""
@@ -222,8 +225,7 @@ class PluginContext:
         """
         if hook_name not in VALID_HOOKS:
             logger.warning(
-                "Plugin '%s' registered unknown hook '%s' "
-                "(valid: %s)",
+                "Plugin '%s' registered unknown hook '%s' (valid: %s)",
                 self.manifest.name,
                 hook_name,
                 ", ".join(sorted(VALID_HOOKS)),
@@ -235,6 +237,7 @@ class PluginContext:
 # ---------------------------------------------------------------------------
 # PluginManager
 # ---------------------------------------------------------------------------
+
 
 class PluginManager:
     """Central manager that discovers, loads, and invokes plugins."""
@@ -385,12 +388,7 @@ class PluginManager:
                 ctx = PluginContext(manifest, self)
                 register_fn(ctx)
                 loaded.tools_registered = [
-                    t for t in self._plugin_tool_names
-                    if t not in {
-                        n
-                        for name, p in self._plugins.items()
-                        for n in p.tools_registered
-                    }
+                    t for t in self._plugin_tool_names if t not in {n for name, p in self._plugins.items() for n in p.tools_registered}
                 ]
                 loaded.hooks_registered = list(
                     {
@@ -398,11 +396,7 @@ class PluginManager:
                         for h, cbs in self._hooks.items()
                         if cbs  # non-empty
                     }
-                    - {
-                        h
-                        for name, p in self._plugins.items()
-                        for h in p.hooks_registered
-                    }
+                    - {h for name, p in self._plugins.items() for h in p.hooks_registered}
                 )
                 loaded.enabled = True
 
@@ -456,9 +450,7 @@ class PluginManager:
             if ep.name == manifest.name:
                 return ep.load()
 
-        raise ImportError(
-            f"Entry point '{manifest.name}' not found in group '{ENTRY_POINTS_GROUP}'"
-        )
+        raise ImportError(f"Entry point '{manifest.name}' not found in group '{ENTRY_POINTS_GROUP}'")
 
     # -----------------------------------------------------------------------
     # Hook invocation

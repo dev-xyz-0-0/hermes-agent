@@ -70,13 +70,9 @@ def _assert_safe_db_path(db_path: "str | Path", tmp_path: Path) -> Path:
     """
     resolved = Path(db_path).expanduser().resolve()
     tmp_resolved = tmp_path.resolve()
-    assert str(resolved) != str(_PRODUCTION_DB), (
-        f"Refusing to use the literal production database path string: {resolved}"
-    )
+    assert str(resolved) != str(_PRODUCTION_DB), f"Refusing to use the literal production database path string: {resolved}"
     _prod_resolved = _resolve_production_db_if_accessible()
-    assert _prod_resolved is None or resolved != _prod_resolved, (
-        f"Refusing to use production database path: {resolved}"
-    )
+    assert _prod_resolved is None or resolved != _prod_resolved, f"Refusing to use production database path: {resolved}"
     assert str(resolved).startswith(str(tmp_resolved) + os.sep) or resolved == tmp_resolved, (
         f"Database path {resolved} escapes the pytest tmp_path sandbox {tmp_resolved}"
     )
@@ -159,6 +155,7 @@ def _integrity_ok(db_path: "str | Path") -> bool:
 # T1 — Initialize temporary SQLite database
 # ---------------------------------------------------------------------------
 
+
 class TestT1Initialize:
     def test_sqlite_file_created_only_in_tmp_path_with_expected_tables_and_integrity(self, tmp_path):
         provider = _make_provider(tmp_path, db_name="t1.db")
@@ -169,10 +166,7 @@ class TestT1Initialize:
         assert resolved.exists()
 
         conn = sqlite3.connect(str(resolved))
-        tables = {
-            row[0]
-            for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-        }
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         conn.close()
         for expected in ("facts", "forgotten_facts", "entities", "fact_entities", "fact_sources", "memory_banks"):
             assert expected in tables, f"missing expected table {expected}"
@@ -187,6 +181,7 @@ class TestT1Initialize:
 # ---------------------------------------------------------------------------
 # T2 — Capture and persist
 # ---------------------------------------------------------------------------
+
 
 class TestT2CaptureAndPersist:
     def test_postgres_fact_captured_with_project_scope(self, tmp_path):
@@ -214,15 +209,14 @@ class TestT2CaptureAndPersist:
 # T3 — Recall
 # ---------------------------------------------------------------------------
 
+
 class TestT3Recall:
     def test_explicit_search_retrieves_fact_with_provenance(self, tmp_path):
         provider = _make_provider(tmp_path, db_name="t3.db")
         _init(provider, tmp_path)
         provider.sync_turn("I use PostgreSQL for my Solana analytics project.", "Noted.")
 
-        result = json.loads(
-            provider.handle_tool_call("fact_store", {"action": "search", "query": "Solana analytics database"})
-        )
+        result = json.loads(provider.handle_tool_call("fact_store", {"action": "search", "query": "Solana analytics database"}))
         assert result["count"] >= 1
         contents = [r["content"] for r in result["results"]]
         assert any("PostgreSQL" in c for c in contents)
@@ -248,9 +242,7 @@ class TestT3Recall:
 
         assert provider.prefetch("What database do I use for Solana analytics?") == ""
         # but explicit search still works — distinguishes prefetch from search
-        result = json.loads(
-            provider.handle_tool_call("fact_store", {"action": "search", "query": "Solana analytics database"})
-        )
+        result = json.loads(provider.handle_tool_call("fact_store", {"action": "search", "query": "Solana analytics database"}))
         assert result["count"] >= 1
 
         provider.shutdown()
@@ -259,6 +251,7 @@ class TestT3Recall:
 # ---------------------------------------------------------------------------
 # T4 — Duplicate prevention
 # ---------------------------------------------------------------------------
+
 
 class TestT4DuplicatePrevention:
     def test_repeated_statement_same_session_is_idempotent(self, tmp_path):
@@ -292,6 +285,7 @@ class TestT4DuplicatePrevention:
 # T5 — Correction and supersession
 # ---------------------------------------------------------------------------
 
+
 class TestT5CorrectionAndSupersession:
     def test_clean_switch_phrasing_supersedes_old_fact(self, tmp_path):
         """A correction phrasing that the deterministic extractor resolves
@@ -312,9 +306,7 @@ class TestT5CorrectionAndSupersession:
         assert history[0]["status"] == "superseded"
 
         # normal search must not surface the superseded fact as current
-        result = json.loads(
-            provider.handle_tool_call("fact_store", {"action": "search", "query": "local benchmark database"})
-        )
+        result = json.loads(provider.handle_tool_call("fact_store", {"action": "search", "query": "local benchmark database"}))
         assert all("SQLite" not in r["content"] for r in result["results"])
 
         provider.shutdown()
@@ -344,7 +336,8 @@ class TestT5CorrectionAndSupersession:
         provider.sync_turn("My Solana analytics project uses PostgreSQL.", "ok")
 
         provider.sync_turn(
-            "I switched my Solana analytics project from PostgreSQL to ClickHouse.", "ok",
+            "I switched my Solana analytics project from PostgreSQL to ClickHouse.",
+            "ok",
         )
         after = _active_contents(provider)
 
@@ -358,7 +351,8 @@ class TestT5CorrectionAndSupersession:
         # normal search must not surface the superseded fact as current
         result = json.loads(
             provider.handle_tool_call(
-                "fact_store", {"action": "search", "query": "Solana analytics database"},
+                "fact_store",
+                {"action": "search", "query": "Solana analytics database"},
             )
         )
         assert all("PostgreSQL" not in r["content"] for r in result["results"])
@@ -369,6 +363,7 @@ class TestT5CorrectionAndSupersession:
 # ---------------------------------------------------------------------------
 # T6 — Forgetting
 # ---------------------------------------------------------------------------
+
 
 class TestT6Forgetting:
     def test_forget_removes_fact_and_tombstones_it_across_restart(self, tmp_path):
@@ -385,9 +380,7 @@ class TestT6Forgetting:
         assert not any("Vim" in c for c in active)
         assert any("SQLite" in c for c in active)  # unrelated fact untouched
 
-        result = json.loads(
-            provider.handle_tool_call("fact_store", {"action": "search", "query": "editor preference Vim"})
-        )
+        result = json.loads(provider.handle_tool_call("fact_store", {"action": "search", "query": "editor preference Vim"}))
         assert result["count"] == 0
 
         tombstones_before_restart = provider._store.get_tombstones()
@@ -408,6 +401,7 @@ class TestT6Forgetting:
 # ---------------------------------------------------------------------------
 # T7 — Restart persistence
 # ---------------------------------------------------------------------------
+
 
 class TestT7RestartPersistence:
     def test_active_superseded_and_forgotten_state_all_survive_restart(self, tmp_path):
@@ -446,6 +440,7 @@ class TestT7RestartPersistence:
 # T8 — Project-scoped consolidation
 # ---------------------------------------------------------------------------
 
+
 class TestT8ProjectScopedConsolidation:
     def test_correcting_one_project_does_not_affect_another(self, tmp_path):
         provider = _make_provider(tmp_path, db_name="t8.db")
@@ -472,25 +467,40 @@ class TestT8ProjectScopedConsolidation:
 # T9 — Telegram chat isolation
 # ---------------------------------------------------------------------------
 
+
 class TestT9ChatIsolation:
     def test_two_telegram_chats_sharing_one_db_do_not_leak_facts(self, tmp_path):
         shared_db = tmp_path / "t9-shared.db"
         _assert_safe_db_path(shared_db, tmp_path)
 
-        chat_a = HolographicMemoryProvider(config={
-            "db_path": str(shared_db), "hrr_dim": 32, "hrr_weight": 0.0,
-            "auto_capture": "true", "auto_recall": "true", "extraction_mode": "rules",
-            "consolidation_enabled": "true", "profile_isolation": "true",
-            "prefetch_min_coverage": 0.1,
-        })
+        chat_a = HolographicMemoryProvider(
+            config={
+                "db_path": str(shared_db),
+                "hrr_dim": 32,
+                "hrr_weight": 0.0,
+                "auto_capture": "true",
+                "auto_recall": "true",
+                "extraction_mode": "rules",
+                "consolidation_enabled": "true",
+                "profile_isolation": "true",
+                "prefetch_min_coverage": 0.1,
+            }
+        )
         chat_a.initialize(session_id="sess-a", platform="telegram", chat_id="stage3-chat-a", hermes_home=str(tmp_path))
 
-        chat_b = HolographicMemoryProvider(config={
-            "db_path": str(shared_db), "hrr_dim": 32, "hrr_weight": 0.0,
-            "auto_capture": "true", "auto_recall": "true", "extraction_mode": "rules",
-            "consolidation_enabled": "true", "profile_isolation": "true",
-            "prefetch_min_coverage": 0.1,
-        })
+        chat_b = HolographicMemoryProvider(
+            config={
+                "db_path": str(shared_db),
+                "hrr_dim": 32,
+                "hrr_weight": 0.0,
+                "auto_capture": "true",
+                "auto_recall": "true",
+                "extraction_mode": "rules",
+                "consolidation_enabled": "true",
+                "profile_isolation": "true",
+                "prefetch_min_coverage": 0.1,
+            }
+        )
         chat_b.initialize(session_id="sess-b", platform="telegram", chat_id="stage3-chat-b", hermes_home=str(tmp_path))
 
         assert chat_a._namespace != chat_b._namespace
@@ -532,6 +542,7 @@ class TestT9ChatIsolation:
 # ---------------------------------------------------------------------------
 # T10 — Failure handling
 # ---------------------------------------------------------------------------
+
 
 class TestT10FailureHandling:
     def test_extractor_returning_no_candidates_stores_nothing(self, tmp_path):
@@ -578,9 +589,7 @@ class TestT10FailureHandling:
             )
         assert exc.value.reason == "too_many_characters"
         assert capture_module.candidates_from_json([{"operation": "statement"}]) == []  # missing content
-        assert capture_module.candidates_from_json(
-            [{"content": "fine", "operation": "statement", "confidence": "not-a-number"}]
-        ) == []
+        assert capture_module.candidates_from_json([{"content": "fine", "operation": "statement", "confidence": "not-a-number"}]) == []
 
     def test_write_firewall_rejects_credential_shaped_content(self, tmp_path):
         provider = _make_provider(tmp_path, db_name="t10c.db")
@@ -601,6 +610,7 @@ class TestT10FailureHandling:
 # ---------------------------------------------------------------------------
 # T11 — Basic concurrency
 # ---------------------------------------------------------------------------
+
 
 class TestT11Concurrency:
     def test_two_store_connections_against_one_disposable_db_stay_consistent(self, tmp_path):
@@ -644,6 +654,7 @@ class TestT11Concurrency:
 # ---------------------------------------------------------------------------
 # T12 — Production isolation (structural checks)
 # ---------------------------------------------------------------------------
+
 
 class TestT12ProductionIsolation:
     def test_every_provider_in_this_file_resolves_to_a_tmp_path_database(self, tmp_path):

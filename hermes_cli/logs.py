@@ -159,9 +159,7 @@ def tail_log(
 
     # Read and display the tail
     try:
-        lines = _read_tail(log_path, num_lines, has_filters=has_filters,
-                           min_level=min_level, session_filter=session,
-                           since=since_dt)
+        lines = _read_tail(log_path, num_lines, has_filters=has_filters, min_level=min_level, session_filter=session, since=since_dt)
     except PermissionError:
         print(f"Permission denied: {log_path}")
         sys.exit(1)
@@ -189,8 +187,7 @@ def tail_log(
 
     # Follow mode — poll for new content
     try:
-        _follow_log(log_path, min_level=min_level, session_filter=session,
-                     since=since_dt)
+        _follow_log(log_path, min_level=min_level, session_filter=session, since=since_dt)
     except KeyboardInterrupt:
         print("\n--- stopped ---")
 
@@ -212,11 +209,7 @@ def _read_tail(
         # Read more lines to ensure we get enough after filtering.
         # For large files, read last 10K lines and filter down.
         raw_lines = _read_last_n_lines(path, max(num_lines * 20, 2000))
-        filtered = [
-            l for l in raw_lines
-            if _matches_filters(l, min_level=min_level,
-                                session_filter=session_filter, since=since)
-        ]
+        filtered = [l for l in raw_lines if _matches_filters(l, min_level=min_level, session_filter=session_filter, since=since)]
         return filtered[-num_lines:]
     else:
         return _read_last_n_lines(path, num_lines)
@@ -292,8 +285,7 @@ def _follow_log(
         while True:
             line = f.readline()
             if line:
-                if _matches_filters(line, min_level=min_level,
-                                    session_filter=session_filter, since=since):
+                if _matches_filters(line, min_level=min_level, session_filter=session_filter, since=since):
                     print(line, end="")
                     sys.stdout.flush()
             else:

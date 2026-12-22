@@ -160,8 +160,11 @@ def is_managed_tool_gateway_ready(
     token_reader: Optional[Callable[[], Optional[str]]] = None,
 ) -> bool:
     """Return True when gateway URL and Nous access token are available."""
-    return resolve_managed_tool_gateway(
-        vendor,
-        gateway_builder=gateway_builder,
-        token_reader=token_reader,
-    ) is not None
+    return (
+        resolve_managed_tool_gateway(
+            vendor,
+            gateway_builder=gateway_builder,
+            token_reader=token_reader,
+        )
+        is not None
+    )

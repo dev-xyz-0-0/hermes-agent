@@ -50,7 +50,12 @@ def test_streaming_runtime_direct_component_invocation():
                 @staticmethod
                 def create(**kwargs):
                     chunk = SimpleNamespace(
-                        choices=[SimpleNamespace(delta=SimpleNamespace(content="hello", reasoning_content=None, reasoning=None, tool_calls=None), finish_reason="stop")],
+                        choices=[
+                            SimpleNamespace(
+                                delta=SimpleNamespace(content="hello", reasoning_content=None, reasoning=None, tool_calls=None),
+                                finish_reason="stop",
+                            )
+                        ],
                         model="test-model",
                         usage=None,
                     )

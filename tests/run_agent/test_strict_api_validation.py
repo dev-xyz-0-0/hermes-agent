@@ -13,6 +13,7 @@ from run_agent import AIAgent
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
+
 def _tool_defs(*names):
     return [
         {
@@ -119,24 +120,14 @@ class TestStrictApiValidation:
 
     def test_sanitize_method_with_fireworks_provider(self, monkeypatch):
         """Simulating Fireworks provider should trigger sanitization."""
-        agent = _make_agent(
-            monkeypatch,
-            "fireworks",
-            api_mode="chat_completions",
-            base_url="https://api.fireworks.ai/inference/v1"
-        )
+        agent = _make_agent(monkeypatch, "fireworks", api_mode="chat_completions", base_url="https://api.fireworks.ai/inference/v1")
 
         # Should sanitize for Fireworks (chat_completions mode)
         assert agent._should_sanitize_tool_calls() is True
 
     def test_no_sanitize_for_codex_responses(self, monkeypatch):
         """Codex responses mode should NOT sanitize."""
-        agent = _make_agent(
-            monkeypatch,
-            "openai",
-            api_mode="codex_responses",
-            base_url="https://api.openai.com/v1"
-        )
+        agent = _make_agent(monkeypatch, "openai", api_mode="codex_responses", base_url="https://api.openai.com/v1")
 
         # Should NOT sanitize for Codex
         assert agent._should_sanitize_tool_calls() is False

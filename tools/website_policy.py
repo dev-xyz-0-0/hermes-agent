@@ -143,11 +143,7 @@ def load_website_blocklist(config_path: Optional[Path] = None) -> Dict[str, Any]
     # Return cached policy if still fresh and same path
     if config_path is None:
         with _cache_lock:
-            if (
-                _cached_policy is not None
-                and _cached_policy_path == resolved_path
-                and (now - _cached_policy_time) < _CACHE_TTL_SECONDS
-            ):
+            if _cached_policy is not None and _cached_policy_path == resolved_path and (now - _cached_policy_time) < _CACHE_TTL_SECONDS:
                 return _cached_policy
 
     config_path = config_path or _get_default_config_path()
@@ -267,16 +263,12 @@ def check_website_access(url: str, config_path: Optional[Path] = None) -> Option
     for rule in policy.get("rules", []):
         pattern = rule.get("pattern", "")
         if _match_host_against_rule(host, pattern):
-            logger.info("Blocked URL %s — matched rule '%s' from %s",
-                        url, pattern, rule.get("source", "config"))
+            logger.info("Blocked URL %s — matched rule '%s' from %s", url, pattern, rule.get("source", "config"))
             return {
                 "url": url,
                 "host": host,
                 "rule": pattern,
                 "source": rule.get("source", "config"),
-                "message": (
-                    f"Blocked by website policy: '{host}' matched rule '{pattern}'"
-                    f" from {rule.get('source', 'config')}"
-                ),
+                "message": (f"Blocked by website policy: '{host}' matched rule '{pattern}' from {rule.get('source', 'config')}"),
             }
     return None

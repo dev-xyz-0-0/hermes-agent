@@ -7,12 +7,7 @@ from pathlib import Path
 
 
 SCRIPT_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "optional-skills"
-    / "migration"
-    / "openclaw-migration"
-    / "scripts"
-    / "openclaw_to_hermes.py"
+    Path(__file__).resolve().parents[2] / "optional-skills" / "migration" / "openclaw-migration" / "scripts" / "openclaw_to_hermes.py"
 )
 
 
@@ -364,20 +359,27 @@ def test_discord_settings_migrated(tmp_path: Path):
     source.mkdir()
 
     (source / "openclaw.json").write_text(
-        json.dumps({
-            "channels": {
-                "discord": {
-                    "token": "discord-bot-token-123",
-                    "allowFrom": ["111222333", "444555666"],
+        json.dumps(
+            {
+                "channels": {
+                    "discord": {
+                        "token": "discord-bot-token-123",
+                        "allowFrom": ["111222333", "444555666"],
+                    }
                 }
             }
-        }),
+        ),
         encoding="utf-8",
     )
 
     migrator = mod.Migrator(
-        source_root=source, target_root=target, execute=True,
-        workspace_target=None, overwrite=False, migrate_secrets=False, output_dir=None,
+        source_root=source,
+        target_root=target,
+        execute=True,
+        workspace_target=None,
+        overwrite=False,
+        migrate_secrets=False,
+        output_dir=None,
         selected_options={"discord-settings"},
     )
     report = migrator.migrate()
@@ -395,21 +397,28 @@ def test_slack_settings_migrated(tmp_path: Path):
     source.mkdir()
 
     (source / "openclaw.json").write_text(
-        json.dumps({
-            "channels": {
-                "slack": {
-                    "botToken": "xoxb-slack-bot",
-                    "appToken": "xapp-slack-app",
-                    "allowFrom": ["U111", "U222"],
+        json.dumps(
+            {
+                "channels": {
+                    "slack": {
+                        "botToken": "xoxb-slack-bot",
+                        "appToken": "xapp-slack-app",
+                        "allowFrom": ["U111", "U222"],
+                    }
                 }
             }
-        }),
+        ),
         encoding="utf-8",
     )
 
     migrator = mod.Migrator(
-        source_root=source, target_root=target, execute=True,
-        workspace_target=None, overwrite=False, migrate_secrets=False, output_dir=None,
+        source_root=source,
+        target_root=target,
+        execute=True,
+        workspace_target=None,
+        overwrite=False,
+        migrate_secrets=False,
+        output_dir=None,
         selected_options={"slack-settings"},
     )
     report = migrator.migrate()
@@ -428,21 +437,28 @@ def test_signal_settings_migrated(tmp_path: Path):
     source.mkdir()
 
     (source / "openclaw.json").write_text(
-        json.dumps({
-            "channels": {
-                "signal": {
-                    "account": "+15551234567",
-                    "httpUrl": "http://localhost:8080",
-                    "allowFrom": ["+15559876543"],
+        json.dumps(
+            {
+                "channels": {
+                    "signal": {
+                        "account": "+15551234567",
+                        "httpUrl": "http://localhost:8080",
+                        "allowFrom": ["+15559876543"],
+                    }
                 }
             }
-        }),
+        ),
         encoding="utf-8",
     )
 
     migrator = mod.Migrator(
-        source_root=source, target_root=target, execute=True,
-        workspace_target=None, overwrite=False, migrate_secrets=False, output_dir=None,
+        source_root=source,
+        target_root=target,
+        execute=True,
+        workspace_target=None,
+        overwrite=False,
+        migrate_secrets=False,
+        output_dir=None,
         selected_options={"signal-settings"},
     )
     report = migrator.migrate()
@@ -461,17 +477,20 @@ def test_model_config_migrated(tmp_path: Path):
     source.mkdir()
 
     (source / "openclaw.json").write_text(
-        json.dumps({
-            "agents": {"defaults": {"model": "anthropic/claude-sonnet-4"}}
-        }),
+        json.dumps({"agents": {"defaults": {"model": "anthropic/claude-sonnet-4"}}}),
         encoding="utf-8",
     )
     # config.yaml must exist for YAML merge to work
     (target / "config.yaml").write_text("model: openrouter/auto\n", encoding="utf-8")
 
     migrator = mod.Migrator(
-        source_root=source, target_root=target, execute=True,
-        workspace_target=None, overwrite=True, migrate_secrets=False, output_dir=None,
+        source_root=source,
+        target_root=target,
+        execute=True,
+        workspace_target=None,
+        overwrite=True,
+        migrate_secrets=False,
+        output_dir=None,
         selected_options={"model-config"},
     )
     report = migrator.migrate()
@@ -488,16 +507,19 @@ def test_model_config_object_format(tmp_path: Path):
     source.mkdir()
 
     (source / "openclaw.json").write_text(
-        json.dumps({
-            "agents": {"defaults": {"model": {"primary": "openai/gpt-4o"}}}
-        }),
+        json.dumps({"agents": {"defaults": {"model": {"primary": "openai/gpt-4o"}}}}),
         encoding="utf-8",
     )
     (target / "config.yaml").write_text("model: old-model\n", encoding="utf-8")
 
     migrator = mod.Migrator(
-        source_root=source, target_root=target, execute=True,
-        workspace_target=None, overwrite=True, migrate_secrets=False, output_dir=None,
+        source_root=source,
+        target_root=target,
+        execute=True,
+        workspace_target=None,
+        overwrite=True,
+        migrate_secrets=False,
+        output_dir=None,
         selected_options={"model-config"},
     )
     report = migrator.migrate()
@@ -514,24 +536,31 @@ def test_tts_config_migrated(tmp_path: Path):
     source.mkdir()
 
     (source / "openclaw.json").write_text(
-        json.dumps({
-            "messages": {
-                "tts": {
-                    "provider": "elevenlabs",
-                    "elevenlabs": {
-                        "voiceId": "custom-voice-id",
-                        "modelId": "eleven_turbo_v2",
-                    },
+        json.dumps(
+            {
+                "messages": {
+                    "tts": {
+                        "provider": "elevenlabs",
+                        "elevenlabs": {
+                            "voiceId": "custom-voice-id",
+                            "modelId": "eleven_turbo_v2",
+                        },
+                    }
                 }
             }
-        }),
+        ),
         encoding="utf-8",
     )
     (target / "config.yaml").write_text("tts:\n  provider: edge\n", encoding="utf-8")
 
     migrator = mod.Migrator(
-        source_root=source, target_root=target, execute=True,
-        workspace_target=None, overwrite=False, migrate_secrets=False, output_dir=None,
+        source_root=source,
+        target_root=target,
+        execute=True,
+        workspace_target=None,
+        overwrite=False,
+        migrate_secrets=False,
+        output_dir=None,
         selected_options={"tts-config"},
     )
     report = migrator.migrate()
@@ -555,8 +584,13 @@ def test_shared_skills_migrated(tmp_path: Path):
     )
 
     migrator = mod.Migrator(
-        source_root=source, target_root=target, execute=True,
-        workspace_target=None, overwrite=False, migrate_secrets=False, output_dir=None,
+        source_root=source,
+        target_root=target,
+        execute=True,
+        workspace_target=None,
+        overwrite=False,
+        migrate_secrets=False,
+        output_dir=None,
         selected_options={"shared-skills"},
     )
     report = migrator.migrate()
@@ -583,8 +617,13 @@ def test_daily_memory_merged(tmp_path: Path):
     )
 
     migrator = mod.Migrator(
-        source_root=source, target_root=target, execute=True,
-        workspace_target=None, overwrite=False, migrate_secrets=False, output_dir=None,
+        source_root=source,
+        target_root=target,
+        execute=True,
+        workspace_target=None,
+        overwrite=False,
+        migrate_secrets=False,
+        output_dir=None,
         selected_options={"daily-memory"},
     )
     report = migrator.migrate()
@@ -604,23 +643,30 @@ def test_provider_keys_require_migrate_secrets_flag(tmp_path: Path):
     source.mkdir()
 
     (source / "openclaw.json").write_text(
-        json.dumps({
-            "models": {
-                "providers": {
-                    "openrouter": {
-                        "apiKey": "sk-or-test-key",
-                        "baseUrl": "https://openrouter.ai/api/v1",
+        json.dumps(
+            {
+                "models": {
+                    "providers": {
+                        "openrouter": {
+                            "apiKey": "sk-or-test-key",
+                            "baseUrl": "https://openrouter.ai/api/v1",
+                        }
                     }
                 }
             }
-        }),
+        ),
         encoding="utf-8",
     )
 
     # Without --migrate-secrets: should skip
     migrator = mod.Migrator(
-        source_root=source, target_root=target, execute=True,
-        workspace_target=None, overwrite=False, migrate_secrets=False, output_dir=None,
+        source_root=source,
+        target_root=target,
+        execute=True,
+        workspace_target=None,
+        overwrite=False,
+        migrate_secrets=False,
+        output_dir=None,
         selected_options={"provider-keys"},
     )
     report = migrator.migrate()
@@ -630,8 +676,13 @@ def test_provider_keys_require_migrate_secrets_flag(tmp_path: Path):
 
     # With --migrate-secrets: should import
     migrator2 = mod.Migrator(
-        source_root=source, target_root=target, execute=True,
-        workspace_target=None, overwrite=False, migrate_secrets=True, output_dir=None,
+        source_root=source,
+        target_root=target,
+        execute=True,
+        workspace_target=None,
+        overwrite=False,
+        migrate_secrets=True,
+        output_dir=None,
         selected_options={"provider-keys"},
     )
     report2 = migrator2.migrate()
@@ -648,8 +699,13 @@ def test_workspace_agents_records_skip_when_missing(tmp_path: Path):
     target.mkdir()
 
     migrator = mod.Migrator(
-        source_root=source, target_root=target, execute=True,
-        workspace_target=tmp_path / "workspace", overwrite=False, migrate_secrets=False, output_dir=None,
+        source_root=source,
+        target_root=target,
+        execute=True,
+        workspace_target=tmp_path / "workspace",
+        overwrite=False,
+        migrate_secrets=False,
+        output_dir=None,
         selected_options={"workspace-agents"},
     )
     report = migrator.migrate()

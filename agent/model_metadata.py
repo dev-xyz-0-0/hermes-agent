@@ -22,22 +22,68 @@ logger = logging.getLogger(__name__)
 # Provider names that can appear as a "provider:" prefix before a model ID.
 # Only these are stripped — Ollama-style "model:tag" colons (e.g. "qwen3.5:27b")
 # are preserved so the full model name reaches cache lookups and server queries.
-_PROVIDER_PREFIXES: frozenset[str] = frozenset({
-    "openrouter", "nous", "openai-codex", "copilot", "copilot-acp",
-    "gemini", "zai", "kimi-coding", "minimax", "minimax-cn", "anthropic", "deepseek",
-    "opencode-zen", "opencode-go", "ai-gateway", "kilocode", "alibaba",
-    "custom", "local",
-    # Common aliases
-    "google", "google-gemini", "google-ai-studio",
-    "glm", "z-ai", "z.ai", "zhipu", "github", "github-copilot",
-    "github-models", "kimi", "moonshot", "claude", "deep-seek",
-    "opencode", "zen", "go", "vercel", "kilo", "dashscope", "aliyun", "qwen",
-    "mimo", "xiaomi-mimo",
-    "arcee-ai", "arceeai",
-    "xai", "xai-oauth", "x-ai", "x.ai", "grok", "grok-oauth",
-    "nvidia", "nim", "nvidia-nim", "build-nvidia", "nemotron",
-    "qwen-portal",
-})
+_PROVIDER_PREFIXES: frozenset[str] = frozenset(
+    {
+        "openrouter",
+        "nous",
+        "openai-codex",
+        "copilot",
+        "copilot-acp",
+        "gemini",
+        "zai",
+        "kimi-coding",
+        "minimax",
+        "minimax-cn",
+        "anthropic",
+        "deepseek",
+        "opencode-zen",
+        "opencode-go",
+        "ai-gateway",
+        "kilocode",
+        "alibaba",
+        "custom",
+        "local",
+        # Common aliases
+        "google",
+        "google-gemini",
+        "google-ai-studio",
+        "glm",
+        "z-ai",
+        "z.ai",
+        "zhipu",
+        "github",
+        "github-copilot",
+        "github-models",
+        "kimi",
+        "moonshot",
+        "claude",
+        "deep-seek",
+        "opencode",
+        "zen",
+        "go",
+        "vercel",
+        "kilo",
+        "dashscope",
+        "aliyun",
+        "qwen",
+        "mimo",
+        "xiaomi-mimo",
+        "arcee-ai",
+        "arceeai",
+        "xai",
+        "xai-oauth",
+        "x-ai",
+        "x.ai",
+        "grok",
+        "grok-oauth",
+        "nvidia",
+        "nim",
+        "nvidia-nim",
+        "build-nvidia",
+        "nemotron",
+        "qwen-portal",
+    }
+)
 
 
 _OLLAMA_TAG_PATTERN = re.compile(
@@ -64,6 +110,7 @@ def _strip_provider_prefix(model: str) -> str:
             return model
         return suffix
     return model
+
 
 _model_metadata_cache: Dict[str, Dict[str, Any]] = {}
 _model_metadata_cache_time: float = 0
@@ -108,12 +155,12 @@ DEFAULT_CONTEXT_LENGTHS = {
     "gpt-5.6-terra": 1050000,
     "gpt-5.6-sol": 1050000,
     "gpt-5.5": 1050000,
-    "gpt-5.4-nano": 400000,           # 400k (not 1.05M like full 5.4)
-    "gpt-5.4-mini": 400000,           # 400k (not 1.05M like full 5.4)
-    "gpt-5.4": 1050000,               # GPT-5.4, GPT-5.4 Pro (1.05M context)
-    "gpt-5.3-codex-spark": 128000,    # Spark variant has reduced 128k context
-    "gpt-5.1-chat": 128000,           # Chat variant has 128k context
-    "gpt-5": 400000,                  # GPT-5.x base, mini, codex variants (400k)
+    "gpt-5.4-nano": 400000,  # 400k (not 1.05M like full 5.4)
+    "gpt-5.4-mini": 400000,  # 400k (not 1.05M like full 5.4)
+    "gpt-5.4": 1050000,  # GPT-5.4, GPT-5.4 Pro (1.05M context)
+    "gpt-5.3-codex-spark": 128000,  # Spark variant has reduced 128k context
+    "gpt-5.1-chat": 128000,  # Chat variant has 128k context
+    "gpt-5": 400000,  # GPT-5.x base, mini, codex variants (400k)
     "gpt-4.1": 1047576,
     "gpt-4": 128000,
     # Google
@@ -150,19 +197,19 @@ DEFAULT_CONTEXT_LENGTHS = {
     # via a custom provider. Values sourced from models.dev (2026-04).
     # Keys use substring matching (longest-first), so e.g. "grok-4.20"
     # matches "grok-4.20-0309-reasoning" / "-non-reasoning" / "-multi-agent-0309".
-    "grok-code-fast": 256000,   # grok-code-fast-1
-    "grok-4-1-fast": 2000000,   # grok-4-1-fast-(non-)reasoning
-    "grok-2-vision": 8192,      # grok-2-vision, -1212, -latest
-    "grok-4-fast": 2000000,     # grok-4-fast-(non-)reasoning
-    "grok-4.20": 2000000,       # grok-4.20-0309-(non-)reasoning, -multi-agent-0309
+    "grok-code-fast": 256000,  # grok-code-fast-1
+    "grok-4-1-fast": 2000000,  # grok-4-1-fast-(non-)reasoning
+    "grok-2-vision": 8192,  # grok-2-vision, -1212, -latest
+    "grok-4-fast": 2000000,  # grok-4-fast-(non-)reasoning
+    "grok-4.20": 2000000,  # grok-4.20-0309-(non-)reasoning, -multi-agent-0309
     "grok-4.7": 500000,
     "grok-4.6": 500000,
     "grok-4.5": 500000,
     "grok-4.3": 1000000,
-    "grok-4": 256000,           # grok-4, grok-4-0709
-    "grok-3": 131072,           # grok-3, grok-3-mini, grok-3-fast, grok-3-mini-fast
-    "grok-2": 131072,           # grok-2, grok-2-1212, grok-2-latest
-    "grok": 131072,             # catch-all (grok-beta, unknown grok-*)
+    "grok-4": 256000,  # grok-4, grok-4-0709
+    "grok-3": 131072,  # grok-3, grok-3-mini, grok-3-fast, grok-3-mini-fast
+    "grok-2": 131072,  # grok-2, grok-2-1212, grok-2-latest
+    "grok": 131072,  # catch-all (grok-beta, unknown grok-*)
     # Kimi
     "kimi": 262144,
     # NVIDIA hosted NIM limits; downloadable models may support larger windows.
@@ -281,6 +328,7 @@ def is_local_endpoint(base_url: str) -> bool:
         return True
     # RFC-1918 private ranges and link-local
     import ipaddress
+
     try:
         addr = ipaddress.ip_address(host)
         return addr.is_private or addr.is_loopback or addr.is_link_local
@@ -528,10 +576,7 @@ def fetch_endpoint_model_metadata(
                 _add_model_aliases(cache, model_id, entry)
 
             # If this is a llama.cpp server, query /props for actual allocated context
-            is_llamacpp = any(
-                m.get("owned_by") == "llamacpp"
-                for m in payload.get("data", []) if isinstance(m, dict)
-            )
+            is_llamacpp = any(m.get("owned_by") == "llamacpp" for m in payload.get("data", []) if isinstance(m, dict))
             if is_llamacpp:
                 try:
                     # Try /v1/props first (current llama.cpp); fall back to /props for older builds
@@ -565,6 +610,7 @@ def fetch_endpoint_model_metadata(
 def _get_context_cache_path() -> Path:
     """Return path to the persistent context length cache file."""
     from hermes_constants import get_hermes_home
+
     return get_hermes_home() / "context_length_cache.yaml"
 
 
@@ -630,11 +676,11 @@ def parse_context_limit_from_error(error_msg: str) -> Optional[int]:
     error_lower = error_msg.lower()
     # Pattern: look for numbers near context-related keywords
     patterns = [
-        r'(?:max(?:imum)?|limit)\s*(?:context\s*)?(?:length|size|window)?\s*(?:is|of|:)?\s*(\d{4,})',
-        r'context\s*(?:length|size|window)\s*(?:is|of|:)?\s*(\d{4,})',
-        r'(\d{4,})\s*(?:token)?\s*(?:context|limit)',
-        r'>\s*(\d{4,})\s*(?:max|limit|token)',  # "250000 tokens > 200000 maximum"
-        r'(\d{4,})\s*(?:max(?:imum)?)\b',  # "200000 maximum"
+        r"(?:max(?:imum)?|limit)\s*(?:context\s*)?(?:length|size|window)?\s*(?:is|of|:)?\s*(\d{4,})",
+        r"context\s*(?:length|size|window)\s*(?:is|of|:)?\s*(\d{4,})",
+        r"(\d{4,})\s*(?:token)?\s*(?:context|limit)",
+        r">\s*(\d{4,})\s*(?:max|limit|token)",  # "250000 tokens > 200000 maximum"
+        r"(\d{4,})\s*(?:max(?:imum)?)\b",  # "200000 maximum"
     ]
     for pattern in patterns:
         match = re.search(pattern, error_lower)
@@ -874,9 +920,7 @@ def _resolve_nous_context_length(model: str) -> Optional[int]:
     for or_id, entry in metadata.items():
         bare = or_id.split("/", 1)[1] if "/" in or_id else or_id
         for candidate, query in [(bare.lower(), model_lower), (_normalize_model_version(bare).lower(), normalized)]:
-            if candidate.startswith(query) and (
-                len(candidate) == len(query) or candidate[len(query)] in "-:."
-            ):
+            if candidate.startswith(query) and (len(candidate) == len(query) or candidate[len(query)] in "-:."):
                 return entry.get("context_length")
 
     return None
@@ -951,14 +995,14 @@ def get_model_context_length(
                 "Could not detect context length for model %r at %s — "
                 "defaulting to %s tokens (probe-down). Set model.context_length "
                 "in config.yaml to override.",
-                model, base_url, f"{DEFAULT_FALLBACK_CONTEXT:,}",
+                model,
+                base_url,
+                f"{DEFAULT_FALLBACK_CONTEXT:,}",
             )
             return DEFAULT_FALLBACK_CONTEXT
 
     # 4. Anthropic /v1/models API (only for regular API keys, not OAuth)
-    if provider == "anthropic" or (
-        base_url and "api.anthropic.com" in base_url
-    ):
+    if provider == "anthropic" or (base_url and "api.anthropic.com" in base_url):
         ctx = _query_anthropic_context_length(model, base_url or "https://api.anthropic.com", api_key)
         if ctx:
             return ctx
@@ -981,6 +1025,7 @@ def get_model_context_length(
             return ctx
     if effective_provider:
         from agent.models_dev import lookup_models_dev_context
+
         ctx = lookup_models_dev_context(effective_provider, model)
         if ctx:
             return ctx
@@ -995,9 +1040,7 @@ def get_model_context_length(
     # The reverse (`model in default_model`) causes shorter names like
     # "claude-sonnet-4" to incorrectly match "claude-sonnet-4-6" and return 1M.
     model_lower = model.lower()
-    for default_model, length in sorted(
-        DEFAULT_CONTEXT_LENGTHS.items(), key=lambda x: len(x[0]), reverse=True
-    ):
+    for default_model, length in sorted(DEFAULT_CONTEXT_LENGTHS.items(), key=lambda x: len(x[0]), reverse=True):
         if default_model in model_lower:
             return length
 

@@ -67,9 +67,7 @@ class TelegramFallbackTransport(httpx.AsyncBaseTransport):
         if proxy_url and "proxy" not in transport_kwargs:
             transport_kwargs["proxy"] = proxy_url
         self._primary = httpx.AsyncHTTPTransport(**transport_kwargs)
-        self._fallbacks = {
-            ip: httpx.AsyncHTTPTransport(**transport_kwargs) for ip in self._fallback_ips
-        }
+        self._fallbacks = {ip: httpx.AsyncHTTPTransport(**transport_kwargs) for ip in self._fallback_ips}
         self._sticky_ip: Optional[str] = None
         self._sticky_lock = asyncio.Lock()
 
@@ -158,14 +156,10 @@ def _resolve_system_dns() -> set[str]:
         return set()
 
 
-async def _query_doh_provider(
-    client: httpx.AsyncClient, provider: dict
-) -> list[str]:
+async def _query_doh_provider(client: httpx.AsyncClient, provider: dict) -> list[str]:
     """Query one DoH provider and return A-record IPs."""
     try:
-        resp = await client.get(
-            provider["url"], params=provider["params"], headers=provider["headers"]
-        )
+        resp = await client.get(provider["url"], params=provider["params"], headers=provider["headers"])
         resp.raise_for_status()
         data = resp.json()
         ips: list[str] = []

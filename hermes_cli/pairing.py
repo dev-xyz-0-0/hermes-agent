@@ -8,6 +8,7 @@ Usage:
     hermes pairing clear-pending     # Clear all expired/pending codes
 """
 
+
 def pairing_command(args):
     """Handle hermes pairing subcommands."""
     from gateway.pairing import PairingStore
@@ -42,10 +43,7 @@ def _cmd_list(store):
         print(f"  {'Platform':<12} {'Code':<10} {'User ID':<20} {'Name':<20} {'Age'}")
         print(f"  {'--------':<12} {'----':<10} {'-------':<20} {'----':<20} {'---'}")
         for p in pending:
-            print(
-                f"  {p['platform']:<12} {p['code']:<10} {p['user_id']:<20} "
-                f"{p.get('user_name', ''):<20} {p['age_minutes']}m ago"
-            )
+            print(f"  {p['platform']:<12} {p['code']:<10} {p['user_id']:<20} {p.get('user_name', ''):<20} {p['age_minutes']}m ago")
     else:
         print("\n  No pending pairing requests.")
 

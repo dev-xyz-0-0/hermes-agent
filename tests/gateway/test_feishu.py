@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 try:
     import lark_oapi
+
     _HAS_LARK_OAPI = True
 except ImportError:
     _HAS_LARK_OAPI = False
@@ -37,12 +38,16 @@ class TestPlatformEnum(unittest.TestCase):
 
 
 class TestConfigEnvOverrides(unittest.TestCase):
-    @patch.dict(os.environ, {
-        "FEISHU_APP_ID": "cli_xxx",
-        "FEISHU_APP_SECRET": "secret_xxx",
-        "FEISHU_CONNECTION_MODE": "websocket",
-        "FEISHU_DOMAIN": "feishu",
-    }, clear=False)
+    @patch.dict(
+        os.environ,
+        {
+            "FEISHU_APP_ID": "cli_xxx",
+            "FEISHU_APP_SECRET": "secret_xxx",
+            "FEISHU_CONNECTION_MODE": "websocket",
+            "FEISHU_DOMAIN": "feishu",
+        },
+        clear=False,
+    )
     def test_feishu_config_loaded_from_env(self):
         from gateway.config import GatewayConfig, Platform, _apply_env_overrides
 
@@ -54,11 +59,15 @@ class TestConfigEnvOverrides(unittest.TestCase):
         self.assertEqual(config.platforms[Platform.FEISHU].extra["app_id"], "cli_xxx")
         self.assertEqual(config.platforms[Platform.FEISHU].extra["connection_mode"], "websocket")
 
-    @patch.dict(os.environ, {
-        "FEISHU_APP_ID": "cli_xxx",
-        "FEISHU_APP_SECRET": "secret_xxx",
-        "FEISHU_HOME_CHANNEL": "oc_xxx",
-    }, clear=False)
+    @patch.dict(
+        os.environ,
+        {
+            "FEISHU_APP_ID": "cli_xxx",
+            "FEISHU_APP_SECRET": "secret_xxx",
+            "FEISHU_HOME_CHANNEL": "oc_xxx",
+        },
+        clear=False,
+    )
     def test_feishu_home_channel_loaded(self):
         from gateway.config import GatewayConfig, Platform, _apply_env_overrides
 
@@ -69,10 +78,14 @@ class TestConfigEnvOverrides(unittest.TestCase):
         self.assertIsNotNone(home)
         self.assertEqual(home.chat_id, "oc_xxx")
 
-    @patch.dict(os.environ, {
-        "FEISHU_APP_ID": "cli_xxx",
-        "FEISHU_APP_SECRET": "secret_xxx",
-    }, clear=False)
+    @patch.dict(
+        os.environ,
+        {
+            "FEISHU_APP_ID": "cli_xxx",
+            "FEISHU_APP_SECRET": "secret_xxx",
+        },
+        clear=False,
+    )
     def test_feishu_in_connected_platforms(self):
         from gateway.config import GatewayConfig, Platform, _apply_env_overrides
 
@@ -250,14 +263,18 @@ class TestFeishuMessageNormalization(unittest.TestCase):
 
 
 class TestFeishuAdapterMessaging(unittest.TestCase):
-    @patch.dict(os.environ, {
-        "FEISHU_APP_ID": "cli_app",
-        "FEISHU_APP_SECRET": "secret_app",
-        "FEISHU_CONNECTION_MODE": "webhook",
-        "FEISHU_WEBHOOK_HOST": "127.0.0.1",
-        "FEISHU_WEBHOOK_PORT": "9001",
-        "FEISHU_WEBHOOK_PATH": "/hook",
-    }, clear=True)
+    @patch.dict(
+        os.environ,
+        {
+            "FEISHU_APP_ID": "cli_app",
+            "FEISHU_APP_SECRET": "secret_app",
+            "FEISHU_CONNECTION_MODE": "webhook",
+            "FEISHU_WEBHOOK_HOST": "127.0.0.1",
+            "FEISHU_WEBHOOK_PORT": "9001",
+            "FEISHU_WEBHOOK_PATH": "/hook",
+        },
+        clear=True,
+    )
     def test_connect_webhook_mode_starts_local_server(self):
         from gateway.config import PlatformConfig
         from gateway.platforms.feishu import FeishuAdapter
@@ -288,10 +305,14 @@ class TestFeishuAdapterMessaging(unittest.TestCase):
         runner.setup.assert_awaited_once()
         site.start.assert_awaited_once()
 
-    @patch.dict(os.environ, {
-        "FEISHU_APP_ID": "cli_app",
-        "FEISHU_APP_SECRET": "secret_app",
-    }, clear=True)
+    @patch.dict(
+        os.environ,
+        {
+            "FEISHU_APP_ID": "cli_app",
+            "FEISHU_APP_SECRET": "secret_app",
+        },
+        clear=True,
+    )
     def test_connect_acquires_scoped_lock_and_disconnect_releases_it(self):
         from gateway.config import PlatformConfig
         from gateway.platforms.feishu import FeishuAdapter
@@ -340,10 +361,14 @@ class TestFeishuAdapterMessaging(unittest.TestCase):
         )
         release_lock.assert_called_once_with("feishu-app-id", "cli_app")
 
-    @patch.dict(os.environ, {
-        "FEISHU_APP_ID": "cli_app",
-        "FEISHU_APP_SECRET": "secret_app",
-    }, clear=True)
+    @patch.dict(
+        os.environ,
+        {
+            "FEISHU_APP_ID": "cli_app",
+            "FEISHU_APP_SECRET": "secret_app",
+        },
+        clear=True,
+    )
     def test_connect_rejects_existing_app_lock(self):
         from gateway.config import PlatformConfig
         from gateway.platforms.feishu import FeishuAdapter
@@ -365,10 +390,14 @@ class TestFeishuAdapterMessaging(unittest.TestCase):
         self.assertFalse(adapter.fatal_error_retryable)
         self.assertIn("PID 4321", adapter.fatal_error_message)
 
-    @patch.dict(os.environ, {
-        "FEISHU_APP_ID": "cli_app",
-        "FEISHU_APP_SECRET": "secret_app",
-    }, clear=True)
+    @patch.dict(
+        os.environ,
+        {
+            "FEISHU_APP_ID": "cli_app",
+            "FEISHU_APP_SECRET": "secret_app",
+        },
+        clear=True,
+    )
     def test_connect_retries_transient_startup_failure(self):
         from gateway.config import PlatformConfig
         from gateway.platforms.feishu import FeishuAdapter
@@ -448,7 +477,7 @@ class TestFeishuAdapterMessaging(unittest.TestCase):
                 adapter.edit_message(
                     chat_id="oc_chat",
                     message_id="om_progress",
-                    content="📖 read_file: \"/tmp/image.png\"",
+                    content='📖 read_file: "/tmp/image.png"',
                 )
             )
 
@@ -458,7 +487,7 @@ class TestFeishuAdapterMessaging(unittest.TestCase):
         self.assertEqual(captured["request"].request_body.msg_type, "text")
         self.assertEqual(
             captured["request"].request_body.content,
-            json.dumps({"text": "📖 read_file: \"/tmp/image.png\""}, ensure_ascii=False),
+            json.dumps({"text": '📖 read_file: "/tmp/image.png"'}, ensure_ascii=False),
         )
 
     @patch.dict(os.environ, {}, clear=True)
@@ -538,6 +567,7 @@ class TestFeishuAdapterMessaging(unittest.TestCase):
         self.assertEqual(info["chat_id"], "oc_chat")
         self.assertEqual(info["name"], "Hermes Group")
         self.assertEqual(info["type"], "group")
+
 
 class TestAdapterModule(unittest.TestCase):
     def test_adapter_requirement_helper_exists(self):
@@ -743,9 +773,7 @@ class TestAdapterBehavior(unittest.TestCase):
                     data=SimpleNamespace(reaction_id="r_typing"),
                 )
 
-        adapter._client = SimpleNamespace(
-            im=SimpleNamespace(v1=SimpleNamespace(message_reaction=_ReactionAPI()))
-        )
+        adapter._client = SimpleNamespace(im=SimpleNamespace(v1=SimpleNamespace(message_reaction=_ReactionAPI())))
 
         async def _direct(func, *args, **kwargs):
             return func(*args, **kwargs)
@@ -767,9 +795,7 @@ class TestAdapterBehavior(unittest.TestCase):
             def create(self, request):
                 raise RuntimeError("boom")
 
-        adapter._client = SimpleNamespace(
-            im=SimpleNamespace(v1=SimpleNamespace(message_reaction=_ReactionAPI()))
-        )
+        adapter._client = SimpleNamespace(im=SimpleNamespace(v1=SimpleNamespace(message_reaction=_ReactionAPI())))
 
         async def _direct(func, *args, **kwargs):
             return func(*args, **kwargs)
@@ -896,9 +922,7 @@ class TestAdapterBehavior(unittest.TestCase):
         adapter = FeishuAdapter(config)
         adapter._bot_open_id = "ou_bot"
 
-        message = SimpleNamespace(
-            mentions=[SimpleNamespace(name="Bot", id=SimpleNamespace(open_id="ou_bot", user_id=None))]
-        )
+        message = SimpleNamespace(mentions=[SimpleNamespace(name="Bot", id=SimpleNamespace(open_id="ou_bot", user_id=None))])
 
         self.assertTrue(
             adapter._should_accept_group_message(
@@ -932,9 +956,7 @@ class TestAdapterBehavior(unittest.TestCase):
         adapter = FeishuAdapter(config)
         adapter._bot_open_id = "ou_bot"
 
-        message = SimpleNamespace(
-            mentions=[SimpleNamespace(name="Bot", id=SimpleNamespace(open_id="ou_bot", user_id=None))]
-        )
+        message = SimpleNamespace(mentions=[SimpleNamespace(name="Bot", id=SimpleNamespace(open_id="ou_bot", user_id=None))])
 
         self.assertTrue(
             adapter._should_accept_group_message(
@@ -968,9 +990,7 @@ class TestAdapterBehavior(unittest.TestCase):
         adapter = FeishuAdapter(config)
         adapter._bot_open_id = "ou_bot"
 
-        message = SimpleNamespace(
-            mentions=[SimpleNamespace(name="Bot", id=SimpleNamespace(open_id="ou_bot", user_id=None))]
-        )
+        message = SimpleNamespace(mentions=[SimpleNamespace(name="Bot", id=SimpleNamespace(open_id="ou_bot", user_id=None))])
 
         self.assertTrue(
             adapter._should_accept_group_message(
@@ -1004,9 +1024,7 @@ class TestAdapterBehavior(unittest.TestCase):
         adapter = FeishuAdapter(config)
         adapter._bot_open_id = "ou_bot"
 
-        message = SimpleNamespace(
-            mentions=[SimpleNamespace(name="Bot", id=SimpleNamespace(open_id="ou_bot", user_id=None))]
-        )
+        message = SimpleNamespace(mentions=[SimpleNamespace(name="Bot", id=SimpleNamespace(open_id="ou_bot", user_id=None))])
 
         self.assertTrue(
             adapter._should_accept_group_message(
@@ -1041,9 +1059,7 @@ class TestAdapterBehavior(unittest.TestCase):
         adapter = FeishuAdapter(config)
         adapter._bot_open_id = "ou_bot"
 
-        message = SimpleNamespace(
-            mentions=[SimpleNamespace(name="Bot", id=SimpleNamespace(open_id="ou_bot", user_id=None))]
-        )
+        message = SimpleNamespace(mentions=[SimpleNamespace(name="Bot", id=SimpleNamespace(open_id="ou_bot", user_id=None))])
 
         self.assertTrue(
             adapter._should_accept_group_message(
@@ -1065,9 +1081,7 @@ class TestAdapterBehavior(unittest.TestCase):
         adapter = FeishuAdapter(config)
         adapter._bot_open_id = "ou_bot"
 
-        message = SimpleNamespace(
-            mentions=[SimpleNamespace(name="Bot", id=SimpleNamespace(open_id="ou_bot", user_id=None))]
-        )
+        message = SimpleNamespace(mentions=[SimpleNamespace(name="Bot", id=SimpleNamespace(open_id="ou_bot", user_id=None))])
 
         self.assertTrue(
             adapter._should_accept_group_message(
@@ -1187,7 +1201,7 @@ class TestAdapterBehavior(unittest.TestCase):
                 '[{"tag":"at","user_name":"Alice"},{"tag":"text","text":" please check the attachment"}],'
                 '[{"tag":"media","file_name":"spec.pdf"}],'
                 '[{"tag":"emotion","emoji_type":"smile"}]'
-                ']}}'
+                "]}}"
             ),
             message_id="om_post_rich",
         )
@@ -1213,7 +1227,7 @@ class TestAdapterBehavior(unittest.TestCase):
                 '{"en_us":{"title":"Rich message","content":['
                 '[{"tag":"img","image_key":"img_123","alt":"diagram"}],'
                 '[{"tag":"media","file_key":"file_123","file_name":"spec.pdf"}]'
-                ']}}'
+                "]}}"
             ),
             message_id="om_post_media",
         )
@@ -1348,9 +1362,7 @@ class TestAdapterBehavior(unittest.TestCase):
         from gateway.platforms.feishu import FeishuAdapter
 
         adapter = FeishuAdapter(PlatformConfig())
-        adapter._download_feishu_message_resource = AsyncMock(
-            return_value=("/tmp/feishu-audio.ogg", "audio/ogg")
-        )
+        adapter._download_feishu_message_resource = AsyncMock(return_value=("/tmp/feishu-audio.ogg", "audio/ogg"))
         message = SimpleNamespace(
             message_type="audio",
             content='{"file_key":"file_audio","file_name":"voice.ogg"}',
@@ -1370,9 +1382,7 @@ class TestAdapterBehavior(unittest.TestCase):
         from gateway.platforms.feishu import FeishuAdapter
 
         adapter = FeishuAdapter(PlatformConfig())
-        adapter._download_feishu_message_resource = AsyncMock(
-            return_value=("/tmp/doc_123_report.pdf", "application/pdf")
-        )
+        adapter._download_feishu_message_resource = AsyncMock(return_value=("/tmp/doc_123_report.pdf", "application/pdf"))
         message = SimpleNamespace(
             message_type="file",
             content='{"file_key":"file_doc","file_name":"report.pdf"}',
@@ -1392,9 +1402,7 @@ class TestAdapterBehavior(unittest.TestCase):
         from gateway.platforms.feishu import FeishuAdapter
 
         adapter = FeishuAdapter(PlatformConfig())
-        adapter._download_feishu_message_resource = AsyncMock(
-            return_value=("/tmp/feishu-media.jpg", "image/jpeg")
-        )
+        adapter._download_feishu_message_resource = AsyncMock(return_value=("/tmp/feishu-media.jpg", "image/jpeg"))
         message = SimpleNamespace(
             message_type="media",
             content='{"file_key":"file_media","file_name":"photo.jpg"}',
@@ -1414,9 +1422,7 @@ class TestAdapterBehavior(unittest.TestCase):
         from gateway.platforms.feishu import FeishuAdapter
 
         adapter = FeishuAdapter(PlatformConfig())
-        adapter._download_feishu_message_resource = AsyncMock(
-            return_value=("/tmp/feishu-video.mp4", "video/mp4")
-        )
+        adapter._download_feishu_message_resource = AsyncMock(return_value=("/tmp/feishu-video.mp4", "video/mp4"))
         message = SimpleNamespace(
             message_type="media",
             content='{"file_key":"file_video","file_name":"clip.mp4"}',
@@ -1456,12 +1462,8 @@ class TestAdapterBehavior(unittest.TestCase):
 
         adapter = FeishuAdapter(PlatformConfig())
         adapter._dispatch_inbound_event = AsyncMock()
-        adapter.get_chat_info = AsyncMock(
-            return_value={"chat_id": "oc_chat", "name": "Feishu DM", "type": "dm"}
-        )
-        adapter._resolve_sender_profile = AsyncMock(
-            return_value={"user_id": "ou_user", "user_name": "张三", "user_id_alt": None}
-        )
+        adapter.get_chat_info = AsyncMock(return_value={"chat_id": "oc_chat", "name": "Feishu DM", "type": "dm"})
+        adapter._resolve_sender_profile = AsyncMock(return_value={"user_id": "ou_user", "user_name": "张三", "user_id_alt": None})
         message = SimpleNamespace(
             chat_id="oc_chat",
             thread_id=None,
@@ -1547,10 +1549,12 @@ class TestAdapterBehavior(unittest.TestCase):
         adapter = FeishuAdapter(PlatformConfig())
         adapter._on_message_event = Mock()
 
-        body = json.dumps({
-            "header": {"event_type": "im.message.receive_v1"},
-            "event": {"message": {"message_id": "om_test"}},
-        }).encode("utf-8")
+        body = json.dumps(
+            {
+                "header": {"event_type": "im.message.receive_v1"},
+                "event": {"message": {"message_id": "om_test"}},
+            }
+        ).encode("utf-8")
         request = SimpleNamespace(
             remote="127.0.0.1",
             content_length=None,
@@ -1573,9 +1577,7 @@ class TestAdapterBehavior(unittest.TestCase):
         adapter._dispatch_inbound_event = AsyncMock()
         # Sender name now comes from the contact API; mock it to return a known value.
         adapter._resolve_sender_name_from_api = AsyncMock(return_value="张三")
-        adapter.get_chat_info = AsyncMock(
-            return_value={"chat_id": "oc_chat", "name": "Feishu DM", "type": "dm"}
-        )
+        adapter.get_chat_info = AsyncMock(return_value={"chat_id": "oc_chat", "name": "Feishu DM", "type": "dm"})
         message = SimpleNamespace(
             chat_id="oc_chat",
             thread_id=None,
@@ -1813,12 +1815,8 @@ class TestAdapterBehavior(unittest.TestCase):
 
         adapter = FeishuAdapter(PlatformConfig())
         adapter._dispatch_inbound_event = AsyncMock()
-        adapter.get_chat_info = AsyncMock(
-            return_value={"chat_id": "oc_group", "name": "oc_group", "type": "dm"}
-        )
-        adapter._resolve_sender_profile = AsyncMock(
-            return_value={"user_id": "ou_user", "user_name": "张三", "user_id_alt": None}
-        )
+        adapter.get_chat_info = AsyncMock(return_value={"chat_id": "oc_group", "name": "oc_group", "type": "dm"})
+        adapter._resolve_sender_profile = AsyncMock(return_value={"user_id": "ou_user", "user_name": "张三", "user_id_alt": None})
         message = SimpleNamespace(
             chat_id="oc_group",
             thread_id=None,
@@ -1849,12 +1847,8 @@ class TestAdapterBehavior(unittest.TestCase):
 
         adapter = FeishuAdapter(PlatformConfig())
         adapter._dispatch_inbound_event = AsyncMock()
-        adapter.get_chat_info = AsyncMock(
-            return_value={"chat_id": "oc_chat", "name": "Feishu DM", "type": "dm"}
-        )
-        adapter._resolve_sender_profile = AsyncMock(
-            return_value={"user_id": "ou_user", "user_name": "张三", "user_id_alt": None}
-        )
+        adapter.get_chat_info = AsyncMock(return_value={"chat_id": "oc_chat", "name": "Feishu DM", "type": "dm"})
+        adapter._resolve_sender_profile = AsyncMock(return_value={"user_id": "ou_user", "user_name": "张三", "user_id_alt": None})
         adapter._fetch_message_text = AsyncMock(return_value="父消息内容")
         message = SimpleNamespace(
             chat_id="oc_chat",
@@ -2159,9 +2153,7 @@ class TestAdapterBehavior(unittest.TestCase):
 
         try:
             with patch("gateway.platforms.feishu.asyncio.to_thread", side_effect=_direct):
-                result = asyncio.run(
-                    adapter.send_document(chat_id="oc_chat", file_path=file_path, caption="报告请看")
-                )
+                result = asyncio.run(adapter.send_document(chat_id="oc_chat", file_path=file_path, caption="报告请看"))
         finally:
             os.unlink(file_path)
 
@@ -2266,9 +2258,7 @@ class TestAdapterBehavior(unittest.TestCase):
 
         try:
             with patch("gateway.platforms.feishu.asyncio.to_thread", side_effect=_direct):
-                result = asyncio.run(
-                    adapter.send_image_file(chat_id="oc_chat", image_path=image_path, caption="截图说明")
-                )
+                result = asyncio.run(adapter.send_image_file(chat_id="oc_chat", image_path=image_path, caption="截图说明"))
         finally:
             os.unlink(image_path)
 
@@ -2397,9 +2387,7 @@ class TestAdapterBehavior(unittest.TestCase):
         from gateway.platforms.feishu import FeishuAdapter
 
         adapter = FeishuAdapter(PlatformConfig())
-        payload = json.loads(
-            adapter._build_post_payload("支持 **粗体**、*斜体* 和 `代码`")
-        )
+        payload = json.loads(adapter._build_post_payload("支持 **粗体**、*斜体* 和 `代码`"))
 
         elements = payload["zh_cn"]["content"][0]
         self.assertEqual(
@@ -2415,11 +2403,7 @@ class TestAdapterBehavior(unittest.TestCase):
         from gateway.platforms.feishu import FeishuAdapter
 
         adapter = FeishuAdapter(PlatformConfig())
-        payload = json.loads(
-            adapter._build_post_payload(
-                "---\n1. 第一项\n  2. 子项\n- 外层\n  - 内层\n<u>下划线</u> 和 ~~删除线~~"
-            )
-        )
+        payload = json.loads(adapter._build_post_payload("---\n1. 第一项\n  2. 子项\n- 外层\n  - 内层\n<u>下划线</u> 和 ~~删除线~~"))
 
         rows = payload["zh_cn"]["content"]
         self.assertEqual(
@@ -2638,7 +2622,7 @@ class TestWebhookSecurity(unittest.TestCase):
 
     def test_signature_missing_headers_rejected(self):
         adapter = self._make_adapter("test_secret")
-        self.assertFalse(adapter._is_webhook_signature_valid({}, b'{}'))
+        self.assertFalse(adapter._is_webhook_signature_valid({}, b"{}"))
 
     def test_rate_limit_allows_requests_within_window(self):
         adapter = self._make_adapter()
@@ -2647,6 +2631,7 @@ class TestWebhookSecurity(unittest.TestCase):
 
     def test_rate_limit_blocks_after_exceeding_max(self):
         from gateway.platforms.feishu import _FEISHU_WEBHOOK_RATE_LIMIT_MAX
+
         adapter = self._make_adapter()
         for _ in range(_FEISHU_WEBHOOK_RATE_LIMIT_MAX):
             adapter._check_webhook_rate_limit("10.0.0.2")
@@ -2654,6 +2639,7 @@ class TestWebhookSecurity(unittest.TestCase):
 
     def test_rate_limit_resets_after_window_expires(self):
         from gateway.platforms.feishu import _FEISHU_WEBHOOK_RATE_LIMIT_MAX, _FEISHU_WEBHOOK_RATE_WINDOW_SECONDS
+
         adapter = self._make_adapter()
         ip = "10.0.0.3"
         for _ in range(_FEISHU_WEBHOOK_RATE_LIMIT_MAX):
@@ -2861,9 +2847,7 @@ class TestSenderNameResolution(unittest.TestCase):
             def get(self, request):
                 return mock_response
 
-        adapter._client = SimpleNamespace(
-            contact=SimpleNamespace(v3=SimpleNamespace(user=_ContactAPI()))
-        )
+        adapter._client = SimpleNamespace(contact=SimpleNamespace(v3=SimpleNamespace(user=_ContactAPI())))
 
         with patch("gateway.platforms.feishu.asyncio.to_thread", side_effect=_direct):
             result = asyncio.run(adapter._resolve_sender_name_from_api("ou_bob"))
@@ -2889,9 +2873,7 @@ class TestSenderNameResolution(unittest.TestCase):
             def get(self, request):
                 return SimpleNamespace(success=lambda: True, data=SimpleNamespace(user=user_obj))
 
-        adapter._client = SimpleNamespace(
-            contact=SimpleNamespace(v3=SimpleNamespace(user=_ContactAPI()))
-        )
+        adapter._client = SimpleNamespace(contact=SimpleNamespace(v3=SimpleNamespace(user=_ContactAPI())))
 
         with patch("gateway.platforms.feishu.asyncio.to_thread", side_effect=_direct):
             result = asyncio.run(adapter._resolve_sender_name_from_api("ou_expired"))
@@ -2909,9 +2891,7 @@ class TestSenderNameResolution(unittest.TestCase):
             def get(self, _request):
                 raise RuntimeError("API down")
 
-        adapter._client = SimpleNamespace(
-            contact=SimpleNamespace(v3=SimpleNamespace(user=_BrokenContactAPI()))
-        )
+        adapter._client = SimpleNamespace(contact=SimpleNamespace(v3=SimpleNamespace(user=_BrokenContactAPI())))
 
         async def _direct(func, *args, **kwargs):
             return func(*args, **kwargs)

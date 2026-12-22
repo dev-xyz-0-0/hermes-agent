@@ -23,9 +23,7 @@ from agent.skill_creation.models import DraftManifest, DraftState
 logger = logging.getLogger(__name__)
 
 
-def create_draft(
-    name: str, content: str, category: Optional[str] = None, creator: Optional[Dict[str, Any]] = None
-) -> Tuple[bool, Any]:
+def create_draft(name: str, content: str, category: Optional[str] = None, creator: Optional[Dict[str, Any]] = None) -> Tuple[bool, Any]:
     """Stage a new, unpublished draft. Returns (True, DraftManifest) or (False, error)."""
     from agent.skill_creation import registry, staging
     from agent.skill_paths import get_skill_create_dir, resolve_new_skill_path
@@ -84,9 +82,7 @@ def preview_draft(draft_id: str) -> Tuple[bool, Any]:
     content = skill_md.read_text(encoding="utf-8") if skill_md.exists() else ""
 
     current_hash = staging.compute_content_hash(skill_dir) if skill_dir.exists() else ""
-    validation_stale = bool(
-        manifest.validation and manifest.validation.content_hash != current_hash
-    )
+    validation_stale = bool(manifest.validation and manifest.validation.content_hash != current_hash)
 
     return True, {
         "manifest": manifest,
@@ -157,9 +153,7 @@ def _get_publishing_config() -> Dict[str, Any]:
     return merged
 
 
-def approve_draft(
-    draft_id: str, approved_by: Optional[str] = None, ttl_seconds: int = 900
-) -> Tuple[bool, Any]:
+def approve_draft(draft_id: str, approved_by: Optional[str] = None, ttl_seconds: int = 900) -> Tuple[bool, Any]:
     """Bind an authorization to a VALIDATED draft's exact content and destination.
 
     Security-critical: this function is the entire authority boundary
@@ -192,10 +186,7 @@ def approve_draft(
             if manifest is None:
                 return False, f"Draft '{draft_id}' not found."
             if manifest.state != DraftState.VALIDATED:
-                return False, (
-                    f"Draft '{draft_id}' is '{manifest.state.value}', not 'validated'. "
-                    "Run validate first."
-                )
+                return False, (f"Draft '{draft_id}' is '{manifest.state.value}', not 'validated'. Run validate first.")
             if not manifest.validation or manifest.validation.overall not in ("pass", "warning"):
                 return False, f"Draft '{draft_id}' has no passing validation report to approve."
 
@@ -263,10 +254,7 @@ def publish_draft(draft_id: str) -> Tuple[bool, Any]:
             if manifest.state == DraftState.PUBLISHED:
                 return False, f"Draft '{draft_id}' is already published."
             if manifest.state != DraftState.AWAITING_APPROVAL:
-                return False, (
-                    f"Draft '{draft_id}' is '{manifest.state.value}', not "
-                    "'awaiting_approval'. Run approve first."
-                )
+                return False, (f"Draft '{draft_id}' is '{manifest.state.value}', not 'awaiting_approval'. Run approve first.")
 
             approval = manifest.approval
             if not approval:
@@ -285,9 +273,7 @@ def publish_draft(draft_id: str) -> Tuple[bool, Any]:
             if current_hash != approval["content_hash"]:
                 manifest.record_transition(DraftState.FAILED)
                 registry.save_manifest(manifest)
-                return False, (
-                    f"Draft '{draft_id}' content changed after approval. Re-validate and re-approve."
-                )
+                return False, (f"Draft '{draft_id}' content changed after approval. Re-validate and re-approve.")
 
             create_dir = get_skill_create_dir(legacy_default=SKILLS_DIR)
             target = resolve_new_skill_path(manifest.name, manifest.category, legacy_default=SKILLS_DIR)
@@ -305,19 +291,14 @@ def publish_draft(draft_id: str) -> Tuple[bool, Any]:
             # into place and only crashed before updating the manifest --
             # that must short-circuit the "a skill already exists here"
             # collision rejection below, not trip it.
-            already_published = (
-                target.exists() and staging.compute_content_hash(target) == approval["content_hash"]
-            )
+            already_published = target.exists() and staging.compute_content_hash(target) == approval["content_hash"]
 
             if not already_published:
                 dest_check = validation._check_destination(manifest.name, manifest.category)
                 if dest_check["status"] != "pass":
                     manifest.record_transition(DraftState.FAILED)
                     registry.save_manifest(manifest)
-                    return False, (
-                        f"Destination for draft '{draft_id}' is no longer valid: "
-                        f"{'; '.join(dest_check['details'])}"
-                    )
+                    return False, (f"Destination for draft '{draft_id}' is no longer valid: {'; '.join(dest_check['details'])}")
 
             try:
                 with destination_lock(target):
@@ -350,10 +331,7 @@ def _publish_locked(manifest: DraftManifest, skill_dir: Path, target: Path, crea
             return True, manifest
         manifest.record_transition(DraftState.FAILED)
         registry.save_manifest(manifest)
-        return False, (
-            f"Destination '{target}' already exists with different content. "
-            "Refusing to overwrite an existing skill."
-        )
+        return False, (f"Destination '{target}' already exists with different content. Refusing to overwrite an existing skill.")
 
     temp_dir = Path(tempfile.mkdtemp(dir=create_dir))
     try:
@@ -388,6 +366,7 @@ def _publish_locked(manifest: DraftManifest, skill_dir: Path, target: Path, crea
 def _clear_prompt_cache() -> None:
     try:
         from agent.prompt_builder import clear_skills_system_prompt_cache
+
         clear_skills_system_prompt_cache(clear_snapshot=True)
     except Exception:
         logger.debug("Could not clear skills system prompt cache after publish", exc_info=True)
@@ -425,7 +404,9 @@ def publish_git_draft(draft_id: str, push: bool = False) -> Tuple[bool, Any]:
             repo_root = detect_repo_root(published_path)
             if repo_root is None:
                 manifest.publication["git"] = {
-                    "attempted": True, "committed": False, "error": "not a git repository",
+                    "attempted": True,
+                    "committed": False,
+                    "error": "not a git repository",
                 }
                 registry.save_manifest(manifest)
                 return True, manifest

@@ -34,9 +34,7 @@ def _make_runner():
     from gateway.run import GatewayRunner
 
     runner = object.__new__(GatewayRunner)
-    runner.config = GatewayConfig(
-        platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="***")}
-    )
+    runner.config = GatewayConfig(platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="***")})
     adapter = MagicMock()
     adapter.send = AsyncMock()
     runner.adapters = {Platform.TELEGRAM: adapter}
@@ -84,15 +82,9 @@ async def test_unknown_slash_command_returns_guidance(monkeypatch):
     runner = _make_runner()
     # If the LLM were called, this would fail: the guard must short-circuit
     # before _run_agent is invoked.
-    runner._run_agent = AsyncMock(
-        side_effect=AssertionError(
-            "unknown slash command leaked through to the agent"
-        )
-    )
+    runner._run_agent = AsyncMock(side_effect=AssertionError("unknown slash command leaked through to the agent"))
 
-    monkeypatch.setattr(
-        gateway_run, "_resolve_runtime_agent_kwargs", lambda: {"api_key": "***"}
-    )
+    monkeypatch.setattr(gateway_run, "_resolve_runtime_agent_kwargs", lambda: {"api_key": "***"})
 
     result = await runner._handle_message(_make_event("/definitely-not-a-command"))
 
@@ -110,15 +102,9 @@ async def test_unknown_slash_command_underscored_form_also_guarded(monkeypatch):
     import gateway.run as gateway_run
 
     runner = _make_runner()
-    runner._run_agent = AsyncMock(
-        side_effect=AssertionError(
-            "unknown slash command leaked through to the agent"
-        )
-    )
+    runner._run_agent = AsyncMock(side_effect=AssertionError("unknown slash command leaked through to the agent"))
 
-    monkeypatch.setattr(
-        gateway_run, "_resolve_runtime_agent_kwargs", lambda: {"api_key": "***"}
-    )
+    monkeypatch.setattr(gateway_run, "_resolve_runtime_agent_kwargs", lambda: {"api_key": "***"})
 
     result = await runner._handle_message(_make_event("/made_up_thing"))
 
@@ -149,15 +135,14 @@ async def test_underscored_alias_for_hyphenated_builtin_not_flagged(monkeypatch)
     import gateway.run as gateway_run
 
     runner = _make_runner()
+
     # Prevent real MCP work; we only care that the unknown guard doesn't fire.
     async def _noop_reload(*_a, **_kw):
         return "mcp reloaded"
 
     runner._handle_reload_mcp_command = _noop_reload  # type: ignore[attr-defined]
 
-    monkeypatch.setattr(
-        gateway_run, "_resolve_runtime_agent_kwargs", lambda: {"api_key": "***"}
-    )
+    monkeypatch.setattr(gateway_run, "_resolve_runtime_agent_kwargs", lambda: {"api_key": "***"})
 
     result = await runner._handle_message(_make_event("/reload_mcp"))
 

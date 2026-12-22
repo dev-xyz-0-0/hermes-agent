@@ -346,8 +346,16 @@ class ContextCompressor:
 
     def _reset_route_diagnostics(self):
         for phase in ("primary", "fallback", "overflow"):
-            for field in ("provider", "model", "failure_classification", "failure_http_status",
-                          "failure_detail", "auth_source", "transport", "duration_ms"):
+            for field in (
+                "provider",
+                "model",
+                "failure_classification",
+                "failure_http_status",
+                "failure_detail",
+                "auth_source",
+                "transport",
+                "duration_ms",
+            ):
                 setattr(self, f"{phase}_{field}", None)
         self._route_failure = False
 
@@ -357,18 +365,27 @@ class ContextCompressor:
             return
         status = _summary_http_status(run.error) if run.error else None
         failure = "timeout" if run.stalled else classify_summary_failure(run.error) if run.error else None
-        detail = {401: "authentication_failed", 402: "payment_required", 403: "access_denied",
-                  429: "rate_limited", 502: "provider_unavailable", 503: "provider_unavailable",
-                  504: "provider_unavailable"}.get(status, failure)
+        detail = {
+            401: "authentication_failed",
+            402: "payment_required",
+            403: "access_denied",
+            429: "rate_limited",
+            502: "provider_unavailable",
+            503: "provider_unavailable",
+            504: "provider_unavailable",
+        }.get(status, failure)
         if getattr(run.error, "code", None) in ("insufficient_quota", "quota_exceeded"):
             detail = "quota_exhausted"
         duration = int((time.monotonic() - progress.started_at) * 1000)
         fields = dict(
             provider=_safe_label(route.provider if route else progress.requested_provider),
             model=_safe_label(route.model if route else progress.requested_model),
-            failure_classification=failure, failure_http_status=status, failure_detail=detail,
+            failure_classification=failure,
+            failure_http_status=status,
+            failure_detail=detail,
             auth_source=route.auth_source if route else "unavailable",
-            transport=route.transport if route else "unavailable", duration_ms=duration,
+            transport=route.transport if route else "unavailable",
+            duration_ms=duration,
         )
         with self._attempt_lock:
             if generation != self._attempt_generation:
@@ -383,11 +400,19 @@ class ContextCompressor:
                     _ROUTE_FAILURES.move_to_end(key)
                     if len(_ROUTE_FAILURES) > 4096:
                         _ROUTE_FAILURES.popitem(last=False)
-        logger.info("Compression %s outcome=%s provider=%s model=%s auth=%s transport=%s "
-                    "classification=%s http_status=%s detail=%s duration_ms=%d",
-                    phase, "skipped" if failure == "route_cooldown" else "failed" if failure else "generated",
-                    fields["provider"], fields["model"], fields["auth_source"], fields["transport"],
-                    failure, status, detail, duration)
+        logger.info(
+            "Compression %s outcome=%s provider=%s model=%s auth=%s transport=%s classification=%s http_status=%s detail=%s duration_ms=%d",
+            phase,
+            "skipped" if failure == "route_cooldown" else "failed" if failure else "generated",
+            fields["provider"],
+            fields["model"],
+            fields["auth_source"],
+            fields["transport"],
+            failure,
+            status,
+            detail,
+            duration,
+        )
 
     def _begin_logical_attempt(self, *, manual: bool = False) -> int:
         with self._attempt_lock:
@@ -1145,8 +1170,9 @@ Write only the summary body. Do not include any preamble or prefix."""
             cancelled=False,
         )
 
-    def _select_fallback_route(self, routes, primary_provider, primary_model, *, primary_client=None,
-                               session=None, manual=False, request_tokens=0, output_tokens=0):
+    def _select_fallback_route(
+        self, routes, primary_provider, primary_model, *, primary_client=None, session=None, manual=False, request_tokens=0, output_tokens=0
+    ):
         """Preflight candidates locally and pin the very client that passed."""
         primary_provider = _normalize_aux_provider(primary_provider)
         primary_url = str(getattr(primary_client, "base_url", "") or "").rstrip("/")
@@ -1158,6 +1184,7 @@ Write only the summary body. Do not include any preamble or prefix."""
         if isinstance(routes, dict):
             routes = [routes]
         for index, candidate in enumerate(routes or ()):
+
             def skip(reason, index=index):
                 logger.info("Compression fallback skipped index=%d reason=%s", index, reason)
 
@@ -1179,7 +1206,11 @@ Write only the summary body. Do not include any preamble or prefix."""
                     continue
             try:
                 client, resolved_model = resolve_checked_client(
-                    provider, model, base_url, api_key, resolver=resolve_provider_client,
+                    provider,
+                    model,
+                    base_url,
+                    api_key,
+                    resolver=resolve_provider_client,
                 )
                 if client is None:
                     skip("credentials_or_endpoint_unavailable")
@@ -1201,9 +1232,11 @@ Write only the summary body. Do not include any preamble or prefix."""
                 skip("unsupported_modality")
             elif candidate.get("api_mode") not in (None, "", route.transport):
                 skip("unsupported_transport")
-            elif ((route.context_limit and request_tokens + output_tokens > route.context_limit)
-                  or (route.input_limit and request_tokens > route.input_limit)
-                  or (route.output_limit and output_tokens > route.output_limit)):
+            elif (
+                (route.context_limit and request_tokens + output_tokens > route.context_limit)
+                or (route.input_limit and request_tokens > route.input_limit)
+                or (route.output_limit and output_tokens > route.output_limit)
+            ):
                 skip("insufficient_capacity")
             else:
                 pinned = {"provider": provider, "model": route.model, "resolved": route}
@@ -1226,9 +1259,7 @@ Write only the summary body. Do not include any preamble or prefix."""
             commit_fence_state="failed",
             last_summary_failure=classification,
             last_compaction_outcome=outcome,
-            _summary_failure_cooldown_until=(
-                0.0 if self._route_failure else time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS
-            ),
+            _summary_failure_cooldown_until=(0.0 if self._route_failure else time.monotonic() + _SUMMARY_FAILURE_COOLDOWN_SECONDS),
             transcript_outcome="preserved",
             compression_cancellation_state="inactive",
         )
@@ -1337,8 +1368,7 @@ Write only the summary body. Do not include any preamble or prefix."""
             )
         n_messages = len(messages)
         overhead = (
-            system_prompt_tokens + tool_schema_tokens + ephemeral_injection_tokens
-            + prefill_message_tokens + serialization_overhead_tokens
+            system_prompt_tokens + tool_schema_tokens + ephemeral_injection_tokens + prefill_message_tokens + serialization_overhead_tokens
         )
         # The caller may report history alone or an already assembled request.
         display_tokens = max(
@@ -1386,14 +1416,11 @@ Write only the summary body. Do not include any preamble or prefix."""
         history_limit = min(available, display_tokens - overhead) - reserve
         head_tokens = estimate_messages_tokens_rough(messages[:compress_start])
         user_tokens = (
-            estimate_messages_tokens_rough([messages[latest_user]])
-            if latest_user is not None and latest_user >= compress_start else 0
+            estimate_messages_tokens_rough([messages[latest_user]]) if latest_user is not None and latest_user >= compress_start else 0
         )
         if head_tokens + user_tokens >= history_limit or all(i == latest_user for i in range(compress_start, n_messages)):
             compress_start = 0
-            while compress_start < n_messages and (
-                messages[compress_start].get("role") == "system" or compress_start == latest_user
-            ):
+            while compress_start < n_messages and (messages[compress_start].get("role") == "system" or compress_start == latest_user):
                 compress_start += 1
             head_tokens = estimate_messages_tokens_rough(messages[:compress_start])
 
@@ -1585,16 +1612,24 @@ Write only the summary body. Do not include any preamble or prefix."""
                             provider,
                             model or self.summary_model or self.model,
                             primary_client=primary_progress.summary_client,
-                            session=session, manual=manual, request_tokens=primary_progress.request_tokens,
+                            session=session,
+                            manual=manual,
+                            request_tokens=primary_progress.request_tokens,
                             output_tokens=primary_progress.output_tokens,
                         )
                     except Exception as exc:
                         logger.warning("Summary route resolution failed: type=%s", type(exc).__name__)
                 if route is None:
                     if classification == "route_cooldown":
-                        self._owned_update(attempt, retire=True, primary_attempt_status="skipped",
-                                           commit_fence_state="unavailable", last_compaction_outcome="summary_cooldown",
-                                           transcript_outcome="preserved", compression_cancellation_state="inactive")
+                        self._owned_update(
+                            attempt,
+                            retire=True,
+                            primary_attempt_status="skipped",
+                            commit_fence_state="unavailable",
+                            last_compaction_outcome="summary_cooldown",
+                            transcript_outcome="preserved",
+                            compression_cancellation_state="inactive",
+                        )
                         self._control_clear(attempt_control, active_fence, attempt)
                         return original_messages
                     outcome = "fallback_unavailable" if run.stalled else "summary_failed"
@@ -1636,8 +1671,7 @@ Write only the summary body. Do not include any preamble or prefix."""
             else:
                 self._owned_update(
                     attempt,
-                    primary_attempt_status=("skipped" if classification == "route_cooldown"
-                                            else "stalled" if run.stalled else "failed"),
+                    primary_attempt_status=("skipped" if classification == "route_cooldown" else "stalled" if run.stalled else "failed"),
                     fallback_attempted=True,
                     fallback_provider=route["provider"],
                     fallback_model=route["model"],
@@ -1658,8 +1692,11 @@ Write only the summary body. Do not include any preamble or prefix."""
             if run.cancelled:
                 return cancel_attempt()
             self._record_route(
-                run.generation if run.stalled else attempt, session,
-                "overflow" if overflow else "fallback", progress, run,
+                run.generation if run.stalled else attempt,
+                session,
+                "overflow" if overflow else "fallback",
+                progress,
+                run,
             )
             if run.stalled or run.error is not None:
                 if run.stalled:
@@ -1783,9 +1820,12 @@ Write only the summary body. Do not include any preamble or prefix."""
             return cancel_attempt()
         if post_tokens >= limit:
             logger.warning(
-                "Compression candidate rejected provider=%s model=%s request_tokens=%d "
-                "budget_limit=%d acceptance_limit=%d",
-                _safe_label(self.provider), _safe_label(self.model), post_tokens, budget_limit, limit,
+                "Compression candidate rejected provider=%s model=%s request_tokens=%d budget_limit=%d acceptance_limit=%d",
+                _safe_label(self.provider),
+                _safe_label(self.model),
+                post_tokens,
+                budget_limit,
+                limit,
             )
             if self.fallback_attempted:
                 self._owned_update(attempt, last_fallback_outcome="failed")

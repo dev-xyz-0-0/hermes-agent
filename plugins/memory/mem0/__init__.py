@@ -37,6 +37,7 @@ _BREAKER_COOLDOWN_SECS = 120
 # Config
 # ---------------------------------------------------------------------------
 
+
 def _load_config() -> dict:
     """Load config from env vars, with $HERMES_HOME/mem0.json overrides.
 
@@ -58,8 +59,7 @@ def _load_config() -> dict:
     if config_path.exists():
         try:
             file_cfg = json.loads(config_path.read_text(encoding="utf-8"))
-            config.update({k: v for k, v in file_cfg.items()
-                           if v is not None and v != ""})
+            config.update({k: v for k, v in file_cfg.items() if v is not None and v != ""})
         except Exception:
             pass
 
@@ -73,8 +73,7 @@ def _load_config() -> dict:
 PROFILE_SCHEMA = {
     "name": "mem0_profile",
     "description": (
-        "Retrieve all stored memories about the user — preferences, facts, "
-        "project context. Fast, no reranking. Use at conversation start."
+        "Retrieve all stored memories about the user — preferences, facts, project context. Fast, no reranking. Use at conversation start."
     ),
     "parameters": {"type": "object", "properties": {}, "required": []},
 }
@@ -82,8 +81,7 @@ PROFILE_SCHEMA = {
 SEARCH_SCHEMA = {
     "name": "mem0_search",
     "description": (
-        "Search memories by meaning. Returns relevant facts ranked by similarity. "
-        "Set rerank=true for higher accuracy on important queries."
+        "Search memories by meaning. Returns relevant facts ranked by similarity. Set rerank=true for higher accuracy on important queries."
     ),
     "parameters": {
         "type": "object",
@@ -99,8 +97,7 @@ SEARCH_SCHEMA = {
 CONCLUDE_SCHEMA = {
     "name": "mem0_conclude",
     "description": (
-        "Store a durable fact about the user. Stored verbatim (no LLM extraction). "
-        "Use for explicit preferences, corrections, or decisions."
+        "Store a durable fact about the user. Stored verbatim (no LLM extraction). Use for explicit preferences, corrections, or decisions."
     ),
     "parameters": {
         "type": "object",
@@ -115,6 +112,7 @@ CONCLUDE_SCHEMA = {
 # ---------------------------------------------------------------------------
 # MemoryProvider implementation
 # ---------------------------------------------------------------------------
+
 
 class Mem0MemoryProvider(MemoryProvider):
     """Mem0 Platform memory with server-side extraction and semantic search."""
@@ -147,6 +145,7 @@ class Mem0MemoryProvider(MemoryProvider):
         """Write config to $HERMES_HOME/mem0.json."""
         import json
         from pathlib import Path
+
         config_path = Path(hermes_home) / "mem0.json"
         existing = {}
         if config_path.exists():
@@ -159,7 +158,14 @@ class Mem0MemoryProvider(MemoryProvider):
 
     def get_config_schema(self):
         return [
-            {"key": "api_key", "description": "Mem0 Platform API key", "secret": True, "required": True, "env_var": "MEM0_API_KEY", "url": "https://app.mem0.ai"},
+            {
+                "key": "api_key",
+                "description": "Mem0 Platform API key",
+                "secret": True,
+                "required": True,
+                "env_var": "MEM0_API_KEY",
+                "url": "https://app.mem0.ai",
+            },
             {"key": "user_id", "description": "User identifier", "default": "hermes-user"},
             {"key": "agent_id", "description": "Agent identifier", "default": "hermes"},
             {"key": "rerank", "description": "Enable reranking for recall", "default": "true", "choices": ["true", "false"]},
@@ -172,6 +178,7 @@ class Mem0MemoryProvider(MemoryProvider):
                 return self._client
             try:
                 from mem0 import MemoryClient
+
                 self._client = MemoryClient(api_key=self._api_key)
                 return self._client
             except ImportError:
@@ -195,9 +202,9 @@ class Mem0MemoryProvider(MemoryProvider):
         if self._consecutive_failures >= _BREAKER_THRESHOLD:
             self._breaker_open_until = time.monotonic() + _BREAKER_COOLDOWN_SECS
             logger.warning(
-                "Mem0 circuit breaker tripped after %d consecutive failures. "
-                "Pausing API calls for %ds.",
-                self._consecutive_failures, _BREAKER_COOLDOWN_SECS,
+                "Mem0 circuit breaker tripped after %d consecutive failures. Pausing API calls for %ds.",
+                self._consecutive_failures,
+                _BREAKER_COOLDOWN_SECS,
             )
 
     def initialize(self, session_id: str, **kwargs) -> None:
@@ -251,12 +258,14 @@ class Mem0MemoryProvider(MemoryProvider):
         def _run():
             try:
                 client = self._get_client()
-                results = self._unwrap_results(client.search(
-                    query=query,
-                    filters=self._read_filters(),
-                    rerank=self._rerank,
-                    top_k=5,
-                ))
+                results = self._unwrap_results(
+                    client.search(
+                        query=query,
+                        filters=self._read_filters(),
+                        rerank=self._rerank,
+                        top_k=5,
+                    )
+                )
                 if results:
                     lines = [r.get("memory", "") for r in results if r.get("memory")]
                     with self._prefetch_lock:
@@ -299,9 +308,7 @@ class Mem0MemoryProvider(MemoryProvider):
 
     def handle_tool_call(self, tool_name: str, args: dict, **kwargs) -> str:
         if self._is_breaker_open():
-            return json.dumps({
-                "error": "Mem0 API temporarily unavailable (multiple consecutive failures). Will retry automatically."
-            })
+            return json.dumps({"error": "Mem0 API temporarily unavailable (multiple consecutive failures). Will retry automatically."})
 
         try:
             client = self._get_client()
@@ -327,12 +334,14 @@ class Mem0MemoryProvider(MemoryProvider):
             rerank = args.get("rerank", False)
             top_k = min(int(args.get("top_k", 10)), 50)
             try:
-                results = self._unwrap_results(client.search(
-                    query=query,
-                    filters=self._read_filters(),
-                    rerank=rerank,
-                    top_k=top_k,
-                ))
+                results = self._unwrap_results(
+                    client.search(
+                        query=query,
+                        filters=self._read_filters(),
+                        rerank=rerank,
+                        top_k=top_k,
+                    )
+                )
                 self._record_success()
                 if not results:
                     return json.dumps({"result": "No relevant memories found."})

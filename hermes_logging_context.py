@@ -47,9 +47,7 @@ class HermesLogContextFilter(logging.Filter):
         if job_id == run_id == profile == "-":
             record.hermes_context = ""
         else:
-            record.hermes_context = (
-                f"[job_id={job_id} run_id={run_id} profile={profile}] "
-            )
+            record.hermes_context = f"[job_id={job_id} run_id={run_id} profile={profile}] "
         return True
 
 
@@ -57,11 +55,7 @@ class GatewayLogFilter(logging.Filter):
     """Keep only explicitly gateway-owned records in ``gateway.log``."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        return (
-            record.name == "gateway"
-            or record.name.startswith("gateway.")
-            or getattr(record, "hermes_component", None) == "gateway"
-        )
+        return record.name == "gateway" or record.name.startswith("gateway.") or getattr(record, "hermes_component", None) == "gateway"
 
 
 def add_filter_once(handler: logging.Handler, filter_type: type[logging.Filter]) -> None:

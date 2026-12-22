@@ -26,6 +26,7 @@ def _make_provider(tmp_path):
 # add (regression — was already working)
 # ---------------------------------------------------------------------------
 
+
 class TestOnMemoryWriteAdd:
     def test_add_action_creates_fact(self, tmp_path):
         # Deliberately not a recognized durable-fact pattern (see
@@ -65,6 +66,7 @@ class TestOnMemoryWriteAdd:
 # replace
 # ---------------------------------------------------------------------------
 
+
 class TestOnMemoryWriteReplace:
     def test_replace_finds_and_updates_existing_fact(self, tmp_path):
         provider = _make_provider(tmp_path)
@@ -72,7 +74,9 @@ class TestOnMemoryWriteReplace:
         provider.on_memory_write("add", "memory", "Browser uses Camofox")
         # Replace via old_text
         provider.on_memory_write(
-            "replace", "memory", "Browser uses Browser Use Cloud",
+            "replace",
+            "memory",
+            "Browser uses Browser Use Cloud",
             metadata={"old_text": "Browser uses Camofox"},
         )
 
@@ -95,7 +99,9 @@ class TestOnMemoryWriteReplace:
         """Replace something that was never added to the holographic store."""
         provider = _make_provider(tmp_path)
         provider.on_memory_write(
-            "replace", "memory", "New content",
+            "replace",
+            "memory",
+            "New content",
             metadata={"old_text": "Nonexistent old text"},
         )
 
@@ -128,7 +134,9 @@ class TestOnMemoryWriteReplace:
         """
         provider = _make_provider(tmp_path)
         provider.on_memory_write(
-            "replace", "user", "User prefers emacs",
+            "replace",
+            "user",
+            "User prefers emacs",
             metadata={"other_key": "value"},
         )
 
@@ -144,13 +152,16 @@ class TestOnMemoryWriteReplace:
 # remove
 # ---------------------------------------------------------------------------
 
+
 class TestOnMemoryWriteRemove:
     def test_remove_finds_and_removes_existing_fact(self, tmp_path):
         provider = _make_provider(tmp_path)
         provider._store.add_fact("Temporary config note", category="general")
 
         provider.on_memory_write(
-            "remove", "memory", "",
+            "remove",
+            "memory",
+            "",
             metadata={"old_text": "Temporary config note"},
         )
 
@@ -164,7 +175,9 @@ class TestOnMemoryWriteRemove:
         """Removing a fact that doesn't exist must not raise."""
         provider = _make_provider(tmp_path)
         provider.on_memory_write(
-            "remove", "memory", "",
+            "remove",
+            "memory",
+            "",
             metadata={"old_text": "Never existed"},
         )
         assert len(provider._store.list_facts(limit=100, scope=provider._retrieval_scope)) == 0
@@ -200,6 +213,7 @@ class TestOnMemoryWriteRemove:
 # edge cases
 # ---------------------------------------------------------------------------
 
+
 class TestEdgeCases:
     def test_on_memory_write_without_store_is_safe(self, tmp_path):
         """A provider that was never initialised must not raise on writes."""
@@ -228,6 +242,7 @@ class TestEdgeCases:
 # ---------------------------------------------------------------------------
 # _find_fact_id_by_content (the direct-SQL lookup helper)
 # ---------------------------------------------------------------------------
+
 
 class TestFindFactIdByContent:
     def test_exact_match_returns_id(self, tmp_path):
@@ -258,6 +273,7 @@ class TestFindFactIdByContent:
 # round-trip: add → replace → remove (the full lifecycle)
 # ---------------------------------------------------------------------------
 
+
 def test_full_lifecycle_add_replace_remove(tmp_path):
     """Simulate the real usage pattern: add a fact, replace it, then remove it.
     At each step the holographic store should be in sync with built-in memory."""
@@ -269,7 +285,9 @@ def test_full_lifecycle_add_replace_remove(tmp_path):
 
     # 2. Replace
     provider.on_memory_write(
-        "replace", "user", "User likes neovim",
+        "replace",
+        "user",
+        "User likes neovim",
         metadata={"old_text": "User likes vim"},
     )
     assert provider._find_fact_id_by_content("User likes vim") is None
@@ -277,7 +295,9 @@ def test_full_lifecycle_add_replace_remove(tmp_path):
 
     # 3. Remove
     provider.on_memory_write(
-        "remove", "user", "",
+        "remove",
+        "user",
+        "",
         metadata={"old_text": "User likes neovim"},
     )
     assert provider._find_fact_id_by_content("User likes neovim") is None
@@ -287,6 +307,7 @@ def test_full_lifecycle_add_replace_remove(tmp_path):
 # ---------------------------------------------------------------------------
 # retrieval_count non-corruption (the FTS5-avoidance rationale)
 # ---------------------------------------------------------------------------
+
 
 class TestRetrievalCountNotCorrupted:
     """The maintenance lookup path must NOT increment retrieval_count.
@@ -329,7 +350,9 @@ class TestRetrievalCountNotCorrupted:
 
         # Replace it
         provider.on_memory_write(
-            "replace", "memory", "New content",
+            "replace",
+            "memory",
+            "New content",
             metadata={"old_text": "Old content"},
         )
 
@@ -355,7 +378,9 @@ class TestRetrievalCountNotCorrupted:
 
         # Remove it — the lookup to find it must not bump the count
         provider.on_memory_write(
-            "remove", "memory", "",
+            "remove",
+            "memory",
+            "",
             metadata={"old_text": "Fact to remove"},
         )
 
@@ -370,6 +395,7 @@ class TestRetrievalCountNotCorrupted:
 # ---------------------------------------------------------------------------
 # UNIQUE-constraint collision on replace
 # ---------------------------------------------------------------------------
+
 
 class TestReplaceUniqueCollision:
     """When replace's new content already exists as a different fact,
@@ -388,7 +414,9 @@ class TestReplaceUniqueCollision:
 
         # Replace "Original fact" → "Already exists" (content collision)
         provider.on_memory_write(
-            "replace", "memory", "Already exists",
+            "replace",
+            "memory",
+            "Already exists",
             metadata={"old_text": "Original fact"},
         )
 
@@ -404,7 +432,9 @@ class TestReplaceUniqueCollision:
         provider._store.add_fact("Fact B", category="general")
 
         provider.on_memory_write(
-            "replace", "memory", "Fact B",
+            "replace",
+            "memory",
+            "Fact B",
             metadata={"old_text": "Fact A"},
         )
 
@@ -431,17 +461,13 @@ def _namespaced_provider(tmp_path, *, auto_extract: bool = True):
     (telegram:<chat_id>), and auto_extract enabled so on_session_end actually
     runs _auto_extract_facts()."""
     db_path = str(tmp_path / "memory_store.db")
-    provider = HolographicMemoryProvider(
-        config={"db_path": db_path, "hrr_dim": 64, "auto_extract": auto_extract}
-    )
+    provider = HolographicMemoryProvider(config={"db_path": db_path, "hrr_dim": 64, "auto_extract": auto_extract})
     provider.initialize(session_id="test-session", platform="telegram", chat_id="test-chat")
     return provider
 
 
 def _fact_count(provider, namespace: str) -> int:
-    rows = provider._store._conn.execute(
-        "SELECT COUNT(*) AS c FROM facts WHERE namespace = ?", (namespace,)
-    ).fetchone()
+    rows = provider._store._conn.execute("SELECT COUNT(*) AS c FROM facts WHERE namespace = ?", (namespace,)).fetchone()
     return int(rows["c"])
 
 
@@ -557,7 +583,9 @@ class TestMirrorCanonicalizationReplaceRemove:
         assert provider._find_fact_id_by_content("Prefers Ruff.") is not None
 
         provider.on_memory_write(
-            "replace", "user", "I prefer Black.",
+            "replace",
+            "user",
+            "I prefer Black.",
             metadata={"old_text": "I prefer Ruff."},
         )
 
@@ -570,7 +598,9 @@ class TestMirrorCanonicalizationReplaceRemove:
         assert provider._find_fact_id_by_content("Prefers Black.") is not None
 
         provider.on_memory_write(
-            "remove", "user", "",
+            "remove",
+            "user",
+            "",
             metadata={"old_text": "I prefer Black."},
         )
 
@@ -582,10 +612,12 @@ class TestDistinctPreferencesPreserved:
 
     def test_ruff_and_black_remain_distinct_via_auto_extract(self, tmp_path):
         provider = _namespaced_provider(tmp_path)
-        provider.on_session_end([
-            {"role": "user", "content": "I prefer Ruff for linting."},
-            {"role": "user", "content": "I prefer Black for formatting."},
-        ])
+        provider.on_session_end(
+            [
+                {"role": "user", "content": "I prefer Ruff for linting."},
+                {"role": "user", "content": "I prefer Black for formatting."},
+            ]
+        )
         assert _fact_count(provider, "telegram:test-chat") == 2
 
     def test_postgres_analytics_and_production_remain_distinct(self, tmp_path):

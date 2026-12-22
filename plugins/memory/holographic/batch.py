@@ -64,8 +64,13 @@ STATUS_NOOP = "noop"
 STATUS_FAILED = "failed"
 
 ALL_STATUSES = (
-    STATUS_INSERTED, STATUS_DUPLICATE, STATUS_SUPERSEDED,
-    STATUS_FORGOTTEN, STATUS_REJECTED, STATUS_NOOP, STATUS_FAILED,
+    STATUS_INSERTED,
+    STATUS_DUPLICATE,
+    STATUS_SUPERSEDED,
+    STATUS_FORGOTTEN,
+    STATUS_REJECTED,
+    STATUS_NOOP,
+    STATUS_FAILED,
 )
 
 # consolidation.ConsolidationResult.action -> our status enum.
@@ -168,27 +173,38 @@ def _plan_and_apply(
         if exc.reason == "empty":
             return BatchItemResult(idx, STATUS_NOOP, reason="empty_content")
         return BatchItemResult(
-            idx, STATUS_REJECTED,
+            idx,
+            STATUS_REJECTED,
             reason=f"{exc.reason}: {exc}",
         )
 
     normalized_candidate = replace(candidate, content=content)
     existing = consolidation._search_existing(retriever, normalized_candidate, namespace)
     plan = consolidation.plan_candidate(
-        normalized_candidate, existing,
-        fuzzy_enabled=fuzzy_enabled, fuzzy_ngram_threshold=fuzzy_ngram_threshold,
+        normalized_candidate,
+        existing,
+        fuzzy_enabled=fuzzy_enabled,
+        fuzzy_ngram_threshold=fuzzy_ngram_threshold,
     )
 
     if dry_run:
         status = _STATUS_FROM_ACTION.get(plan.action, STATUS_NOOP)
         return BatchItemResult(
-            idx, status, fact_id=plan.fact_id, related_id=plan.related_id, reason=plan.reason,
+            idx,
+            status,
+            fact_id=plan.fact_id,
+            related_id=plan.related_id,
+            reason=plan.reason,
         )
 
     if plan.action == "superseded":
         new_id = store.supersede_fact(
-            plan.related_id, content, category=category, namespace=namespace,
-            source_type=source.source_type, extraction_method=source.extraction_method,
+            plan.related_id,
+            content,
+            category=category,
+            namespace=namespace,
+            source_type=source.source_type,
+            extraction_method=source.extraction_method,
             confidence=source.confidence,
         )
         _record_provenance(store, new_id, source)
@@ -204,8 +220,11 @@ def _plan_and_apply(
 
     if plan.action == "inserted":
         fact_id = store.add_fact(
-            content, category=category, namespace=namespace,
-            source_type=source.source_type, extraction_method=source.extraction_method,
+            content,
+            category=category,
+            namespace=namespace,
+            source_type=source.source_type,
+            extraction_method=source.extraction_method,
             confidence=source.confidence,
         )
         _record_provenance(store, fact_id, source)
@@ -293,10 +312,16 @@ def ingest_candidates_batch(
 
     def _apply(idx: int, candidate: FactCandidate) -> BatchItemResult:
         return _plan_and_apply(
-            store, retriever, candidate,
-            namespace=namespace, category=category, source=source,
-            fuzzy_enabled=fuzzy_enabled, fuzzy_ngram_threshold=fuzzy_ngram_threshold,
-            dry_run=dry_run, idx=idx,
+            store,
+            retriever,
+            candidate,
+            namespace=namespace,
+            category=category,
+            source=source,
+            fuzzy_enabled=fuzzy_enabled,
+            fuzzy_ngram_threshold=fuzzy_ngram_threshold,
+            dry_run=dry_run,
+            idx=idx,
         )
 
     if dry_run:
@@ -318,7 +343,8 @@ def ingest_candidates_batch(
                     except Exception as exc:
                         logger.warning(
                             "ingest_candidates_batch: item %d raised %s — rolling back whole batch",
-                            idx, exc,
+                            idx,
+                            exc,
                         )
                         result.record(BatchItemResult(idx, STATUS_FAILED, reason=str(exc)))
                         raise

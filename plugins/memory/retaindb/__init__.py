@@ -176,6 +176,7 @@ FILE_DELETE_SCHEMA = {
 # HTTP client
 # ---------------------------------------------------------------------------
 
+
 class _Client:
     def __init__(self, api_key: str, base_url: str, project: str):
         self.api_key = api_key
@@ -195,9 +196,11 @@ class _Client:
 
     def request(self, method: str, path: str, *, params=None, json_body=None, timeout: float = 8.0) -> Any:
         import requests
+
         url = f"{self.base_url}{path}"
         resp = requests.request(
-            method.upper(), url,
+            method.upper(),
+            url,
             params=params,
             json=json_body if method.upper() not in {"GET", "DELETE"} else None,
             headers=self._headers(path),
@@ -217,42 +220,71 @@ class _Client:
     # ── Memory ────────────────────────────────────────────────────────────────
 
     def query_context(self, user_id: str, session_id: str, query: str, max_tokens: int = 1200) -> dict:
-        return self.request("POST", "/v1/context/query", json_body={
-            "project": self.project,
-            "query": query,
-            "user_id": user_id,
-            "session_id": session_id,
-            "include_memories": True,
-            "max_tokens": max_tokens,
-        })
+        return self.request(
+            "POST",
+            "/v1/context/query",
+            json_body={
+                "project": self.project,
+                "query": query,
+                "user_id": user_id,
+                "session_id": session_id,
+                "include_memories": True,
+                "max_tokens": max_tokens,
+            },
+        )
 
     def search(self, user_id: str, session_id: str, query: str, top_k: int = 8) -> dict:
-        return self.request("POST", "/v1/memory/search", json_body={
-            "project": self.project,
-            "query": query,
-            "user_id": user_id,
-            "session_id": session_id,
-            "top_k": top_k,
-            "include_pending": True,
-        })
+        return self.request(
+            "POST",
+            "/v1/memory/search",
+            json_body={
+                "project": self.project,
+                "query": query,
+                "user_id": user_id,
+                "session_id": session_id,
+                "top_k": top_k,
+                "include_pending": True,
+            },
+        )
 
     def get_profile(self, user_id: str) -> dict:
         try:
-            return self.request("GET", f"/v1/memory/profile/{quote(user_id, safe='')}", params={"project": self.project, "include_pending": "true"})
+            return self.request(
+                "GET", f"/v1/memory/profile/{quote(user_id, safe='')}", params={"project": self.project, "include_pending": "true"}
+            )
         except Exception:
             return self.request("GET", "/v1/memories", params={"project": self.project, "user_id": user_id, "limit": "200"})
 
     def add_memory(self, user_id: str, session_id: str, content: str, memory_type: str = "factual", importance: float = 0.7) -> dict:
         try:
-            return self.request("POST", "/v1/memory", json_body={
-                "project": self.project, "content": content, "memory_type": memory_type,
-                "user_id": user_id, "session_id": session_id, "importance": importance, "write_mode": "sync",
-            }, timeout=5.0)
+            return self.request(
+                "POST",
+                "/v1/memory",
+                json_body={
+                    "project": self.project,
+                    "content": content,
+                    "memory_type": memory_type,
+                    "user_id": user_id,
+                    "session_id": session_id,
+                    "importance": importance,
+                    "write_mode": "sync",
+                },
+                timeout=5.0,
+            )
         except Exception:
-            return self.request("POST", "/v1/memories", json_body={
-                "project": self.project, "content": content, "memory_type": memory_type,
-                "user_id": user_id, "session_id": session_id, "importance": importance,
-            }, timeout=5.0)
+            return self.request(
+                "POST",
+                "/v1/memories",
+                json_body={
+                    "project": self.project,
+                    "content": content,
+                    "memory_type": memory_type,
+                    "user_id": user_id,
+                    "session_id": session_id,
+                    "importance": importance,
+                },
+                timeout=5.0,
+            )
 
     def delete_memory(self, memory_id: str) -> dict:
         try:
@@ -261,29 +293,52 @@ class _Client:
             return self.request("DELETE", f"/v1/memories/{quote(memory_id, safe='')}", timeout=5.0)
 
     def ingest_session(self, user_id: str, session_id: str, messages: list, timeout: float = 15.0) -> dict:
-        return self.request("POST", "/v1/memory/ingest/session", json_body={
-            "project": self.project, "session_id": session_id, "user_id": user_id,
-            "messages": messages, "write_mode": "sync",
-        }, timeout=timeout)
+        return self.request(
+            "POST",
+            "/v1/memory/ingest/session",
+            json_body={
+                "project": self.project,
+                "session_id": session_id,
+                "user_id": user_id,
+                "messages": messages,
+                "write_mode": "sync",
+            },
+            timeout=timeout,
+        )
 
     def ask_user(self, user_id: str, query: str, reasoning_level: str = "low") -> dict:
-        return self.request("POST", f"/v1/memory/profile/{quote(user_id, safe='')}/ask", json_body={
-            "project": self.project, "query": query, "reasoning_level": reasoning_level,
-        }, timeout=8.0)
+        return self.request(
+            "POST",
+            f"/v1/memory/profile/{quote(user_id, safe='')}/ask",
+            json_body={
+                "project": self.project,
+                "query": query,
+                "reasoning_level": reasoning_level,
+            },
+            timeout=8.0,
+        )
 
     def get_agent_model(self, agent_id: str) -> dict:
         return self.request("GET", f"/v1/memory/agent/{quote(agent_id, safe='')}/model", params={"project": self.project}, timeout=4.0)
 
     def seed_agent_identity(self, agent_id: str, content: str, source: str = "soul_md") -> dict:
-        return self.request("POST", f"/v1/memory/agent/{quote(agent_id, safe='')}/seed", json_body={
-            "project": self.project, "content": content, "source": source,
-        }, timeout=20.0)
+        return self.request(
+            "POST",
+            f"/v1/memory/agent/{quote(agent_id, safe='')}/seed",
+            json_body={
+                "project": self.project,
+                "content": content,
+                "source": source,
+            },
+            timeout=20.0,
+        )
 
     # ── Files ─────────────────────────────────────────────────────────────────
 
     def upload_file(self, data: bytes, filename: str, remote_path: str, mime_type: str, scope: str, project_id: str | None) -> dict:
         import io
         import requests
+
         url = f"{self.base_url}/v1/files"
         token = self.api_key.replace("Bearer ", "").strip()
         headers = {"Authorization": f"Bearer {token}", "x-sdk-runtime": "hermes-plugin"}
@@ -305,9 +360,12 @@ class _Client:
 
     def read_file_content(self, file_id: str) -> bytes:
         import requests
+
         token = self.api_key.replace("Bearer ", "").strip()
         url = f"{self.base_url}/v1/files/{quote(file_id, safe='')}/content"
-        resp = requests.get(url, headers={"Authorization": f"Bearer {token}", "x-sdk-runtime": "hermes-plugin"}, timeout=30, allow_redirects=True)
+        resp = requests.get(
+            url, headers={"Authorization": f"Bearer {token}", "x-sdk-runtime": "hermes-plugin"}, timeout=30, allow_redirects=True
+        )
         resp.raise_for_status()
         return resp.content
 
@@ -326,6 +384,7 @@ class _Client:
 # ---------------------------------------------------------------------------
 # Durable write-behind queue
 # ---------------------------------------------------------------------------
+
 
 class _WriteQueue:
     """SQLite-backed async write queue. Survives crashes — pending rows replay on startup."""
@@ -411,6 +470,7 @@ class _WriteQueue:
 # Overlay formatter
 # ---------------------------------------------------------------------------
 
+
 def _build_overlay(profile: dict, query_result: dict, local_entries: list[str] | None = None) -> str:
     def _compact(s: str) -> str:
         return re.sub(r"\s+", " ", str(s or "")).strip()[:320]
@@ -449,6 +509,7 @@ def _build_overlay(profile: dict, query_result: dict, local_entries: list[str] |
 # Main plugin class
 # ---------------------------------------------------------------------------
 
+
 class RetainDBMemoryProvider(MemoryProvider):
     """RetainDB cloud memory — durable queue, semantic search, dialectic synthesis, shared files."""
 
@@ -479,7 +540,14 @@ class RetainDBMemoryProvider(MemoryProvider):
 
     def get_config_schema(self) -> List[Dict[str, Any]]:
         return [
-            {"key": "api_key", "description": "RetainDB API key", "secret": True, "required": True, "env_var": "RETAINDB_API_KEY", "url": "https://retaindb.com"},
+            {
+                "key": "api_key",
+                "description": "RetainDB API key",
+                "secret": True,
+                "required": True,
+                "env_var": "RETAINDB_API_KEY",
+                "url": "https://retaindb.com",
+            },
             {"key": "base_url", "description": "API endpoint", "default": _DEFAULT_BASE_URL},
             {"key": "project", "description": "Project identifier (optional — uses 'default' project if not set)", "default": ""},
         ]
@@ -506,6 +574,7 @@ class RetainDBMemoryProvider(MemoryProvider):
         self._agent_id = kwargs.get("agent_id", "hermes") or "hermes"
 
         from hermes_constants import get_hermes_home
+
         hermes_home_path = get_hermes_home()
         db_path = hermes_home_path / "retaindb_queue.db"
         self._queue = _WriteQueue(self._client, db_path)
@@ -642,10 +711,16 @@ class RetainDBMemoryProvider(MemoryProvider):
 
     def get_tool_schemas(self) -> List[Dict[str, Any]]:
         return [
-            PROFILE_SCHEMA, SEARCH_SCHEMA, CONTEXT_SCHEMA,
-            REMEMBER_SCHEMA, FORGET_SCHEMA,
-            FILE_UPLOAD_SCHEMA, FILE_LIST_SCHEMA, FILE_READ_SCHEMA,
-            FILE_INGEST_SCHEMA, FILE_DELETE_SCHEMA,
+            PROFILE_SCHEMA,
+            SEARCH_SCHEMA,
+            CONTEXT_SCHEMA,
+            REMEMBER_SCHEMA,
+            FORGET_SCHEMA,
+            FILE_UPLOAD_SCHEMA,
+            FILE_LIST_SCHEMA,
+            FILE_READ_SCHEMA,
+            FILE_INGEST_SCHEMA,
+            FILE_DELETE_SCHEMA,
         ]
 
     def handle_tool_call(self, tool_name: str, args: dict, **kwargs) -> str:
@@ -682,7 +757,9 @@ class RetainDBMemoryProvider(MemoryProvider):
             if not content:
                 return {"error": "content is required"}
             return c.add_memory(
-                self._user_id, self._session_id, content,
+                self._user_id,
+                self._session_id,
+                content,
                 memory_type=args.get("memory_type", "factual"),
                 importance=float(args.get("importance", 0.7)),
             )
@@ -704,6 +781,7 @@ class RetainDBMemoryProvider(MemoryProvider):
                 return {"error": f"File not found: {local_path}"}
             data = path_obj.read_bytes()
             import mimetypes
+
             mime = mimetypes.guess_type(path_obj.name)[0] or "application/octet-stream"
             remote_path = args.get("remote_path") or f"/{path_obj.name}"
             result = c.upload_file(data, path_obj.name, remote_path, mime, args.get("scope", "PROJECT"), None)
@@ -723,10 +801,25 @@ class RetainDBMemoryProvider(MemoryProvider):
             file_info = meta.get("file") or {}
             mime = (file_info.get("mime_type") or "").lower()
             raw = c.read_file_content(file_id)
-            if not (mime.startswith("text/") or any(file_info.get("name", "").endswith(e) for e in (".txt", ".md", ".json", ".csv", ".yaml", ".yml", ".xml", ".html"))):
-                return {"file_id": file_id, "rdb_uri": file_info.get("rdb_uri"), "name": file_info.get("name"), "content": None, "note": "Binary file — use retaindb_ingest_file to extract text into memory."}
+            if not (
+                mime.startswith("text/")
+                or any(file_info.get("name", "").endswith(e) for e in (".txt", ".md", ".json", ".csv", ".yaml", ".yml", ".xml", ".html"))
+            ):
+                return {
+                    "file_id": file_id,
+                    "rdb_uri": file_info.get("rdb_uri"),
+                    "name": file_info.get("name"),
+                    "content": None,
+                    "note": "Binary file — use retaindb_ingest_file to extract text into memory.",
+                }
             text = raw.decode("utf-8", errors="replace")
-            return {"file_id": file_id, "rdb_uri": file_info.get("rdb_uri"), "name": file_info.get("name"), "content": text[:32000], "truncated": len(text) > 32000}
+            return {
+                "file_id": file_id,
+                "rdb_uri": file_info.get("rdb_uri"),
+                "name": file_info.get("name"),
+                "content": text[:32000],
+                "truncated": len(text) > 32000,
+            }
 
         if tool_name == "retaindb_ingest_file":
             file_id = args.get("file_id", "")
@@ -744,9 +837,7 @@ class RetainDBMemoryProvider(MemoryProvider):
 
     # ── Optional hooks ─────────────────────────────────────────────────────
 
-    def on_memory_write(
-        self, action: str, target: str, content: str, metadata: dict | None = None
-    ) -> None:
+    def on_memory_write(self, action: str, target: str, content: str, metadata: dict | None = None) -> None:
         """Mirror built-in memory writes to RetainDB."""
         if action != "add" or not content or not self._client:
             return

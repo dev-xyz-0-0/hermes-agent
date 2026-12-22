@@ -124,12 +124,15 @@ def test_managed_modal_execute_polls_until_completed(monkeypatch):
             poll_count["value"] += 1
             if poll_count["value"] == 1:
                 return _FakeResponse(200, {"execId": url.rsplit("/", 1)[-1], "status": "running"})
-            return _FakeResponse(200, {
-                "execId": url.rsplit("/", 1)[-1],
-                "status": "completed",
-                "output": "hello",
-                "returncode": 0,
-            })
+            return _FakeResponse(
+                200,
+                {
+                    "execId": url.rsplit("/", 1)[-1],
+                    "status": "completed",
+                    "output": "hello",
+                    "returncode": 0,
+                },
+            )
         if method == "POST" and url.endswith("/terminate"):
             return _FakeResponse(200, {"status": "terminated"})
         raise AssertionError(f"Unexpected request: {method} {url}")
@@ -263,25 +266,29 @@ def test_managed_modal_create_and_cleanup_preserve_gateway_persistence_fields(mo
     )
     env.cleanup()
 
-    assert create_payloads == [{
-        "image": "python:3.11",
-        "cwd": "/root",
-        "cpu": 1.0,
-        "memoryMiB": 5120.0,
-        "timeoutMs": 3_600_000,
-        "idleTimeoutMs": 300_000,
-        "persistentFilesystem": False,
-        "logicalKey": "task-managed-persist",
-    }]
+    assert create_payloads == [
+        {
+            "image": "python:3.11",
+            "cwd": "/root",
+            "cpu": 1.0,
+            "memoryMiB": 5120.0,
+            "timeoutMs": 3_600_000,
+            "idleTimeoutMs": 300_000,
+            "persistentFilesystem": False,
+            "logicalKey": "task-managed-persist",
+        }
+    ]
     assert terminate_payloads == [{"snapshotBeforeTerminate": False}]
 
 
 def test_managed_modal_rejects_host_credential_passthrough():
     _install_fake_tools_package(
-        credential_mounts=[{
-            "host_path": "/tmp/token.json",
-            "container_path": "/root/.hermes/token.json",
-        }]
+        credential_mounts=[
+            {
+                "host_path": "/tmp/token.json",
+                "container_path": "/root/.hermes/token.json",
+            }
+        ]
     )
     managed_modal = _load_tool_module("tools.environments.managed_modal", "environments/managed_modal.py")
 

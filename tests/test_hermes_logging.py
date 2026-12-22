@@ -67,11 +67,7 @@ class TestSetupLogging:
         hermes_logging.setup_logging(hermes_home=hermes_home)
         root = logging.getLogger()
 
-        agent_handlers = [
-            h for h in root.handlers
-            if isinstance(h, RotatingFileHandler)
-            and "agent.log" in getattr(h, "baseFilename", "")
-        ]
+        agent_handlers = [h for h in root.handlers if isinstance(h, RotatingFileHandler) and "agent.log" in getattr(h, "baseFilename", "")]
         assert len(agent_handlers) == 1
         assert agent_handlers[0].level == logging.INFO
 
@@ -79,11 +75,7 @@ class TestSetupLogging:
         hermes_logging.setup_logging(hermes_home=hermes_home)
         root = logging.getLogger()
 
-        error_handlers = [
-            h for h in root.handlers
-            if isinstance(h, RotatingFileHandler)
-            and "errors.log" in getattr(h, "baseFilename", "")
-        ]
+        error_handlers = [h for h in root.handlers if isinstance(h, RotatingFileHandler) and "errors.log" in getattr(h, "baseFilename", "")]
         assert len(error_handlers) == 1
         assert error_handlers[0].level == logging.WARNING
 
@@ -92,11 +84,7 @@ class TestSetupLogging:
         hermes_logging.setup_logging(hermes_home=hermes_home)  # second call — should be no-op
 
         root = logging.getLogger()
-        agent_handlers = [
-            h for h in root.handlers
-            if isinstance(h, RotatingFileHandler)
-            and "agent.log" in getattr(h, "baseFilename", "")
-        ]
+        agent_handlers = [h for h in root.handlers if isinstance(h, RotatingFileHandler) and "agent.log" in getattr(h, "baseFilename", "")]
         assert len(agent_handlers) == 1
 
     def test_force_reinitializes(self, hermes_home):
@@ -106,19 +94,12 @@ class TestSetupLogging:
         hermes_logging.setup_logging(hermes_home=hermes_home, force=True)
 
         root = logging.getLogger()
-        agent_handlers = [
-            h for h in root.handlers
-            if isinstance(h, RotatingFileHandler)
-            and "agent.log" in getattr(h, "baseFilename", "")
-        ]
+        agent_handlers = [h for h in root.handlers if isinstance(h, RotatingFileHandler) and "agent.log" in getattr(h, "baseFilename", "")]
         assert len(agent_handlers) == 1
 
     def test_force_updates_existing_handler_in_place(self, hermes_home):
         hermes_logging.setup_logging(hermes_home=hermes_home)
-        handler = next(
-            h for h in logging.getLogger().handlers
-            if getattr(h, "_hermes_log_kind", None) == "agent"
-        )
+        handler = next(h for h in logging.getLogger().handlers if getattr(h, "_hermes_log_kind", None) == "agent")
 
         hermes_logging.setup_logging(
             hermes_home=hermes_home,
@@ -128,10 +109,7 @@ class TestSetupLogging:
             force=True,
         )
 
-        configured = next(
-            h for h in logging.getLogger().handlers
-            if getattr(h, "_hermes_log_kind", None) == "agent"
-        )
+        configured = next(h for h in logging.getLogger().handlers if getattr(h, "_hermes_log_kind", None) == "agent")
         assert configured is handler
         assert configured.level == logging.DEBUG
         assert configured.maxBytes == 10 * 1024 * 1024
@@ -139,42 +117,25 @@ class TestSetupLogging:
 
     def test_in_place_reconfiguration_preserves_context_filter(self, hermes_home):
         hermes_logging.setup_logging(hermes_home=hermes_home)
-        handler = next(
-            h for h in logging.getLogger().handlers
-            if getattr(h, "_hermes_log_kind", None) == "agent"
-        )
-        context_filter = next(
-            item for item in handler.filters
-            if isinstance(item, HermesLogContextFilter)
-        )
+        handler = next(h for h in logging.getLogger().handlers if getattr(h, "_hermes_log_kind", None) == "agent")
+        context_filter = next(item for item in handler.filters if isinstance(item, HermesLogContextFilter))
 
-        hermes_logging.setup_logging(
-            hermes_home=hermes_home, max_size_mb=9, force=True
-        )
+        hermes_logging.setup_logging(hermes_home=hermes_home, max_size_mb=9, force=True)
 
         assert handler in logging.getLogger().handlers
         assert context_filter in handler.filters
-        assert sum(
-            isinstance(item, HermesLogContextFilter)
-            for item in handler.filters
-        ) == 1
+        assert sum(isinstance(item, HermesLogContextFilter) for item in handler.filters) == 1
 
     def test_recovers_managed_handler_removed_externally(self, hermes_home):
         hermes_logging.setup_logging(hermes_home=hermes_home)
         root = logging.getLogger()
-        errors = next(
-            h for h in root.handlers
-            if getattr(h, "_hermes_log_kind", None) == "errors"
-        )
+        errors = next(h for h in root.handlers if getattr(h, "_hermes_log_kind", None) == "errors")
         root.removeHandler(errors)
         errors.close()
 
         hermes_logging.setup_logging(hermes_home=hermes_home)
 
-        assert len([
-            h for h in root.handlers
-            if getattr(h, "_hermes_log_kind", None) == "errors"
-        ]) == 1
+        assert len([h for h in root.handlers if getattr(h, "_hermes_log_kind", None) == "errors"]) == 1
 
     def test_force_switches_profiles_and_closes_previous_handlers(self, tmp_path):
         first_home = tmp_path / "first"
@@ -182,39 +143,26 @@ class TestSetupLogging:
         hermes_logging.setup_logging(hermes_home=first_home)
         root = logging.getLogger()
         old = {
-            getattr(h, "_hermes_log_kind", None): h
-            for h in root.handlers
-            if getattr(h, "_hermes_log_kind", None) in {"agent", "errors"}
+            getattr(h, "_hermes_log_kind", None): h for h in root.handlers if getattr(h, "_hermes_log_kind", None) in {"agent", "errors"}
         }
 
-        result = hermes_logging.setup_logging(
-            hermes_home=second_home, force=True
-        )
+        result = hermes_logging.setup_logging(hermes_home=second_home, force=True)
 
         assert result == second_home / "logs"
         current = {
-            getattr(h, "_hermes_log_kind", None): h
-            for h in root.handlers
-            if getattr(h, "_hermes_log_kind", None) in {"agent", "errors"}
+            getattr(h, "_hermes_log_kind", None): h for h in root.handlers if getattr(h, "_hermes_log_kind", None) in {"agent", "errors"}
         }
         assert all(Path(h.baseFilename).parent == second_home / "logs" for h in current.values())
         assert all(h not in root.handlers and h.stream is None for h in old.values())
-        assert all(
-            sum(isinstance(item, HermesLogContextFilter) for item in h.filters) == 1
-            for h in current.values()
-        )
+        assert all(sum(isinstance(item, HermesLogContextFilter) for item in h.filters) == 1 for h in current.values())
 
-    def test_failed_profile_switch_keeps_previous_handlers(
-        self, tmp_path, monkeypatch
-    ):
+    def test_failed_profile_switch_keeps_previous_handlers(self, tmp_path, monkeypatch):
         first_home = tmp_path / "first"
         second_home = tmp_path / "second"
         hermes_logging.setup_logging(hermes_home=first_home)
         root = logging.getLogger()
         old = {
-            getattr(h, "_hermes_log_kind", None): h
-            for h in root.handlers
-            if getattr(h, "_hermes_log_kind", None) in {"agent", "errors"}
+            getattr(h, "_hermes_log_kind", None): h for h in root.handlers if getattr(h, "_hermes_log_kind", None) in {"agent", "errors"}
         }
         real_create = hermes_logging._create_rotating_handler
         created = []
@@ -234,17 +182,12 @@ class TestSetupLogging:
         assert all(handler.stream is not None for handler in old.values())
         assert created and all(handler.stream is None for handler in created)
 
-    def test_attachment_failure_rolls_back_entire_profile_switch(
-        self, tmp_path, monkeypatch
-    ):
+    def test_attachment_failure_rolls_back_entire_profile_switch(self, tmp_path, monkeypatch):
         first_home = tmp_path / "first"
         second_home = tmp_path / "second"
         hermes_logging.setup_logging(hermes_home=first_home)
         root = logging.getLogger()
-        old_handlers = [
-            h for h in root.handlers
-            if getattr(h, "_hermes_log_kind", None) in {"agent", "errors"}
-        ]
+        old_handlers = [h for h in root.handlers if getattr(h, "_hermes_log_kind", None) in {"agent", "errors"}]
         prepared = []
 
         def attach_then_fail(handler):
@@ -267,17 +210,15 @@ class TestSetupLogging:
         root = logging.getLogger()
         path = hermes_home / "logs" / "agent.log"
         path.parent.mkdir(parents=True)
-        legacy = RotatingFileHandler(
-            path, maxBytes=5 * 1024 * 1024, backupCount=3
-        )
+        legacy = RotatingFileHandler(path, maxBytes=5 * 1024 * 1024, backupCount=3)
         root.addHandler(legacy)
 
         hermes_logging.setup_logging(hermes_home=hermes_home)
 
         matching = [
-            handler for handler in root.handlers
-            if isinstance(handler, RotatingFileHandler)
-            and Path(handler.baseFilename).resolve() == path.resolve()
+            handler
+            for handler in root.handlers
+            if isinstance(handler, RotatingFileHandler) and Path(handler.baseFilename).resolve() == path.resolve()
         ]
         assert matching == [legacy]
         assert legacy._hermes_managed is True
@@ -297,10 +238,7 @@ class TestSetupLogging:
 
         hermes_logging.setup_logging(hermes_home=hermes_home)
 
-        managed = next(
-            handler for handler in root.handlers
-            if getattr(handler, "_hermes_log_kind", None) == "agent"
-        )
+        managed = next(handler for handler in root.handlers if getattr(handler, "_hermes_log_kind", None) == "agent")
         assert managed is not ambiguous
         assert ambiguous in root.handlers
         assert not getattr(ambiguous, "_hermes_managed", False)
@@ -317,17 +255,13 @@ class TestSetupLogging:
         hermes_logging.setup_verbose_logging()
         verbose = next(h for h in root.handlers if getattr(h, "_hermes_verbose", False))
 
-        hermes_logging.setup_logging(
-            hermes_home=hermes_home, log_level="WARNING", force=True
-        )
+        hermes_logging.setup_logging(hermes_home=hermes_home, log_level="WARNING", force=True)
 
         assert unrelated in root.handlers
         assert verbose in root.handlers
         assert root.level <= logging.DEBUG
 
-    def test_setup_preserves_notset_root_for_unrelated_debug_handlers(
-        self, hermes_home
-    ):
+    def test_setup_preserves_notset_root_for_unrelated_debug_handlers(self, hermes_home):
         root = logging.getLogger()
         previous_level = root.level
         root.setLevel(logging.NOTSET)
@@ -357,10 +291,7 @@ class TestSetupLogging:
 
         assert not failures
         assert not any(thread.is_alive() for thread in threads)
-        kinds = [
-            getattr(h, "_hermes_log_kind", None)
-            for h in logging.getLogger().handlers
-        ]
+        kinds = [getattr(h, "_hermes_log_kind", None) for h in logging.getLogger().handlers]
         assert kinds.count("agent") == 1
         assert kinds.count("errors") == 1
 
@@ -368,24 +299,14 @@ class TestSetupLogging:
         hermes_logging.setup_logging(hermes_home=hermes_home, log_level="DEBUG")
 
         root = logging.getLogger()
-        agent_handlers = [
-            h for h in root.handlers
-            if isinstance(h, RotatingFileHandler)
-            and "agent.log" in getattr(h, "baseFilename", "")
-        ]
+        agent_handlers = [h for h in root.handlers if isinstance(h, RotatingFileHandler) and "agent.log" in getattr(h, "baseFilename", "")]
         assert agent_handlers[0].level == logging.DEBUG
 
     def test_custom_max_size_and_backup(self, hermes_home):
-        hermes_logging.setup_logging(
-            hermes_home=hermes_home, max_size_mb=10, backup_count=5
-        )
+        hermes_logging.setup_logging(hermes_home=hermes_home, max_size_mb=10, backup_count=5)
 
         root = logging.getLogger()
-        agent_handlers = [
-            h for h in root.handlers
-            if isinstance(h, RotatingFileHandler)
-            and "agent.log" in getattr(h, "baseFilename", "")
-        ]
+        agent_handlers = [h for h in root.handlers if isinstance(h, RotatingFileHandler) and "agent.log" in getattr(h, "baseFilename", "")]
         assert agent_handlers[0].maxBytes == 10 * 1024 * 1024
         assert agent_handlers[0].backupCount == 5
 
@@ -478,9 +399,7 @@ class TestSetupLogging:
             ),
         ],
     )
-    def test_persisted_messages_redact_sensitive_formats(
-        self, hermes_home, message, secret
-    ):
+    def test_persisted_messages_redact_sensitive_formats(self, hermes_home, message, secret):
         hermes_logging.setup_logging(hermes_home=hermes_home)
         logging.getLogger("test_hermes_logging.redaction_formats").warning(message)
         for handler in logging.getLogger().handlers:
@@ -508,17 +427,14 @@ class TestSetupLogging:
     def test_reads_config_yaml(self, hermes_home):
         """setup_logging reads logging.level from config.yaml."""
         import yaml
+
         config = {"logging": {"level": "DEBUG", "max_size_mb": 2, "backup_count": 1}}
         (hermes_home / "config.yaml").write_text(yaml.dump(config))
 
         hermes_logging.setup_logging(hermes_home=hermes_home)
 
         root = logging.getLogger()
-        agent_handlers = [
-            h for h in root.handlers
-            if isinstance(h, RotatingFileHandler)
-            and "agent.log" in getattr(h, "baseFilename", "")
-        ]
+        agent_handlers = [h for h in root.handlers if isinstance(h, RotatingFileHandler) and "agent.log" in getattr(h, "baseFilename", "")]
         assert agent_handlers[0].level == logging.DEBUG
         assert agent_handlers[0].maxBytes == 2 * 1024 * 1024
         assert agent_handlers[0].backupCount == 1
@@ -526,25 +442,19 @@ class TestSetupLogging:
     def test_explicit_params_override_config(self, hermes_home):
         """Explicit function params take precedence over config.yaml."""
         import yaml
+
         config = {"logging": {"level": "DEBUG"}}
         (hermes_home / "config.yaml").write_text(yaml.dump(config))
 
         hermes_logging.setup_logging(hermes_home=hermes_home, log_level="WARNING")
 
         root = logging.getLogger()
-        agent_handlers = [
-            h for h in root.handlers
-            if isinstance(h, RotatingFileHandler)
-            and "agent.log" in getattr(h, "baseFilename", "")
-        ]
+        agent_handlers = [h for h in root.handlers if isinstance(h, RotatingFileHandler) and "agent.log" in getattr(h, "baseFilename", "")]
         assert agent_handlers[0].level == logging.WARNING
 
     def test_zero_backup_count_is_preserved(self, hermes_home):
         hermes_logging.setup_logging(hermes_home=hermes_home, backup_count=0)
-        handler = next(
-            h for h in logging.getLogger().handlers
-            if getattr(h, "_hermes_log_kind", None) == "agent"
-        )
+        handler = next(h for h in logging.getLogger().handlers if getattr(h, "_hermes_log_kind", None) == "agent")
         assert handler.backupCount == 0
 
     @pytest.mark.parametrize(
@@ -560,9 +470,7 @@ class TestSetupLogging:
             ({"log_level": 10}, TypeError),
         ],
     )
-    def test_invalid_explicit_configuration_fails_before_mutation(
-        self, hermes_home, kwargs, error
-    ):
+    def test_invalid_explicit_configuration_fails_before_mutation(self, hermes_home, kwargs, error):
         root = logging.getLogger()
         before = list(root.handlers)
         with pytest.raises(error):
@@ -571,6 +479,7 @@ class TestSetupLogging:
 
     def test_invalid_yaml_fields_warn_and_use_defaults(self, hermes_home, capsys):
         import yaml
+
         config = {
             "logging": {
                 "level": "TRACE",
@@ -582,10 +491,7 @@ class TestSetupLogging:
 
         hermes_logging.setup_logging(hermes_home=hermes_home)
 
-        handler = next(
-            h for h in logging.getLogger().handlers
-            if getattr(h, "_hermes_log_kind", None) == "agent"
-        )
+        handler = next(h for h in logging.getLogger().handlers if getattr(h, "_hermes_log_kind", None) == "agent")
         assert handler.level == logging.INFO
         assert handler.maxBytes == 5 * 1024 * 1024
         assert handler.backupCount == 3
@@ -599,14 +505,12 @@ class TestSetupLogging:
         (hermes_home / "config.yaml").write_text("logging: [unterminated")
         hermes_logging.setup_logging(hermes_home=hermes_home)
         assert "unable to read logging configuration" in capsys.readouterr().err
-        handler = next(
-            h for h in logging.getLogger().handlers
-            if getattr(h, "_hermes_log_kind", None) == "agent"
-        )
+        handler = next(h for h in logging.getLogger().handlers if getattr(h, "_hermes_log_kind", None) == "agent")
         assert handler.level == logging.INFO
 
     def test_explicit_home_reads_its_own_configuration(self, tmp_path):
         import yaml
+
         first = tmp_path / "profile-one"
         second = tmp_path / "profile-two"
         first.mkdir()
@@ -615,16 +519,10 @@ class TestSetupLogging:
         (second / "config.yaml").write_text(yaml.dump({"logging": {"level": "ERROR"}}))
 
         hermes_logging.setup_logging(hermes_home=first)
-        first_handler = next(
-            h for h in logging.getLogger().handlers
-            if getattr(h, "_hermes_log_kind", None) == "agent"
-        )
+        first_handler = next(h for h in logging.getLogger().handlers if getattr(h, "_hermes_log_kind", None) == "agent")
         assert first_handler.level == logging.DEBUG
         hermes_logging.setup_logging(hermes_home=second, force=True)
-        second_handler = next(
-            h for h in logging.getLogger().handlers
-            if getattr(h, "_hermes_log_kind", None) == "agent"
-        )
+        second_handler = next(h for h in logging.getLogger().handlers if getattr(h, "_hermes_log_kind", None) == "agent")
         assert second_handler.level == logging.ERROR
         assert Path(second_handler.baseFilename).parent == second / "logs"
 
@@ -638,10 +536,9 @@ class TestSetupVerboseLogging:
 
         root = logging.getLogger()
         verbose_handlers = [
-            h for h in root.handlers
-            if isinstance(h, logging.StreamHandler)
-            and not isinstance(h, RotatingFileHandler)
-            and getattr(h, "_hermes_verbose", False)
+            h
+            for h in root.handlers
+            if isinstance(h, logging.StreamHandler) and not isinstance(h, RotatingFileHandler) and getattr(h, "_hermes_verbose", False)
         ]
         assert len(verbose_handlers) == 1
         assert verbose_handlers[0].level == logging.DEBUG
@@ -653,10 +550,9 @@ class TestSetupVerboseLogging:
 
         root = logging.getLogger()
         verbose_handlers = [
-            h for h in root.handlers
-            if isinstance(h, logging.StreamHandler)
-            and not isinstance(h, RotatingFileHandler)
-            and getattr(h, "_hermes_verbose", False)
+            h
+            for h in root.handlers
+            if isinstance(h, logging.StreamHandler) and not isinstance(h, RotatingFileHandler) and getattr(h, "_hermes_verbose", False)
         ]
         assert len(verbose_handlers) == 1
 
@@ -670,8 +566,11 @@ class TestAddRotatingHandler:
         formatter = logging.Formatter("%(message)s")
 
         hermes_logging._add_rotating_handler(
-            logger, log_path,
-            level=logging.INFO, max_bytes=1024, backup_count=1,
+            logger,
+            log_path,
+            level=logging.INFO,
+            max_bytes=1024,
+            backup_count=1,
             formatter=formatter,
         )
 
@@ -688,20 +587,23 @@ class TestAddRotatingHandler:
         formatter = logging.Formatter("%(message)s")
 
         hermes_logging._add_rotating_handler(
-            logger, log_path,
-            level=logging.INFO, max_bytes=1024, backup_count=1,
+            logger,
+            log_path,
+            level=logging.INFO,
+            max_bytes=1024,
+            backup_count=1,
             formatter=formatter,
         )
         hermes_logging._add_rotating_handler(
-            logger, log_path,
-            level=logging.INFO, max_bytes=1024, backup_count=1,
+            logger,
+            log_path,
+            level=logging.INFO,
+            max_bytes=1024,
+            backup_count=1,
             formatter=formatter,
         )
 
-        rotating_handlers = [
-            h for h in logger.handlers
-            if isinstance(h, RotatingFileHandler)
-        ]
+        rotating_handlers = [h for h in logger.handlers if isinstance(h, RotatingFileHandler)]
         assert len(rotating_handlers) == 1
         # Clean up
         for h in list(logger.handlers):
@@ -715,7 +617,11 @@ class TestAddRotatingHandler:
         logger.propagate = False
         logger.setLevel(logging.INFO)
         handler = hermes_logging._add_rotating_handler(
-            logger, path, level=logging.INFO, max_bytes=80, backup_count=1,
+            logger,
+            path,
+            level=logging.INFO,
+            max_bytes=80,
+            backup_count=1,
             formatter=logging.Formatter("prefix:%(message)s"),
             managed_kind="agent",
         )
@@ -738,7 +644,11 @@ class TestAddRotatingHandler:
         logger.propagate = False
         logger.setLevel(logging.INFO)
         handler = hermes_logging._add_rotating_handler(
-            logger, path, level=logging.INFO, max_bytes=40, backup_count=0,
+            logger,
+            path,
+            level=logging.INFO,
+            max_bytes=40,
+            backup_count=0,
             formatter=logging.Formatter("%(message)s"),
             managed_kind="agent",
         )
@@ -765,6 +675,7 @@ class TestReadLoggingConfig:
 
     def test_reads_logging_section(self, hermes_home):
         import yaml
+
         config = {"logging": {"level": "DEBUG", "max_size_mb": 10, "backup_count": 5}}
         (hermes_home / "config.yaml").write_text(yaml.dump(config))
 
@@ -775,6 +686,7 @@ class TestReadLoggingConfig:
 
     def test_handles_missing_logging_section(self, hermes_home):
         import yaml
+
         config = {"model": "test"}
         (hermes_home / "config.yaml").write_text(yaml.dump(config))
 

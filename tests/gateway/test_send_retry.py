@@ -8,6 +8,7 @@ Verifies that:
 - Successful sends on retry return success
 - SendResult.retryable flag is respected
 """
+
 import pytest
 from unittest.mock import AsyncMock, patch
 
@@ -19,12 +20,13 @@ from gateway.platforms.base import Platform, PlatformConfig
 # Minimal concrete adapter for testing (no real network)
 # ---------------------------------------------------------------------------
 
+
 class _StubAdapter(BasePlatformAdapter):
     def __init__(self):
         cfg = PlatformConfig()
         super().__init__(cfg, Platform.TELEGRAM)
-        self._send_results = []   # queue of SendResult to return per call
-        self._send_calls = []     # record of (chat_id, content) sent
+        self._send_results = []  # queue of SendResult to return per call
+        self._send_calls = []  # record of (chat_id, content) sent
 
     def _next_result(self) -> SendResult:
         if self._send_results:
@@ -51,6 +53,7 @@ class _StubAdapter(BasePlatformAdapter):
 # ---------------------------------------------------------------------------
 # _is_retryable_error
 # ---------------------------------------------------------------------------
+
 
 class TestIsRetryableError:
     def test_none_is_not_retryable(self):
@@ -86,6 +89,7 @@ class TestIsRetryableError:
 # _is_timeout_error
 # ---------------------------------------------------------------------------
 
+
 class TestIsTimeoutError:
     def test_none_is_not_timeout(self):
         assert not _StubAdapter._is_timeout_error(None)
@@ -114,6 +118,7 @@ class TestIsTimeoutError:
 # _send_with_retry — success on first attempt
 # ---------------------------------------------------------------------------
 
+
 class TestSendWithRetrySuccess:
     @pytest.mark.asyncio
     async def test_success_first_attempt(self):
@@ -134,6 +139,7 @@ class TestSendWithRetrySuccess:
 # ---------------------------------------------------------------------------
 # _send_with_retry — network error with successful retry
 # ---------------------------------------------------------------------------
+
 
 class TestSendWithRetryNetworkRetry:
     @pytest.mark.asyncio
@@ -211,6 +217,7 @@ class TestSendWithRetryNetworkRetry:
 # _send_with_retry — all retries exhausted → user notification
 # ---------------------------------------------------------------------------
 
+
 class TestSendWithRetryExhausted:
     @pytest.mark.asyncio
     async def test_sends_user_notice_after_exhaustion(self):
@@ -253,6 +260,7 @@ class TestSendWithRetryExhausted:
 # ---------------------------------------------------------------------------
 # _send_with_retry — non-network failure → plain-text fallback (no retry)
 # ---------------------------------------------------------------------------
+
 
 class TestSendWithRetryFallback:
     @pytest.mark.asyncio

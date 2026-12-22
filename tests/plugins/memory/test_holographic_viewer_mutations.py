@@ -34,9 +34,14 @@ from .test_holographic_viewer import _RunningServer, _start_server, seeded_db  #
 # Helper: start a viewer with mutations enabled
 # ---------------------------------------------------------------------------
 
+
 def _start_mutations_server(db_path, **kwargs):
     server = _viewer.create_server(
-        db_path, host="127.0.0.1", port=0, allow_mutations=True, **kwargs,
+        db_path,
+        host="127.0.0.1",
+        port=0,
+        allow_mutations=True,
+        **kwargs,
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -46,6 +51,7 @@ def _start_mutations_server(db_path, **kwargs):
 def _delete(running: _RunningServer, path: str, *, mutation_header: bool = True):
     """Send a DELETE request, optionally with the X-Hermes-Mutation: 1 header."""
     import http.client
+
     conn = http.client.HTTPConnection(running.host, running.port, timeout=5)
     try:
         headers = {}
@@ -63,6 +69,7 @@ def _delete(running: _RunningServer, path: str, *, mutation_header: bool = True)
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def running(seeded_db):
     """Viewer with mutations enabled, seeded with two namespaces."""
@@ -77,6 +84,7 @@ def running(seeded_db):
 # ---------------------------------------------------------------------------
 # 1 — gate: --allow-mutations disabled (default)
 # ---------------------------------------------------------------------------
+
 
 class TestMutationsDisabledByDefault:
     @pytest.fixture
@@ -104,6 +112,7 @@ class TestMutationsDisabledByDefault:
 # 2 — header requirement
 # ---------------------------------------------------------------------------
 
+
 class TestMutationHeader:
     def test_delete_without_mutation_header_rejected(self, running):
         digest_a = _namespace_digest(running.ns_a)
@@ -114,6 +123,7 @@ class TestMutationHeader:
 
     def test_delete_with_wrong_header_value_rejected(self, running):
         import http.client
+
         conn = http.client.HTTPConnection(running.host, running.port, timeout=5)
         try:
             conn.request("DELETE", f"/api/facts/1?ns={running.digest_a}", headers={"X-Hermes-Mutation": "0"})
@@ -127,6 +137,7 @@ class TestMutationHeader:
 # ---------------------------------------------------------------------------
 # 3 — successful removal
 # ---------------------------------------------------------------------------
+
 
 class TestSuccessfulRemoval:
     def test_remove_active_fact_returns_200(self, running, seeded_db):
@@ -249,6 +260,7 @@ class TestSuccessfulRemoval:
 # 4 — invalid input
 # ---------------------------------------------------------------------------
 
+
 class TestInvalidInput:
     def test_delete_invalid_fact_id(self, running):
         digest_a = _namespace_digest(running.ns_a)
@@ -274,6 +286,7 @@ class TestInvalidInput:
 # 5 — maintenance lock contention
 # ---------------------------------------------------------------------------
 
+
 class TestMaintenanceLockContention:
     def test_delete_while_lock_held_returns_503(self, running, seeded_db):
         db_path, ns_a, _ = seeded_db
@@ -290,6 +303,7 @@ class TestMaintenanceLockContention:
 # ---------------------------------------------------------------------------
 # 6 — read-only guarantee preserved for GET/HEAD
 # ---------------------------------------------------------------------------
+
 
 class TestReadOnlyPreserved:
     def test_get_head_read_only_with_mutations_enabled(self, running, seeded_db):
@@ -317,6 +331,7 @@ class TestReadOnlyPreserved:
 # ---------------------------------------------------------------------------
 # 7 — success response shape
 # ---------------------------------------------------------------------------
+
 
 class TestSuccessResponse:
     def test_delete_returns_ok_envelope(self, running, seeded_db):

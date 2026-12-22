@@ -58,21 +58,47 @@ CODE_EVIDENCE_NAMESPACE_MISMATCH = "EVIDENCE_NAMESPACE_MISMATCH"
 CODE_UNSUPPORTED_ACTIVE_RELATIONSHIP = "UNSUPPORTED_ACTIVE_RELATIONSHIP"
 CODE_INCORRECT_RELATIONSHIP_CONFIDENCE = "INCORRECT_RELATIONSHIP_CONFIDENCE"
 
-_EXPECTED_TABLES = frozenset({
-    "facts", "entities", "fact_entities", "fact_sources",
-    "forgotten_facts", "memory_banks", "facts_fts",
-})
-_EXPECTED_FACT_COLUMNS = frozenset({
-    "fact_id", "content", "category", "tags", "trust_score",
-    "retrieval_count", "helpful_count", "created_at", "updated_at",
-    "hrr_vector", "status", "superseded_by", "source_type",
-    "extraction_method", "confidence", "namespace",
-})
-_EXPECTED_INDEXES = frozenset({
-    "idx_facts_trust", "idx_facts_category", "idx_entities_name",
-    "idx_fact_sources_fact_id", "idx_facts_namespace",
-    "idx_facts_content_namespace",
-})
+_EXPECTED_TABLES = frozenset(
+    {
+        "facts",
+        "entities",
+        "fact_entities",
+        "fact_sources",
+        "forgotten_facts",
+        "memory_banks",
+        "facts_fts",
+    }
+)
+_EXPECTED_FACT_COLUMNS = frozenset(
+    {
+        "fact_id",
+        "content",
+        "category",
+        "tags",
+        "trust_score",
+        "retrieval_count",
+        "helpful_count",
+        "created_at",
+        "updated_at",
+        "hrr_vector",
+        "status",
+        "superseded_by",
+        "source_type",
+        "extraction_method",
+        "confidence",
+        "namespace",
+    }
+)
+_EXPECTED_INDEXES = frozenset(
+    {
+        "idx_facts_trust",
+        "idx_facts_category",
+        "idx_entities_name",
+        "idx_fact_sources_fact_id",
+        "idx_facts_namespace",
+        "idx_facts_content_namespace",
+    }
+)
 _EXPECTED_TRIGGERS = frozenset({"facts_ai", "facts_ad", "facts_au"})
 _VALID_STATUSES = frozenset({"active", "superseded"})
 
@@ -146,15 +172,14 @@ def _namespace_digest(namespace: str) -> str:
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
     row = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?", (name,),
+        "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?",
+        (name,),
     ).fetchone()
     return row is not None
 
 
 def _check_tables_columns_indexes_triggers(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -> None:
-    existing_tables = {
-        row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')").fetchall()
-    }
+    existing_tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')").fetchall()}
     for table in sorted(_EXPECTED_TABLES):
         if table not in existing_tables:
             issues.append(DiagnosticIssue(CODE_MISSING_TABLE, "error", f"missing table: {table}"))
@@ -187,10 +212,14 @@ def _check_integrity_and_fk(conn: sqlite3.Connection, issues: list[DiagnosticIss
         fk_rows = []
         issues.append(DiagnosticIssue(CODE_FOREIGN_KEY_VIOLATION, "error", f"foreign_key_check failed: {exc}"))
     if fk_rows:
-        issues.append(DiagnosticIssue(
-            CODE_FOREIGN_KEY_VIOLATION, "error",
-            f"{len(fk_rows)} foreign key violation(s)", count=len(fk_rows),
-        ))
+        issues.append(
+            DiagnosticIssue(
+                CODE_FOREIGN_KEY_VIOLATION,
+                "error",
+                f"{len(fk_rows)} foreign key violation(s)",
+                count=len(fk_rows),
+            )
+        )
 
 
 def _check_fts_parity(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -> None:
@@ -216,10 +245,13 @@ def _check_fts_parity(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -
     if facts_ids != indexed_ids:
         missing = len(facts_ids - indexed_ids)
         extra = len(indexed_ids - facts_ids)
-        issues.append(DiagnosticIssue(
-            CODE_FTS_PARITY_MISMATCH, "error",
-            f"facts_fts index out of sync with facts: {missing} unindexed fact(s), {extra} stale index entr(y/ies)",
-        ))
+        issues.append(
+            DiagnosticIssue(
+                CODE_FTS_PARITY_MISMATCH,
+                "error",
+                f"facts_fts index out of sync with facts: {missing} unindexed fact(s), {extra} stale index entr(y/ies)",
+            )
+        )
 
 
 def _check_orphans(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -> None:
@@ -267,14 +299,18 @@ def _check_relationship_orphans(conn: sqlite3.Connection, issues: list[Diagnosti
         """
     ).fetchone()[0]
     if orphan:
-        issues.append(DiagnosticIssue(
-            CODE_ORPHAN_RELATIONSHIP, "error", f"{orphan} orphaned entity_relationships row(s)", count=orphan,
-        ))
+        issues.append(
+            DiagnosticIssue(
+                CODE_ORPHAN_RELATIONSHIP,
+                "error",
+                f"{orphan} orphaned entity_relationships row(s)",
+                count=orphan,
+            )
+        )
 
 
 def _check_evidence_orphans(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -> None:
-    """Read-only: detect relationship_evidence rows whose relationship or fact no longer exists. P0.3D.2C objective 9.
-    """
+    """Read-only: detect relationship_evidence rows whose relationship or fact no longer exists. P0.3D.2C objective 9."""
     if not _table_exists(conn, "relationship_evidence"):
         return
     orphan_rel = conn.execute(
@@ -285,14 +321,18 @@ def _check_evidence_orphans(conn: sqlite3.Connection, issues: list[DiagnosticIss
         """
     ).fetchone()[0]
     if orphan_rel:
-        issues.append(DiagnosticIssue(
-            CODE_ORPHAN_EVIDENCE, "error", f"{orphan_rel} orphaned relationship_evidence row(s)", count=orphan_rel,
-        ))
+        issues.append(
+            DiagnosticIssue(
+                CODE_ORPHAN_EVIDENCE,
+                "error",
+                f"{orphan_rel} orphaned relationship_evidence row(s)",
+                count=orphan_rel,
+            )
+        )
 
 
 def _check_evidence_namespace_mismatch(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -> None:
-    """Read-only: detect relationship_evidence rows whose namespace does not match both its relationship's namespace and its fact's namespace. P0.3D.2C objective 9.
-    """
+    """Read-only: detect relationship_evidence rows whose namespace does not match both its relationship's namespace and its fact's namespace. P0.3D.2C objective 9."""
     if not _table_exists(conn, "relationship_evidence"):
         return
     mismatch = conn.execute(
@@ -307,14 +347,18 @@ def _check_evidence_namespace_mismatch(conn: sqlite3.Connection, issues: list[Di
         """
     ).fetchone()[0]
     if mismatch:
-        issues.append(DiagnosticIssue(
-            CODE_EVIDENCE_NAMESPACE_MISMATCH, "error", f"{mismatch} relationship_evidence row(s) with namespace mismatch", count=mismatch,
-        ))
+        issues.append(
+            DiagnosticIssue(
+                CODE_EVIDENCE_NAMESPACE_MISMATCH,
+                "error",
+                f"{mismatch} relationship_evidence row(s) with namespace mismatch",
+                count=mismatch,
+            )
+        )
 
 
 def _check_unsupported_active_relationships(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -> None:
-    """Read-only: detect active entity_relationships edges that have no active supporting evidence. P0.3D.2C objective 9.
-    """
+    """Read-only: detect active entity_relationships edges that have no active supporting evidence. P0.3D.2C objective 9."""
     if not _table_exists(conn, "relationship_evidence"):
         return
     unsupported = conn.execute(
@@ -331,14 +375,18 @@ def _check_unsupported_active_relationships(conn: sqlite3.Connection, issues: li
         """
     ).fetchone()[0]
     if unsupported:
-        issues.append(DiagnosticIssue(
-            CODE_UNSUPPORTED_ACTIVE_RELATIONSHIP, "error", f"{unsupported} active relationship(s) with no active supporting evidence", count=unsupported,
-        ))
+        issues.append(
+            DiagnosticIssue(
+                CODE_UNSUPPORTED_ACTIVE_RELATIONSHIP,
+                "error",
+                f"{unsupported} active relationship(s) with no active supporting evidence",
+                count=unsupported,
+            )
+        )
 
 
 def _check_incorrect_relationship_confidence(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -> None:
-    """Read-only: detect active entity_relationships edges whose stored confidence does not equal the MAX confidence of their active supporting evidence. P0.3D.2C objective 9.
-    """
+    """Read-only: detect active entity_relationships edges whose stored confidence does not equal the MAX confidence of their active supporting evidence. P0.3D.2C objective 9."""
     if not _table_exists(conn, "relationship_evidence"):
         return
     incorrect = conn.execute(
@@ -362,9 +410,14 @@ def _check_incorrect_relationship_confidence(conn: sqlite3.Connection, issues: l
         """
     ).fetchone()[0]
     if incorrect:
-        issues.append(DiagnosticIssue(
-            CODE_INCORRECT_RELATIONSHIP_CONFIDENCE, "error", f"{incorrect} active relationship(s) with confidence not equal to MAX active evidence confidence", count=incorrect,
-        ))
+        issues.append(
+            DiagnosticIssue(
+                CODE_INCORRECT_RELATIONSHIP_CONFIDENCE,
+                "error",
+                f"{incorrect} active relationship(s) with confidence not equal to MAX active evidence confidence",
+                count=incorrect,
+            )
+        )
 
 
 def _facts_has_columns(conn: sqlite3.Connection, *columns: str) -> bool:
@@ -430,7 +483,9 @@ def _check_hrr_vectors_and_banks(conn: sqlite3.Connection, issues: list[Diagnost
         off_dimension = sum(count for length, count in lengths.items() if length != expected_len)
         malformed += off_dimension
     if malformed:
-        issues.append(DiagnosticIssue(CODE_MALFORMED_HRR_VECTOR, "error", f"{malformed} malformed/wrong-dimension HRR vector(s)", count=malformed))
+        issues.append(
+            DiagnosticIssue(CODE_MALFORMED_HRR_VECTOR, "error", f"{malformed} malformed/wrong-dimension HRR vector(s)", count=malformed)
+        )
 
     if not _table_exists(conn, "memory_banks"):
         return
@@ -455,16 +510,26 @@ def _check_hrr_vectors_and_banks(conn: sqlite3.Connection, issues: list[Diagnost
             continue
         category = bank_name.split(":", 1)[1]
         actual = conn.execute(
-            "SELECT COUNT(*) FROM facts WHERE category = ? AND namespace = '' "
-            "AND hrr_vector IS NOT NULL AND status != 'superseded'",
+            "SELECT COUNT(*) FROM facts WHERE category = ? AND namespace = '' AND hrr_vector IS NOT NULL AND status != 'superseded'",
             (category,),
         ).fetchone()[0]
         if actual != fact_count:
             count_mismatches += 1
     if dim_mismatches:
-        issues.append(DiagnosticIssue(CODE_BANK_DIMENSION_MISMATCH, "error", f"{dim_mismatches} memory_banks row(s) with invalid dimension", count=dim_mismatches))
+        issues.append(
+            DiagnosticIssue(
+                CODE_BANK_DIMENSION_MISMATCH, "error", f"{dim_mismatches} memory_banks row(s) with invalid dimension", count=dim_mismatches
+            )
+        )
     if count_mismatches:
-        issues.append(DiagnosticIssue(CODE_BANK_COUNT_MISMATCH, "warning", f"{count_mismatches} memory_banks row(s) whose fact_count disagrees with current facts", count=count_mismatches))
+        issues.append(
+            DiagnosticIssue(
+                CODE_BANK_COUNT_MISMATCH,
+                "warning",
+                f"{count_mismatches} memory_banks row(s) whose fact_count disagrees with current facts",
+                count=count_mismatches,
+            )
+        )
 
 
 def _check_status_and_trust(conn: sqlite3.Connection, issues: list[DiagnosticIssue]) -> None:
@@ -474,9 +539,13 @@ def _check_status_and_trust(conn: sqlite3.Connection, issues: list[DiagnosticIss
     bad_status = sum(1 for status, _ in rows if status not in _VALID_STATUSES)
     bad_trust = sum(1 for _, trust in rows if trust is None or trust < 0.0 or trust > 1.0)
     if bad_status:
-        issues.append(DiagnosticIssue(CODE_INVALID_FACT_STATUS, "error", f"{bad_status} fact(s) with an invalid status value", count=bad_status))
+        issues.append(
+            DiagnosticIssue(CODE_INVALID_FACT_STATUS, "error", f"{bad_status} fact(s) with an invalid status value", count=bad_status)
+        )
     if bad_trust:
-        issues.append(DiagnosticIssue(CODE_INVALID_TRUST_SCORE, "error", f"{bad_trust} fact(s) with trust_score outside [0, 1]", count=bad_trust))
+        issues.append(
+            DiagnosticIssue(CODE_INVALID_TRUST_SCORE, "error", f"{bad_trust} fact(s) with trust_score outside [0, 1]", count=bad_trust)
+        )
 
 
 def _namespace_summary(conn: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -588,9 +657,11 @@ def run_diagnostics(
             counts["memory_banks"] = int(conn.execute("SELECT COUNT(*) FROM memory_banks").fetchone()[0])
         if _table_exists(conn, "relationship_evidence"):
             counts["evidence_total"] = int(conn.execute("SELECT COUNT(*) FROM relationship_evidence").fetchone()[0])
-            counts["evidence_active"] = int(conn.execute(
-                "SELECT COUNT(*) FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE f.status = 'active'"
-            ).fetchone()[0])
+            counts["evidence_active"] = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE f.status = 'active'"
+                ).fetchone()[0]
+            )
             counts["evidence_stale"] = counts["evidence_total"] - counts["evidence_active"]
 
         namespaces = _namespace_summary(conn) if _facts_has_columns(conn, "namespace", "status") else []

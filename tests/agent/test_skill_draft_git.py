@@ -21,9 +21,7 @@ def _init_repo(path: Path) -> Path:
 
 
 def _status(path: Path) -> str:
-    return subprocess.run(
-        ["git", "status", "--porcelain"], cwd=path, capture_output=True, text=True
-    ).stdout
+    return subprocess.run(["git", "status", "--porcelain"], cwd=path, capture_output=True, text=True).stdout
 
 
 class TestDetectRepoRoot:
@@ -54,7 +52,9 @@ class TestCommitPublishedSkill:
 
         show = subprocess.run(
             ["git", "show", "--name-only", "--pretty=", result["commit_sha"]],
-            cwd=repo, capture_output=True, text=True,
+            cwd=repo,
+            capture_output=True,
+            text=True,
         )
         assert show.stdout.strip() == "skills/test-skill/SKILL.md"
 
@@ -83,7 +83,9 @@ class TestCommitPublishedSkill:
         assert len(log.stdout.strip().splitlines()) == 1  # still just the initial commit
         status = subprocess.run(
             ["git", "status", "--porcelain", "--", "skills/test-skill/SKILL.md"],
-            cwd=repo, capture_output=True, text=True,
+            cwd=repo,
+            capture_output=True,
+            text=True,
         )
         assert status.stdout.startswith("AM") or status.stdout.startswith("A ")
 
@@ -115,7 +117,9 @@ class TestCommitPublishedSkill:
 
         show = subprocess.run(
             ["git", "show", "--name-only", "--pretty=", result["commit_sha"]],
-            cwd=repo, capture_output=True, text=True,
+            cwd=repo,
+            capture_output=True,
+            text=True,
         )
         assert "dirty.txt" not in show.stdout
 
@@ -149,9 +153,7 @@ class TestCommitPublishedSkill:
 
     def test_detached_head_refuses_to_commit(self, tmp_path):
         repo = _init_repo(tmp_path)
-        head_sha = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True
-        ).stdout.strip()
+        head_sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True).stdout.strip()
         subprocess.run(["git", "checkout", "-q", head_sha], cwd=repo, check=True)
 
         skill_dir = repo / "skills" / "test-skill"
@@ -281,9 +283,7 @@ class TestPublishGitDraftIntegration:
         repo = _init_repo(tmp_path / "repo")
         create_dir = repo / "skills"
         create_dir.mkdir()
-        (home / "config.yaml").write_text(
-            f"skills:\n  create_dir: {create_dir}\n  publishing:\n    git_enabled: false\n"
-        )
+        (home / "config.yaml").write_text(f"skills:\n  create_dir: {create_dir}\n  publishing:\n    git_enabled: false\n")
 
         from agent.skill_creation import create_draft, validate_draft, approve_draft, publish_draft, publish_git_draft
 

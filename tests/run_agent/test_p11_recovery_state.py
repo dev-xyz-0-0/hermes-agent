@@ -44,16 +44,18 @@ def test_sdk_dispatch_after_tool_list_changes(grok, tools):
     def respond(request):
         sent.append(json.loads(request.content))
         return httpx.Response(
-            200, headers={"content-type": "text/event-stream"},
+            200,
+            headers={"content-type": "text/event-stream"},
             content=b'data: {"type":"response.completed","response":{"id":"r","output":[]}}\n\n',
         )
 
     payload = grok.agent._build_api_kwargs([{"role": "user", "content": "hello"}])
     payload.update(tools=tools, tool_choice="auto", parallel_tool_calls=True)
-    with OpenAI(api_key="offline", base_url="https://api.x.ai/v1", max_retries=0,
-                http_client=httpx.Client(transport=httpx.MockTransport(respond))) as client:
+    with OpenAI(
+        api_key="offline", base_url="https://api.x.ai/v1", max_retries=0, http_client=httpx.Client(transport=httpx.MockTransport(respond))
+    ) as client:
         grok.agent._run_codex_stream(payload, client=client, recovery=True)
-    body, = sent
+    (body,) = sent
     assert body["store"] is False and body["stream"] is True
     assert body["tools"] == (tools or [])
     assert body["tool_choice"] == ("auto" if tools else "none")
@@ -69,10 +71,19 @@ def test_post_tool_retry_rejects_repeated_side_effect(grok, monkeypatch):
         messages.append({"role": "tool", "tool_call_id": "call_1", "content": "saved"})
 
     def write():
-        yield recovery.completed("", [SimpleNamespace(
-            type="function_call", call_id="call_1", id="fc_1", status="completed",
-            name="write_file", arguments="{}",
-        )])
+        yield recovery.completed(
+            "",
+            [
+                SimpleNamespace(
+                    type="function_call",
+                    call_id="call_1",
+                    id="fc_1",
+                    status="completed",
+                    name="write_file",
+                    arguments="{}",
+                )
+            ],
+        )
 
     def stall():
         grok.clock.now += 181
@@ -130,8 +141,7 @@ def test_grok_preflight_publishes_after_budget_check(agent, grok, monkeypatch):
 
     def check(*args, **kwargs):
         result = original(*args, **kwargs)
-        observed.append((cc.compression_trigger_source, cc.provider_preflight_cap,
-                         kwargs["provider_input_cap"], cc.recovery_target_tokens))
+        observed.append((cc.compression_trigger_source, cc.provider_preflight_cap, kwargs["provider_input_cap"], cc.recovery_target_tokens))
         return result
 
     monkeypatch.setattr(cc, "compress", check)

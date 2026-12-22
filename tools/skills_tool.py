@@ -138,6 +138,7 @@ def skill_matches_platform(frontmatter: Dict[str, Any]) -> bool:
     as a public re-export so existing callers don't need updating.
     """
     from agent.skill_utils import skill_matches_platform as _impl
+
     return _impl(frontmatter)
 
 
@@ -167,11 +168,7 @@ def _normalize_setup_metadata(frontmatter: Dict[str, Any]) -> Dict[str, Any]:
         return {"help": None, "collect_secrets": []}
 
     help_text = setup.get("help")
-    normalized_help = (
-        str(help_text).strip()
-        if isinstance(help_text, str) and help_text.strip()
-        else None
-    )
+    normalized_help = str(help_text).strip() if isinstance(help_text, str) and help_text.strip() else None
 
     collect_secrets_raw = setup.get("collect_secrets")
     if isinstance(collect_secrets_raw, dict):
@@ -232,12 +229,7 @@ def _get_required_environment_variables(
             "prompt": str(entry.get("prompt") or f"Enter value for {env_name}").strip(),
         }
 
-        help_text = (
-            entry.get("help")
-            or entry.get("provider_url")
-            or entry.get("url")
-            or setup.get("help")
-        )
+        help_text = entry.get("help") or entry.get("provider_url") or entry.get("url") or setup.get("help")
         if isinstance(help_text, str) and help_text.strip():
             normalized["help"] = help_text.strip()
 
@@ -315,9 +307,7 @@ def _capture_required_environment_variables(
                 metadata,
             )
         except Exception:
-            logger.warning(
-                f"Secret capture callback failed for {entry['name']}", exc_info=True
-            )
+            logger.warning(f"Secret capture callback failed for {entry['name']}", exc_info=True)
             callback_result = {
                 "success": False,
                 "stored_as": entry["name"],
@@ -325,12 +315,8 @@ def _capture_required_environment_variables(
                 "skipped": True,
             }
 
-        success = isinstance(callback_result, dict) and bool(
-            callback_result.get("success")
-        )
-        skipped = isinstance(callback_result, dict) and bool(
-            callback_result.get("skipped")
-        )
+        success = isinstance(callback_result, dict) and bool(callback_result.get("success"))
+        skipped = isinstance(callback_result, dict) and bool(callback_result.get("skipped"))
         if success and not skipped:
             continue
 
@@ -354,9 +340,7 @@ def _get_terminal_backend_name() -> str:
     return str(os.getenv("TERMINAL_ENV", "local")).strip().lower() or "local"
 
 
-def _is_env_var_persisted(
-    var_name: str, env_snapshot: Dict[str, str] | None = None
-) -> bool:
+def _is_env_var_persisted(var_name: str, env_snapshot: Dict[str, str] | None = None) -> bool:
     if env_snapshot is None:
         env_snapshot = load_env()
     if var_name in env_snapshot:
@@ -417,6 +401,7 @@ def _parse_frontmatter(content: str) -> Tuple[Dict[str, Any], str]:
     as a public re-export so existing callers don't need updating.
     """
     from agent.skill_utils import parse_frontmatter
+
     return parse_frontmatter(content)
 
 
@@ -431,6 +416,7 @@ def _get_category_from_path(skill_path: Path) -> Optional[str]:
     # then the configured create_dir and external dirs from config.
     try:
         from agent.skill_paths import get_skill_discovery_dirs
+
         dirs_to_check = get_skill_discovery_dirs(SKILLS_DIR)
     except Exception:
         dirs_to_check = [SKILLS_DIR]
@@ -488,7 +474,6 @@ def _parse_tags(tags_value) -> List[str]:
     return [t.strip().strip("\"'") for t in tags_value.split(",") if t.strip()]
 
 
-
 def _get_disabled_skill_names() -> Set[str]:
     """Load disabled skill names from config.
 
@@ -496,14 +481,17 @@ def _get_disabled_skill_names() -> Set[str]:
     as a public re-export so existing callers don't need updating.
     """
     from agent.skill_utils import get_disabled_skill_names
+
     return get_disabled_skill_names()
 
 
 def _is_skill_disabled(name: str, platform: str = None) -> bool:
     """Check if a skill is disabled in config."""
     import os
+
     try:
         from hermes_cli.config import load_config
+
         config = load_config()
         skills_cfg = config.get("skills", {})
         resolved_platform = platform or os.getenv("HERMES_PLATFORM")
@@ -567,24 +555,24 @@ def _find_all_skills(*, skip_disabled: bool = False) -> List[Dict[str, Any]]:
                             break
 
                 if len(description) > MAX_DESCRIPTION_LENGTH:
-                    description = description[:MAX_DESCRIPTION_LENGTH - 3] + "..."
+                    description = description[: MAX_DESCRIPTION_LENGTH - 3] + "..."
 
                 category = _get_category_from_path(skill_md)
 
                 seen_names.add(name)
-                skills.append({
-                    "name": name,
-                    "description": description,
-                    "category": category,
-                })
+                skills.append(
+                    {
+                        "name": name,
+                        "description": description,
+                        "category": category,
+                    }
+                )
 
             except (UnicodeDecodeError, PermissionError) as e:
                 logger.debug("Failed to read skill file %s: %s", skill_md, e)
                 continue
             except Exception as e:
-                logger.debug(
-                    "Skipping skill at %s: failed to parse: %s", skill_md, e, exc_info=True
-                )
+                logger.debug("Skipping skill at %s: failed to parse: %s", skill_md, e, exc_info=True)
                 continue
 
     return skills
@@ -627,9 +615,7 @@ def _load_category_description(category_dir: Path) -> Optional[str]:
         logger.debug("Failed to read category description %s: %s", desc_file, e)
         return None
     except Exception as e:
-        logger.warning(
-            "Error parsing category description %s: %s", desc_file, e, exc_info=True
-        )
+        logger.warning("Error parsing category description %s: %s", desc_file, e, exc_info=True)
         return None
 
 
@@ -652,6 +638,7 @@ def skills_categories(verbose: bool = False, task_id: str = None) -> str:
         # Use module-level SKILLS_DIR (respects monkeypatching) + create_dir/external dirs
         try:
             from agent.skill_paths import get_skill_discovery_dirs
+
             all_dirs = [d for d in get_skill_discovery_dirs(SKILLS_DIR) if d.exists()]
         except Exception:
             all_dirs = [SKILLS_DIR] if SKILLS_DIR.exists() else []
@@ -673,9 +660,7 @@ def skills_categories(verbose: bool = False, task_id: str = None) -> str:
                     continue
 
                 try:
-                    frontmatter, _ = _parse_frontmatter(
-                        skill_md.read_text(encoding="utf-8")[:4000]
-                    )
+                    frontmatter, _ = _parse_frontmatter(skill_md.read_text(encoding="utf-8")[:4000])
                 except Exception:
                     frontmatter = {}
 
@@ -760,9 +745,7 @@ def skills_list(category: str = None, task_id: str = None) -> str:
         all_skills.sort(key=lambda s: (s.get("category") or "", s["name"]))
 
         # Extract unique categories
-        categories = sorted(
-            set(s.get("category") for s in all_skills if s.get("category"))
-        )
+        categories = sorted(set(s.get("category") for s in all_skills if s.get("category")))
 
         return json.dumps(
             {
@@ -904,6 +887,7 @@ def skill_view(name: str, file_path: str = None, task_id: str = None) -> str:
             if _injection_detected:
                 _warnings.append("skill content contains patterns that may indicate prompt injection")
             import logging as _logging
+
             _logging.getLogger(__name__).warning("Skill security warning for '%s': %s", name, "; ".join(_warnings))
 
         parsed_frontmatter: Dict[str, Any] = {}
@@ -929,8 +913,7 @@ def skill_view(name: str, file_path: str = None, task_id: str = None) -> str:
                 {
                     "success": False,
                     "error": (
-                        f"Skill '{resolved_name}' is disabled. "
-                        "Enable it with `hermes skills` or inspect the files directly on disk."
+                        f"Skill '{resolved_name}' is disabled. Enable it with `hermes skills` or inspect the files directly on disk."
                     ),
                 },
                 ensure_ascii=False,
@@ -1059,9 +1042,7 @@ def skill_view(name: str, file_path: str = None, task_id: str = None) -> str:
         if skill_dir:
             references_dir = skill_dir / "references"
             if references_dir.exists():
-                reference_files = [
-                    str(f.relative_to(skill_dir)) for f in references_dir.glob("*.md")
-                ]
+                reference_files = [str(f.relative_to(skill_dir)) for f in references_dir.glob("*.md")]
 
             templates_dir = skill_dir / "templates"
             if templates_dir.exists():
@@ -1074,12 +1055,7 @@ def skill_view(name: str, file_path: str = None, task_id: str = None) -> str:
                     "*.tex",
                     "*.sh",
                 ]:
-                    template_files.extend(
-                        [
-                            str(f.relative_to(skill_dir))
-                            for f in templates_dir.rglob(ext)
-                        ]
-                    )
+                    template_files.extend([str(f.relative_to(skill_dir)) for f in templates_dir.rglob(ext)])
 
             # assets/ — agentskills.io standard directory for supplementary files
             assets_dir = skill_dir / "assets"
@@ -1091,9 +1067,7 @@ def skill_view(name: str, file_path: str = None, task_id: str = None) -> str:
             scripts_dir = skill_dir / "scripts"
             if scripts_dir.exists():
                 for ext in ["*.py", "*.sh", "*.bash", "*.js", "*.ts", "*.rb"]:
-                    script_files.extend(
-                        [str(f.relative_to(skill_dir)) for f in scripts_dir.glob(ext)]
-                    )
+                    script_files.extend([str(f.relative_to(skill_dir)) for f in scripts_dir.glob(ext)])
 
         # Read tags/related_skills with backward compat:
         # Check metadata.hermes.* first (agentskills.io convention), fall back to top-level
@@ -1103,9 +1077,7 @@ def skill_view(name: str, file_path: str = None, task_id: str = None) -> str:
             hermes_meta = metadata.get("hermes", {}) or {}
 
         tags = _parse_tags(hermes_meta.get("tags") or frontmatter.get("tags", ""))
-        related_skills = _parse_tags(
-            hermes_meta.get("related_skills") or frontmatter.get("related_skills", "")
-        )
+        related_skills = _parse_tags(hermes_meta.get("related_skills") or frontmatter.get("related_skills", ""))
 
         # Build linked files structure for clear discovery
         linked_files = {}
@@ -1123,20 +1095,12 @@ def skill_view(name: str, file_path: str = None, task_id: str = None) -> str:
         except ValueError:
             # External skill — use path relative to the skill's own parent dir
             rel_path = str(skill_md.relative_to(skill_md.parent.parent)) if skill_md.parent.parent else skill_md.name
-        skill_name = frontmatter.get(
-            "name", skill_md.stem if not skill_dir else skill_dir.name
-        )
+        skill_name = frontmatter.get("name", skill_md.stem if not skill_dir else skill_dir.name)
         legacy_env_vars, _ = _collect_prerequisite_values(frontmatter)
-        required_env_vars = _get_required_environment_variables(
-            frontmatter, legacy_env_vars
-        )
+        required_env_vars = _get_required_environment_variables(frontmatter, legacy_env_vars)
         backend = _get_terminal_backend_name()
         env_snapshot = load_env()
-        missing_required_env_vars = [
-            e
-            for e in required_env_vars
-            if not _is_env_var_persisted(e["name"], env_snapshot)
-        ]
+        missing_required_env_vars = [e for e in required_env_vars if not _is_env_var_persisted(e["name"], env_snapshot)]
         capture_result = _capture_required_environment_variables(
             skill_name,
             missing_required_env_vars,
@@ -1153,11 +1117,7 @@ def skill_view(name: str, file_path: str = None, task_id: str = None) -> str:
         # Register available skill env vars so they pass through to sandboxed
         # execution environments (execute_code, terminal).  Only vars that are
         # actually set get registered — missing ones are reported as setup_needed.
-        available_env_names = [
-            e["name"]
-            for e in required_env_vars
-            if e["name"] not in remaining_missing_required_envs
-        ]
+        available_env_names = [e["name"] for e in required_env_vars if e["name"] not in remaining_missing_required_envs]
         if available_env_names:
             try:
                 from tools.env_passthrough import register_env_passthrough
@@ -1210,9 +1170,7 @@ def skill_view(name: str, file_path: str = None, task_id: str = None) -> str:
             "missing_required_commands": [],
             "setup_needed": setup_needed,
             "setup_skipped": capture_result["setup_skipped"],
-            "readiness_status": SkillReadinessStatus.SETUP_NEEDED.value
-            if setup_needed
-            else SkillReadinessStatus.AVAILABLE.value,
+            "readiness_status": SkillReadinessStatus.SETUP_NEEDED.value if setup_needed else SkillReadinessStatus.AVAILABLE.value,
         }
 
         setup_help = next((e["help"] for e in required_env_vars if e.get("help")), None)
@@ -1223,9 +1181,7 @@ def skill_view(name: str, file_path: str = None, task_id: str = None) -> str:
             result["gateway_setup_hint"] = capture_result["gateway_setup_hint"]
 
         if setup_needed:
-            missing_items = [
-                f"env ${env_name}" for env_name in remaining_missing_required_envs
-            ] + [
+            missing_items = [f"env ${env_name}" for env_name in remaining_missing_required_envs] + [
                 f"file {path}" for path in missing_cred_files
             ]
             setup_note = _build_setup_note(
@@ -1234,7 +1190,9 @@ def skill_view(name: str, file_path: str = None, task_id: str = None) -> str:
                 setup_help,
             )
             if backend in _REMOTE_ENV_BACKENDS and setup_note:
-                setup_note = f"{setup_note} {backend.upper()}-backed skills need these requirements available inside the remote environment as well."
+                setup_note = (
+                    f"{setup_note} {backend.upper()}-backed skills need these requirements available inside the remote environment as well."
+                )
             if setup_note:
                 result["setup_note"] = setup_note
 
@@ -1274,9 +1232,7 @@ if __name__ == "__main__":
     print("\n📋 Listing all skills:")
     result = json.loads(skills_list())
     if result["success"]:
-        print(
-            f"Found {result['count']} skills in {len(result.get('categories', []))} categories"
-        )
+        print(f"Found {result['count']} skills in {len(result.get('categories', []))} categories")
         print(f"Categories: {result.get('categories', [])}")
         print("\nFirst 10 skills:")
         for skill in result["skills"][:10]:
@@ -1350,9 +1306,7 @@ registry.register(
     name="skills_list",
     toolset="skills",
     schema=SKILLS_LIST_SCHEMA,
-    handler=lambda args, **kw: skills_list(
-        category=args.get("category"), task_id=kw.get("task_id")
-    ),
+    handler=lambda args, **kw: skills_list(category=args.get("category"), task_id=kw.get("task_id")),
     check_fn=check_skills_requirements,
     emoji="📚",
 )
@@ -1360,9 +1314,7 @@ registry.register(
     name="skill_view",
     toolset="skills",
     schema=SKILL_VIEW_SCHEMA,
-    handler=lambda args, **kw: skill_view(
-        args.get("name", ""), file_path=args.get("file_path"), task_id=kw.get("task_id")
-    ),
+    handler=lambda args, **kw: skill_view(args.get("name", ""), file_path=args.get("file_path"), task_id=kw.get("task_id")),
     check_fn=check_skills_requirements,
     emoji="📚",
 )

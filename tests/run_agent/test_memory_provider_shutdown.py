@@ -101,11 +101,13 @@ def test_repeated_holographic_finalization_extracts_once(tmp_path, monkeypatch):
         {"role": "assistant", "content": "Understood."},
     ]
 
-    provider = HolographicMemoryProvider({
-        "auto_extract": True,
-        "db_path": str(db_path),
-        "profile_isolation": True,
-    })
+    provider = HolographicMemoryProvider(
+        {
+            "auto_extract": True,
+            "db_path": str(db_path),
+            "profile_isolation": True,
+        }
+    )
     provider.initialize(
         "session-1",
         hermes_home=str(hermes_home),
@@ -125,11 +127,11 @@ def test_repeated_holographic_finalization_extracts_once(tmp_path, monkeypatch):
 
     provider.on_session_end.assert_called_once_with(transcript)
     with sqlite3.connect(db_path) as conn:
-        facts = conn.execute(
-            "SELECT category, content, namespace FROM facts"
-        ).fetchall()
-    assert facts == [(
-        "user_pref",
-        "Prefers PostgreSQL for analytics workloads.",
-        "telegram:c1",
-    )]
+        facts = conn.execute("SELECT category, content, namespace FROM facts").fetchall()
+    assert facts == [
+        (
+            "user_pref",
+            "Prefers PostgreSQL for analytics workloads.",
+            "telegram:c1",
+        )
+    ]

@@ -53,6 +53,7 @@ def discover_memory_providers() -> List[Tuple[str, str, bool]]:
         if yaml_file.exists():
             try:
                 import yaml
+
                 with open(yaml_file) as f:
                     meta = yaml.safe_load(f) or {}
                 desc = meta.get("description", "")
@@ -123,10 +124,7 @@ def _load_provider_from_dir(provider_dir: Path) -> Optional["MemoryProvider"]:
                     parent_path = parent_path.parent
                 parent_init = parent_path / "__init__.py"
                 if parent_init.exists():
-                    spec = importlib.util.spec_from_file_location(
-                        parent, str(parent_init),
-                        submodule_search_locations=[str(parent_path)]
-                    )
+                    spec = importlib.util.spec_from_file_location(parent, str(parent_init), submodule_search_locations=[str(parent_path)])
                     if spec:
                         parent_mod = importlib.util.module_from_spec(spec)
                         sys.modules[parent] = parent_mod
@@ -136,10 +134,7 @@ def _load_provider_from_dir(provider_dir: Path) -> Optional["MemoryProvider"]:
                             pass
 
         # Now load the provider module
-        spec = importlib.util.spec_from_file_location(
-            module_name, str(init_file),
-            submodule_search_locations=[str(provider_dir)]
-        )
+        spec = importlib.util.spec_from_file_location(module_name, str(init_file), submodule_search_locations=[str(provider_dir)])
         if not spec:
             return None
 
@@ -154,9 +149,7 @@ def _load_provider_from_dir(provider_dir: Path) -> Optional["MemoryProvider"]:
             sub_name = sub_file.stem
             full_sub_name = f"{module_name}.{sub_name}"
             if full_sub_name not in sys.modules:
-                sub_spec = importlib.util.spec_from_file_location(
-                    full_sub_name, str(sub_file)
-                )
+                sub_spec = importlib.util.spec_from_file_location(full_sub_name, str(sub_file))
                 if sub_spec:
                     sub_mod = importlib.util.module_from_spec(sub_spec)
                     sys.modules[full_sub_name] = sub_mod
@@ -184,10 +177,10 @@ def _load_provider_from_dir(provider_dir: Path) -> Optional["MemoryProvider"]:
 
     # Fallback: find a MemoryProvider subclass and instantiate it
     from agent.memory_provider import MemoryProvider
+
     for attr_name in dir(mod):
         attr = getattr(mod, attr_name, None)
-        if (isinstance(attr, type) and issubclass(attr, MemoryProvider)
-                and attr is not MemoryProvider):
+        if isinstance(attr, type) and issubclass(attr, MemoryProvider) and attr is not MemoryProvider:
             try:
                 return attr()
             except Exception:
@@ -225,6 +218,7 @@ def _get_active_memory_provider() -> Optional[str]:
     """
     try:
         from hermes_cli.config import load_config
+
         config = load_config()
         return config.get("memory", {}).get("provider") or None
     except Exception:
@@ -271,9 +265,7 @@ def discover_plugin_cli_commands() -> List[dict]:
         if module_name in sys.modules:
             cli_mod = sys.modules[module_name]
         else:
-            spec = importlib.util.spec_from_file_location(
-                module_name, str(cli_file)
-            )
+            spec = importlib.util.spec_from_file_location(module_name, str(cli_file))
             if not spec or not spec.loader:
                 return results
             cli_mod = importlib.util.module_from_spec(spec)
@@ -291,6 +283,7 @@ def discover_plugin_cli_commands() -> List[dict]:
         if yaml_file.exists():
             try:
                 import yaml
+
                 with open(yaml_file) as f:
                     meta = yaml.safe_load(f) or {}
                 desc = meta.get("description", "")
@@ -300,17 +293,18 @@ def discover_plugin_cli_commands() -> List[dict]:
             except Exception:
                 pass
 
-        handler_fn = getattr(cli_mod, f"{active_provider}_command", None) or \
-                     getattr(cli_mod, "honcho_command", None)
+        handler_fn = getattr(cli_mod, f"{active_provider}_command", None) or getattr(cli_mod, "honcho_command", None)
 
-        results.append({
-            "name": active_provider,
-            "help": help_text,
-            "description": description,
-            "setup_fn": register_cli,
-            "handler_fn": handler_fn,
-            "plugin": active_provider,
-        })
+        results.append(
+            {
+                "name": active_provider,
+                "help": help_text,
+                "description": description,
+                "setup_fn": register_cli,
+                "handler_fn": handler_fn,
+                "plugin": active_provider,
+            }
+        )
     except Exception as e:
         logger.debug("Failed to scan CLI for memory plugin '%s': %s", active_provider, e)
 

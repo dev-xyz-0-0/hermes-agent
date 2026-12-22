@@ -66,7 +66,9 @@ def _seed_two_namespaces(store: MemoryStore):
     foreign = store.add_fact('Active "Foreign Entity" lives elsewhere.', namespace="ns-b")
     old = store.add_fact("Historical value before correction.", namespace="ns-a")
     replacement = store.supersede_fact(
-        old, "Current value after correction.", namespace="ns-a",
+        old,
+        "Current value after correction.",
+        namespace="ns-a",
     )
     return {
         "own": own,
@@ -98,7 +100,9 @@ def test_update_rejects_superseded_target_without_reactivation(store):
 
     with pytest.raises(FactUnavailableError, match=FACT_UNAVAILABLE_MESSAGE):
         store.update_fact(
-            ids["superseded"], content="reactivated history", namespace="ns-a",
+            ids["superseded"],
+            content="reactivated history",
+            namespace="ns-a",
         )
 
     after = _snapshot(store)
@@ -118,11 +122,15 @@ def test_supersede_rejects_inactive_and_foreign_targets(store):
 
     with pytest.raises(FactUnavailableError):
         store.supersede_fact(
-            ids["superseded"], "Another rewrite of history.", namespace="ns-a",
+            ids["superseded"],
+            "Another rewrite of history.",
+            namespace="ns-a",
         )
     with pytest.raises(FactUnavailableError):
         store.supersede_fact(
-            ids["foreign"], "Cross-namespace supersede.", namespace="ns-a",
+            ids["foreign"],
+            "Cross-namespace supersede.",
+            namespace="ns-a",
         )
 
     assert _snapshot(store) == before
@@ -140,9 +148,15 @@ def test_ordinary_remove_rejects_superseded_but_historical_forget_works(store):
     _assert_contexts_clean(store)
 
     # Explicit namespace-scoped historical forgetting is preserved.
-    assert store.remove_fact(
-        ids["superseded"], namespace="ns-a", tombstone=True, historical=True,
-    ) is True
+    assert (
+        store.remove_fact(
+            ids["superseded"],
+            namespace="ns-a",
+            tombstone=True,
+            historical=True,
+        )
+        is True
+    )
     remaining = store.read(
         "SELECT fact_id, status FROM facts WHERE namespace = ? ORDER BY fact_id",
         ("ns-a",),
@@ -157,7 +171,10 @@ def test_ordinary_remove_rejects_superseded_but_historical_forget_works(store):
     # Historical forget still cannot cross namespaces.
     with pytest.raises(FactUnavailableError):
         store.remove_fact(
-            ids["foreign"], namespace="ns-a", tombstone=True, historical=True,
+            ids["foreign"],
+            namespace="ns-a",
+            tombstone=True,
+            historical=True,
         )
     _assert_contexts_clean(store)
 
@@ -177,7 +194,8 @@ def test_add_rejects_duplicate_against_superseded_history(store):
     ids = _seed_two_namespaces(store)
     before = _snapshot(store)
     historical = store.read(
-        "SELECT content FROM facts WHERE fact_id = ?", (ids["superseded"],),
+        "SELECT content FROM facts WHERE fact_id = ?",
+        (ids["superseded"],),
     )[0]["content"]
 
     with pytest.raises(FactUnavailableError):
@@ -186,7 +204,8 @@ def test_add_rejects_duplicate_against_superseded_history(store):
     assert _snapshot(store) == before
     # Active duplicate still returns the existing id without mutation.
     active_id = store.add_fact(
-        'Active "Own Entity" lives here.', namespace="ns-a",
+        'Active "Own Entity" lives here.',
+        namespace="ns-a",
     )
     assert active_id == ids["own"]
     assert len(store.read("SELECT * FROM facts WHERE namespace = ?", ("ns-a",))) == 3
@@ -243,28 +262,48 @@ def test_provider_update_remove_feedback_indistinguishable_unavailable(tmp_path)
         other_id = other._store.add_fact("Other active fact.", namespace=other._namespace)
         hist = owner._store.add_fact("Owner history fact.", namespace=owner._namespace)
         owner._store.supersede_fact(
-            hist, "Owner replacement fact.", namespace=owner._namespace,
+            hist,
+            "Owner replacement fact.",
+            namespace=owner._namespace,
         )
         before = _snapshot(owner._store)
 
-        missing = json.loads(owner.handle_tool_call(
-            "fact_store", {"action": "update", "fact_id": 999999, "content": "x"},
-        ))
-        cross = json.loads(owner.handle_tool_call(
-            "fact_store", {"action": "update", "fact_id": other_id, "content": "hacked"},
-        ))
-        inactive = json.loads(owner.handle_tool_call(
-            "fact_store", {"action": "update", "fact_id": hist, "content": "revive"},
-        ))
-        remove_cross = json.loads(owner.handle_tool_call(
-            "fact_store", {"action": "remove", "fact_id": other_id},
-        ))
-        feedback_cross = json.loads(owner.handle_tool_call(
-            "fact_feedback", {"action": "helpful", "fact_id": other_id},
-        ))
-        get_cross = json.loads(owner.handle_tool_call(
-            "fact_store", {"action": "get", "fact_id": other_id},
-        ))
+        missing = json.loads(
+            owner.handle_tool_call(
+                "fact_store",
+                {"action": "update", "fact_id": 999999, "content": "x"},
+            )
+        )
+        cross = json.loads(
+            owner.handle_tool_call(
+                "fact_store",
+                {"action": "update", "fact_id": other_id, "content": "hacked"},
+            )
+        )
+        inactive = json.loads(
+            owner.handle_tool_call(
+                "fact_store",
+                {"action": "update", "fact_id": hist, "content": "revive"},
+            )
+        )
+        remove_cross = json.loads(
+            owner.handle_tool_call(
+                "fact_store",
+                {"action": "remove", "fact_id": other_id},
+            )
+        )
+        feedback_cross = json.loads(
+            owner.handle_tool_call(
+                "fact_feedback",
+                {"action": "helpful", "fact_id": other_id},
+            )
+        )
+        get_cross = json.loads(
+            owner.handle_tool_call(
+                "fact_store",
+                {"action": "get", "fact_id": other_id},
+            )
+        )
 
         assert missing == cross == inactive == remove_cross == feedback_cross == get_cross == _UNAVAILABLE
         assert _snapshot(owner._store) == before
@@ -278,42 +317,60 @@ def test_provider_update_remove_feedback_indistinguishable_unavailable(tmp_path)
 
 def test_shared_memory_read_does_not_grant_mutation(tmp_path):
     shared_db = tmp_path / "shared.db"
-    publisher = HolographicMemoryProvider(config={
-        "db_path": str(shared_db),
-        "hrr_dim": 32,
-        "shared_memory_enabled": True,
-        "shared_memory_categories": "project",
-        "auto_capture": False,
-        "auto_recall": False,
-    })
-    reader = HolographicMemoryProvider(config={
-        "db_path": str(shared_db),
-        "hrr_dim": 32,
-        "shared_memory_enabled": True,
-        "shared_memory_categories": "project",
-        "auto_capture": False,
-        "auto_recall": False,
-    })
+    publisher = HolographicMemoryProvider(
+        config={
+            "db_path": str(shared_db),
+            "hrr_dim": 32,
+            "shared_memory_enabled": True,
+            "shared_memory_categories": "project",
+            "auto_capture": False,
+            "auto_recall": False,
+        }
+    )
+    reader = HolographicMemoryProvider(
+        config={
+            "db_path": str(shared_db),
+            "hrr_dim": 32,
+            "shared_memory_enabled": True,
+            "shared_memory_categories": "project",
+            "auto_capture": False,
+            "auto_recall": False,
+        }
+    )
     publisher.initialize(
-        session_id="pub", platform="slack", chat_id="publisher", hermes_home=str(tmp_path),
+        session_id="pub",
+        platform="slack",
+        chat_id="publisher",
+        hermes_home=str(tmp_path),
     )
     reader.initialize(
-        session_id="rdr", platform="slack", chat_id="reader", hermes_home=str(tmp_path),
+        session_id="rdr",
+        platform="slack",
+        chat_id="reader",
+        hermes_home=str(tmp_path),
     )
     try:
         own_id = publisher._store.add_fact(
-            "Public runbook step one.", category="project", namespace=publisher._namespace,
+            "Public runbook step one.",
+            category="project",
+            namespace=publisher._namespace,
         )
-        share = json.loads(publisher.handle_tool_call(
-            "fact_store", {"action": "share", "fact_id": own_id},
-        ))
+        share = json.loads(
+            publisher.handle_tool_call(
+                "fact_store",
+                {"action": "share", "fact_id": own_id},
+            )
+        )
         shared_id = share["shared_fact_id"]
         before = _snapshot(publisher._store)
 
         # Reader may GET the shared fact (allowlisted category).
-        got = json.loads(reader.handle_tool_call(
-            "fact_store", {"action": "get", "fact_id": shared_id},
-        ))
+        got = json.loads(
+            reader.handle_tool_call(
+                "fact_store",
+                {"action": "get", "fact_id": shared_id},
+            )
+        )
         assert got["fact"]["content"] == "Public runbook step one."
         assert got["fact"]["shared"] is True
 
@@ -329,9 +386,12 @@ def test_shared_memory_read_does_not_grant_mutation(tmp_path):
             result = json.loads(reader.handle_tool_call("fact_store", action_args))
             assert result == _UNAVAILABLE, action_args
 
-        feedback = json.loads(reader.handle_tool_call(
-            "fact_feedback", {"action": "helpful", "fact_id": shared_id},
-        ))
+        feedback = json.loads(
+            reader.handle_tool_call(
+                "fact_feedback",
+                {"action": "helpful", "fact_id": shared_id},
+            )
+        )
         assert feedback == _UNAVAILABLE
 
         assert _snapshot(publisher._store) == before
@@ -346,52 +406,77 @@ def test_shared_memory_read_does_not_grant_mutation(tmp_path):
 
 def test_share_rejects_superseded_and_foreign_targets(tmp_path):
     shared_db = tmp_path / "share-auth.db"
-    owner = HolographicMemoryProvider(config={
-        "db_path": str(shared_db),
-        "hrr_dim": 32,
-        "shared_memory_enabled": True,
-        "shared_memory_categories": "project",
-        "auto_capture": False,
-    })
-    other = HolographicMemoryProvider(config={
-        "db_path": str(shared_db),
-        "hrr_dim": 32,
-        "shared_memory_enabled": True,
-        "shared_memory_categories": "project",
-        "auto_capture": False,
-    })
+    owner = HolographicMemoryProvider(
+        config={
+            "db_path": str(shared_db),
+            "hrr_dim": 32,
+            "shared_memory_enabled": True,
+            "shared_memory_categories": "project",
+            "auto_capture": False,
+        }
+    )
+    other = HolographicMemoryProvider(
+        config={
+            "db_path": str(shared_db),
+            "hrr_dim": 32,
+            "shared_memory_enabled": True,
+            "shared_memory_categories": "project",
+            "auto_capture": False,
+        }
+    )
     owner.initialize(
-        session_id="o", platform="slack", chat_id="owner", hermes_home=str(tmp_path),
+        session_id="o",
+        platform="slack",
+        chat_id="owner",
+        hermes_home=str(tmp_path),
     )
     other.initialize(
-        session_id="x", platform="slack", chat_id="other", hermes_home=str(tmp_path),
+        session_id="x",
+        platform="slack",
+        chat_id="other",
+        hermes_home=str(tmp_path),
     )
     try:
         active = owner._store.add_fact(
-            "Shareable project note.", category="project", namespace=owner._namespace,
+            "Shareable project note.",
+            category="project",
+            namespace=owner._namespace,
         )
         hist = owner._store.add_fact(
-            "Old project note.", category="project", namespace=owner._namespace,
+            "Old project note.",
+            category="project",
+            namespace=owner._namespace,
         )
         owner._store.supersede_fact(
-            hist, "New project note.", category="project", namespace=owner._namespace,
+            hist,
+            "New project note.",
+            category="project",
+            namespace=owner._namespace,
         )
         foreign = other._store.add_fact(
-            "Other project note.", category="project", namespace=other._namespace,
+            "Other project note.",
+            category="project",
+            namespace=other._namespace,
         )
         before = _snapshot(owner._store)
 
         for fact_id in (hist, foreign, 999999):
-            result = json.loads(owner.handle_tool_call(
-                "fact_store", {"action": "share", "fact_id": fact_id},
-            ))
+            result = json.loads(
+                owner.handle_tool_call(
+                    "fact_store",
+                    {"action": "share", "fact_id": fact_id},
+                )
+            )
             assert result == _UNAVAILABLE
 
         assert _snapshot(owner._store) == before
         # Legitimate share of an active own fact still works.
-        ok = json.loads(owner.handle_tool_call(
-            "fact_store", {"action": "share", "fact_id": active},
-        ))
+        ok = json.loads(
+            owner.handle_tool_call(
+                "fact_store",
+                {"action": "share", "fact_id": active},
+            )
+        )
         assert "shared_fact_id" in ok
         _assert_contexts_clean(owner._store)
     finally:
@@ -400,15 +485,19 @@ def test_share_rejects_superseded_and_foreign_targets(tmp_path):
 
 
 def test_unresolved_identity_fails_closed_without_global_fallback(tmp_path):
-    provider = HolographicMemoryProvider(config={
-        "db_path": str(tmp_path / "blocked.db"),
-        "hrr_dim": 32,
-        "profile_isolation": True,
-        "auto_capture": False,
-    })
+    provider = HolographicMemoryProvider(
+        config={
+            "db_path": str(tmp_path / "blocked.db"),
+            "hrr_dim": 32,
+            "profile_isolation": True,
+            "auto_capture": False,
+        }
+    )
     # Multi-tenant platform without chat_id -> isolation blocked.
     provider.initialize(
-        session_id="blocked", platform="telegram", hermes_home=str(tmp_path),
+        session_id="blocked",
+        platform="telegram",
+        hermes_home=str(tmp_path),
     )
     try:
         assert provider._isolation_blocked is True
@@ -416,15 +505,19 @@ def test_unresolved_identity_fails_closed_without_global_fallback(tmp_path):
         before = _snapshot(provider._store)
 
         err = provider.handle_tool_call(
-            "fact_store", {"action": "add", "content": "must not land globally"},
+            "fact_store",
+            {"action": "add", "content": "must not land globally"},
         )
         payload = json.loads(err)
         assert "error" in payload
         assert "failing closed" in payload["error"].lower() or "identity" in payload["error"].lower()
 
-        feedback = json.loads(provider.handle_tool_call(
-            "fact_feedback", {"action": "helpful", "fact_id": 1},
-        ))
+        feedback = json.loads(
+            provider.handle_tool_call(
+                "fact_feedback",
+                {"action": "helpful", "fact_id": 1},
+            )
+        )
         assert "error" in feedback
 
         assert _snapshot(provider._store) == before
@@ -464,15 +557,16 @@ def test_toctou_authorization_rechecks_inside_writer_transaction(tmp_path):
         assert stale["status"] == "active"
 
         writer_a.supersede_fact(
-            fact_id, "Replacement wins the race.", namespace="ns",
+            fact_id,
+            "Replacement wins the race.",
+            namespace="ns",
         )
 
         with pytest.raises(FactUnavailableError):
             writer_b.record_feedback(fact_id, helpful=True, namespace="ns")
 
         final = writer_a.read(
-            "SELECT fact_id, status, trust_score, helpful_count, content "
-            "FROM facts ORDER BY fact_id",
+            "SELECT fact_id, status, trust_score, helpful_count, content FROM facts ORDER BY fact_id",
         )
         superseded = [r for r in final if r["status"] == "superseded"]
         active = [r for r in final if r["status"] == "active"]
@@ -509,9 +603,12 @@ def test_rejected_provider_mutations_leave_derived_tables_unchanged(tmp_path):
             result = json.loads(provider.handle_tool_call("fact_store", args))
             assert result == _UNAVAILABLE
 
-        fb = json.loads(provider.handle_tool_call(
-            "fact_feedback", {"action": "unhelpful", "fact_id": old},
-        ))
+        fb = json.loads(
+            provider.handle_tool_call(
+                "fact_feedback",
+                {"action": "unhelpful", "fact_id": old},
+            )
+        )
         assert fb == _UNAVAILABLE
 
         assert _snapshot(store) == before

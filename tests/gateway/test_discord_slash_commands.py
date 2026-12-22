@@ -20,8 +20,8 @@ def _ensure_discord_mock():
     discord_mod.ForumChannel = type("ForumChannel", (), {})
     discord_mod.Interaction = object
     discord_mod.app_commands = SimpleNamespace(
-        describe=lambda **kwargs: (lambda fn: fn),
-        choices=lambda **kwargs: (lambda fn: fn),
+        describe=lambda **kwargs: lambda fn: fn,
+        choices=lambda **kwargs: lambda fn: fn,
         Choice=lambda **kwargs: SimpleNamespace(**kwargs),
     )
 
@@ -137,7 +137,10 @@ async def test_handle_thread_create_slash_dispatches_session_when_message_provid
     await adapter._handle_thread_create_slash(interaction, "Planning", "Hello Hermes", 1440)
 
     adapter._dispatch_thread_session.assert_awaited_once_with(
-        interaction, "555", "Planning", "Hello Hermes",
+        interaction,
+        "555",
+        "Planning",
+        "Hello Hermes",
     )
 
 
@@ -484,16 +487,22 @@ def test_discord_auto_thread_config_bridge(monkeypatch, tmp_path):
     hermes_dir = tmp_path / ".hermes"
     hermes_dir.mkdir()
     config_path = hermes_dir / "config.yaml"
-    config_path.write_text(yaml.dump({
-        "discord": {"auto_thread": True},
-    }))
+    config_path.write_text(
+        yaml.dump(
+            {
+                "discord": {"auto_thread": True},
+            }
+        )
+    )
 
     monkeypatch.delenv("DISCORD_AUTO_THREAD", raising=False)
     monkeypatch.setenv("HERMES_HOME", str(hermes_dir))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
 
     from gateway.config import load_gateway_config
+
     load_gateway_config()
 
     import os
+
     assert os.getenv("DISCORD_AUTO_THREAD") == "true"

@@ -62,10 +62,15 @@ class TestNoRuntimeCdnReferences:
 
 
 class TestAllowlistedAssetAccess:
-    @pytest.mark.parametrize("name,expected_file", sorted({
-        "vendor/chart.umd.4.4.7.min.js": "chart.umd.4.4.7.min.js",
-        "vendor/vis-network.9.1.9.min.js": "vis-network.9.1.9.min.js",
-    }.items()))
+    @pytest.mark.parametrize(
+        "name,expected_file",
+        sorted(
+            {
+                "vendor/chart.umd.4.4.7.min.js": "chart.umd.4.4.7.min.js",
+                "vendor/vis-network.9.1.9.min.js": "vis-network.9.1.9.min.js",
+            }.items()
+        ),
+    )
     def test_allowlisted_asset_served_with_correct_body(self, db_path, name, expected_file):
         s = _start_server(db_path)
         try:
@@ -126,20 +131,23 @@ class TestAllowlistedAssetAccess:
 
 
 class TestUnknownAndTraversalRejection:
-    @pytest.mark.parametrize("path", [
-        "/static/vendor/unknown.js",
-        "/static/vendor/chart.umd.4.4.7.min.js.bak",
-        "/static/does-not-exist.js",
-        "/static/",
-        "/static/vendor/",
-        "/static/vendor/../../../../etc/passwd",
-        "/static/..%2f..%2f..%2fetc%2fpasswd",
-        "/static/vendor%2f..%2f..%2fviewer.py",
-        "/static/vendor\\..\\..\\viewer.py",
-        "/static/vendor/chart.umd.4.4.7.min.js/../../viewer.py",
-        "/static/vendor/%2e%2e/%2e%2e/viewer.py",
-        "/static/vendor/chart.umd.min%2ejs",
-    ])
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/static/vendor/unknown.js",
+            "/static/vendor/chart.umd.4.4.7.min.js.bak",
+            "/static/does-not-exist.js",
+            "/static/",
+            "/static/vendor/",
+            "/static/vendor/../../../../etc/passwd",
+            "/static/..%2f..%2f..%2fetc%2fpasswd",
+            "/static/vendor%2f..%2f..%2fviewer.py",
+            "/static/vendor\\..\\..\\viewer.py",
+            "/static/vendor/chart.umd.4.4.7.min.js/../../viewer.py",
+            "/static/vendor/%2e%2e/%2e%2e/viewer.py",
+            "/static/vendor/chart.umd.min%2ejs",
+        ],
+    )
     def test_rejected_as_404_not_as_a_file(self, db_path, path):
         s = _start_server(db_path)
         try:

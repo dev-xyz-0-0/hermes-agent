@@ -28,6 +28,7 @@ from typing import Any, Dict, Optional
 try:
     import dingtalk_stream
     from dingtalk_stream import ChatbotHandler, ChatbotMessage
+
     DINGTALK_STREAM_AVAILABLE = True
 except ImportError:
     DINGTALK_STREAM_AVAILABLE = False
@@ -35,6 +36,7 @@ except ImportError:
 
 try:
     import httpx
+
     HTTPX_AVAILABLE = True
 except ImportError:
     HTTPX_AVAILABLE = False
@@ -114,9 +116,7 @@ class DingTalkAdapter(BasePlatformAdapter):
             # Capture the current event loop for cross-thread dispatch
             loop = asyncio.get_running_loop()
             handler = _IncomingHandler(self, loop)
-            self._stream_client.register_callback_handler(
-                dingtalk_stream.ChatbotMessage.TOPIC, handler
-            )
+            self._stream_client.register_callback_handler(dingtalk_stream.ChatbotMessage.TOPIC, handler)
 
             self._stream_task = asyncio.create_task(self._run_stream())
             self._mark_connected()
@@ -225,8 +225,7 @@ class DingTalkAdapter(BasePlatformAdapter):
             timestamp=timestamp,
         )
 
-        logger.debug("[%s] Message from %s in %s: %s",
-                      self.name, sender_nick, chat_id[:20] if chat_id else "?", text[:50])
+        logger.debug("[%s] Message from %s in %s: %s", self.name, sender_nick, chat_id[:20] if chat_id else "?", text[:50])
         await self.handle_message(event)
 
     @staticmethod
@@ -242,8 +241,7 @@ class DingTalkAdapter(BasePlatformAdapter):
         if not content:
             rich_text = getattr(message, "rich_text", None)
             if rich_text and isinstance(rich_text, list):
-                parts = [item["text"] for item in rich_text
-                         if isinstance(item, dict) and item.get("text")]
+                parts = [item["text"] for item in rich_text if isinstance(item, dict) and item.get("text")]
                 content = " ".join(parts).strip()
         return content
 
@@ -275,15 +273,14 @@ class DingTalkAdapter(BasePlatformAdapter):
 
         session_webhook = metadata.get("session_webhook") or self._session_webhooks.get(chat_id)
         if not session_webhook:
-            return SendResult(success=False,
-                              error="No session_webhook available. Reply must follow an incoming message.")
+            return SendResult(success=False, error="No session_webhook available. Reply must follow an incoming message.")
 
         if not self._http_client:
             return SendResult(success=False, error="HTTP client not initialized")
 
         payload = {
             "msgtype": "markdown",
-            "markdown": {"title": "Hermes", "text": content[:self.MAX_MESSAGE_LENGTH]},
+            "markdown": {"title": "Hermes", "text": content[: self.MAX_MESSAGE_LENGTH]},
         }
 
         try:
@@ -311,6 +308,7 @@ class DingTalkAdapter(BasePlatformAdapter):
 # ---------------------------------------------------------------------------
 # Internal stream handler
 # ---------------------------------------------------------------------------
+
 
 class _IncomingHandler(ChatbotHandler if DINGTALK_STREAM_AVAILABLE else object):
     """dingtalk-stream ChatbotHandler that forwards messages to the adapter."""

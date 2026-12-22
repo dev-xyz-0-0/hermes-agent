@@ -112,9 +112,7 @@ class TestUpsert:
         )[0][0]
         assert count == 1
 
-        row = store.read(
-            "SELECT strength, confidence FROM entity_relationships WHERE relationship_id = ?", (id1,)
-        )[0]
+        row = store.read("SELECT strength, confidence FROM entity_relationships WHERE relationship_id = ?", (id1,))[0]
         assert row["strength"] == pytest.approx(0.9)
         assert row["confidence"] == pytest.approx(0.8)
 
@@ -146,7 +144,9 @@ class TestBoundedTraversal:
 
     def test_traversal_respects_max_depth(self, store):
         ids = self._chain(store, "ns", length=6)  # 5 edges deep
-        result = rel.traverse(store, ids[0], namespace="ns", limits=rel.TraversalLimits(max_depth=2, max_nodes=100, max_edges=100, deadline_seconds=5))
+        result = rel.traverse(
+            store, ids[0], namespace="ns", limits=rel.TraversalLimits(max_depth=2, max_nodes=100, max_edges=100, deadline_seconds=5)
+        )
         # depth=2 reaches ids[0], ids[1] (depth1), ids[2] (depth2) — not ids[3].
         assert ids[3] not in result.nodes
         assert ids[2] in result.nodes
@@ -161,7 +161,9 @@ class TestBoundedTraversal:
             rel.upsert_relationship(store, center, leaf, "manages", namespace="ns")
 
         result = rel.traverse(
-            store, center, namespace="ns",
+            store,
+            center,
+            namespace="ns",
             limits=rel.TraversalLimits(max_depth=5, max_nodes=4, max_edges=100, deadline_seconds=5),
         )
         assert len(result.nodes) <= 4
@@ -175,7 +177,9 @@ class TestBoundedTraversal:
             rel.upsert_relationship(store, center, leaf, "manages", namespace="ns")
 
         result = rel.traverse(
-            store, center, namespace="ns",
+            store,
+            center,
+            namespace="ns",
             limits=rel.TraversalLimits(max_depth=5, max_nodes=100, max_edges=3, deadline_seconds=5),
         )
         assert len(result.edges) <= 3
@@ -199,7 +203,9 @@ class TestBoundedTraversal:
 
         monkeypatch.setattr(rel.time, "monotonic", fake_monotonic)
         result = rel.traverse(
-            store, ids[0], namespace="ns",
+            store,
+            ids[0],
+            namespace="ns",
             limits=rel.TraversalLimits(max_depth=5, max_nodes=100, max_edges=100, deadline_seconds=1.0),
         )
         assert result.truncated is True
@@ -215,7 +221,9 @@ class TestBoundedTraversal:
 
         started = time.monotonic()
         result = rel.traverse(
-            store, a, namespace="ns",
+            store,
+            a,
+            namespace="ns",
             limits=rel.TraversalLimits(max_depth=50, max_nodes=50, max_edges=50, deadline_seconds=5),
         )
         elapsed = time.monotonic() - started
@@ -287,14 +295,20 @@ class TestSharedTraversal:
 
         # Not allowlisted ("manages" not in shared_relationship_types) -> excluded.
         not_allowlisted = rel.list_relationships(
-            store, alice, namespace="chat_a", include_shared=True,
+            store,
+            alice,
+            namespace="chat_a",
+            include_shared=True,
             shared_relationship_types=frozenset({"mentors"}),
         )
         assert {e.relationship_type for e in not_allowlisted} == {"mentors"}
 
         # include_shared=False (mirrors shared_memory_enabled=False) -> none at all.
         disabled = rel.list_relationships(
-            store, alice, namespace="chat_a", include_shared=False,
+            store,
+            alice,
+            namespace="chat_a",
+            include_shared=False,
             shared_relationship_types=frozenset({"mentors", "manages"}),
         )
         assert disabled == []
@@ -302,7 +316,10 @@ class TestSharedTraversal:
         # Enabled + allowlisted -> both show up, flagged shared=True, own
         # namespace (empty here) still has priority/is queried too.
         enabled = rel.list_relationships(
-            store, alice, namespace="chat_a", include_shared=True,
+            store,
+            alice,
+            namespace="chat_a",
+            include_shared=True,
             shared_relationship_types=frozenset({"mentors", "manages"}),
         )
         assert {e.relationship_type for e in enabled} == {"mentors", "manages"}
@@ -317,7 +334,10 @@ class TestSharedTraversal:
         assert blocked.nodes == {alice}
 
         allowed = rel.traverse(
-            store, alice, namespace="chat_a", include_shared=True,
+            store,
+            alice,
+            namespace="chat_a",
+            include_shared=True,
             shared_relationship_types=frozenset({"mentors"}),
         )
         assert bob in allowed.nodes
@@ -357,8 +377,7 @@ class TestLegacyMigration:
                 """
             )
             conn.execute(
-                "INSERT INTO entity_relationships (source_entity_id, target_entity_id, relationship_type) "
-                "VALUES (?, ?, 'manages')",
+                "INSERT INTO entity_relationships (source_entity_id, target_entity_id, relationship_type) VALUES (?, ?, 'manages')",
                 (alice_id, bob_id),
             )
             conn.commit()
@@ -369,9 +388,7 @@ class TestLegacyMigration:
         try:
             columns = {row[1] for row in store._conn.execute("PRAGMA table_info(entity_relationships)").fetchall()}
             assert "namespace" in columns
-            legacy_row = store.read(
-                "SELECT namespace FROM entity_relationships WHERE relationship_id = 1"
-            )[0]
+            legacy_row = store.read("SELECT namespace FROM entity_relationships WHERE relationship_id = 1")[0]
             assert legacy_row["namespace"] == ""  # unscoped, not broadcast anywhere
 
             # A real chat namespace must not see it.

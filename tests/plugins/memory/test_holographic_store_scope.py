@@ -30,6 +30,7 @@ from plugins.memory.holographic.store import MemoryStore, FactUnavailableError
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_store(tmp_path, namespace: str = "") -> MemoryStore:
     store = MemoryStore(db_path=tmp_path / "store.db", hrr_dim=32)
     store.add_fact("alpha fact from namespace A", category="general", namespace=namespace)
@@ -50,15 +51,14 @@ def _maintenance_scope(ns: str = "") -> MaintenanceScope:
 # Missing scope / namespace=None rejection
 # ---------------------------------------------------------------------------
 
+
 def test_search_facts_conflicting_scope_and_namespace_rejected(tmp_path):
     """Conflicting namespace and scope.namespace raise ValueError instead of silently prioritizing scope."""
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("delta fact in chat B", category="general", namespace="telegram:chat_B")
     try:
         with pytest.raises(ValueError, match="conflicting"):
-            store.search_facts(
-                "fact", namespace="telegram:chat_A", scope=_scope("telegram:chat_B")
-            )
+            store.search_facts("fact", namespace="telegram:chat_A", scope=_scope("telegram:chat_B"))
     finally:
         store.close()
 
@@ -68,9 +68,7 @@ def test_search_facts_matching_scope_and_namespace_accepted(tmp_path):
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("delta fact in chat B", category="general", namespace="telegram:chat_B")
     try:
-        results = store.search_facts(
-            "fact", namespace="telegram:chat_B", scope=_scope("telegram:chat_B")
-        )
+        results = store.search_facts("fact", namespace="telegram:chat_B", scope=_scope("telegram:chat_B"))
         assert len(results) >= 1
         assert all(r["namespace"] == "telegram:chat_B" for r in results)
     finally:
@@ -88,8 +86,7 @@ def test_search_facts_maintenance_scope_rejected(tmp_path):
 
 
 def test_search_facts_namespace_none_without_scope_rejected(tmp_path):
-    """namespace=None without scope is rejected (fail closed).
-    """
+    """namespace=None without scope is rejected (fail closed)."""
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("epsilon in default ns", category="general", namespace="")
     try:
@@ -178,7 +175,9 @@ def test_get_history_with_scope(tmp_path):
     try:
         # Supersede fact_id=1 (alpha, in telegram:chat_A)
         store.update_fact(
-            1, content="superseded version", namespace="telegram:chat_A",
+            1,
+            content="superseded version",
+            namespace="telegram:chat_A",
         )
         history = store.get_history(scope=_scope("telegram:chat_A"))
         # History may be empty if update_fact doesn't supersede; just check namespace filter applies
@@ -282,6 +281,7 @@ def test_record_feedback_maintenance_scope_rejected(tmp_path):
 # Direct store cross-namespace access
 # ---------------------------------------------------------------------------
 
+
 def test_search_facts_cross_namespace_blocked_without_scope(tmp_path):
     """search_facts with concrete namespace does not leak other namespaces."""
     store = _make_store(tmp_path, "telegram:chat_A")
@@ -321,6 +321,7 @@ def test_list_facts_cross_namespace_blocked_without_scope(tmp_path):
 # Legacy empty namespace isolation
 # ---------------------------------------------------------------------------
 
+
 def test_legacy_empty_namespace_is_default_not_unrestricted(tmp_path):
     """namespace='' matches only the default namespace, not all namespaces."""
     store = _make_store(tmp_path, "telegram:chat_A")
@@ -338,6 +339,7 @@ def test_legacy_empty_namespace_is_default_not_unrestricted(tmp_path):
 # ---------------------------------------------------------------------------
 # Shared-category filtering before limits
 # ---------------------------------------------------------------------------
+
 
 def test_search_facts_category_filter_before_limit(tmp_path):
     """category filter applies at SQL candidate generation, before LIMIT."""
@@ -357,6 +359,7 @@ def test_search_facts_category_filter_before_limit(tmp_path):
 # Unauthorized aggregate counts and statistics
 # ---------------------------------------------------------------------------
 
+
 def test_stats_cross_namespace_blocked_with_scope(tmp_path):
     """stats with scope only counts that namespace."""
     store = _make_store(tmp_path, "telegram:chat_A")
@@ -373,6 +376,7 @@ def test_stats_cross_namespace_blocked_with_scope(tmp_path):
 # Raw SQL access restrictions
 # ---------------------------------------------------------------------------
 
+
 def test_read_requires_maintenance_scope(tmp_path):
     """read() with non-MaintenanceScope raises ValueError."""
     store = _make_store(tmp_path)
@@ -387,7 +391,9 @@ def test_read_allows_maintenance_scope(tmp_path):
     """read() with MaintenanceScope works."""
     store = _make_store(tmp_path, "telegram:chat_A")
     try:
-        rows = store.read("SELECT COUNT(*) FROM facts WHERE namespace = ?", ("telegram:chat_A",), scope=_maintenance_scope("telegram:chat_A"))
+        rows = store.read(
+            "SELECT COUNT(*) FROM facts WHERE namespace = ?", ("telegram:chat_A",), scope=_maintenance_scope("telegram:chat_A")
+        )
         assert int(rows[0][0]) == 2
     finally:
         store.close()
@@ -407,9 +413,13 @@ def test_read_allows_no_scope_transitional(tmp_path):
 # Maintenance scope rejection
 # ---------------------------------------------------------------------------
 
+
 def test_rebuild_all_vectors_accepts_maintenance_scope(tmp_path):
     """rebuild_all_vectors works with MaintenanceScope."""
-    store = _make_store(tmp_path, "telegram:chat_A", )
+    store = _make_store(
+        tmp_path,
+        "telegram:chat_A",
+    )
     try:
         processed = store.rebuild_all_vectors(scope=_maintenance_scope("telegram:chat_A"))
         assert processed >= 0
@@ -430,6 +440,7 @@ def test_rebuild_all_vectors_rejects_retrieval_scope(tmp_path):
 # ---------------------------------------------------------------------------
 # Shared read versus mutation authorization
 # ---------------------------------------------------------------------------
+
 
 def test_read_does_not_grant_mutation(tmp_path):
     """Read access via list_facts does not authorize record_feedback on other namespaces."""
@@ -452,6 +463,7 @@ def test_read_does_not_grant_mutation(tmp_path):
 # Scoped entity and relationship evidence queries
 # ---------------------------------------------------------------------------
 
+
 def test_list_relationships_for_entity_with_scope(tmp_path):
     """list_relationships_for_entity respects scope namespace."""
     store = _make_store(tmp_path, "telegram:chat_A")
@@ -461,12 +473,14 @@ def test_list_relationships_for_entity_with_scope(tmp_path):
     store.add_fact("fact linking entities", category="general", namespace="telegram:chat_A")
     try:
         store.upsert_relationship(
-            e1, e2, "mentions", namespace="telegram:chat_A",
-            source_fact_id=1, target_fact_id=None,
+            e1,
+            e2,
+            "mentions",
+            namespace="telegram:chat_A",
+            source_fact_id=1,
+            target_fact_id=None,
         )
-        rels = store.list_relationships_for_entity(
-            e1, namespace="telegram:chat_A", scope=_scope("telegram:chat_A")
-        )
+        rels = store.list_relationships_for_entity(e1, namespace="telegram:chat_A", scope=_scope("telegram:chat_A"))
         assert len(rels) >= 1
         assert all(r["namespace"] == "telegram:chat_A" for r in rels)
     finally:
@@ -491,12 +505,14 @@ def test_relationship_neighbors_with_scope(tmp_path):
     store.add_fact("fact", category="general", namespace="telegram:chat_A")
     try:
         store.upsert_relationship(
-            e1, e2, "mentions", namespace="telegram:chat_A",
-            source_fact_id=1, target_fact_id=None,
+            e1,
+            e2,
+            "mentions",
+            namespace="telegram:chat_A",
+            source_fact_id=1,
+            target_fact_id=None,
         )
-        neighbors = store.relationship_neighbors(
-            [e1], namespace="telegram:chat_A", scope=_scope("telegram:chat_A")
-        )
+        neighbors = store.relationship_neighbors([e1], namespace="telegram:chat_A", scope=_scope("telegram:chat_A"))
         assert len(neighbors) >= 1
         assert all(r["namespace"] == "telegram:chat_A" for r in neighbors)
     finally:
@@ -511,12 +527,14 @@ def test_evidence_active_for_relationship_with_scope(tmp_path):
     store.add_fact("fact", category="general", namespace="telegram:chat_A")
     try:
         rel_id = store.upsert_relationship(
-            e1, e2, "mentions", namespace="telegram:chat_A",
-            source_fact_id=1, target_fact_id=None,
+            e1,
+            e2,
+            "mentions",
+            namespace="telegram:chat_A",
+            source_fact_id=1,
+            target_fact_id=None,
         )
-        active = store.evidence_active_for_relationship(
-            rel_id, namespace="telegram:chat_A", scope=_scope("telegram:chat_A")
-        )
+        active = store.evidence_active_for_relationship(rel_id, namespace="telegram:chat_A", scope=_scope("telegram:chat_A"))
         assert isinstance(active, bool)
     finally:
         store.close()
@@ -530,12 +548,14 @@ def test_get_relationship_evidence_summary_with_scope(tmp_path):
     store.add_fact("fact", category="general", namespace="telegram:chat_A")
     try:
         store.upsert_relationship(
-            e1, e2, "mentions", namespace="telegram:chat_A",
-            source_fact_id=1, target_fact_id=None,
+            e1,
+            e2,
+            "mentions",
+            namespace="telegram:chat_A",
+            source_fact_id=1,
+            target_fact_id=None,
         )
-        summary = store.get_relationship_evidence_summary(
-            namespace="telegram:chat_A", scope=_scope("telegram:chat_A")
-        )
+        summary = store.get_relationship_evidence_summary(namespace="telegram:chat_A", scope=_scope("telegram:chat_A"))
         assert "total" in summary
         assert "active" in summary
         assert "stale" in summary
@@ -551,12 +571,14 @@ def test_invalidate_relationships_for_fact_with_scope(tmp_path):
     store.add_fact("fact to forget", category="general", namespace="telegram:chat_A")
     try:
         store.upsert_relationship(
-            e1, e2, "mentions", namespace="telegram:chat_A",
-            source_fact_id=1, target_fact_id=None,
+            e1,
+            e2,
+            "mentions",
+            namespace="telegram:chat_A",
+            source_fact_id=1,
+            target_fact_id=None,
         )
-        deleted = store.invalidate_relationships_for_fact(
-            1, namespace="telegram:chat_A", scope=_scope("telegram:chat_A")
-        )
+        deleted = store.invalidate_relationships_for_fact(1, namespace="telegram:chat_A", scope=_scope("telegram:chat_A"))
         assert deleted >= 0
     finally:
         store.close()
@@ -570,12 +592,14 @@ def test_mark_relationships_stale_for_fact_with_scope(tmp_path):
     store.add_fact("fact to stale", category="general", namespace="telegram:chat_A")
     try:
         store.upsert_relationship(
-            e1, e2, "mentions", namespace="telegram:chat_A",
-            source_fact_id=1, target_fact_id=None,
+            e1,
+            e2,
+            "mentions",
+            namespace="telegram:chat_A",
+            source_fact_id=1,
+            target_fact_id=None,
         )
-        marked = store.mark_relationships_stale_for_fact(
-            1, namespace="telegram:chat_A", scope=_scope("telegram:chat_A")
-        )
+        marked = store.mark_relationships_stale_for_fact(1, namespace="telegram:chat_A", scope=_scope("telegram:chat_A"))
         assert marked >= 0
     finally:
         store.close()
@@ -584,6 +608,7 @@ def test_mark_relationships_stale_for_fact_with_scope(tmp_path):
 # ---------------------------------------------------------------------------
 # Existing backup, restore and vector rebuild operations
 # ---------------------------------------------------------------------------
+
 
 def test_rebuild_all_vectors_no_scope_still_works(tmp_path):
     """rebuild_all_vectors without scope still works (backward compat)."""
@@ -626,8 +651,12 @@ def test_upsert_relationship_cross_namespace_rejected(tmp_path):
         # Fact 3 is in chat_B but edge is in chat_A — should be rejected
         with pytest.raises(ValueError, match="namespace"):
             store.upsert_relationship(
-                e1, e2, "mentions", namespace="telegram:chat_A",
-                source_fact_id=3, target_fact_id=None,
+                e1,
+                e2,
+                "mentions",
+                namespace="telegram:chat_A",
+                source_fact_id=3,
+                target_fact_id=None,
             )
     finally:
         store.close()

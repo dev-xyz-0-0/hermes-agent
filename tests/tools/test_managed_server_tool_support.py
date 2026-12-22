@@ -44,10 +44,7 @@ class TestManagedServerAPI:
         # If this fails, atroposlib hasn't been updated to tool_call_support
         has_tool_parser = "tool_call_parser" in params
         if not has_tool_parser:
-            pytest.skip(
-                "ManagedServer does not have tool_call_parser param — "
-                "baseline atroposlib (pre tool_call_support branch)"
-            )
+            pytest.skip("ManagedServer does not have tool_call_parser param — baseline atroposlib (pre tool_call_support branch)")
 
     def test_server_manager_managed_server_signature(self):
         """ServerManager.managed_server() should accept tool_call_parser."""
@@ -62,8 +59,7 @@ class TestManagedServerAPI:
         has_tool_parser = "tool_call_parser" in params
         if not has_tool_parser:
             pytest.skip(
-                "ServerManager.managed_server() does not have tool_call_parser param — "
-                "baseline atroposlib (pre tool_call_support branch)"
+                "ServerManager.managed_server() does not have tool_call_parser param — baseline atroposlib (pre tool_call_support branch)"
             )
 
     def test_managed_server_chat_template_kwargs(self):
@@ -71,10 +67,7 @@ class TestManagedServerAPI:
         from atroposlib.envs.server_handling.managed_server import ManagedServer
 
         if not hasattr(ManagedServer, "CHAT_TEMPLATE_KWARGS"):
-            pytest.skip(
-                "ManagedServer does not have CHAT_TEMPLATE_KWARGS — "
-                "baseline atroposlib (pre tool_call_support branch)"
-            )
+            pytest.skip("ManagedServer does not have CHAT_TEMPLATE_KWARGS — baseline atroposlib (pre tool_call_support branch)")
 
         kwargs = ManagedServer.CHAT_TEMPLATE_KWARGS
         assert "tools" in kwargs, "tools must be in CHAT_TEMPLATE_KWARGS"
@@ -87,9 +80,7 @@ class TestManagedServerAPI:
         # We just note the state — not a hard fail either way.
         has_get_logprobs = hasattr(ManagedServer, "get_logprobs")
         if has_get_logprobs:
-            pytest.skip(
-                "ManagedServer still has get_logprobs — baseline atroposlib"
-            )
+            pytest.skip("ManagedServer still has get_logprobs — baseline atroposlib")
 
 
 class TestParserCompatibility:
@@ -165,14 +156,12 @@ class TestBaseEnvCompatibility:
                         ):
                             found_assignment = True
 
-        assert found_assignment, (
-            "hermes_base_env.py should set self.server.tool_parser from config.tool_call_parser"
-        )
+        assert found_assignment, "hermes_base_env.py should set self.server.tool_parser from config.tool_call_parser"
 
     def test_hermes_base_env_uses_config_tool_call_parser(self):
         """Verify hermes_base_env uses the config field rather than a local parser instance."""
         base_env_path = Path(__file__).resolve().parents[2] / "environments" / "hermes_base_env.py"
         source = base_env_path.read_text()
 
-        assert 'tool_call_parser: str = Field(' in source
-        assert 'self.server.tool_parser = config.tool_call_parser' in source
+        assert "tool_call_parser: str = Field(" in source
+        assert "self.server.tool_parser = config.tool_call_parser" in source

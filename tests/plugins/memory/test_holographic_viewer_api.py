@@ -42,6 +42,7 @@ def running(seeded_db):
 # 1 — endpoint success cases
 # ---------------------------------------------------------------------------
 
+
 class TestEndpointSuccessCases:
     def test_namespaces(self, running):
         resp, body = _get_json(running, "/api/namespaces")
@@ -100,20 +101,33 @@ class TestEndpointSuccessCases:
 # 2/3 — missing, invalid, and empty namespace
 # ---------------------------------------------------------------------------
 
+
 class TestNamespaceRequirement:
-    @pytest.mark.parametrize("path", [
-        "/api/overview", "/api/facts", "/api/search", "/api/entities", "/api/timeline",
-    ])
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/api/overview",
+            "/api/facts",
+            "/api/search",
+            "/api/entities",
+            "/api/timeline",
+        ],
+    )
     def test_missing_ns_is_400(self, running, path):
         resp, body = _get_json(running, path)
         assert resp.status == 400
         assert body["error"]["code"] == "MISSING_NAMESPACE"
 
-    @pytest.mark.parametrize("path", [
-        "/api/overview?ns=deadbeefdeadbeef", "/api/facts?ns=deadbeefdeadbeef",
-        "/api/search?ns=deadbeefdeadbeef&q=x", "/api/entities?ns=deadbeefdeadbeef",
-        "/api/timeline?ns=deadbeefdeadbeef",
-    ])
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/api/overview?ns=deadbeefdeadbeef",
+            "/api/facts?ns=deadbeefdeadbeef",
+            "/api/search?ns=deadbeefdeadbeef&q=x",
+            "/api/entities?ns=deadbeefdeadbeef",
+            "/api/timeline?ns=deadbeefdeadbeef",
+        ],
+    )
     def test_invalid_ns_is_404(self, running, path):
         resp, body = _get_json(running, path)
         assert resp.status == 404
@@ -163,6 +177,7 @@ class TestNamespaceRequirement:
 # ---------------------------------------------------------------------------
 # 4/5 — cross-namespace isolation and shared entities
 # ---------------------------------------------------------------------------
+
 
 class TestCrossNamespaceIsolation:
     def test_facts_list_never_crosses_namespaces(self, running3):
@@ -223,6 +238,7 @@ class TestCrossNamespaceIsolation:
 # 6 — graph boundary enforcement
 # ---------------------------------------------------------------------------
 
+
 class TestGraphBoundaryEnforcement:
     def _seed_hub_entity(self, db_path, *, edge_count, ns):
         store = MemoryStore(db_path=db_path, hrr_dim=32)
@@ -230,7 +246,8 @@ class TestGraphBoundaryEnforcement:
         conn.execute("INSERT INTO entities (name) VALUES ('Hub')")
         hub_id = conn.execute("SELECT entity_id FROM entities WHERE name = 'Hub'").fetchone()["entity_id"]
         conn.executemany(
-            "INSERT INTO entities (name) VALUES (?)", [(f"Spoke{i}",) for i in range(edge_count)],
+            "INSERT INTO entities (name) VALUES (?)",
+            [(f"Spoke{i}",) for i in range(edge_count)],
         )
         spoke_ids = [r["entity_id"] for r in conn.execute("SELECT entity_id FROM entities WHERE name LIKE 'Spoke%'")]
         conn.executemany(
@@ -269,6 +286,7 @@ class TestGraphBoundaryEnforcement:
 # 7 — secret redaction
 # ---------------------------------------------------------------------------
 
+
 class TestSecretRedaction:
     def test_api_key_in_content_is_redacted_across_facts_fact_detail_search_and_overview(self, running):
         digest = running.digest_a
@@ -286,7 +304,9 @@ class TestSecretRedaction:
         db_path = tmp_path / "memory_store.db"
         store = MemoryStore(db_path=db_path, hrr_dim=32)
         old_id = store.add_fact(
-            "Alice's api_key is sk-ant-zzzsupersecretvalue0123456789", category="tool", namespace=ns,
+            "Alice's api_key is sk-ant-zzzsupersecretvalue0123456789",
+            category="tool",
+            namespace=ns,
         )
         new_id = store.supersede_fact(old_id, "Alice rotated her credentials.", namespace=ns)
         store.close()
@@ -333,15 +353,19 @@ class TestSecretRedaction:
 # 8 — HTML/JSON injection-shaped content round-trips safely as data
 # ---------------------------------------------------------------------------
 
+
 class TestInjectionShapedContent:
-    @pytest.mark.parametrize("payload", [
-        '"><script>alert(1)</script>',
-        "'; DROP TABLE facts; --",
-        '{"nested": "json looking content"}',
-        "unterminated \" quote",
-        "back\\slash and \ttab",
-        "emoji 🔥 and 中文",
-    ])
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            '"><script>alert(1)</script>',
+            "'; DROP TABLE facts; --",
+            '{"nested": "json looking content"}',
+            'unterminated " quote',
+            "back\\slash and \ttab",
+            "emoji 🔥 and 中文",
+        ],
+    )
     def test_fact_content_round_trips_through_json_without_corruption(self, tmp_path, payload):
         ns = "telegram:chat_API_INJECTION"
         db_path = tmp_path / "memory_store.db"
@@ -365,6 +389,7 @@ class TestInjectionShapedContent:
 # ---------------------------------------------------------------------------
 # 9 — pagination limits
 # ---------------------------------------------------------------------------
+
 
 class TestPaginationLimits:
     def test_limit_is_clamped_to_max_page_size(self, running):
@@ -412,6 +437,7 @@ class TestPaginationLimits:
 # ---------------------------------------------------------------------------
 # 10 — FTS5 and literal search
 # ---------------------------------------------------------------------------
+
 
 class TestSearchModes:
     def test_fts_mode_used_when_available(self, tmp_path):
@@ -468,6 +494,7 @@ class TestSearchModes:
 # 11 — database timeout
 # ---------------------------------------------------------------------------
 
+
 class TestDatabaseTimeout:
     def test_artificial_deadline_returns_a_clean_json_503(self, tmp_path, monkeypatch):
         db_path = tmp_path / "memory_store.db"
@@ -492,6 +519,7 @@ class TestDatabaseTimeout:
 # other route — the JSON API introduces no second code path around it)
 # ---------------------------------------------------------------------------
 
+
 class TestSchemaIncompatibility:
     def test_a_non_sqlite_file_still_fails_at_server_construction_not_at_request_time(self, tmp_path):
         db_path = tmp_path / "not_a_database.db"
@@ -503,6 +531,7 @@ class TestSchemaIncompatibility:
 # ---------------------------------------------------------------------------
 # 13 — unsupported HTTP methods
 # ---------------------------------------------------------------------------
+
 
 class TestUnsupportedMethods:
     @pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "PATCH"])
@@ -520,12 +549,20 @@ class TestUnsupportedMethods:
 # 14 — consistent security headers
 # ---------------------------------------------------------------------------
 
+
 class TestSecurityHeaders:
-    @pytest.mark.parametrize("path", [
-        "/api/namespaces", "/api/overview?ns={d}", "/api/facts?ns={d}",
-        "/api/search?ns={d}&q=x", "/api/entities?ns={d}", "/api/timeline?ns={d}",
-        "/api/doesnotexist",
-    ])
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/api/namespaces",
+            "/api/overview?ns={d}",
+            "/api/facts?ns={d}",
+            "/api/search?ns={d}&q=x",
+            "/api/entities?ns={d}",
+            "/api/timeline?ns={d}",
+            "/api/doesnotexist",
+        ],
+    )
     def test_every_json_response_carries_the_full_security_header_set(self, running, path):
         resp = running.get(path.format(d=running.digest_a))
         assert resp.getheader("Content-Type") == "application/json; charset=utf-8"
@@ -543,6 +580,7 @@ class TestSecurityHeaders:
 # ---------------------------------------------------------------------------
 # 15 — no database mutations
 # ---------------------------------------------------------------------------
+
 
 class TestNoMutations:
     def test_hitting_every_endpoint_leaves_the_database_file_byte_identical(self, running):
@@ -568,6 +606,7 @@ class TestNoMutations:
 # 16 — legacy route compatibility
 # ---------------------------------------------------------------------------
 
+
 class TestLegacyRouteCompatibility:
     def test_index_namespace_fact_entity_static_routes_still_work(self, running):
         assert running.get("/").status == 200
@@ -586,6 +625,7 @@ class TestLegacyRouteCompatibility:
 # ---------------------------------------------------------------------------
 # 17 — concurrent reads while Hermes writes
 # ---------------------------------------------------------------------------
+
 
 class TestConcurrentReadsWhileWriting:
     def test_api_reads_survive_a_concurrent_writer(self, tmp_path):

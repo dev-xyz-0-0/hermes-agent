@@ -46,6 +46,7 @@ _models_dev_cache_time: float = 0
 # Dataclasses — rich metadata for providers and models
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class ModelInfo:
     """Full metadata for a single model from models.dev."""
@@ -53,18 +54,18 @@ class ModelInfo:
     id: str
     name: str
     family: str
-    provider_id: str        # models.dev provider ID (e.g. "anthropic")
+    provider_id: str  # models.dev provider ID (e.g. "anthropic")
 
     # Capabilities
     reasoning: bool = False
     tool_call: bool = False
-    attachment: bool = False       # supports image/file attachments (vision)
+    attachment: bool = False  # supports image/file attachments (vision)
     temperature: bool = False
     structured_output: bool = False
     open_weights: bool = False
 
     # Modalities
-    input_modalities: Tuple[str, ...] = ()    # ("text", "image", "pdf", ...)
+    input_modalities: Tuple[str, ...] = ()  # ("text", "image", "pdf", ...)
     output_modalities: Tuple[str, ...] = ()
 
     # Limits
@@ -81,7 +82,7 @@ class ModelInfo:
     # Metadata
     knowledge_cutoff: str = ""
     release_date: str = ""
-    status: str = ""          # "alpha", "beta", "deprecated", or ""
+    status: str = ""  # "alpha", "beta", "deprecated", or ""
     interleaved: Any = False  # True or {"field": "reasoning_content"}
 
     def has_cost_data(self) -> bool:
@@ -129,11 +130,11 @@ class ModelInfo:
 class ProviderInfo:
     """Full metadata for a provider from models.dev."""
 
-    id: str                         # models.dev provider ID
-    name: str                       # display name
-    env: Tuple[str, ...]            # env var names for API key
-    api: str                        # base URL
-    doc: str = ""                   # documentation URL
+    id: str  # models.dev provider ID
+    name: str  # display name
+    env: Tuple[str, ...]  # env var names for API key
+    api: str  # base URL
+    doc: str = ""  # documentation URL
     model_count: int = 0
 
     def has_api_url(self) -> bool:
@@ -187,6 +188,7 @@ def _get_reverse_mapping() -> Dict[str, str]:
 def _get_cache_path() -> Path:
     """Return path to disk cache file."""
     from hermes_constants import get_hermes_home
+
     return get_hermes_home() / "models_dev_cache.json"
 
 
@@ -219,11 +221,7 @@ def fetch_models_dev(force_refresh: bool = False) -> Dict[str, Any]:
     global _models_dev_cache, _models_dev_cache_time
 
     # Check in-memory cache
-    if (
-        not force_refresh
-        and _models_dev_cache
-        and (time.time() - _models_dev_cache_time) < _MODELS_DEV_CACHE_TTL
-    ):
+    if not force_refresh and _models_dev_cache and (time.time() - _models_dev_cache_time) < _MODELS_DEV_CACHE_TTL:
         return _models_dev_cache
 
     # Try network fetch
@@ -445,6 +443,7 @@ def list_provider_models(provider: str) -> List[str]:
 # Patterns that indicate non-agentic or noise models (TTS, embedding,
 # dated preview snapshots, live/streaming-only, image-only).
 import re
+
 _NOISE_PATTERNS: re.Pattern = re.compile(
     r"-tts\b|embedding|live-|-(preview|exp)-\d{2,4}[-_]|"
     r"-image\b|-image-preview\b|-customtools\b",
@@ -475,9 +474,7 @@ def list_agentic_models(provider: str) -> List[str]:
     return result
 
 
-def search_models_dev(
-    query: str, provider: str = None, limit: int = 5
-) -> List[Dict[str, Any]]:
+def search_models_dev(query: str, provider: str = None, limit: int = 5) -> List[Dict[str, Any]]:
     """Fuzzy search across models.dev catalog. Returns matching model entries.
 
     Args:
@@ -532,9 +529,7 @@ def search_models_dev(
             substring_matches.append({"provider": prov, "model_id": mid, "entry": mdata})
 
     # Then add difflib fuzzy matches for any remaining slots
-    fuzzy_ids = difflib.get_close_matches(
-        query_lower, model_ids_lower, n=limit * 2, cutoff=0.4
-    )
+    fuzzy_ids = difflib.get_close_matches(query_lower, model_ids_lower, n=limit * 2, cutoff=0.4)
 
     seen_ids: set = set()
     results: List[Dict[str, Any]] = []
@@ -566,6 +561,7 @@ def search_models_dev(
 # ---------------------------------------------------------------------------
 # Rich dataclass constructors — parse raw models.dev JSON into dataclasses
 # ---------------------------------------------------------------------------
+
 
 def _parse_model_info(model_id: str, raw: Dict[str, Any], provider_id: str) -> ModelInfo:
     """Convert a raw models.dev model entry dict into a ModelInfo dataclass."""
@@ -636,6 +632,7 @@ def _parse_provider_info(provider_id: str, raw: Dict[str, Any]) -> ProviderInfo:
 # Provider-level queries
 # ---------------------------------------------------------------------------
 
+
 def get_provider_info(provider_id: str) -> Optional[ProviderInfo]:
     """Get full provider metadata from models.dev.
 
@@ -694,9 +691,8 @@ def get_providers_for_env_var(env_var: str) -> List[str]:
 # Model-level queries (rich ModelInfo)
 # ---------------------------------------------------------------------------
 
-def _get_model_info_from_data(
-    data: Dict[str, Any], provider_id: str, model_id: str
-) -> Optional[ModelInfo]:
+
+def _get_model_info_from_data(data: Dict[str, Any], provider_id: str, model_id: str) -> Optional[ModelInfo]:
     """Resolve model metadata from an already-loaded registry."""
     if catalog := native_models(provider_id):
         mid = normalize_openai_model_id(model_id)
@@ -729,9 +725,7 @@ def _get_model_info_from_data(
     return None
 
 
-def get_cached_model_info(
-    provider_id: str, model_id: str
-) -> Optional[ModelInfo]:
+def get_cached_model_info(provider_id: str, model_id: str) -> Optional[ModelInfo]:
     """Get model metadata without performing network I/O.
 
     Uses the in-memory registry when populated, otherwise the on-disk cache.
@@ -742,9 +736,7 @@ def get_cached_model_info(
     return _get_model_info_from_data(data, provider_id, model_id)
 
 
-def get_model_info(
-    provider_id: str, model_id: str
-) -> Optional[ModelInfo]:
+def get_model_info(provider_id: str, model_id: str) -> Optional[ModelInfo]:
     """Get full model metadata from models.dev.
 
     Accepts Hermes or models.dev provider ID. Tries exact match then

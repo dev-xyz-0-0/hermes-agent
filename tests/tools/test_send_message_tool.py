@@ -37,19 +37,21 @@ class TestSendMessageTool:
         config, _telegram_cfg = _make_config()
         config.get_home_channel = lambda _platform: home
 
-        with patch.dict(
-            os.environ,
-            {
-                "HERMES_CRON_AUTO_DELIVER_PLATFORM": "telegram",
-                "HERMES_CRON_AUTO_DELIVER_CHAT_ID": "-1001",
-            },
-            clear=False,
-        ), \
-             patch("gateway.config.load_gateway_config", return_value=config), \
-             patch("tools.interrupt.is_interrupted", return_value=False), \
-             patch("model_tools._run_async", side_effect=_run_async_immediately), \
-             patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock, \
-             patch("gateway.mirror.mirror_to_session", return_value=True) as mirror_mock:
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "HERMES_CRON_AUTO_DELIVER_PLATFORM": "telegram",
+                    "HERMES_CRON_AUTO_DELIVER_CHAT_ID": "-1001",
+                },
+                clear=False,
+            ),
+            patch("gateway.config.load_gateway_config", return_value=config),
+            patch("tools.interrupt.is_interrupted", return_value=False),
+            patch("model_tools._run_async", side_effect=_run_async_immediately),
+            patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock,
+            patch("gateway.mirror.mirror_to_session", return_value=True) as mirror_mock,
+        ):
             result = json.loads(
                 send_message_tool(
                     {
@@ -70,19 +72,21 @@ class TestSendMessageTool:
     def test_cron_different_target_still_sends(self):
         config, telegram_cfg = _make_config()
 
-        with patch.dict(
-            os.environ,
-            {
-                "HERMES_CRON_AUTO_DELIVER_PLATFORM": "telegram",
-                "HERMES_CRON_AUTO_DELIVER_CHAT_ID": "-1001",
-            },
-            clear=False,
-        ), \
-             patch("gateway.config.load_gateway_config", return_value=config), \
-             patch("tools.interrupt.is_interrupted", return_value=False), \
-             patch("model_tools._run_async", side_effect=_run_async_immediately), \
-             patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock, \
-             patch("gateway.mirror.mirror_to_session", return_value=True) as mirror_mock:
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "HERMES_CRON_AUTO_DELIVER_PLATFORM": "telegram",
+                    "HERMES_CRON_AUTO_DELIVER_CHAT_ID": "-1001",
+                },
+                clear=False,
+            ),
+            patch("gateway.config.load_gateway_config", return_value=config),
+            patch("tools.interrupt.is_interrupted", return_value=False),
+            patch("model_tools._run_async", side_effect=_run_async_immediately),
+            patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock,
+            patch("gateway.mirror.mirror_to_session", return_value=True) as mirror_mock,
+        ):
             result = json.loads(
                 send_message_tool(
                     {
@@ -108,20 +112,22 @@ class TestSendMessageTool:
     def test_cron_same_chat_different_thread_still_sends(self):
         config, telegram_cfg = _make_config()
 
-        with patch.dict(
-            os.environ,
-            {
-                "HERMES_CRON_AUTO_DELIVER_PLATFORM": "telegram",
-                "HERMES_CRON_AUTO_DELIVER_CHAT_ID": "-1001",
-                "HERMES_CRON_AUTO_DELIVER_THREAD_ID": "17585",
-            },
-            clear=False,
-        ), \
-             patch("gateway.config.load_gateway_config", return_value=config), \
-             patch("tools.interrupt.is_interrupted", return_value=False), \
-             patch("model_tools._run_async", side_effect=_run_async_immediately), \
-             patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock, \
-             patch("gateway.mirror.mirror_to_session", return_value=True) as mirror_mock:
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "HERMES_CRON_AUTO_DELIVER_PLATFORM": "telegram",
+                    "HERMES_CRON_AUTO_DELIVER_CHAT_ID": "-1001",
+                    "HERMES_CRON_AUTO_DELIVER_THREAD_ID": "17585",
+                },
+                clear=False,
+            ),
+            patch("gateway.config.load_gateway_config", return_value=config),
+            patch("tools.interrupt.is_interrupted", return_value=False),
+            patch("model_tools._run_async", side_effect=_run_async_immediately),
+            patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock,
+            patch("gateway.mirror.mirror_to_session", return_value=True) as mirror_mock,
+        ):
             result = json.loads(
                 send_message_tool(
                     {
@@ -147,11 +153,13 @@ class TestSendMessageTool:
     def test_sends_to_explicit_telegram_topic_target(self):
         config, telegram_cfg = _make_config()
 
-        with patch("gateway.config.load_gateway_config", return_value=config), \
-             patch("tools.interrupt.is_interrupted", return_value=False), \
-             patch("model_tools._run_async", side_effect=_run_async_immediately), \
-             patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock, \
-             patch("gateway.mirror.mirror_to_session", return_value=True) as mirror_mock:
+        with (
+            patch("gateway.config.load_gateway_config", return_value=config),
+            patch("tools.interrupt.is_interrupted", return_value=False),
+            patch("model_tools._run_async", side_effect=_run_async_immediately),
+            patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock,
+            patch("gateway.mirror.mirror_to_session", return_value=True) as mirror_mock,
+        ):
             result = json.loads(
                 send_message_tool(
                     {
@@ -176,12 +184,14 @@ class TestSendMessageTool:
     def test_resolved_telegram_topic_name_preserves_thread_id(self):
         config, telegram_cfg = _make_config()
 
-        with patch("gateway.config.load_gateway_config", return_value=config), \
-             patch("tools.interrupt.is_interrupted", return_value=False), \
-             patch("gateway.channel_directory.resolve_channel_name", return_value="-1001:17585"), \
-             patch("model_tools._run_async", side_effect=_run_async_immediately), \
-             patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock, \
-             patch("gateway.mirror.mirror_to_session", return_value=True):
+        with (
+            patch("gateway.config.load_gateway_config", return_value=config),
+            patch("tools.interrupt.is_interrupted", return_value=False),
+            patch("gateway.channel_directory.resolve_channel_name", return_value="-1001:17585"),
+            patch("model_tools._run_async", side_effect=_run_async_immediately),
+            patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock,
+            patch("gateway.mirror.mirror_to_session", return_value=True),
+        ):
             result = json.loads(
                 send_message_tool(
                     {
@@ -205,21 +215,23 @@ class TestSendMessageTool:
     def test_display_label_target_resolves_via_channel_directory(self, tmp_path):
         config, telegram_cfg = _make_config()
         cache_file = tmp_path / "channel_directory.json"
-        cache_file.write_text(json.dumps({
-            "updated_at": "2026-01-01T00:00:00",
-            "platforms": {
-                "telegram": [
-                    {"id": "-1001:17585", "name": "Coaching Chat / topic 17585", "type": "group"}
-                ]
-            },
-        }))
+        cache_file.write_text(
+            json.dumps(
+                {
+                    "updated_at": "2026-01-01T00:00:00",
+                    "platforms": {"telegram": [{"id": "-1001:17585", "name": "Coaching Chat / topic 17585", "type": "group"}]},
+                }
+            )
+        )
 
-        with patch("gateway.channel_directory.DIRECTORY_PATH", cache_file), \
-             patch("gateway.config.load_gateway_config", return_value=config), \
-             patch("tools.interrupt.is_interrupted", return_value=False), \
-             patch("model_tools._run_async", side_effect=_run_async_immediately), \
-             patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock, \
-             patch("gateway.mirror.mirror_to_session", return_value=True):
+        with (
+            patch("gateway.channel_directory.DIRECTORY_PATH", cache_file),
+            patch("gateway.config.load_gateway_config", return_value=config),
+            patch("tools.interrupt.is_interrupted", return_value=False),
+            patch("model_tools._run_async", side_effect=_run_async_immediately),
+            patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock,
+            patch("gateway.mirror.mirror_to_session", return_value=True),
+        ):
             result = json.loads(
                 send_message_tool(
                     {
@@ -243,11 +255,13 @@ class TestSendMessageTool:
     def test_media_only_message_uses_placeholder_for_mirroring(self):
         config, telegram_cfg = _make_config()
 
-        with patch("gateway.config.load_gateway_config", return_value=config), \
-             patch("tools.interrupt.is_interrupted", return_value=False), \
-             patch("model_tools._run_async", side_effect=_run_async_immediately), \
-             patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock, \
-             patch("gateway.mirror.mirror_to_session", return_value=True) as mirror_mock:
+        with (
+            patch("gateway.config.load_gateway_config", return_value=config),
+            patch("tools.interrupt.is_interrupted", return_value=False),
+            patch("model_tools._run_async", side_effect=_run_async_immediately),
+            patch("tools.send_message_tool._send_to_platform", new=AsyncMock(return_value={"success": True})) as send_mock,
+            patch("gateway.mirror.mirror_to_session", return_value=True) as mirror_mock,
+        ):
             result = json.loads(
                 send_message_tool(
                     {
@@ -281,13 +295,13 @@ class TestSendMessageTool:
 
         def _raise_and_close(coro):
             coro.close()
-            raise RuntimeError(
-                f"transport error: https://api.example.com/send?access_token={leaked}"
-            )
+            raise RuntimeError(f"transport error: https://api.example.com/send?access_token={leaked}")
 
-        with patch("gateway.config.load_gateway_config", return_value=config), \
-             patch("tools.interrupt.is_interrupted", return_value=False), \
-             patch("model_tools._run_async", side_effect=_raise_and_close):
+        with (
+            patch("gateway.config.load_gateway_config", return_value=config),
+            patch("tools.interrupt.is_interrupted", return_value=False),
+            patch("model_tools._run_async", side_effect=_raise_and_close),
+        ):
             result = json.loads(
                 send_message_tool(
                     {
@@ -426,7 +440,8 @@ class TestSendToPlatformChunking:
                 _send_to_platform(
                     Platform.DISCORD,
                     SimpleNamespace(enabled=True, token="tok", extra={}),
-                    "ch", long_msg,
+                    "ch",
+                    long_msg,
                 )
             )
         assert result["success"] is True
@@ -449,7 +464,9 @@ class TestSendToPlatformChunking:
                 _send_to_platform(
                     Platform.TELEGRAM,
                     SimpleNamespace(enabled=True, token="tok", extra={}),
-                    "123", long_msg, media_files=media,
+                    "123",
+                    long_msg,
+                    media_files=media,
                 )
             )
         assert len(sent_calls) >= 3
@@ -499,9 +516,7 @@ class TestSendTelegramHtmlDetection:
         bot = self._make_bot()
         _install_telegram_mock(monkeypatch, bot)
 
-        asyncio.run(
-            _send_telegram("tok", "123", "<b>Hello</b> world")
-        )
+        asyncio.run(_send_telegram("tok", "123", "<b>Hello</b> world"))
 
         bot.send_message.assert_awaited_once()
         kwargs = bot.send_message.await_args.kwargs
@@ -512,9 +527,7 @@ class TestSendTelegramHtmlDetection:
         bot = self._make_bot()
         _install_telegram_mock(monkeypatch, bot)
 
-        asyncio.run(
-            _send_telegram("tok", "123", "Just plain text, no tags")
-        )
+        asyncio.run(_send_telegram("tok", "123", "Just plain text, no tags"))
 
         bot.send_message.assert_awaited_once()
         kwargs = bot.send_message.await_args.kwargs
@@ -560,9 +573,7 @@ class TestSendTelegramHtmlDetection:
         )
         _install_telegram_mock(monkeypatch, bot)
 
-        result = asyncio.run(
-            _send_telegram("tok", "123", "<invalid>broken html</invalid>")
-        )
+        result = asyncio.run(_send_telegram("tok", "123", "<invalid>broken html</invalid>"))
 
         assert result["success"] is True
         assert bot.send_message.await_count == 2

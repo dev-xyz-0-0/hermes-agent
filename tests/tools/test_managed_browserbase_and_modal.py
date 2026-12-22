@@ -33,10 +33,7 @@ def _restore_tool_and_agent_modules():
     original_modules = {
         name: module
         for name, module in sys.modules.items()
-        if name == "tools"
-        or name.startswith("tools.")
-        or name == "agent"
-        or name.startswith("agent.")
+        if name == "tools" or name.startswith("tools.") or name == "agent" or name.startswith("agent.")
     }
     try:
         yield
@@ -95,7 +92,8 @@ def _install_fake_tools_package():
     from tools.registry import tool_error
 
     sys.modules["tools.registry"] = types.SimpleNamespace(
-        registry=_Registry(), tool_error=tool_error,
+        registry=_Registry(),
+        tool_error=tool_error,
     )
 
     class _DummyEnvironment:
@@ -123,11 +121,13 @@ def test_browser_use_explicit_local_mode_stays_local_even_when_managed_gateway_i
     (tmp_path / "config.yaml").write_text("browser:\n  cloud_provider: local\n", encoding="utf-8")
     env = os.environ.copy()
     env.pop("BROWSER_USE_API_KEY", None)
-    env.update({
-        "HERMES_HOME": str(tmp_path),
-        "TOOL_GATEWAY_USER_TOKEN": "nous-token",
-        "BROWSER_USE_GATEWAY_URL": "http://127.0.0.1:3009",
-    })
+    env.update(
+        {
+            "HERMES_HOME": str(tmp_path),
+            "TOOL_GATEWAY_USER_TOKEN": "nous-token",
+            "BROWSER_USE_GATEWAY_URL": "http://127.0.0.1:3009",
+        }
+    )
 
     with patch.dict(os.environ, env, clear=True):
         browser_tool = _load_tool_module("tools.browser_tool", "browser_tool.py")
@@ -144,10 +144,12 @@ def test_browserbase_does_not_use_gateway_only_configuration():
     env = os.environ.copy()
     env.pop("BROWSERBASE_API_KEY", None)
     env.pop("BROWSERBASE_PROJECT_ID", None)
-    env.update({
-        "TOOL_GATEWAY_USER_TOKEN": "nous-token",
-        "BROWSERBASE_GATEWAY_URL": "http://127.0.0.1:3009",
-    })
+    env.update(
+        {
+            "TOOL_GATEWAY_USER_TOKEN": "nous-token",
+            "BROWSERBASE_GATEWAY_URL": "http://127.0.0.1:3009",
+        }
+    )
 
     with patch.dict(os.environ, env, clear=True):
         browserbase_module = _load_tool_module(
@@ -163,10 +165,12 @@ def test_browser_use_managed_gateway_adds_idempotency_key_and_persists_external_
     _install_fake_tools_package()
     env = os.environ.copy()
     env.pop("BROWSER_USE_API_KEY", None)
-    env.update({
-        "TOOL_GATEWAY_USER_TOKEN": "nous-token",
-        "BROWSER_USE_GATEWAY_URL": "http://127.0.0.1:3009",
-    })
+    env.update(
+        {
+            "TOOL_GATEWAY_USER_TOKEN": "nous-token",
+            "BROWSER_USE_GATEWAY_URL": "http://127.0.0.1:3009",
+        }
+    )
 
     class _Response:
         status_code = 200
@@ -203,10 +207,12 @@ def test_browser_use_managed_gateway_reuses_pending_idempotency_key_after_timeou
     _install_fake_tools_package()
     env = os.environ.copy()
     env.pop("BROWSER_USE_API_KEY", None)
-    env.update({
-        "TOOL_GATEWAY_USER_TOKEN": "nous-token",
-        "BROWSER_USE_GATEWAY_URL": "http://127.0.0.1:3009",
-    })
+    env.update(
+        {
+            "TOOL_GATEWAY_USER_TOKEN": "nous-token",
+            "BROWSER_USE_GATEWAY_URL": "http://127.0.0.1:3009",
+        }
+    )
 
     class _Response:
         status_code = 200
@@ -251,15 +257,19 @@ def test_browser_use_managed_gateway_preserves_pending_idempotency_key_for_in_pr
     _install_fake_tools_package()
     env = os.environ.copy()
     env.pop("BROWSER_USE_API_KEY", None)
-    env.update({
-        "TOOL_GATEWAY_USER_TOKEN": "nous-token",
-        "BROWSER_USE_GATEWAY_URL": "http://127.0.0.1:3009",
-    })
+    env.update(
+        {
+            "TOOL_GATEWAY_USER_TOKEN": "nous-token",
+            "BROWSER_USE_GATEWAY_URL": "http://127.0.0.1:3009",
+        }
+    )
 
     class _ConflictResponse:
         status_code = 409
         ok = False
-        text = '{"error":{"code":"CONFLICT","message":"Managed Browser Use session creation is already in progress for this idempotency key"}}'
+        text = (
+            '{"error":{"code":"CONFLICT","message":"Managed Browser Use session creation is already in progress for this idempotency key"}}'
+        )
         headers = {}
 
         def json(self):
@@ -312,10 +322,12 @@ def test_browser_use_managed_gateway_uses_new_idempotency_key_for_a_new_session_
     _install_fake_tools_package()
     env = os.environ.copy()
     env.pop("BROWSER_USE_API_KEY", None)
-    env.update({
-        "TOOL_GATEWAY_USER_TOKEN": "nous-token",
-        "BROWSER_USE_GATEWAY_URL": "http://127.0.0.1:3009",
-    })
+    env.update(
+        {
+            "TOOL_GATEWAY_USER_TOKEN": "nous-token",
+            "BROWSER_USE_GATEWAY_URL": "http://127.0.0.1:3009",
+        }
+    )
 
     class _Response:
         status_code = 200
@@ -383,10 +395,12 @@ def test_terminal_tool_prefers_managed_modal_when_gateway_ready_and_no_direct_cr
 def test_terminal_tool_auto_mode_prefers_managed_modal_when_available():
     _install_fake_tools_package()
     env = os.environ.copy()
-    env.update({
-        "MODAL_TOKEN_ID": "tok-id",
-        "MODAL_TOKEN_SECRET": "tok-secret",
-    })
+    env.update(
+        {
+            "MODAL_TOKEN_ID": "tok-id",
+            "MODAL_TOKEN_SECRET": "tok-secret",
+        }
+    )
 
     with patch.dict(os.environ, env, clear=True):
         terminal_tool = _load_tool_module("tools.terminal_tool", "terminal_tool.py")
@@ -419,10 +433,12 @@ def test_terminal_tool_auto_mode_prefers_managed_modal_when_available():
 def test_terminal_tool_auto_mode_falls_back_to_direct_modal_when_managed_unavailable():
     _install_fake_tools_package()
     env = os.environ.copy()
-    env.update({
-        "MODAL_TOKEN_ID": "tok-id",
-        "MODAL_TOKEN_SECRET": "tok-secret",
-    })
+    env.update(
+        {
+            "MODAL_TOKEN_ID": "tok-id",
+            "MODAL_TOKEN_SECRET": "tok-secret",
+        }
+    )
 
     with patch.dict(os.environ, env, clear=True):
         terminal_tool = _load_tool_module("tools.terminal_tool", "terminal_tool.py")

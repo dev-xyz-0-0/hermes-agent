@@ -277,10 +277,7 @@ class TestDisplayResumedHistory:
             {"role": "user", "content": "Think about this"},
             {
                 "role": "assistant",
-                "content": (
-                    "<REASONING_SCRATCHPAD>\nLet me think step by step.\n"
-                    "</REASONING_SCRATCHPAD>\n\nThe answer is 42."
-                ),
+                "content": ("<REASONING_SCRATCHPAD>\nLet me think step by step.\n</REASONING_SCRATCHPAD>\n\nThe answer is 42."),
             },
         ]
         output = self._capture_display(cli)
@@ -468,6 +465,7 @@ class TestResumeDisplayConfig:
     def test_default_config_has_resume_display(self):
         """DEFAULT_CONFIG in hermes_cli/config.py includes resume_display."""
         from hermes_cli.config import DEFAULT_CONFIG
+
         display = DEFAULT_CONFIG.get("display", {})
         assert "resume_display" in display
         assert display["resume_display"] == "full"

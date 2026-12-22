@@ -8,11 +8,13 @@ home = Path.home() / ".hermes"
 db_path = home / "memory_store.db"
 state_path = home / "state-snapshots" / "holographic_memory_health.json"
 
+
 def count_table(conn, table):
     try:
         return conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
     except sqlite3.Error:
         return None
+
 
 def main():
     now = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
@@ -73,6 +75,7 @@ def main():
     state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
+
 
 if __name__ == "__main__":
     main()

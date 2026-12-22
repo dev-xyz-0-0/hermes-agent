@@ -23,9 +23,7 @@ from tools.skills_tool import (
 )
 
 
-def _make_skill(
-    skills_dir, name, frontmatter_extra="", body="Step 1: Do the thing.", category=None
-):
+def _make_skill(skills_dir, name, frontmatter_extra="", body="Step 1: Do the thing.", category=None):
     """Helper to create a minimal skill directory."""
     if category:
         skill_dir = skills_dir / category / name
@@ -71,9 +69,7 @@ class TestParseFrontmatter:
         assert fm == {}
 
     def test_nested_yaml(self):
-        content = (
-            "---\nname: test\nmetadata:\n  hermes:\n    tags: [a, b]\n---\n\nBody.\n"
-        )
+        content = "---\nname: test\nmetadata:\n  hermes:\n    tags: [a, b]\n---\n\nBody.\n"
         fm, body = _parse_frontmatter(content)
         assert fm["metadata"]["hermes"]["tags"] == ["a", "b"]
 
@@ -157,9 +153,7 @@ class TestRequiredEnvironmentVariablesNormalization:
         from tools.skills_tool import _is_env_var_persisted
 
         assert _is_env_var_persisted("EMPTY_FILE_KEY", {"EMPTY_FILE_KEY": ""}) is False
-        assert (
-            _is_env_var_persisted("FILLED_FILE_KEY", {"FILLED_FILE_KEY": "x"}) is True
-        )
+        assert _is_env_var_persisted("FILLED_FILE_KEY", {"FILLED_FILE_KEY": "x"}) is True
         assert _is_env_var_persisted("EMPTY_HOST_KEY", {}) is False
         assert _is_env_var_persisted("FILLED_KEY", {}) is True
 
@@ -239,9 +233,7 @@ class TestFindAllSkills:
         """If no description in frontmatter, first non-header line is used."""
         skill_dir = tmp_path / "no-desc"
         skill_dir.mkdir()
-        (skill_dir / "SKILL.md").write_text(
-            "---\nname: no-desc\n---\n\n# Heading\n\nFirst paragraph.\n"
-        )
+        (skill_dir / "SKILL.md").write_text("---\nname: no-desc\n---\n\n# Heading\n\nFirst paragraph.\n")
         with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
             skills = _find_all_skills()
         assert skills[0]["description"] == "First paragraph."
@@ -250,9 +242,7 @@ class TestFindAllSkills:
         long_desc = "x" * (MAX_DESCRIPTION_LENGTH + 100)
         skill_dir = tmp_path / "long-desc"
         skill_dir.mkdir()
-        (skill_dir / "SKILL.md").write_text(
-            f"---\nname: long\ndescription: {long_desc}\n---\n\nBody.\n"
-        )
+        (skill_dir / "SKILL.md").write_text(f"---\nname: long\ndescription: {long_desc}\n---\n\nBody.\n")
         with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
             skills = _find_all_skills()
         assert len(skills[0]["description"]) <= MAX_DESCRIPTION_LENGTH
@@ -262,9 +252,7 @@ class TestFindAllSkills:
             _make_skill(tmp_path, "real-skill")
             git_dir = tmp_path / ".git" / "fake-skill"
             git_dir.mkdir(parents=True)
-            (git_dir / "SKILL.md").write_text(
-                "---\nname: fake\ndescription: x\n---\n\nBody.\n"
-            )
+            (git_dir / "SKILL.md").write_text("---\nname: fake\ndescription: x\n---\n\nBody.\n")
             skills = _find_all_skills()
         assert len(skills) == 1
         assert skills[0]["name"] == "real-skill"
@@ -485,11 +473,7 @@ class TestSkillViewSecureSetupOnLoad:
             _make_skill(
                 tmp_path,
                 "gif-search",
-                frontmatter_extra=(
-                    "required_environment_variables:\n"
-                    "  - name: TENOR_API_KEY\n"
-                    "    prompt: Tenor API key\n"
-                ),
+                frontmatter_extra=("required_environment_variables:\n  - name: TENOR_API_KEY\n    prompt: Tenor API key\n"),
             )
             raw = skill_view("gif-search")
 
@@ -522,18 +506,12 @@ class TestSkillViewSecureSetupOnLoad:
             raising=False,
         )
 
-        with patch.dict(
-            os.environ, {"HERMES_SESSION_PLATFORM": "telegram"}, clear=False
-        ):
+        with patch.dict(os.environ, {"HERMES_SESSION_PLATFORM": "telegram"}, clear=False):
             with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
                 _make_skill(
                     tmp_path,
                     "gif-search",
-                    frontmatter_extra=(
-                        "required_environment_variables:\n"
-                        "  - name: TENOR_API_KEY\n"
-                        "    prompt: Tenor API key\n"
-                    ),
+                    frontmatter_extra=("required_environment_variables:\n  - name: TENOR_API_KEY\n    prompt: Tenor API key\n"),
                 )
                 raw = skill_view("gif-search")
 
@@ -697,9 +675,7 @@ class TestFindAllSkillsPlatformFiltering:
             patch("tools.skills_tool.SKILLS_DIR", tmp_path),
             patch("agent.skill_utils.sys") as mock_sys,
         ):
-            _make_skill(
-                tmp_path, "cross-plat", frontmatter_extra="platforms: [macos, linux]\n"
-            )
+            _make_skill(tmp_path, "cross-plat", frontmatter_extra="platforms: [macos, linux]\n")
             mock_sys.platform = "darwin"
             skills_darwin = _find_all_skills()
             mock_sys.platform = "linux"
@@ -731,9 +707,7 @@ class TestFindAllSkillsSecureSetup:
         assert "readiness_status" not in skills[0]
         assert "missing_prerequisites" not in skills[0]
 
-    def test_skills_with_met_prereqs_have_same_listing_shape(
-        self, tmp_path, monkeypatch
-    ):
+    def test_skills_with_met_prereqs_have_same_listing_shape(self, tmp_path, monkeypatch):
         monkeypatch.setenv("MY_PRESENT_KEY", "val")
         with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
             _make_skill(
@@ -754,9 +728,7 @@ class TestFindAllSkillsSecureSetup:
         assert skills[0]["name"] == "simple-skill"
         assert "readiness_status" not in skills[0]
 
-    def test_skill_listing_does_not_probe_backend_for_env_vars(
-        self, tmp_path, monkeypatch
-    ):
+    def test_skill_listing_does_not_probe_backend_for_env_vars(self, tmp_path, monkeypatch):
         monkeypatch.setenv("TERMINAL_ENV", "docker")
 
         with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
@@ -777,9 +749,7 @@ class TestFindAllSkillsSecureSetup:
 
 
 class TestSkillViewPrerequisites:
-    def test_legacy_prerequisites_expose_required_env_setup_metadata(
-        self, tmp_path, monkeypatch
-    ):
+    def test_legacy_prerequisites_expose_required_env_setup_metadata(self, tmp_path, monkeypatch):
         monkeypatch.delenv("MISSING_KEY_XYZ", raising=False)
         with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
             _make_skill(
@@ -813,9 +783,7 @@ class TestSkillViewPrerequisites:
         assert result["setup_needed"] is False
         assert result["missing_required_environment_variables"] == []
 
-    def test_remote_backend_treats_persisted_env_as_available(
-        self, tmp_path, monkeypatch
-    ):
+    def test_remote_backend_treats_persisted_env_as_available(self, tmp_path, monkeypatch):
         monkeypatch.setenv("TERMINAL_ENV", "docker")
 
         with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
@@ -845,9 +813,7 @@ class TestSkillViewPrerequisites:
         assert result["setup_needed"] is False
         assert result["required_environment_variables"] == []
 
-    def test_skill_view_treats_backend_only_env_as_setup_needed(
-        self, tmp_path, monkeypatch
-    ):
+    def test_skill_view_treats_backend_only_env_as_setup_needed(self, tmp_path, monkeypatch):
         monkeypatch.setenv("TERMINAL_ENV", "docker")
 
         with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
@@ -880,14 +846,10 @@ class TestSkillViewPrerequisites:
         assert result["missing_required_environment_variables"] == ["SHELL_ONLY_KEY"]
         assert result["readiness_status"] == "setup_needed"
 
-    def test_gateway_load_keeps_setup_guidance_for_backend_only_env(
-        self, tmp_path, monkeypatch
-    ):
+    def test_gateway_load_keeps_setup_guidance_for_backend_only_env(self, tmp_path, monkeypatch):
         monkeypatch.setenv("TERMINAL_ENV", "docker")
 
-        with patch.dict(
-            os.environ, {"HERMES_SESSION_PLATFORM": "telegram"}, clear=False
-        ):
+        with patch.dict(os.environ, {"HERMES_SESSION_PLATFORM": "telegram"}, clear=False):
             with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
                 _make_skill(
                     tmp_path,
@@ -904,9 +866,7 @@ class TestSkillViewPrerequisites:
         "backend",
         ["ssh", "daytona", "docker", "singularity", "modal"],
     )
-    def test_remote_backend_becomes_available_after_local_secret_capture(
-        self, tmp_path, monkeypatch, backend
-    ):
+    def test_remote_backend_becomes_available_after_local_secret_capture(self, tmp_path, monkeypatch, backend):
         monkeypatch.setenv("TERMINAL_ENV", backend)
         monkeypatch.delenv("TENOR_API_KEY", raising=False)
         calls = []
@@ -932,11 +892,7 @@ class TestSkillViewPrerequisites:
             _make_skill(
                 tmp_path,
                 "gif-search",
-                frontmatter_extra=(
-                    "required_environment_variables:\n"
-                    "  - name: TENOR_API_KEY\n"
-                    "    prompt: Tenor API key\n"
-                ),
+                frontmatter_extra=("required_environment_variables:\n  - name: TENOR_API_KEY\n    prompt: Tenor API key\n"),
             )
             raw = skill_view("gif-search")
 
@@ -956,9 +912,7 @@ class TestSkillViewPrerequisites:
 
             def fake_read_text(path_obj, *args, **kwargs):
                 if path_obj == skill_md:
-                    raise UnicodeDecodeError(
-                        "utf-8", b"\xff", 0, 1, "invalid start byte"
-                    )
+                    raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
                 return original_read_text(path_obj, *args, **kwargs)
 
             monkeypatch.setattr(Path, "read_text", fake_read_text)
@@ -998,13 +952,9 @@ Do the legacy thing.
         assert result["name"] == "legacy-flat"
         assert result["description"] == "Legacy flat skill."
         assert result["tags"] == ["legacy", "flat"]
-        assert result["required_environment_variables"] == [
-            {"name": "LEGACY_KEY", "prompt": "Legacy key"}
-        ]
+        assert result["required_environment_variables"] == [{"name": "LEGACY_KEY", "prompt": "Legacy key"}]
 
-    def test_successful_secret_capture_reloads_empty_env_placeholder(
-        self, tmp_path, monkeypatch
-    ):
+    def test_successful_secret_capture_reloads_empty_env_placeholder(self, tmp_path, monkeypatch):
         monkeypatch.setenv("TERMINAL_ENV", "local")
         monkeypatch.delenv("TENOR_API_KEY", raising=False)
 
@@ -1030,11 +980,7 @@ Do the legacy thing.
             _make_skill(
                 tmp_path,
                 "gif-search",
-                frontmatter_extra=(
-                    "required_environment_variables:\n"
-                    "  - name: TENOR_API_KEY\n"
-                    "    prompt: Tenor API key\n"
-                ),
+                frontmatter_extra=("required_environment_variables:\n  - name: TENOR_API_KEY\n    prompt: Tenor API key\n"),
             )
             from hermes_cli.config import save_env_value
 

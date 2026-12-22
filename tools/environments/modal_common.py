@@ -89,9 +89,7 @@ class BaseModalExecutionEnvironment(BaseEnvironment):
             return start.immediate_result
 
         if start.handle is None:
-            return self._error_result(
-                f"{self._unexpected_error_prefix}: transport did not return an exec handle"
-            )
+            return self._error_result(f"{self._unexpected_error_prefix}: transport did not return an exec handle")
 
         deadline = None
         if self._client_timeout_grace_seconds is not None:

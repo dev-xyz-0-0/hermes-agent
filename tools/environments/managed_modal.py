@@ -88,16 +88,10 @@ class ManagedModalEnvironment(BaseModalExecutionEnvironment):
                 timeout=10,
             )
         except Exception as exc:
-            return ModalExecStart(
-                immediate_result=self._error_result(f"Managed Modal exec failed: {exc}")
-            )
+            return ModalExecStart(immediate_result=self._error_result(f"Managed Modal exec failed: {exc}"))
 
         if response.status_code >= 400:
-            return ModalExecStart(
-                immediate_result=self._error_result(
-                    self._format_error("Managed Modal exec failed", response)
-                )
-            )
+            return ModalExecStart(immediate_result=self._error_result(self._format_error("Managed Modal exec failed", response)))
 
         body = response.json()
         status = body.get("status")
@@ -110,11 +104,7 @@ class ManagedModalEnvironment(BaseModalExecutionEnvironment):
             )
 
         if body.get("execId") != exec_id:
-            return ModalExecStart(
-                immediate_result=self._error_result(
-                    "Managed Modal exec start did not return the expected exec id"
-                )
-            )
+            return ModalExecStart(immediate_result=self._error_result("Managed Modal exec start did not return the expected exec id"))
 
         return ModalExecStart(handle=_ManagedModalExecHandle(exec_id=exec_id))
 
@@ -132,9 +122,7 @@ class ManagedModalEnvironment(BaseModalExecutionEnvironment):
             return self._error_result("Managed Modal exec not found")
 
         if status_response.status_code >= 400:
-            return self._error_result(
-                self._format_error("Managed Modal exec poll failed", status_response)
-            )
+            return self._error_result(self._format_error("Managed Modal exec poll failed", status_response))
 
         status_body = status_response.json()
         status = status_body.get("status")
@@ -226,10 +214,9 @@ class ManagedModalEnvironment(BaseModalExecutionEnvironment):
                 "credential files inside the sandbox."
             )
 
-    def _request(self, method: str, path: str, *,
-                 json: Dict[str, Any] | None = None,
-                 timeout: int = 30,
-                 extra_headers: Dict[str, str] | None = None) -> requests.Response:
+    def _request(
+        self, method: str, path: str, *, json: Dict[str, Any] | None = None, timeout: int = 30, extra_headers: Dict[str, str] | None = None
+    ) -> requests.Response:
         headers = {
             "Authorization": f"Bearer {self._nous_user_token}",
             "Content-Type": "application/json",

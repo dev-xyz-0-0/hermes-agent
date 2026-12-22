@@ -62,9 +62,7 @@ def _approved(name):
 
 class TestPublishDraft:
     def test_publish_requires_awaiting_approval(self):
-        ok, manifest = create_draft("not-approved-skill", VALID_CONTENT.replace(
-            "publish-test-skill", "not-approved-skill"
-        ))
+        ok, manifest = create_draft("not-approved-skill", VALID_CONTENT.replace("publish-test-skill", "not-approved-skill"))
         assert ok
         ok2, err = publish_draft(manifest.draft_id)
         assert ok2 is False
@@ -77,9 +75,7 @@ class TestPublishDraft:
         assert result.state == DraftState.PUBLISHED
         target = Path(result.publication["published_path"])
         assert target.exists()
-        assert (target / "SKILL.md").read_text() == VALID_CONTENT.replace(
-            "publish-test-skill", "publish-success-skill"
-        )
+        assert (target / "SKILL.md").read_text() == VALID_CONTENT.replace("publish-test-skill", "publish-success-skill")
 
     def test_publish_rejects_destination_collision(self):
         manifest = _approved("collision-skill")
@@ -92,6 +88,7 @@ class TestPublishDraft:
         assert "already exists" in err.lower() or "overwrite" in err.lower()
 
         from agent.skill_creation import registry
+
         reloaded = registry.load_manifest(manifest.draft_id)
         assert reloaded.state == DraftState.FAILED
 
@@ -104,8 +101,10 @@ class TestPublishDraft:
         target = Path(manifest.destination["proposed_path"])
         target.parent.mkdir(parents=True, exist_ok=True)
         from agent.skill_creation import registry
+
         skill_dir = registry.skill_dir_for(manifest.draft_id)
         import shutil
+
         shutil.copytree(skill_dir, target)  # simulate the "already moved" crash state
 
         ok, result = publish_draft(manifest.draft_id)
@@ -133,6 +132,7 @@ class TestPublishDraft:
         assert ok
 
         from tools.skills_tool import skills_list
+
         assert "discoverable-after-publish-skill" in skills_list()
 
     def test_publish_cleans_up_temp_dir_on_failure(self, _isolated_legacy_skills_dir):
@@ -166,4 +166,5 @@ class TestConcurrentPublish:
         assert sum(results) == 1
 
         from tools.skills_tool import skills_list
+
         assert "concurrent-publish-skill" in skills_list()

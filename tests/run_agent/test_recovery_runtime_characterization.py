@@ -19,15 +19,7 @@ def test_capture_and_validate_recovery_checkpoint():
     fake_time_ok = SimpleNamespace(monotonic=lambda: 500.0)
     fake_time_expired = SimpleNamespace(monotonic=lambda: 1001.0)
 
-    assert is_recovery_checkpoint_valid(
-        cp, session_id="s1", user_turn_count=2, time_mod=fake_time_ok
-    ) is True
-    assert is_recovery_checkpoint_valid(
-        cp, session_id="s1", user_turn_count=2, time_mod=fake_time_expired
-    ) is False
-    assert is_recovery_checkpoint_valid(
-        cp, session_id="other", user_turn_count=2, time_mod=fake_time_ok
-    ) is False
-    assert is_recovery_checkpoint_valid(
-        None, session_id="s1", user_turn_count=2, time_mod=fake_time_ok
-    ) is False
+    assert is_recovery_checkpoint_valid(cp, session_id="s1", user_turn_count=2, time_mod=fake_time_ok) is True
+    assert is_recovery_checkpoint_valid(cp, session_id="s1", user_turn_count=2, time_mod=fake_time_expired) is False
+    assert is_recovery_checkpoint_valid(cp, session_id="other", user_turn_count=2, time_mod=fake_time_ok) is False
+    assert is_recovery_checkpoint_valid(None, session_id="s1", user_turn_count=2, time_mod=fake_time_ok) is False

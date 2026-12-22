@@ -62,16 +62,12 @@ def _make_adapter():
 
 
 def _make_event(text="/stop", chat_id="12345"):
-    source = SessionSource(
-        platform=Platform.TELEGRAM, chat_id=chat_id, chat_type="dm"
-    )
+    source = SessionSource(platform=Platform.TELEGRAM, chat_id=chat_id, chat_type="dm")
     return MessageEvent(text=text, message_type=MessageType.TEXT, source=source)
 
 
 def _session_key(chat_id="12345"):
-    source = SessionSource(
-        platform=Platform.TELEGRAM, chat_id=chat_id, chat_type="dm"
-    )
+    source = SessionSource(platform=Platform.TELEGRAM, chat_id=chat_id, chat_type="dm")
     return build_session_key(source)
 
 
@@ -92,12 +88,8 @@ class TestCommandBypassActiveSession:
 
         await adapter.handle_message(_make_event("/stop"))
 
-        assert sk not in adapter._pending_messages, (
-            "/stop was queued as a pending message instead of being dispatched"
-        )
-        assert any("handled:stop" in r for r in adapter.sent_responses), (
-            "/stop response was not sent back to the user"
-        )
+        assert sk not in adapter._pending_messages, "/stop was queued as a pending message instead of being dispatched"
+        assert any("handled:stop" in r for r in adapter.sent_responses), "/stop response was not sent back to the user"
 
     @pytest.mark.asyncio
     async def test_new_bypasses_guard(self):
@@ -177,12 +169,8 @@ class TestNonBypassStillQueued:
 
         await adapter.handle_message(_make_event("hello world"))
 
-        assert sk in adapter._pending_messages, (
-            "Regular text was not queued — it should be pending"
-        )
-        assert len(adapter.sent_responses) == 0, (
-            "Regular text should not produce a direct response"
-        )
+        assert sk in adapter._pending_messages, "Regular text was not queued — it should be pending"
+        assert len(adapter.sent_responses) == 0, "Regular text should not produce a direct response"
 
     @pytest.mark.asyncio
     async def test_unknown_command_queued(self):
@@ -294,9 +282,7 @@ class TestBypassWithBotnameSuffix:
 
         await adapter.handle_message(_make_event("/stop@MyHermesBot"))
 
-        assert sk not in adapter._pending_messages, (
-            "/stop@MyHermesBot was queued instead of bypassing"
-        )
+        assert sk not in adapter._pending_messages, "/stop@MyHermesBot was queued instead of bypassing"
         assert any("handled:stop" in r for r in adapter.sent_responses)
 
     @pytest.mark.asyncio

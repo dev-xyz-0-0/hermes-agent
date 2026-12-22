@@ -33,7 +33,9 @@ import httpx
 import yaml
 
 from tools.skills_guard import (
-    ScanResult, content_hash, TRUSTED_REPOS,
+    ScanResult,
+    content_hash,
+    TRUSTED_REPOS,
 )
 
 logger = logging.getLogger(__name__)
@@ -60,14 +62,16 @@ INDEX_CACHE_TTL = 3600  # 1 hour
 # Data models
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class SkillMeta:
     """Minimal metadata returned by search results."""
+
     name: str
     description: str
-    source: str           # "official", "github", "clawhub", "claude-marketplace", "lobehub"
-    identifier: str       # source-specific ID (e.g. "openai/skills/skill-creator")
-    trust_level: str      # "builtin" | "trusted" | "community"
+    source: str  # "official", "github", "clawhub", "claude-marketplace", "lobehub"
+    identifier: str  # source-specific ID (e.g. "openai/skills/skill-creator")
+    trust_level: str  # "builtin" | "trusted" | "community"
     repo: Optional[str] = None
     path: Optional[str] = None
     tags: List[str] = field(default_factory=list)
@@ -77,8 +81,9 @@ class SkillMeta:
 @dataclass
 class SkillBundle:
     """A downloaded skill ready for quarantine/scanning/installation."""
+
     name: str
-    files: Dict[str, Union[str, bytes]]   # relative_path -> file content
+    files: Dict[str, Union[str, bytes]]  # relative_path -> file content
     source: str
     identifier: str
     trust_level: str
@@ -125,6 +130,7 @@ def _validate_bundle_rel_path(rel_path: str) -> str:
 # ---------------------------------------------------------------------------
 # GitHub Authentication
 # ---------------------------------------------------------------------------
+
 
 class GitHubAuth:
     """
@@ -192,7 +198,9 @@ class GitHubAuth:
         try:
             result = subprocess.run(
                 ["gh", "auth", "token"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             if result.returncode == 0 and result.stdout.strip():
                 return result.stdout.strip()
@@ -249,6 +257,7 @@ class GitHubAuth:
 # Source adapter interface
 # ---------------------------------------------------------------------------
 
+
 class SkillSource(ABC):
     """Abstract base for all skill registry adapters."""
 
@@ -280,6 +289,7 @@ class SkillSource(ABC):
 # ---------------------------------------------------------------------------
 # GitHub source adapter
 # ---------------------------------------------------------------------------
+
 
 class GitHubSource(SkillSource):
     """Fetch skills from GitHub repos via the Contents API."""
@@ -476,8 +486,11 @@ class GitHubSource(SkillSource):
         try:
             tree_url = f"https://api.github.com/repos/{repo}/git/trees/{default_branch}"
             resp = httpx.get(
-                tree_url, params={"recursive": "1"},
-                headers=headers, timeout=30, follow_redirects=True,
+                tree_url,
+                params={"recursive": "1"},
+                headers=headers,
+                timeout=30,
+                follow_redirects=True,
             )
             if resp.status_code != 200:
                 return None
@@ -497,7 +510,7 @@ class GitHubSource(SkillSource):
             item_path = item.get("path", "")
             if not item_path.startswith(prefix):
                 continue
-            rel_path = item_path[len(prefix):]
+            rel_path = item_path[len(prefix) :]
             content = self._fetch_file_content(repo, item_path)
             if content is not None:
                 files[rel_path] = content
@@ -597,7 +610,8 @@ class GitHubSource(SkillSource):
             resp = httpx.get(
                 url,
                 headers={**self.auth.get_headers(), "Accept": "application/vnd.github.v3.raw"},
-                timeout=15, follow_redirects=True,
+                timeout=15,
+                follow_redirects=True,
             )
             if resp.status_code == 200:
                 return resp.text
@@ -645,10 +659,10 @@ class GitHubSource(SkillSource):
         """Parse YAML frontmatter from SKILL.md content."""
         if not content.startswith("---"):
             return {}
-        match = re.search(r'\n---\s*\n', content[3:])
+        match = re.search(r"\n---\s*\n", content[3:])
         if not match:
             return {}
-        yaml_text = content[3:match.start() + 3]
+        yaml_text = content[3 : match.start() + 3]
         try:
             parsed = yaml.safe_load(yaml_text)
             return parsed if isinstance(parsed, dict) else {}
@@ -659,6 +673,7 @@ class GitHubSource(SkillSource):
 # ---------------------------------------------------------------------------
 # Well-known Agent Skills endpoint source adapter
 # ---------------------------------------------------------------------------
+
 
 class WellKnownSkillSource(SkillSource):
     """Read skills from a domain exposing /.well-known/skills/index.json."""
@@ -687,19 +702,21 @@ class WellKnownSkillSource(SkillSource):
                 continue
             description = entry.get("description", "")
             files = entry.get("files", ["SKILL.md"])
-            results.append(SkillMeta(
-                name=name,
-                description=str(description),
-                source="well-known",
-                identifier=self._wrap_identifier(parsed["base_url"], name),
-                trust_level="community",
-                path=name,
-                extra={
-                    "index_url": parsed["index_url"],
-                    "base_url": parsed["base_url"],
-                    "files": files if isinstance(files, list) else ["SKILL.md"],
-                },
-            ))
+            results.append(
+                SkillMeta(
+                    name=name,
+                    description=str(description),
+                    source="well-known",
+                    identifier=self._wrap_identifier(parsed["base_url"], name),
+                    trust_level="community",
+                    path=name,
+                    extra={
+                        "index_url": parsed["index_url"],
+                        "base_url": parsed["base_url"],
+                        "files": files if isinstance(files, list) else ["SKILL.md"],
+                    },
+                )
+            )
         return results
 
     def inspect(self, identifier: str) -> Optional[SkillMeta]:
@@ -799,7 +816,7 @@ class WellKnownSkillSource(SkillSource):
         return query.rstrip("/") + f"{self.BASE_PATH}/index.json"
 
     def _parse_identifier(self, identifier: str) -> Optional[dict]:
-        raw = identifier[len("well-known:"):] if identifier.startswith("well-known:") else identifier
+        raw = identifier[len("well-known:") :] if identifier.startswith("well-known:") else identifier
         if not raw.startswith(("http://", "https://")):
             return None
 
@@ -810,7 +827,7 @@ class WellKnownSkillSource(SkillSource):
         if clean_url.endswith("/index.json"):
             if not fragment:
                 return None
-            base_url = clean_url[:-len("/index.json")]
+            base_url = clean_url[: -len("/index.json")]
             skill_name = fragment
             skill_url = f"{base_url}/{skill_name}"
             return {
@@ -821,7 +838,7 @@ class WellKnownSkillSource(SkillSource):
             }
 
         if clean_url.endswith("/SKILL.md"):
-            skill_url = clean_url[:-len("/SKILL.md")]
+            skill_url = clean_url[: -len("/SKILL.md")]
         else:
             skill_url = clean_url.rstrip("/")
 
@@ -856,7 +873,7 @@ class WellKnownSkillSource(SkillSource):
 
         parsed = {
             "index_url": index_url,
-            "base_url": index_url[:-len("/index.json")],
+            "base_url": index_url[: -len("/index.json")],
             "skills": skills,
         }
         _write_index_cache(cache_key, parsed)
@@ -890,6 +907,7 @@ class WellKnownSkillSource(SkillSource):
 # skills.sh source adapter
 # ---------------------------------------------------------------------------
 
+
 class SkillsShSource(SkillSource):
     """Discover skills via skills.sh and fetch content from the underlying GitHub repo."""
 
@@ -897,11 +915,11 @@ class SkillsShSource(SkillSource):
     SEARCH_URL = f"{BASE_URL}/api/search"
     _SKILL_LINK_RE = re.compile(r'href=["\']/(?P<id>(?!agents/|_next/|api/)[^"\'/]+/[^"\'/]+/[^"\'/]+)["\']')
     _INSTALL_CMD_RE = re.compile(
-        r'npx\s+skills\s+add\s+(?P<repo>https?://github\.com/[^\s<]+|[^\s<]+)'
-        r'(?:\s+--skill\s+(?P<skill>[^\s<]+))?',
+        r"npx\s+skills\s+add\s+(?P<repo>https?://github\.com/[^\s<]+|[^\s<]+)"
+        r"(?:\s+--skill\s+(?P<skill>[^\s<]+))?",
         re.IGNORECASE,
     )
-    _PAGE_H1_RE = re.compile(r'<h1[^>]*>(?P<title>.*?)</h1>', re.IGNORECASE | re.DOTALL)
+    _PAGE_H1_RE = re.compile(r"<h1[^>]*>(?P<title>.*?)</h1>", re.IGNORECASE | re.DOTALL)
     _PROSE_H1_RE = re.compile(
         r'<div[^>]*class=["\'][^"\']*prose[^"\']*["\'][^>]*>.*?<h1[^>]*>(?P<title>.*?)</h1>',
         re.IGNORECASE | re.DOTALL,
@@ -1010,15 +1028,17 @@ class SkillsShSource(SkillSource):
                 continue
             repo = f"{parts[0]}/{parts[1]}"
             skill_path = parts[2]
-            results.append(SkillMeta(
-                name=skill_path.split("/")[-1],
-                description=f"Featured on skills.sh from {repo}",
-                source="skills.sh",
-                identifier=self._wrap_identifier(canonical),
-                trust_level=self.github.trust_level_for(canonical),
-                repo=repo,
-                path=skill_path,
-            ))
+            results.append(
+                SkillMeta(
+                    name=skill_path.split("/")[-1],
+                    description=f"Featured on skills.sh from {repo}",
+                    source="skills.sh",
+                    identifier=self._wrap_identifier(canonical),
+                    trust_level=self.github.trust_level_for(canonical),
+                    repo=repo,
+                    path=skill_path,
+                )
+            )
             if len(results) >= limit:
                 break
 
@@ -1123,14 +1143,16 @@ class SkillsShSource(SkillSource):
 
         default_repo = f"{parts[0]}/{parts[1]}"
         repo = detail.get("repo", default_repo) if isinstance(detail, dict) else default_repo
-        skill_token=parts[2].split("/")[-1]
-        tokens=[skill_token]
+        skill_token = parts[2].split("/")[-1]
+        tokens = [skill_token]
         if isinstance(detail, dict):
-            tokens.extend([
-                detail.get("install_skill", ""),
-                detail.get("page_title", ""),
-                detail.get("body_title", ""),
-            ])
+            tokens.extend(
+                [
+                    detail.get("install_skill", ""),
+                    detail.get("page_title", ""),
+                    detail.get("body_title", ""),
+                ]
+            )
 
         # Standard skill paths
         base_paths = ["skills/", ".agents/skills/", ".claude/skills/"]
@@ -1154,8 +1176,7 @@ class SkillsShSource(SkillSource):
         # Fallback: scan repo root for directories that might contain skills
         try:
             root_url = f"https://api.github.com/repos/{repo}/contents/"
-            resp = httpx.get(root_url, headers=self.github.auth.get_headers(),
-                             timeout=15, follow_redirects=True)
+            resp = httpx.get(root_url, headers=self.github.auth.get_headers(), timeout=15, follow_redirects=True)
             if resp.status_code == 200:
                 entries = resp.json()
                 if isinstance(entries, list):
@@ -1236,11 +1257,11 @@ class SkillsShSource(SkillSource):
             return set()
 
         base = plain.split("/")[-1]
-        sanitized = re.sub(r'[^a-z0-9/_-]+', '-', plain).strip('-')
+        sanitized = re.sub(r"[^a-z0-9/_-]+", "-", plain).strip("-")
         sanitized_base = sanitized.split("/")[-1] if sanitized else ""
         slash_tail = plain.split("/")[-1]
-        slash_tail_clean = slash_tail.lstrip('@')
-        slash_tail_clean = slash_tail_clean.split('/')[-1]
+        slash_tail_clean = slash_tail.lstrip("@")
+        slash_tail_clean = slash_tail_clean.split("/")[-1]
 
         variants = {
             plain,
@@ -1261,7 +1282,7 @@ class SkillsShSource(SkillSource):
     def _extract_repo_slug(repo_value: str) -> Optional[str]:
         repo_value = repo_value.strip()
         if repo_value.startswith("https://github.com/"):
-            repo_value = repo_value[len("https://github.com/"):]
+            repo_value = repo_value[len("https://github.com/") :]
         repo_value = repo_value.strip("/")
         parts = repo_value.split("/")
         if len(parts) >= 2:
@@ -1307,15 +1328,15 @@ class SkillsShSource(SkillSource):
             idx = html.find(f"/security/{audit}")
             if idx == -1:
                 continue
-            window = html[idx:idx + 500]
-            match = re.search(r'(Pass|Warn|Fail)', window, re.IGNORECASE)
+            window = html[idx : idx + 500]
+            match = re.search(r"(Pass|Warn|Fail)", window, re.IGNORECASE)
             if match:
                 audits[audit] = match.group(1).title()
         return audits
 
     @staticmethod
     def _strip_html(value: str) -> str:
-        return re.sub(r'<[^>]+>', '', value)
+        return re.sub(r"<[^>]+>", "", value)
 
     @staticmethod
     def _normalize_identifier(identifier: str) -> str:
@@ -1327,7 +1348,7 @@ class SkillsShSource(SkillSource):
         )
         for prefix in prefix_aliases:
             if identifier.startswith(prefix):
-                return identifier[len(prefix):]
+                return identifier[len(prefix) :]
         return identifier
 
     @staticmethod
@@ -1361,6 +1382,7 @@ class SkillsShSource(SkillSource):
 # ---------------------------------------------------------------------------
 # ClawHub source adapter
 # ---------------------------------------------------------------------------
+
 
 class ClawHubSource(SkillSource):
     """
@@ -1474,14 +1496,16 @@ class ClawHubSource(SkillSource):
         if query_terms:
             base_slug = "-".join(query_terms)
             if len(query_terms) >= 2:
-                candidates.extend([
-                    f"{base_slug}-agent",
-                    f"{base_slug}-skill",
-                    f"{base_slug}-tool",
-                    f"{base_slug}-assistant",
-                    f"{base_slug}-playbook",
-                    base_slug,
-                ])
+                candidates.extend(
+                    [
+                        f"{base_slug}-agent",
+                        f"{base_slug}-skill",
+                        f"{base_slug}-tool",
+                        f"{base_slug}-assistant",
+                        f"{base_slug}-playbook",
+                        base_slug,
+                    ]
+                )
             else:
                 candidates.append(base_slug)
 
@@ -1572,14 +1596,16 @@ class ClawHubSource(SkillSource):
             display_name = item.get("displayName") or item.get("name") or slug
             summary = item.get("summary") or item.get("description") or ""
             tags = self._normalize_tags(item.get("tags", []))
-            results.append(SkillMeta(
-                name=display_name,
-                description=summary,
-                source="clawhub",
-                identifier=slug,
-                trust_level="community",
-                tags=tags,
-            ))
+            results.append(
+                SkillMeta(
+                    name=display_name,
+                    description=summary,
+                    source="clawhub",
+                    identifier=slug,
+                    trust_level="community",
+                    tags=tags,
+                )
+            )
 
         final_results = self._finalize_search_results(query, results, limit)
         _write_index_cache(cache_key, [_skill_meta_to_dict(s) for s in final_results])
@@ -1694,14 +1720,16 @@ class ClawHubSource(SkillSource):
                 display_name = item.get("displayName") or item.get("name") or slug
                 summary = item.get("summary") or item.get("description") or ""
                 tags = self._normalize_tags(item.get("tags", []))
-                results.append(SkillMeta(
-                    name=display_name,
-                    description=summary,
-                    source="clawhub",
-                    identifier=slug,
-                    trust_level="community",
-                    tags=tags,
-                ))
+                results.append(
+                    SkillMeta(
+                        name=display_name,
+                        description=summary,
+                        source="clawhub",
+                        identifier=slug,
+                        trust_level="community",
+                        tags=tags,
+                    )
+                )
 
             cursor = data.get("nextCursor") if isinstance(data, dict) else None
             if not isinstance(cursor, str) or not cursor:
@@ -1792,7 +1820,10 @@ class ClawHubSource(SkillSource):
                     retry_after = min(retry_after, 15)  # Cap wait time
                     logger.debug(
                         "ClawHub download rate-limited for %s, retrying in %ds (attempt %d/%d)",
-                        slug, retry_after, attempt + 1, max_retries,
+                        slug,
+                        retry_after,
+                        attempt + 1,
+                        max_retries,
                     )
                     time.sleep(retry_after)
                     continue
@@ -1846,6 +1877,7 @@ class ClawHubSource(SkillSource):
 # Claude Code marketplace source adapter
 # ---------------------------------------------------------------------------
 
+
 class ClaudeMarketplaceSource(SkillSource):
     """
     Discover skills from Claude Code marketplace repos.
@@ -1888,14 +1920,16 @@ class ClaudeMarketplaceSource(SkillSource):
                     else:
                         identifier = f"{marketplace_repo}/{source_path}"
 
-                    results.append(SkillMeta(
-                        name=plugin.get("name", ""),
-                        description=plugin.get("description", ""),
-                        source="claude-marketplace",
-                        identifier=identifier,
-                        trust_level=self.trust_level_for(identifier),
-                        repo=marketplace_repo,
-                    ))
+                    results.append(
+                        SkillMeta(
+                            name=plugin.get("name", ""),
+                            description=plugin.get("description", ""),
+                            source="claude-marketplace",
+                            identifier=identifier,
+                            trust_level=self.trust_level_for(identifier),
+                            repo=marketplace_repo,
+                        )
+                    )
 
         return results[:limit]
 
@@ -1944,6 +1978,7 @@ class ClaudeMarketplaceSource(SkillSource):
 # LobeHub source adapter
 # ---------------------------------------------------------------------------
 
+
 class LobeHubSource(SkillSource):
     """
     Fetch skills from LobeHub's agent marketplace (14,500+ agents).
@@ -1981,14 +2016,16 @@ class LobeHubSource(SkillSource):
             searchable = f"{title} {desc} {' '.join(tags) if isinstance(tags, list) else ''}".lower()
             if query_lower in searchable:
                 identifier = agent.get("identifier", title.lower().replace(" ", "-"))
-                results.append(SkillMeta(
-                    name=identifier,
-                    description=desc[:200],
-                    source="lobehub",
-                    identifier=f"lobehub/{identifier}",
-                    trust_level="community",
-                    tags=tags if isinstance(tags, list) else [],
-                ))
+                results.append(
+                    SkillMeta(
+                        name=identifier,
+                        description=desc[:200],
+                        source="lobehub",
+                        identifier=f"lobehub/{identifier}",
+                        trust_level="community",
+                        tags=tags if isinstance(tags, list) else [],
+                    )
+                )
 
             if len(results) >= limit:
                 break
@@ -2104,6 +2141,7 @@ class LobeHubSource(SkillSource):
 # Official optional skills source adapter
 # ---------------------------------------------------------------------------
 
+
 class OptionalSkillSource(SkillSource):
     """
     Fetch skills from the optional-skills/ directory shipped with the repo.
@@ -2117,9 +2155,7 @@ class OptionalSkillSource(SkillSource):
     def __init__(self):
         from hermes_constants import get_optional_skills_dir
 
-        self._optional_dir = get_optional_skills_dir(
-            Path(__file__).parent.parent / "optional-skills"
-        )
+        self._optional_dir = get_optional_skills_dir(Path(__file__).parent.parent / "optional-skills")
 
     def source_id(self) -> str:
         return "official"
@@ -2168,12 +2204,7 @@ class OptionalSkillSource(SkillSource):
 
         files: Dict[str, Union[str, bytes]] = {}
         for f in skill_dir.rglob("*"):
-            if (
-                f.is_file()
-                and not f.name.startswith(".")
-                and "__pycache__" not in f.parts
-                and f.suffix != ".pyc"
-            ):
+            if f.is_file() and not f.name.startswith(".") and "__pycache__" not in f.parts and f.suffix != ".pyc":
                 rel_path = str(f.relative_to(skill_dir))
                 try:
                     files[rel_path] = f.read_bytes()
@@ -2245,15 +2276,17 @@ class OptionalSkillSource(SkillSource):
 
             rel_path = str(parent.relative_to(self._optional_dir))
 
-            results.append(SkillMeta(
-                name=name,
-                description=desc[:200],
-                source="official",
-                identifier=f"official/{rel_path}",
-                trust_level="builtin",
-                path=rel_path,
-                tags=tags if isinstance(tags, list) else [],
-            ))
+            results.append(
+                SkillMeta(
+                    name=name,
+                    description=desc[:200],
+                    source="official",
+                    identifier=f"official/{rel_path}",
+                    trust_level="builtin",
+                    path=rel_path,
+                    tags=tags if isinstance(tags, list) else [],
+                )
+            )
 
         return results
 
@@ -2262,10 +2295,10 @@ class OptionalSkillSource(SkillSource):
         """Parse YAML frontmatter from SKILL.md content."""
         if not content.startswith("---"):
             return {}
-        match = re.search(r'\n---\s*\n', content[3:])
+        match = re.search(r"\n---\s*\n", content[3:])
         if not match:
             return {}
-        yaml_text = content[3:match.start() + 3]
+        yaml_text = content[3 : match.start() + 3]
         try:
             parsed = yaml.safe_load(yaml_text)
             return parsed if isinstance(parsed, dict) else {}
@@ -2276,6 +2309,7 @@ class OptionalSkillSource(SkillSource):
 # ---------------------------------------------------------------------------
 # Shared cache helpers (used by multiple adapters)
 # ---------------------------------------------------------------------------
+
 
 def _read_index_cache(key: str) -> Optional[Any]:
     """Read cached data if not expired."""
@@ -2328,6 +2362,7 @@ def _skill_meta_to_dict(meta: SkillMeta) -> dict:
 # ---------------------------------------------------------------------------
 # Lock file management
 # ---------------------------------------------------------------------------
+
 
 class HubLockFile:
     """Manages skills/.hub/lock.json — tracks provenance of installed hub skills."""
@@ -2399,6 +2434,7 @@ class HubLockFile:
 # Taps management
 # ---------------------------------------------------------------------------
 
+
 class TapsManager:
     """Manages the taps.json file — custom GitHub repo sources."""
 
@@ -2444,8 +2480,8 @@ class TapsManager:
 # Audit log
 # ---------------------------------------------------------------------------
 
-def append_audit_log(action: str, skill_name: str, source: str,
-                     trust_level: str, verdict: str, extra: str = "") -> None:
+
+def append_audit_log(action: str, skill_name: str, source: str, trust_level: str, verdict: str, extra: str = "") -> None:
     """Append a line to the audit log."""
     AUDIT_LOG.parent.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -2463,6 +2499,7 @@ def append_audit_log(action: str, skill_name: str, source: str,
 # ---------------------------------------------------------------------------
 # Hub operations (high-level)
 # ---------------------------------------------------------------------------
+
 
 def ensure_hub_dirs() -> None:
     """Create the .hub directory structure if it doesn't exist."""
@@ -2559,8 +2596,11 @@ def install_from_quarantine(
     )
 
     append_audit_log(
-        "INSTALL", safe_skill_name, bundle.source,
-        bundle.trust_level, scan_result.verdict,
+        "INSTALL",
+        safe_skill_name,
+        bundle.source,
+        bundle.trust_level,
+        scan_result.verdict,
         content_hash(install_dir),
     )
 
@@ -2632,26 +2672,30 @@ def check_for_skill_updates(
                 break
 
         if not bundle:
-            results.append({
-                "name": entry.get("name", ""),
-                "identifier": identifier,
-                "source": source_name,
-                "status": "unavailable",
-            })
+            results.append(
+                {
+                    "name": entry.get("name", ""),
+                    "identifier": identifier,
+                    "source": source_name,
+                    "status": "unavailable",
+                }
+            )
             continue
 
         current_hash = entry.get("content_hash", "")
         latest_hash = bundle_content_hash(bundle)
         status = "up_to_date" if current_hash == latest_hash else "update_available"
-        results.append({
-            "name": entry.get("name", ""),
-            "identifier": identifier,
-            "source": source_name,
-            "status": status,
-            "current_hash": current_hash,
-            "latest_hash": latest_hash,
-            "bundle": bundle,
-        })
+        results.append(
+            {
+                "name": entry.get("name", ""),
+                "identifier": identifier,
+                "source": source_name,
+                "status": status,
+                "current_hash": current_hash,
+                "latest_hash": latest_hash,
+                "bundle": bundle,
+            }
+        )
 
     return results
 
@@ -2668,7 +2712,7 @@ def create_source_router(auth: Optional[GitHubAuth] = None) -> List[SkillSource]
     extra_taps = taps_mgr.list_taps()
 
     sources: List[SkillSource] = [
-        OptionalSkillSource(),        # Official optional skills (highest priority)
+        OptionalSkillSource(),  # Official optional skills (highest priority)
         SkillsShSource(auth=auth),
         WellKnownSkillSource(),
         GitHubSource(auth=auth, extra_taps=extra_taps),
@@ -2680,8 +2724,7 @@ def create_source_router(auth: Optional[GitHubAuth] = None) -> List[SkillSource]
     return sources
 
 
-def unified_search(query: str, sources: List[SkillSource],
-                   source_filter: str = "all", limit: int = 10) -> List[SkillMeta]:
+def unified_search(query: str, sources: List[SkillSource], source_filter: str = "all", limit: int = 10) -> List[SkillMeta]:
     """Search all sources and merge results."""
     all_results: List[SkillMeta] = []
 

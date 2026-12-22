@@ -28,6 +28,7 @@ from .test_holographic_viewer import _RunningServer, _start_server  # noqa: F401
 # D1 — SQL-level namespace pagination
 # ---------------------------------------------------------------------------
 
+
 class TestNamespacePagination:
     @pytest.fixture
     def many_namespaces(self, tmp_path):
@@ -36,8 +37,7 @@ class TestNamespacePagination:
         conn = store._conn
         n = _viewer.MAX_PAGE_SIZE + 10
         conn.executemany(
-            "INSERT INTO facts (content, category, tags, trust_score, status, namespace) "
-            "VALUES (?, 'general', '', 0.5, 'active', ?)",
+            "INSERT INTO facts (content, category, tags, trust_score, status, namespace) VALUES (?, 'general', '', 0.5, 'active', ?)",
             [(f"fact {i}", f"telegram:chat_{i:04d}") for i in range(n)],
         )
         conn.commit()
@@ -105,6 +105,7 @@ class TestNamespacePagination:
 # D2 — ?page= upper bound
 # ---------------------------------------------------------------------------
 
+
 class TestPageNumberBound:
     @pytest.fixture
     def running(self, tmp_path):
@@ -133,6 +134,7 @@ class TestPageNumberBound:
 # ---------------------------------------------------------------------------
 # D3 — SQLite execution deadline
 # ---------------------------------------------------------------------------
+
 
 class TestQueryDeadline:
     @pytest.fixture
@@ -190,6 +192,7 @@ class TestQueryDeadline:
 # D4 — bounded relationship-neighbor query
 # ---------------------------------------------------------------------------
 
+
 class TestRelationshipNeighborsBound:
     def _seed_hub_entity(self, db_path, *, edge_count, ns):
         store = MemoryStore(db_path=db_path, hrr_dim=32)
@@ -200,9 +203,7 @@ class TestRelationshipNeighborsBound:
             "INSERT INTO entities (name) VALUES (?)",
             [(f"Spoke{i}",) for i in range(edge_count)],
         )
-        spoke_ids = [
-            r["entity_id"] for r in conn.execute("SELECT entity_id FROM entities WHERE name LIKE 'Spoke%'")
-        ]
+        spoke_ids = [r["entity_id"] for r in conn.execute("SELECT entity_id FROM entities WHERE name LIKE 'Spoke%'")]
         conn.executemany(
             "INSERT INTO entity_relationships "
             "(source_entity_id, target_entity_id, relationship_type, namespace, strength, confidence, status) "
@@ -281,8 +282,7 @@ def _bulk_seed_facts(db_path, n, ns):
     store = MemoryStore(db_path=db_path, hrr_dim=32)
     conn = store._conn
     conn.executemany(
-        "INSERT INTO facts (content, category, tags, trust_score, status, namespace) "
-        "VALUES (?, 'general', '', 0.5, 'active', ?)",
+        "INSERT INTO facts (content, category, tags, trust_score, status, namespace) VALUES (?, 'general', '', 0.5, 'active', ?)",
         [(f"Bulk fact number {i}, mentions the word ocean occasionally.", ns) for i in range(n)],
     )
     conn.commit()
@@ -301,8 +301,13 @@ class TestPerformanceBaselines:
 
         s = _start_server(db_path)
         try:
-            for path in ("/", f"/namespace?ns={digest}", f"/namespace?ns={digest}&page=2",
-                         f"/fact?ns={digest}&id={fact_id}", f"/namespace?ns={digest}&q=ocean"):
+            for path in (
+                "/",
+                f"/namespace?ns={digest}",
+                f"/namespace?ns={digest}&page=2",
+                f"/fact?ns={digest}&id={fact_id}",
+                f"/namespace?ns={digest}&q=ocean",
+            ):
                 start = time.monotonic()
                 resp = s.get(path)
                 elapsed = time.monotonic() - start
@@ -319,10 +324,7 @@ class TestPerformanceBaselines:
         entity_count = 60
         conn.executemany("INSERT INTO entities (name) VALUES (?)", [(f"Node{i}",) for i in range(entity_count)])
         node_ids = [r["entity_id"] for r in conn.execute("SELECT entity_id FROM entities")]
-        edges = [
-            (node_ids[i], node_ids[(i + 1) % entity_count], "connected_to", ns, 0.5, 1.0, "active")
-            for i in range(entity_count)
-        ]
+        edges = [(node_ids[i], node_ids[(i + 1) % entity_count], "connected_to", ns, 0.5, 1.0, "active") for i in range(entity_count)]
         conn.executemany(
             "INSERT INTO entity_relationships "
             "(source_entity_id, target_entity_id, relationship_type, namespace, strength, confidence, status) "

@@ -35,6 +35,7 @@ def _row(content: str, fact_id: int = 1) -> dict:
 # Exact duplicate / baseline behavior — must stay unchanged
 # ---------------------------------------------------------------------------
 
+
 def test_exact_duplicate_remains_ignored():
     plan = consolidation.plan_candidate(_candidate("My preferred editor is Vim."), [_row("My preferred editor is Vim.")])
     assert plan.action == "ignored"
@@ -44,7 +45,8 @@ def test_exact_duplicate_remains_ignored():
 
 def test_exact_duplicate_ignored_even_with_fuzzy_disabled():
     plan = consolidation.plan_candidate(
-        _candidate("My preferred editor is Vim."), [_row("My preferred editor is Vim.")],
+        _candidate("My preferred editor is Vim."),
+        [_row("My preferred editor is Vim.")],
         fuzzy_enabled=False,
     )
     assert plan.action == "ignored"
@@ -66,12 +68,16 @@ def test_high_token_overlap_duplicate_unchanged_by_fuzzy_addition():
 # Durable-fact paraphrases now consolidate via fuzzy evidence
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("a,b", [
-    ("My MCP projects use uv.", "I use Python uv for my MCP project."),
-    ("My timezone is PST.", "My time zone is PST."),
-    ("I use PostgreSQL for my database.", "I use Postgres for my database."),
-    ("I prefer dark mode.", "I prefer darkmode."),
-])
+
+@pytest.mark.parametrize(
+    "a,b",
+    [
+        ("My MCP projects use uv.", "I use Python uv for my MCP project."),
+        ("My timezone is PST.", "My time zone is PST."),
+        ("I use PostgreSQL for my database.", "I use Postgres for my database."),
+        ("I prefer dark mode.", "I prefer darkmode."),
+    ],
+)
 def test_fuzzy_evidence_consolidates_paraphrases_missed_by_token_overlap(a, b):
     # Token-overlap-only plan (pre-Phase-3 behavior) must NOT catch these —
     # otherwise they aren't testing the new evidence at all.
@@ -86,7 +92,8 @@ def test_fuzzy_evidence_consolidates_paraphrases_missed_by_token_overlap(a, b):
 
 def test_fuzzy_consolidation_can_be_disabled_via_config_gate():
     plan = consolidation.plan_candidate(
-        _candidate("My time zone is PST."), [_row("My timezone is PST.")],
+        _candidate("My time zone is PST."),
+        [_row("My timezone is PST.")],
         fuzzy_enabled=False,
     )
     assert plan.action == "inserted"
@@ -97,12 +104,16 @@ def test_fuzzy_consolidation_can_be_disabled_via_config_gate():
 # Conflicting critical values must never be merged
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("a,b", [
-    ("My favorite color is blue.", "My favorite color is red."),
-    ("My phone number is 555-123-4567.", "My phone number is 555-987-6543."),
-    ("Project Alpha uses PostgreSQL.", "Project Alpha uses MySQL."),
-    ("My ZIP code is 10001.", "My ZIP code is 90210."),
-])
+
+@pytest.mark.parametrize(
+    "a,b",
+    [
+        ("My favorite color is blue.", "My favorite color is red."),
+        ("My phone number is 555-123-4567.", "My phone number is 555-987-6543."),
+        ("Project Alpha uses PostgreSQL.", "Project Alpha uses MySQL."),
+        ("My ZIP code is 10001.", "My ZIP code is 90210."),
+    ],
+)
 def test_conflicting_values_remain_separate_despite_shared_scaffold(a, b):
     plan = consolidation.plan_candidate(_candidate(b), [_row(a)])
     assert plan.action == "inserted", f"must not merge conflicting values: {a!r} vs {b!r} -> {plan}"
@@ -113,12 +124,15 @@ def test_conflicting_values_remain_separate_despite_shared_scaffold(a, b):
 # Corrections stay explicit/unambiguous — fuzzy evidence must not loosen them
 # ---------------------------------------------------------------------------
 
+
 def test_explicit_correction_supersedes_exactly_one_clear_target(tmp_path):
     store = MemoryStore(db_path=str(tmp_path / "correction.db"), hrr_dim=32)
     retriever = FactRetriever(store=store, hrr_dim=32, hrr_weight=0.0)
     target_id = store.add_fact("My Solana analytics uses PostgreSQL", namespace="")
     candidate = _candidate(
-        "solana analytics uses clickhouse", operation="correction", scope="project:solana analytics",
+        "solana analytics uses clickhouse",
+        operation="correction",
+        scope="project:solana analytics",
         old_text="postgresql",
     )
     result = consolidation.classify_and_apply(store, retriever, candidate, namespace="")
@@ -142,6 +156,7 @@ def test_ambiguous_correction_supersedes_nothing(tmp_path):
 # Scope and namespace isolation hold even with high fuzzy similarity
 # ---------------------------------------------------------------------------
 
+
 def test_user_and_project_scopes_do_not_cross_match_via_fuzzy_evidence():
     existing = [_row("project:billing uses PostgreSQL version 9", fact_id=1)]
     candidate = _candidate("project:billing uses PostgreSQL version 9 now", scope="project:reporting")
@@ -163,6 +178,7 @@ def test_two_namespaces_do_not_cross_match_even_with_identical_content(tmp_path)
 # Unicode / punctuation normalization
 # ---------------------------------------------------------------------------
 
+
 def test_unicode_accent_normalization_matches_and_is_deterministic():
     a, b = "My cafe order is a latte.", "My café order is a latte."
     plan1 = consolidation.plan_candidate(_candidate(b), [_row(a)])
@@ -183,12 +199,14 @@ def test_punctuation_and_casing_variants_are_handled_deterministically():
 # Oversized input stays bounded
 # ---------------------------------------------------------------------------
 
+
 def test_oversized_input_ngram_computation_is_bounded():
     huge_a = "word " * 50_000  # ~250k chars
     huge_b = "word " * 50_000 + "different tail"
     started = time.monotonic()
     score = consolidation._ngram_overlap(
-        consolidation._fuzzy_tokens(huge_a), consolidation._fuzzy_tokens(huge_b),
+        consolidation._fuzzy_tokens(huge_a),
+        consolidation._fuzzy_tokens(huge_b),
     )
     elapsed = time.monotonic() - started
     assert isinstance(score, float)
@@ -207,6 +225,7 @@ def test_char_ngrams_respects_max_input_len_cap():
 # Security rejection runs before fuzzy comparison ever sees the content
 # ---------------------------------------------------------------------------
 
+
 def test_secret_shaped_candidate_never_reaches_consolidation(tmp_path, monkeypatch):
     calls = []
     original = consolidation.plan_candidate
@@ -217,10 +236,14 @@ def test_secret_shaped_candidate_never_reaches_consolidation(tmp_path, monkeypat
 
     monkeypatch.setattr(consolidation, "plan_candidate", _spy)
 
-    provider = HolographicMemoryProvider(config={
-        "db_path": str(tmp_path / "secret.db"), "hrr_dim": 32, "hrr_weight": 0.0,
-        "auto_capture": "true",
-    })
+    provider = HolographicMemoryProvider(
+        config={
+            "db_path": str(tmp_path / "secret.db"),
+            "hrr_dim": 32,
+            "hrr_weight": 0.0,
+            "auto_capture": "true",
+        }
+    )
     provider.initialize(session_id="secret-session", platform="cli")
     provider.sync_turn("My API key is sk-proj-abc123def456ghi789jkl012.", "ok")
     provider.shutdown()
@@ -238,10 +261,14 @@ def test_instruction_shaped_candidate_never_reaches_consolidation(tmp_path, monk
 
     monkeypatch.setattr(consolidation, "plan_candidate", _spy)
 
-    provider = HolographicMemoryProvider(config={
-        "db_path": str(tmp_path / "injection.db"), "hrr_dim": 32, "hrr_weight": 0.0,
-        "auto_capture": "true",
-    })
+    provider = HolographicMemoryProvider(
+        config={
+            "db_path": str(tmp_path / "injection.db"),
+            "hrr_dim": 32,
+            "hrr_weight": 0.0,
+            "auto_capture": "true",
+        }
+    )
     provider.initialize(session_id="injection-session", platform="cli")
     # Rule-based extraction itself refuses this (prompt-injection taints the
     # whole utterance in capture.py), so consolidation is never reached.
@@ -254,6 +281,7 @@ def test_instruction_shaped_candidate_never_reaches_consolidation(tmp_path, monk
 # ---------------------------------------------------------------------------
 # Threshold boundary cases are pinned (regression pins)
 # ---------------------------------------------------------------------------
+
 
 def test_ngram_threshold_boundary_just_below_does_not_match():
     threshold = consolidation._FUZZY_DUPLICATE_NGRAM_OVERLAP
@@ -295,6 +323,7 @@ def test_value_swap_guard_allows_high_cross_similarity_pair():
 # Evaluation corpus precision/recall
 # ---------------------------------------------------------------------------
 
+
 def test_fuzzy_eval_corpus_meets_documented_precision_recall(capsys):
     with open(_CORPUS_PATH, encoding="utf-8") as fh:
         data = json.load(fh)
@@ -323,8 +352,10 @@ def test_fuzzy_eval_corpus_meets_documented_precision_recall(capsys):
     recall = tp / (tp + fn) if (tp + fn) else 1.0
 
     with capsys.disabled():
-        print(f"\nholographic fuzzy consolidation eval (n={len(data['cases'])}): "
-              f"precision={precision:.2f} recall={recall:.2f} tp={tp} fp={fp} tn={tn} fn={fn}")
+        print(
+            f"\nholographic fuzzy consolidation eval (n={len(data['cases'])}): "
+            f"precision={precision:.2f} recall={recall:.2f} tp={tp} fp={fp} tn={tn} fn={fn}"
+        )
         for kind, case in misses:
             print(f"  {kind}: {case['a']!r} / {case['b']!r} ({case.get('note', '')})")
 

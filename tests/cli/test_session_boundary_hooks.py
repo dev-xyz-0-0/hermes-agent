@@ -20,13 +20,9 @@ def test_session_finalize_on_reset(mock_invoke_hook):
     cli.new_session(silent=True)
 
     # Check if on_session_finalize was called for the old session
-    mock_invoke_hook.assert_any_call(
-        "on_session_finalize", session_id="test-session-id", platform="cli"
-    )
+    mock_invoke_hook.assert_any_call("on_session_finalize", session_id="test-session-id", platform="cli")
     # Check if on_session_reset was called for the new session
-    mock_invoke_hook.assert_any_call(
-        "on_session_reset", session_id=cli.session_id, platform="cli"
-    )
+    mock_invoke_hook.assert_any_call("on_session_reset", session_id=cli.session_id, platform="cli")
 
 
 @patch("hermes_cli.plugins.invoke_hook")
@@ -41,9 +37,7 @@ def test_session_finalize_on_cleanup(mock_invoke_hook):
 
     cli_mod._run_cleanup()
 
-    mock_invoke_hook.assert_any_call(
-        "on_session_finalize", session_id="cleanup-session-id", platform="cli"
-    )
+    mock_invoke_hook.assert_any_call("on_session_finalize", session_id="cleanup-session-id", platform="cli")
 
 
 @patch("hermes_cli.plugins.invoke_hook")

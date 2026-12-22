@@ -46,6 +46,7 @@ from urllib.parse import unquote, urlparse
 
 try:
     import aiohttp
+
     AIOHTTP_AVAILABLE = True
 except ImportError:
     AIOHTTP_AVAILABLE = False
@@ -53,6 +54,7 @@ except ImportError:
 
 try:
     import httpx
+
     HTTPX_AVAILABLE = True
 except ImportError:
     HTTPX_AVAILABLE = False
@@ -150,11 +152,10 @@ class WeComAdapter(BasePlatformAdapter):
         extra = config.extra or {}
         self._bot_id = str(extra.get("bot_id") or os.getenv("WECOM_BOT_ID", "")).strip()
         self._secret = str(extra.get("secret") or os.getenv("WECOM_SECRET", "")).strip()
-        self._ws_url = str(
-            extra.get("websocket_url")
-            or extra.get("websocketUrl")
-            or os.getenv("WECOM_WEBSOCKET_URL", DEFAULT_WS_URL)
-        ).strip() or DEFAULT_WS_URL
+        self._ws_url = (
+            str(extra.get("websocket_url") or extra.get("websocketUrl") or os.getenv("WECOM_WEBSOCKET_URL", DEFAULT_WS_URL)).strip()
+            or DEFAULT_WS_URL
+        )
 
         self._dm_policy = str(extra.get("dm_policy") or os.getenv("WECOM_DM_POLICY", "open")).strip().lower()
         self._allow_from = _coerce_list(extra.get("allow_from") or extra.get("allowFrom"))
@@ -427,9 +428,7 @@ class WeComAdapter(BasePlatformAdapter):
         future = asyncio.get_running_loop().create_future()
         self._pending_responses[normalized_req_id] = future
         try:
-            await self._send_json(
-                {"cmd": cmd, "headers": {"req_id": normalized_req_id}, "body": body}
-            )
+            await self._send_json({"cmd": cmd, "headers": {"req_id": normalized_req_id}, "body": body})
             response = await asyncio.wait_for(future, timeout=timeout)
             return response
         finally:
@@ -736,13 +735,9 @@ class WeComAdapter(BasePlatformAdapter):
         now = time.time()
         if len(self._seen_messages) > DEDUP_MAX_SIZE:
             cutoff = now - DEDUP_WINDOW_SECONDS
-            self._seen_messages = {
-                key: ts for key, ts in self._seen_messages.items() if ts > cutoff
-            }
+            self._seen_messages = {key: ts for key, ts in self._seen_messages.items() if ts > cutoff}
             if self._reply_req_ids:
-                self._reply_req_ids = {
-                    key: value for key, value in self._reply_req_ids.items() if key in self._seen_messages
-                }
+                self._reply_req_ids = {key: value for key, value in self._reply_req_ids.items() if key in self._seen_messages}
 
         if msg_id in self._seen_messages:
             return True
@@ -810,8 +805,7 @@ class WeComAdapter(BasePlatformAdapter):
                 "final_type": normalized_type,
                 "rejected": True,
                 "reject_reason": (
-                    f"文件大小 {file_size_mb:.2f}MB 超过了企业微信允许的最大限制 20MB，无法发送。"
-                    "请尝试压缩文件或减小文件大小。"
+                    f"文件大小 {file_size_mb:.2f}MB 超过了企业微信允许的最大限制 20MB，无法发送。请尝试压缩文件或减小文件大小。"
                 ),
                 "downgraded": False,
                 "downgrade_note": None,
@@ -842,9 +836,7 @@ class WeComAdapter(BasePlatformAdapter):
                     "rejected": False,
                     "reject_reason": None,
                     "downgraded": True,
-                    "downgrade_note": (
-                        f"语音格式 {normalized_content_type} 不支持，企微仅支持 AMR 格式，已转为文件格式发送"
-                    ),
+                    "downgrade_note": (f"语音格式 {normalized_content_type} 不支持，企微仅支持 AMR 格式，已转为文件格式发送"),
                 }
             if file_size > VOICE_MAX_BYTES:
                 return {
@@ -911,6 +903,7 @@ class WeComAdapter(BasePlatformAdapter):
         max_bytes: int,
     ) -> Tuple[bytes, Dict[str, str]]:
         from tools.url_safety import is_safe_url
+
         if not is_safe_url(url):
             raise ValueError(f"Blocked unsafe URL (SSRF protection): {url[:80]}")
 
@@ -932,17 +925,13 @@ class WeComAdapter(BasePlatformAdapter):
                 headers = {key.lower(): value for key, value in response.headers.items()}
                 content_length = headers.get("content-length")
                 if content_length and content_length.isdigit() and int(content_length) > max_bytes:
-                    raise ValueError(
-                        f"Remote media exceeds WeCom limit: {int(content_length)} bytes > {max_bytes} bytes"
-                    )
+                    raise ValueError(f"Remote media exceeds WeCom limit: {int(content_length)} bytes > {max_bytes} bytes")
 
                 data = bytearray()
                 async for chunk in response.aiter_bytes():
                     data.extend(chunk)
                     if len(data) > max_bytes:
-                        raise ValueError(
-                            f"Remote media exceeds WeCom limit while downloading: {len(data)} bytes > {max_bytes} bytes"
-                        )
+                        raise ValueError(f"Remote media exceeds WeCom limit while downloading: {len(data)} bytes > {max_bytes} bytes")
 
                 return bytes(data), headers
         finally:
@@ -1012,9 +1001,7 @@ class WeComAdapter(BasePlatformAdapter):
         total_size = len(data)
         total_chunks = (total_size + UPLOAD_CHUNK_SIZE - 1) // UPLOAD_CHUNK_SIZE
         if total_chunks > MAX_UPLOAD_CHUNKS:
-            raise ValueError(
-                f"File too large: {total_chunks} chunks exceeds maximum of {MAX_UPLOAD_CHUNKS} chunks"
-            )
+            raise ValueError(f"File too large: {total_chunks} chunks exceeds maximum of {MAX_UPLOAD_CHUNKS} chunks")
 
         init_response = await self._send_request(
             APP_CMD_UPLOAD_MEDIA_INIT,
@@ -1083,7 +1070,7 @@ class WeComAdapter(BasePlatformAdapter):
                 "stream": {
                     "id": self._new_req_id("stream"),
                     "finish": True,
-                    "content": content[:self.MAX_MESSAGE_LENGTH],
+                    "content": content[: self.MAX_MESSAGE_LENGTH],
                 },
             },
         )
@@ -1222,7 +1209,7 @@ class WeComAdapter(BasePlatformAdapter):
                     {
                         "chatid": chat_id,
                         "msgtype": "markdown",
-                        "markdown": {"content": content[:self.MAX_MESSAGE_LENGTH]},
+                        "markdown": {"content": content[: self.MAX_MESSAGE_LENGTH]},
                     },
                 )
         except asyncio.TimeoutError:

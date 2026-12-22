@@ -41,10 +41,7 @@ def test_unknown_terminal_env_logs_error_and_returns_false(monkeypatch, caplog):
         ok = terminal_tool_module.check_terminal_requirements()
 
     assert ok is False
-    assert any(
-        "Unknown TERMINAL_ENV 'unknown-backend'" in record.getMessage()
-        for record in caplog.records
-    )
+    assert any("Unknown TERMINAL_ENV 'unknown-backend'" in record.getMessage() for record in caplog.records)
 
 
 def test_ssh_backend_without_host_or_user_logs_and_returns_false(monkeypatch, caplog):
@@ -55,10 +52,7 @@ def test_ssh_backend_without_host_or_user_logs_and_returns_false(monkeypatch, ca
         ok = terminal_tool_module.check_terminal_requirements()
 
     assert ok is False
-    assert any(
-        "SSH backend selected but TERMINAL_SSH_HOST and TERMINAL_SSH_USER" in record.getMessage()
-        for record in caplog.records
-    )
+    assert any("SSH backend selected but TERMINAL_SSH_HOST and TERMINAL_SSH_USER" in record.getMessage() for record in caplog.records)
 
 
 def test_modal_backend_without_token_or_config_logs_specific_error(monkeypatch, caplog, tmp_path):
@@ -74,8 +68,7 @@ def test_modal_backend_without_token_or_config_logs_specific_error(monkeypatch, 
 
     assert ok is False
     assert any(
-        "Modal backend selected but no direct Modal credentials/config was found" in record.getMessage()
-        for record in caplog.records
+        "Modal backend selected but no direct Modal credentials/config was found" in record.getMessage() for record in caplog.records
     )
 
 
@@ -131,10 +124,7 @@ def test_modal_backend_direct_mode_does_not_fall_back_to_managed(monkeypatch, ca
         ok = terminal_tool_module.check_terminal_requirements()
 
     assert ok is False
-    assert any(
-        "TERMINAL_MODAL_MODE=direct" in record.getMessage()
-        for record in caplog.records
-    )
+    assert any("TERMINAL_MODAL_MODE=direct" in record.getMessage() for record in caplog.records)
 
 
 def test_modal_backend_managed_mode_does_not_fall_back_to_direct(monkeypatch, caplog, tmp_path):
@@ -151,10 +141,7 @@ def test_modal_backend_managed_mode_does_not_fall_back_to_direct(monkeypatch, ca
         ok = terminal_tool_module.check_terminal_requirements()
 
     assert ok is False
-    assert any(
-        "HERMES_ENABLE_NOUS_MANAGED_TOOLS is not enabled" in record.getMessage()
-        for record in caplog.records
-    )
+    assert any("HERMES_ENABLE_NOUS_MANAGED_TOOLS is not enabled" in record.getMessage() for record in caplog.records)
 
 
 def test_modal_backend_managed_mode_without_feature_flag_logs_clear_error(monkeypatch, caplog, tmp_path):
@@ -169,7 +156,4 @@ def test_modal_backend_managed_mode_without_feature_flag_logs_clear_error(monkey
         ok = terminal_tool_module.check_terminal_requirements()
 
     assert ok is False
-    assert any(
-        "HERMES_ENABLE_NOUS_MANAGED_TOOLS is not enabled" in record.getMessage()
-        for record in caplog.records
-    )
+    assert any("HERMES_ENABLE_NOUS_MANAGED_TOOLS is not enabled" in record.getMessage() for record in caplog.records)

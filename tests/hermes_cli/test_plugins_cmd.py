@@ -103,9 +103,7 @@ class TestRepoNameFromUrl:
     """Extract plugin directory name from Git URLs."""
 
     def test_https_with_dot_git(self):
-        assert (
-            _repo_name_from_url("https://github.com/owner/my-plugin.git") == "my-plugin"
-        )
+        assert _repo_name_from_url("https://github.com/owner/my-plugin.git") == "my-plugin"
 
     def test_https_without_dot_git(self):
         assert _repo_name_from_url("https://github.com/owner/my-plugin") == "my-plugin"
@@ -277,9 +275,7 @@ class TestCmdUpdate:
         mock_plugins_dir.return_value = mock_plugins_dir_val
         mock_target = MagicMock()
         mock_target.exists.return_value = True
-        mock_target.__truediv__ = lambda self, x: MagicMock(
-            exists=MagicMock(return_value=True)
-        )
+        mock_target.__truediv__ = lambda self, x: MagicMock(exists=MagicMock(return_value=True))
         mock_sanitize.return_value = mock_target
 
         mock_run.return_value = MagicMock(returncode=0, stdout="Updated", stderr="")
@@ -370,9 +366,7 @@ class TestCmdList:
         mock_plugin_dir = MagicMock()
         mock_plugin_dir.name = "test-plugin"
         mock_plugin_dir.is_dir.return_value = True
-        mock_plugin_dir.__truediv__ = lambda self, x: MagicMock(
-            exists=MagicMock(return_value=False)
-        )
+        mock_plugin_dir.__truediv__ = lambda self, x: MagicMock(exists=MagicMock(return_value=False))
         mock_plugins_dir_val.iterdir.return_value = [mock_plugin_dir]
         mock_plugins_dir.return_value = mock_plugins_dir_val
         mock_read_manifest.return_value = {"name": "test-plugin", "version": "1.0.0"}
@@ -469,9 +463,11 @@ class TestPromptPluginEnvVars:
             "requires_env": ["MY_API_KEY"],
         }
 
-        with patch("hermes_cli.config.get_env_value", return_value=None), \
-             patch("builtins.input", return_value="sk-test-123"), \
-             patch("hermes_cli.config.save_env_value") as mock_save:
+        with (
+            patch("hermes_cli.config.get_env_value", return_value=None),
+            patch("builtins.input", return_value="sk-test-123"),
+            patch("hermes_cli.config.save_env_value") as mock_save,
+        ):
             _prompt_plugin_env_vars(manifest, console)
 
         mock_save.assert_called_once_with("MY_API_KEY", "sk-test-123")
@@ -493,9 +489,11 @@ class TestPromptPluginEnvVars:
             ],
         }
 
-        with patch("hermes_cli.config.get_env_value", return_value=None), \
-             patch("builtins.input", return_value="pk-lf-123"), \
-             patch("hermes_cli.config.save_env_value") as mock_save:
+        with (
+            patch("hermes_cli.config.get_env_value", return_value=None),
+            patch("builtins.input", return_value="pk-lf-123"),
+            patch("hermes_cli.config.save_env_value") as mock_save,
+        ):
             _prompt_plugin_env_vars(manifest, console)
 
         mock_save.assert_called_once_with("LANGFUSE_PUBLIC_KEY", "pk-lf-123")
@@ -513,9 +511,11 @@ class TestPromptPluginEnvVars:
             "requires_env": [{"name": "SECRET_KEY", "secret": True}],
         }
 
-        with patch("hermes_cli.config.get_env_value", return_value=None), \
-             patch("getpass.getpass", return_value="s3cret") as mock_gp, \
-             patch("hermes_cli.config.save_env_value"):
+        with (
+            patch("hermes_cli.config.get_env_value", return_value=None),
+            patch("getpass.getpass", return_value="s3cret") as mock_gp,
+            patch("hermes_cli.config.save_env_value"),
+        ):
             _prompt_plugin_env_vars(manifest, console)
 
         mock_gp.assert_called_once()
@@ -527,9 +527,11 @@ class TestPromptPluginEnvVars:
         console = MagicMock()
         manifest = {"name": "test", "requires_env": ["OPTIONAL_VAR"]}
 
-        with patch("hermes_cli.config.get_env_value", return_value=None), \
-             patch("builtins.input", return_value=""), \
-             patch("hermes_cli.config.save_env_value") as mock_save:
+        with (
+            patch("hermes_cli.config.get_env_value", return_value=None),
+            patch("builtins.input", return_value=""),
+            patch("hermes_cli.config.save_env_value") as mock_save,
+        ):
             _prompt_plugin_env_vars(manifest, console)
 
         mock_save.assert_not_called()
@@ -541,9 +543,11 @@ class TestPromptPluginEnvVars:
         console = MagicMock()
         manifest = {"name": "test", "requires_env": ["KEY1", "KEY2"]}
 
-        with patch("hermes_cli.config.get_env_value", return_value=None), \
-             patch("builtins.input", side_effect=KeyboardInterrupt), \
-             patch("hermes_cli.config.save_env_value") as mock_save:
+        with (
+            patch("hermes_cli.config.get_env_value", return_value=None),
+            patch("builtins.input", side_effect=KeyboardInterrupt),
+            patch("hermes_cli.config.save_env_value") as mock_save,
+        ):
             _prompt_plugin_env_vars(manifest, console)
 
         # Should not crash, and not save anything

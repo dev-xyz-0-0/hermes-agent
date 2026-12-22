@@ -13,6 +13,7 @@ import pytest
 # Fixtures
 # ============================================================================
 
+
 @pytest.fixture
 def sample_wav(tmp_path):
     """Create a minimal valid WAV file (1 second of silence at 16kHz)."""
@@ -59,16 +60,17 @@ def mock_sd(monkeypatch):
 # detect_audio_environment — WSL / SSH / Docker detection
 # ============================================================================
 
+
 class TestDetectAudioEnvironment:
     def test_clean_environment_is_available(self, monkeypatch):
         """No SSH, Docker, or WSL — should be available."""
         monkeypatch.delenv("SSH_CLIENT", raising=False)
         monkeypatch.delenv("SSH_TTY", raising=False)
         monkeypatch.delenv("SSH_CONNECTION", raising=False)
-        monkeypatch.setattr("tools.voice_mode._import_audio",
-                            lambda: (MagicMock(), MagicMock()))
+        monkeypatch.setattr("tools.voice_mode._import_audio", lambda: (MagicMock(), MagicMock()))
 
         from tools.voice_mode import detect_audio_environment
+
         result = detect_audio_environment()
         assert result["available"] is True
         assert result["warnings"] == []
@@ -76,10 +78,10 @@ class TestDetectAudioEnvironment:
     def test_ssh_blocks_voice(self, monkeypatch):
         """SSH environment should block voice mode."""
         monkeypatch.setenv("SSH_CLIENT", "1.2.3.4 54321 22")
-        monkeypatch.setattr("tools.voice_mode._import_audio",
-                            lambda: (MagicMock(), MagicMock()))
+        monkeypatch.setattr("tools.voice_mode._import_audio", lambda: (MagicMock(), MagicMock()))
 
         from tools.voice_mode import detect_audio_environment
+
         result = detect_audio_environment()
         assert result["available"] is False
         assert any("SSH" in w for w in result["warnings"])
@@ -90,13 +92,13 @@ class TestDetectAudioEnvironment:
         monkeypatch.delenv("SSH_TTY", raising=False)
         monkeypatch.delenv("SSH_CONNECTION", raising=False)
         monkeypatch.delenv("PULSE_SERVER", raising=False)
-        monkeypatch.setattr("tools.voice_mode._import_audio",
-                            lambda: (MagicMock(), MagicMock()))
+        monkeypatch.setattr("tools.voice_mode._import_audio", lambda: (MagicMock(), MagicMock()))
 
         proc_version = tmp_path / "proc_version"
         proc_version.write_text("Linux 5.15.0-microsoft-standard-WSL2")
 
         _real_open = open
+
         def _fake_open(f, *a, **kw):
             if f == "/proc/version":
                 return _real_open(str(proc_version), *a, **kw)
@@ -104,6 +106,7 @@ class TestDetectAudioEnvironment:
 
         with patch("builtins.open", side_effect=_fake_open):
             from tools.voice_mode import detect_audio_environment
+
             result = detect_audio_environment()
 
         assert result["available"] is False
@@ -116,13 +119,13 @@ class TestDetectAudioEnvironment:
         monkeypatch.delenv("SSH_TTY", raising=False)
         monkeypatch.delenv("SSH_CONNECTION", raising=False)
         monkeypatch.setenv("PULSE_SERVER", "unix:/mnt/wslg/PulseServer")
-        monkeypatch.setattr("tools.voice_mode._import_audio",
-                            lambda: (MagicMock(), MagicMock()))
+        monkeypatch.setattr("tools.voice_mode._import_audio", lambda: (MagicMock(), MagicMock()))
 
         proc_version = tmp_path / "proc_version"
         proc_version.write_text("Linux 5.15.0-microsoft-standard-WSL2")
 
         _real_open = open
+
         def _fake_open(f, *a, **kw):
             if f == "/proc/version":
                 return _real_open(str(proc_version), *a, **kw)
@@ -130,6 +133,7 @@ class TestDetectAudioEnvironment:
 
         with patch("builtins.open", side_effect=_fake_open):
             from tools.voice_mode import detect_audio_environment
+
             result = detect_audio_environment()
 
         assert result["available"] is True
@@ -145,13 +149,13 @@ class TestDetectAudioEnvironment:
 
         mock_sd = MagicMock()
         mock_sd.query_devices.side_effect = Exception("device query failed")
-        monkeypatch.setattr("tools.voice_mode._import_audio",
-                            lambda: (mock_sd, MagicMock()))
+        monkeypatch.setattr("tools.voice_mode._import_audio", lambda: (mock_sd, MagicMock()))
 
         proc_version = tmp_path / "proc_version"
         proc_version.write_text("Linux 5.15.0-microsoft-standard-WSL2")
 
         _real_open = open
+
         def _fake_open(f, *a, **kw):
             if f == "/proc/version":
                 return _real_open(str(proc_version), *a, **kw)
@@ -159,6 +163,7 @@ class TestDetectAudioEnvironment:
 
         with patch("builtins.open", side_effect=_fake_open):
             from tools.voice_mode import detect_audio_environment
+
             result = detect_audio_environment()
 
         assert result["available"] is True
@@ -173,10 +178,10 @@ class TestDetectAudioEnvironment:
 
         mock_sd = MagicMock()
         mock_sd.query_devices.side_effect = Exception("device query failed")
-        monkeypatch.setattr("tools.voice_mode._import_audio",
-                            lambda: (mock_sd, MagicMock()))
+        monkeypatch.setattr("tools.voice_mode._import_audio", lambda: (mock_sd, MagicMock()))
 
         from tools.voice_mode import detect_audio_environment
+
         result = detect_audio_environment()
 
         assert result["available"] is False
@@ -187,11 +192,11 @@ class TestDetectAudioEnvironment:
 # check_voice_requirements
 # ============================================================================
 
+
 class TestCheckVoiceRequirements:
     def test_all_requirements_met(self, monkeypatch):
         monkeypatch.setattr("tools.voice_mode._audio_available", lambda: True)
-        monkeypatch.setattr("tools.voice_mode.detect_audio_environment",
-                            lambda: {"available": True, "warnings": []})
+        monkeypatch.setattr("tools.voice_mode.detect_audio_environment", lambda: {"available": True, "warnings": []})
         monkeypatch.setattr("tools.transcription_tools._get_provider", lambda cfg: "openai")
 
         from tools.voice_mode import check_voice_requirements
@@ -204,8 +209,9 @@ class TestCheckVoiceRequirements:
 
     def test_missing_audio_packages(self, monkeypatch):
         monkeypatch.setattr("tools.voice_mode._audio_available", lambda: False)
-        monkeypatch.setattr("tools.voice_mode.detect_audio_environment",
-                            lambda: {"available": False, "warnings": ["Audio libraries not installed"]})
+        monkeypatch.setattr(
+            "tools.voice_mode.detect_audio_environment", lambda: {"available": False, "warnings": ["Audio libraries not installed"]}
+        )
         monkeypatch.setenv("VOICE_TOOLS_OPENAI_KEY", "sk-test-key")
 
         from tools.voice_mode import check_voice_requirements
@@ -218,8 +224,7 @@ class TestCheckVoiceRequirements:
 
     def test_missing_stt_provider(self, monkeypatch):
         monkeypatch.setattr("tools.voice_mode._audio_available", lambda: True)
-        monkeypatch.setattr("tools.voice_mode.detect_audio_environment",
-                            lambda: {"available": True, "warnings": []})
+        monkeypatch.setattr("tools.voice_mode.detect_audio_environment", lambda: {"available": True, "warnings": []})
         monkeypatch.setattr("tools.transcription_tools._get_provider", lambda cfg: "none")
 
         from tools.voice_mode import check_voice_requirements
@@ -234,10 +239,12 @@ class TestCheckVoiceRequirements:
 # AudioRecorder
 # ============================================================================
 
+
 class TestAudioRecorderStart:
     def test_start_raises_without_audio(self, monkeypatch):
         def _fail_import():
             raise ImportError("no sounddevice")
+
         monkeypatch.setattr("tools.voice_mode._import_audio", _fail_import)
 
         from tools.voice_mode import AudioRecorder
@@ -401,15 +408,19 @@ class TestAudioRecorderProperties:
 # transcribe_recording
 # ============================================================================
 
+
 class TestTranscribeRecording:
     def test_delegates_to_transcribe_audio(self):
-        mock_transcribe = MagicMock(return_value={
-            "success": True,
-            "transcript": "hello world",
-        })
+        mock_transcribe = MagicMock(
+            return_value={
+                "success": True,
+                "transcript": "hello world",
+            }
+        )
 
         with patch("tools.transcription_tools.transcribe_audio", mock_transcribe):
             from tools.voice_mode import transcribe_recording
+
             result = transcribe_recording("/tmp/test.wav", model="whisper-1")
 
         assert result["success"] is True
@@ -417,13 +428,16 @@ class TestTranscribeRecording:
         mock_transcribe.assert_called_once_with("/tmp/test.wav", model="whisper-1")
 
     def test_filters_whisper_hallucination(self):
-        mock_transcribe = MagicMock(return_value={
-            "success": True,
-            "transcript": "Thank you.",
-        })
+        mock_transcribe = MagicMock(
+            return_value={
+                "success": True,
+                "transcript": "Thank you.",
+            }
+        )
 
         with patch("tools.transcription_tools.transcribe_audio", mock_transcribe):
             from tools.voice_mode import transcribe_recording
+
             result = transcribe_recording("/tmp/test.wav")
 
         assert result["success"] is True
@@ -431,13 +445,16 @@ class TestTranscribeRecording:
         assert result["filtered"] is True
 
     def test_does_not_filter_real_speech(self):
-        mock_transcribe = MagicMock(return_value={
-            "success": True,
-            "transcript": "Thank you for helping me with this code.",
-        })
+        mock_transcribe = MagicMock(
+            return_value={
+                "success": True,
+                "transcript": "Thank you for helping me with this code.",
+            }
+        )
 
         with patch("tools.transcription_tools.transcribe_audio", mock_transcribe):
             from tools.voice_mode import transcribe_recording
+
             result = transcribe_recording("/tmp/test.wav")
 
         assert result["transcript"] == "Thank you for helping me with this code."
@@ -467,6 +484,7 @@ class TestWhisperHallucinationFilter:
 # play_audio_file
 # ============================================================================
 
+
 class TestPlayAudioFile:
     def test_play_wav_via_sounddevice(self, monkeypatch, sample_wav):
         np = pytest.importorskip("numpy")
@@ -493,6 +511,7 @@ class TestPlayAudioFile:
     def test_returns_false_when_no_player(self, monkeypatch, sample_wav):
         def _fail_import():
             raise ImportError("no sounddevice")
+
         monkeypatch.setattr("tools.voice_mode._import_audio", _fail_import)
         monkeypatch.setattr("shutil.which", lambda _: None)
 
@@ -511,6 +530,7 @@ class TestPlayAudioFile:
 # ============================================================================
 # cleanup_temp_recordings
 # ============================================================================
+
 
 class TestCleanupTempRecordings:
     def test_old_files_deleted(self, temp_voice_dir):
@@ -563,6 +583,7 @@ class TestCleanupTempRecordings:
 # play_beep
 # ============================================================================
 
+
 class TestPlayBeep:
     def test_beep_calls_sounddevice_play(self, mock_sd):
         np = pytest.importorskip("numpy")
@@ -598,6 +619,7 @@ class TestPlayBeep:
     def test_beep_noop_without_audio(self, monkeypatch):
         def _fail_import():
             raise ImportError("no sounddevice")
+
         monkeypatch.setattr("tools.voice_mode._import_audio", _fail_import)
 
         from tools.voice_mode import play_beep
@@ -617,6 +639,7 @@ class TestPlayBeep:
 # ============================================================================
 # Silence detection
 # ============================================================================
+
 
 class TestSilenceDetection:
     def test_silence_callback_fires_after_speech_then_silence(self, mock_sd):
@@ -765,6 +788,7 @@ class TestSilenceDetection:
 # Playback interrupt
 # ============================================================================
 
+
 class TestPlaybackInterrupt:
     """Verify that TTS playback can be interrupted."""
 
@@ -798,6 +822,7 @@ class TestPlaybackInterrupt:
 
         def _fail_import():
             raise ImportError("no sounddevice")
+
         monkeypatch.setattr("tools.voice_mode._import_audio", _fail_import)
 
         mock_proc = MagicMock()
@@ -817,6 +842,7 @@ class TestPlaybackInterrupt:
 # ============================================================================
 # Continuous mode flow
 # ============================================================================
+
 
 class TestContinuousModeFlow:
     """Verify continuous mode: auto-restart after transcription or silence."""
@@ -891,6 +917,7 @@ class TestContinuousModeFlow:
 # Audio level indicator
 # ============================================================================
 
+
 class TestAudioLevelIndicator:
     """Verify current_rms property updates in real-time for UI feedback."""
 
@@ -953,6 +980,7 @@ class TestAudioLevelIndicator:
 # Configurable silence parameters
 # ============================================================================
 
+
 class TestConfigurableSilenceParams:
     """Verify that silence detection params can be configured."""
 
@@ -1005,6 +1033,7 @@ class TestSubprocessTimeoutKill:
 
     def test_timeout_kills_process(self):
         import subprocess
+
         proc = subprocess.Popen(["sleep", "600"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pid = proc.pid
         assert proc.poll() is None
@@ -1028,6 +1057,7 @@ class TestStreamLeakOnStartFailure:
         mock_sd.InputStream.return_value = mock_stream
 
         from tools.voice_mode import AudioRecorder
+
         recorder = AudioRecorder()
 
         with pytest.raises(RuntimeError, match="Failed to open audio input stream"):
@@ -1053,6 +1083,7 @@ class TestSilenceCallbackLock:
 
     def test_cancel_clears_callback_under_lock(self, mock_sd):
         from tools.voice_mode import AudioRecorder
+
         recorder = AudioRecorder()
         mock_sd.InputStream.return_value = MagicMock()
 

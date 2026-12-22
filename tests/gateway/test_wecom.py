@@ -104,9 +104,7 @@ class TestWeComConnect:
             SimpleNamespace(AsyncClient=lambda **kwargs: DummyClient()),
         )
 
-        adapter = WeComAdapter(
-            PlatformConfig(enabled=True, extra={"bot_id": "bot-1", "secret": "secret-1"})
-        )
+        adapter = WeComAdapter(PlatformConfig(enabled=True, extra={"bot_id": "bot-1", "secret": "secret-1"}))
         adapter._open_connection = AsyncMock(side_effect=RuntimeError("invalid secret (errcode=40013)"))
 
         success = await adapter.connect()
@@ -124,9 +122,7 @@ class TestWeComReplyMode:
 
         adapter = WeComAdapter(PlatformConfig(enabled=True))
         adapter._reply_req_ids["msg-1"] = "req-1"
-        adapter._send_reply_request = AsyncMock(
-            return_value={"headers": {"req_id": "req-1"}, "errcode": 0}
-        )
+        adapter._send_reply_request = AsyncMock(return_value={"headers": {"req_id": "req-1"}, "errcode": 0})
 
         result = await adapter.send("chat-123", "hello from reply", reply_to="msg-1")
 
@@ -158,9 +154,7 @@ class TestWeComReplyMode:
             }
         )
         adapter._upload_media_bytes = AsyncMock(return_value={"media_id": "media-1", "type": "image"})
-        adapter._send_reply_request = AsyncMock(
-            return_value={"headers": {"req_id": "req-1"}, "errcode": 0}
-        )
+        adapter._send_reply_request = AsyncMock(return_value={"headers": {"req_id": "req-1"}, "errcode": 0})
 
         result = await adapter.send_image_file("chat-123", "/tmp/demo.png", reply_to="msg-1")
 
@@ -230,9 +224,7 @@ class TestPolicyHelpers:
     def test_dm_allowlist(self):
         from gateway.platforms.wecom import WeComAdapter
 
-        adapter = WeComAdapter(
-            PlatformConfig(enabled=True, extra={"dm_policy": "allowlist", "allow_from": ["user-1"]})
-        )
+        adapter = WeComAdapter(PlatformConfig(enabled=True, extra={"dm_policy": "allowlist", "allow_from": ["user-1"]}))
         assert adapter._is_dm_allowed("user-1") is True
         assert adapter._is_dm_allowed("user-2") is False
 

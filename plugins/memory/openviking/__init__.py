@@ -67,10 +67,12 @@ atexit.register(_atexit_commit_sessions)
 # HTTP helper — uses httpx to avoid requiring the openviking SDK
 # ---------------------------------------------------------------------------
 
+
 def _get_httpx():
     """Lazy import httpx."""
     try:
         import httpx
+
         return httpx
     except ImportError:
         return None
@@ -79,8 +81,7 @@ def _get_httpx():
 class _VikingClient:
     """Thin HTTP client for the OpenViking REST API."""
 
-    def __init__(self, endpoint: str, api_key: str = "",
-                 account: str = "", user: str = ""):
+    def __init__(self, endpoint: str, api_key: str = "", account: str = "", user: str = ""):
         self._endpoint = endpoint.rstrip("/")
         self._api_key = api_key
         self._account = account or os.environ.get("OPENVIKING_ACCOUNT", "root")
@@ -103,25 +104,18 @@ class _VikingClient:
         return f"{self._endpoint}{path}"
 
     def get(self, path: str, **kwargs) -> dict:
-        resp = self._httpx.get(
-            self._url(path), headers=self._headers(), timeout=_TIMEOUT, **kwargs
-        )
+        resp = self._httpx.get(self._url(path), headers=self._headers(), timeout=_TIMEOUT, **kwargs)
         resp.raise_for_status()
         return resp.json()
 
     def post(self, path: str, payload: dict = None, **kwargs) -> dict:
-        resp = self._httpx.post(
-            self._url(path), json=payload or {}, headers=self._headers(),
-            timeout=_TIMEOUT, **kwargs
-        )
+        resp = self._httpx.post(self._url(path), json=payload or {}, headers=self._headers(), timeout=_TIMEOUT, **kwargs)
         resp.raise_for_status()
         return resp.json()
 
     def health(self) -> bool:
         try:
-            resp = self._httpx.get(
-                self._url("/health"), timeout=3.0
-            )
+            resp = self._httpx.get(self._url("/health"), timeout=3.0)
             return resp.status_code == 200
         except Exception:
             return False
@@ -144,7 +138,8 @@ SEARCH_SCHEMA = {
         "properties": {
             "query": {"type": "string", "description": "Search query."},
             "mode": {
-                "type": "string", "enum": ["auto", "fast", "deep"],
+                "type": "string",
+                "enum": ["auto", "fast", "deep"],
                 "description": "Search depth (default: auto).",
             },
             "scope": {
@@ -171,7 +166,8 @@ READ_SCHEMA = {
         "properties": {
             "uri": {"type": "string", "description": "viking:// URI to read."},
             "level": {
-                "type": "string", "enum": ["abstract", "overview", "full"],
+                "type": "string",
+                "enum": ["abstract", "overview", "full"],
                 "description": "Detail level (default: overview).",
             },
         },
@@ -191,7 +187,8 @@ BROWSE_SCHEMA = {
         "type": "object",
         "properties": {
             "action": {
-                "type": "string", "enum": ["tree", "list", "stat"],
+                "type": "string",
+                "enum": ["tree", "list", "stat"],
                 "description": "Browse action.",
             },
             "path": {
@@ -248,6 +245,7 @@ ADD_RESOURCE_SCHEMA = {
 # ---------------------------------------------------------------------------
 # MemoryProvider implementation
 # ---------------------------------------------------------------------------
+
 
 class OpenVikingMemoryProvider(MemoryProvider):
     """Full bidirectional memory via OpenViking context database."""
@@ -352,10 +350,13 @@ class OpenVikingMemoryProvider(MemoryProvider):
         def _run():
             try:
                 client = _VikingClient(self._endpoint, self._api_key)
-                resp = client.post("/api/v1/search/find", {
-                    "query": query,
-                    "top_k": 5,
-                })
+                resp = client.post(
+                    "/api/v1/search/find",
+                    {
+                        "query": query,
+                        "top_k": 5,
+                    },
+                )
                 result = resp.get("result", {})
                 parts = []
                 for ctx_type in ("memories", "resources"):
@@ -372,9 +373,7 @@ class OpenVikingMemoryProvider(MemoryProvider):
             except Exception as e:
                 logger.debug("OpenViking prefetch failed: %s", e)
 
-        self._prefetch_thread = threading.Thread(
-            target=_run, daemon=True, name="openviking-prefetch"
-        )
+        self._prefetch_thread = threading.Thread(target=_run, daemon=True, name="openviking-prefetch")
         self._prefetch_thread.start()
 
     def sync_turn(self, user_content: str, assistant_content: str, *, session_id: str = "") -> None:
@@ -390,15 +389,21 @@ class OpenVikingMemoryProvider(MemoryProvider):
                 sid = self._session_id
 
                 # Add user message
-                client.post(f"/api/v1/sessions/{sid}/messages", {
-                    "role": "user",
-                    "content": user_content[:4000],  # trim very long messages
-                })
+                client.post(
+                    f"/api/v1/sessions/{sid}/messages",
+                    {
+                        "role": "user",
+                        "content": user_content[:4000],  # trim very long messages
+                    },
+                )
                 # Add assistant message
-                client.post(f"/api/v1/sessions/{sid}/messages", {
-                    "role": "assistant",
-                    "content": assistant_content[:4000],
-                })
+                client.post(
+                    f"/api/v1/sessions/{sid}/messages",
+                    {
+                        "role": "assistant",
+                        "content": assistant_content[:4000],
+                    },
+                )
             except Exception as e:
                 logger.debug("OpenViking sync_turn failed: %s", e)
 
@@ -406,9 +411,7 @@ class OpenVikingMemoryProvider(MemoryProvider):
         if self._sync_thread and self._sync_thread.is_alive():
             self._sync_thread.join(timeout=5.0)
 
-        self._sync_thread = threading.Thread(
-            target=_sync, daemon=True, name="openviking-sync"
-        )
+        self._sync_thread = threading.Thread(target=_sync, daemon=True, name="openviking-sync")
         self._sync_thread.start()
 
     def on_session_end(self, messages: List[Dict[str, Any]]) -> None:
@@ -435,9 +438,7 @@ class OpenVikingMemoryProvider(MemoryProvider):
         except Exception as e:
             logger.warning("OpenViking session commit failed: %s", e)
 
-    def on_memory_write(
-        self, action: str, target: str, content: str, metadata: dict | None = None
-    ) -> None:
+    def on_memory_write(self, action: str, target: str, content: str, metadata: dict | None = None) -> None:
         """Mirror built-in memory writes to OpenViking as explicit memories."""
         if not self._client or action != "add" or not content:
             return
@@ -447,12 +448,15 @@ class OpenVikingMemoryProvider(MemoryProvider):
                 client = _VikingClient(self._endpoint, self._api_key)
                 # Add as a user message with memory context so the commit
                 # picks it up as an explicit memory during extraction
-                client.post(f"/api/v1/sessions/{self._session_id}/messages", {
-                    "role": "user",
-                    "parts": [
-                        {"type": "text", "text": f"[Memory note — {target}] {content}"},
-                    ],
-                })
+                client.post(
+                    f"/api/v1/sessions/{self._session_id}/messages",
+                    {
+                        "role": "user",
+                        "parts": [
+                            {"type": "text", "text": f"[Memory note — {target}] {content}"},
+                        ],
+                    },
+                )
             except Exception as e:
                 logger.debug("OpenViking memory mirror failed: %s", e)
 
@@ -525,10 +529,13 @@ class OpenVikingMemoryProvider(MemoryProvider):
                     entry["related"] = [r.get("uri") for r in item["relations"][:3]]
                 formatted.append(entry)
 
-        return json.dumps({
-            "results": formatted,
-            "total": result.get("total", len(formatted)),
-        }, ensure_ascii=False)
+        return json.dumps(
+            {
+                "results": formatted,
+                "total": result.get("total", len(formatted)),
+            },
+            ensure_ascii=False,
+        )
 
     def _tool_read(self, args: dict) -> str:
         uri = args.get("uri", "")
@@ -552,11 +559,14 @@ class OpenVikingMemoryProvider(MemoryProvider):
         if len(content) > 8000:
             content = content[:8000] + "\n\n[... truncated, use a more specific URI or abstract level]"
 
-        return json.dumps({
-            "uri": uri,
-            "level": level,
-            "content": content,
-        }, ensure_ascii=False)
+        return json.dumps(
+            {
+                "uri": uri,
+                "level": level,
+                "content": content,
+            },
+            ensure_ascii=False,
+        )
 
     def _tool_browse(self, args: dict) -> str:
         action = args.get("action", "list")
@@ -572,12 +582,14 @@ class OpenVikingMemoryProvider(MemoryProvider):
         if action in ("list", "tree") and isinstance(result, list):
             entries = []
             for e in result[:50]:  # cap at 50 entries
-                entries.append({
-                    "name": e.get("rel_path", e.get("name", "")),
-                    "uri": e.get("uri", ""),
-                    "type": "dir" if e.get("isDir") else "file",
-                    "abstract": e.get("abstract", ""),
-                })
+                entries.append(
+                    {
+                        "name": e.get("rel_path", e.get("name", "")),
+                        "uri": e.get("uri", ""),
+                        "type": "dir" if e.get("isDir") else "file",
+                        "abstract": e.get("abstract", ""),
+                    }
+                )
             return json.dumps({"path": path, "entries": entries}, ensure_ascii=False)
 
         return json.dumps(result, ensure_ascii=False)
@@ -594,17 +606,22 @@ class OpenVikingMemoryProvider(MemoryProvider):
         if category:
             text = f"[Remember — {category}] {content}"
 
-        self._client.post(f"/api/v1/sessions/{self._session_id}/messages", {
-            "role": "user",
-            "parts": [
-                {"type": "text", "text": text},
-            ],
-        })
+        self._client.post(
+            f"/api/v1/sessions/{self._session_id}/messages",
+            {
+                "role": "user",
+                "parts": [
+                    {"type": "text", "text": text},
+                ],
+            },
+        )
 
-        return json.dumps({
-            "status": "stored",
-            "message": "Memory recorded. Will be extracted and indexed on session commit.",
-        })
+        return json.dumps(
+            {
+                "status": "stored",
+                "message": "Memory recorded. Will be extracted and indexed on session commit.",
+            }
+        )
 
     def _tool_add_resource(self, args: dict) -> str:
         url = args.get("url", "")
@@ -618,16 +635,20 @@ class OpenVikingMemoryProvider(MemoryProvider):
         resp = self._client.post("/api/v1/resources", payload)
         result = resp.get("result", {})
 
-        return json.dumps({
-            "status": "added",
-            "root_uri": result.get("root_uri", ""),
-            "message": "Resource queued for processing. Use viking_search after a moment to find it.",
-        }, ensure_ascii=False)
+        return json.dumps(
+            {
+                "status": "added",
+                "root_uri": result.get("root_uri", ""),
+                "message": "Resource queued for processing. Use viking_search after a moment to find it.",
+            },
+            ensure_ascii=False,
+        )
 
 
 # ---------------------------------------------------------------------------
 # Plugin entry point
 # ---------------------------------------------------------------------------
+
 
 def register(ctx) -> None:
     """Register OpenViking as a memory provider plugin."""

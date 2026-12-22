@@ -168,7 +168,9 @@ class TestPostRedirectSsrf:
         monkeypatch.setattr(browser_tool, "_is_local_backend", lambda: False)
         monkeypatch.setattr(browser_tool, "_allow_private_urls", lambda: False)
         monkeypatch.setattr(
-            browser_tool, "_is_safe_url", lambda url: "192.168" not in url,
+            browser_tool,
+            "_is_safe_url",
+            lambda url: "192.168" not in url,
         )
         monkeypatch.setattr(
             browser_tool,
@@ -186,7 +188,9 @@ class TestPostRedirectSsrf:
         monkeypatch.setattr(browser_tool, "_is_local_backend", lambda: False)
         monkeypatch.setattr(browser_tool, "_allow_private_urls", lambda: True)
         monkeypatch.setattr(
-            browser_tool, "_is_safe_url", lambda url: "192.168" not in url,
+            browser_tool,
+            "_is_safe_url",
+            lambda url: "192.168" not in url,
         )
         monkeypatch.setattr(
             browser_tool,
@@ -206,7 +210,9 @@ class TestPostRedirectSsrf:
         monkeypatch.setattr(browser_tool, "_is_local_backend", lambda: True)
         monkeypatch.setattr(browser_tool, "_allow_private_urls", lambda: False)
         monkeypatch.setattr(
-            browser_tool, "_is_safe_url", lambda url: "192.168" not in url,
+            browser_tool,
+            "_is_safe_url",
+            lambda url: "192.168" not in url,
         )
         monkeypatch.setattr(
             browser_tool,

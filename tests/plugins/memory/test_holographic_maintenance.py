@@ -48,6 +48,7 @@ def _seed_db(tmp_path, *, with_relationship_candidates: bool = False):
 # Dry-run writes nothing
 # ---------------------------------------------------------------------------
 
+
 class TestDryRunWritesNothing:
     def test_rebuild_vectors_dry_run_does_not_modify_file(self, tmp_path):
         db_path = _seed_db(tmp_path)
@@ -94,6 +95,7 @@ class TestDryRunWritesNothing:
 # Apply requires explicit flag
 # ---------------------------------------------------------------------------
 
+
 class TestApplyRequiresExplicitFlag:
     def test_backfill_relationships_default_is_dry_run_like(self, tmp_path):
         """The service itself defaults apply=False; the CLI layer additionally
@@ -114,6 +116,7 @@ class TestApplyRequiresExplicitFlag:
 # ---------------------------------------------------------------------------
 # Apply aborts when backup verification fails
 # ---------------------------------------------------------------------------
+
 
 class TestApplyAbortsOnBackupFailure:
     def test_corrupted_sidecar_checksum_blocks_apply(self, tmp_path, monkeypatch):
@@ -149,6 +152,7 @@ class TestApplyAbortsOnBackupFailure:
 # ---------------------------------------------------------------------------
 # Locking
 # ---------------------------------------------------------------------------
+
 
 class TestMaintenanceLock:
     def test_concurrent_holders_second_fails_cleanly(self, tmp_path):
@@ -192,6 +196,7 @@ class TestMaintenanceLock:
 # ---------------------------------------------------------------------------
 # Interruption / idempotent restart
 # ---------------------------------------------------------------------------
+
 
 class TestInterruptionAndIdempotentRestart:
     def test_rebuild_vectors_twice_is_idempotent(self, tmp_path):
@@ -282,6 +287,7 @@ class TestInterruptionAndIdempotentRestart:
 # ---------------------------------------------------------------------------
 # rebuild-banks orphan pruning (full reconcile, not just rebuild-existing)
 # ---------------------------------------------------------------------------
+
 
 class TestRebuildBanksOrphanPrune:
     def test_rebuild_banks_deletes_orphan_unscoped_banks(self, tmp_path):
@@ -396,6 +402,7 @@ class TestRebuildBanksOrphanPrune:
 # Named profile cannot touch another profile
 # ---------------------------------------------------------------------------
 
+
 class TestProfileIsolation:
     def test_apply_on_one_profile_db_never_touches_the_other(self, tmp_path):
         profile_a_home = tmp_path / "profile_a"
@@ -417,6 +424,7 @@ class TestProfileIsolation:
 # ---------------------------------------------------------------------------
 # No secrets / raw identity in output
 # ---------------------------------------------------------------------------
+
 
 class TestNoSecretsInOutput:
     def test_backfill_dry_run_result_has_no_raw_namespace_or_content(self, tmp_path):
@@ -440,6 +448,7 @@ class TestNoSecretsInOutput:
 # verify() is a thin alias for diagnostics.run_diagnostics
 # ---------------------------------------------------------------------------
 
+
 class TestVerifyAlias:
     def test_verify_matches_run_diagnostics(self, tmp_path):
         from plugins.memory.holographic import diagnostics
@@ -453,6 +462,7 @@ class TestVerifyAlias:
 # ---------------------------------------------------------------------------
 # P2 — dry-run contract polish
 # ---------------------------------------------------------------------------
+
 
 class TestRebuildVectorsScopeCounts:
     def test_dry_run_splits_active_and_superseded(self, tmp_path):
@@ -479,8 +489,7 @@ class TestRebuildBanksPlanRows:
         store = MemoryStore(db_path=db_path, hrr_dim=32)
         try:
             store._conn.execute(
-                "INSERT OR REPLACE INTO memory_banks(bank_name, vector, dim, fact_count, updated_at) "
-                "VALUES(?, ?, ?, ?, datetime('now'))",
+                "INSERT OR REPLACE INTO memory_banks(bank_name, vector, dim, fact_count, updated_at) VALUES(?, ?, ?, ?, datetime('now'))",
                 ("cat:tool", b"\x00" * (32 * 8), 32, 9),
             )
             store._conn.commit()

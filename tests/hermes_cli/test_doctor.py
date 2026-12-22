@@ -119,9 +119,7 @@ def test_check_gateway_service_linger_warns_when_disabled(monkeypatch, tmp_path,
     assert "Gateway Service" in out
     assert "Systemd linger disabled" in out
     assert "loginctl enable-linger" in out
-    assert issues == [
-        "Enable linger for the gateway user service: sudo loginctl enable-linger $USER"
-    ]
+    assert issues == ["Enable linger for the gateway user service: sudo loginctl enable-linger $USER"]
 
 
 def test_check_gateway_service_linger_skips_when_service_not_installed(monkeypatch, tmp_path, capsys):
@@ -137,6 +135,7 @@ def test_check_gateway_service_linger_skips_when_service_not_installed(monkeypat
     assert out == ""
     assert issues == []
 
+
 # ── Memory provider section (doctor should only check the *active* provider) ──
 
 
@@ -148,6 +147,7 @@ class TestDoctorMemoryProviderSection:
         home = tmp_path / ".hermes"
         home.mkdir(parents=True, exist_ok=True)
         import yaml
+
         config = {"memory": {"provider": provider}} if provider else {"memory": {}}
         (home / "config.yaml").write_text(yaml.dump(config))
         return home
@@ -170,11 +170,13 @@ class TestDoctorMemoryProviderSection:
         # Stub auth checks to avoid real API calls
         try:
             from hermes_cli import auth as _auth_mod
+
             monkeypatch.setattr(_auth_mod, "get_nous_auth_status", lambda: {})
             monkeypatch.setattr(_auth_mod, "get_codex_auth_status", lambda: {})
         except Exception:
             pass
         from hermes_cli import auth_xai as _auth_xai_mod
+
         monkeypatch.setattr(
             _auth_xai_mod,
             "get_xai_oauth_auth_status",
@@ -183,6 +185,7 @@ class TestDoctorMemoryProviderSection:
 
         import io
         import contextlib
+
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             doctor_mod.run_doctor(Namespace(fix=False))
@@ -218,9 +221,7 @@ class TestDoctorMemoryProviderSection:
 
     def test_honcho_provider_not_installed_shows_fail(self, monkeypatch, tmp_path):
         # Make honcho import fail
-        monkeypatch.setitem(
-            sys.modules, "plugins.memory.honcho.client", None
-        )
+        monkeypatch.setitem(sys.modules, "plugins.memory.honcho.client", None)
         out = self._run_doctor_and_capture(monkeypatch, tmp_path, provider="honcho")
         assert "Memory Provider" in out
         # Should show failure since honcho is set but not importable
@@ -232,7 +233,7 @@ class TestDoctorMemoryProviderSection:
         out = self._run_doctor_and_capture(monkeypatch, tmp_path, provider="mem0")
         assert "Memory Provider" in out
         assert "Built-in memory active" not in out
-        
+
     def test_holographic_provider_warns_when_numpy_missing(self, monkeypatch, tmp_path):
         from plugins.memory.holographic import holographic as hrr
 
@@ -242,4 +243,3 @@ class TestDoctorMemoryProviderSection:
         assert "holographic provider active" in out
         assert "Holographic memory degraded" in out
         assert "numpy not installed" in out
-

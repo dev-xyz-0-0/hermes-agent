@@ -100,14 +100,7 @@ class TestEditDiffPreview:
         assert "+++ b/x" in diff
 
     def test_render_inline_unified_diff_colors_added_and_removed_lines(self):
-        rendered = _render_inline_unified_diff(
-            "--- a/cli.py\n"
-            "+++ b/cli.py\n"
-            "@@ -1,2 +1,2 @@\n"
-            "-old line\n"
-            "+new line\n"
-            " context\n"
-        )
+        rendered = _render_inline_unified_diff("--- a/cli.py\n+++ b/cli.py\n@@ -1,2 +1,2 @@\n-old line\n+new line\n context\n")
 
         assert "a/cli.py" in rendered[0]
         assert "b/cli.py" in rendered[0]
@@ -186,10 +179,7 @@ class TestEditDiffPreview:
         assert "omitted" in rendered[-1]
 
     def test_summarize_rendered_diff_sections_limits_file_count(self):
-        diff = "".join(
-            f"--- a/file{i}.py\n+++ b/file{i}.py\n+line{i}\n"
-            for i in range(8)
-        )
+        diff = "".join(f"--- a/file{i}.py\n+++ b/file{i}.py\n+line{i}\n" for i in range(8))
 
         rendered = _summarize_rendered_diff_sections(diff, max_files=3, max_lines=50)
 

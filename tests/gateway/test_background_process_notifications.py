@@ -21,6 +21,7 @@ from gateway.run import GatewayRunner
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 class _FakeRegistry:
     """Return pre-canned sessions, then None once exhausted."""
 
@@ -66,46 +67,43 @@ def _watcher_dict(session_id="proc_test", thread_id=""):
 # _load_background_notifications_mode unit tests
 # ---------------------------------------------------------------------------
 
-class TestLoadBackgroundNotificationsMode:
 
+class TestLoadBackgroundNotificationsMode:
     def test_defaults_to_all(self, monkeypatch, tmp_path):
         import gateway.run as gw
+
         monkeypatch.setattr(gw, "_hermes_home", tmp_path)
         monkeypatch.delenv("HERMES_BACKGROUND_NOTIFICATIONS", raising=False)
         assert GatewayRunner._load_background_notifications_mode() == "all"
 
     def test_reads_config_yaml(self, monkeypatch, tmp_path):
-        (tmp_path / "config.yaml").write_text(
-            "display:\n  background_process_notifications: error\n"
-        )
+        (tmp_path / "config.yaml").write_text("display:\n  background_process_notifications: error\n")
         import gateway.run as gw
+
         monkeypatch.setattr(gw, "_hermes_home", tmp_path)
         monkeypatch.delenv("HERMES_BACKGROUND_NOTIFICATIONS", raising=False)
         assert GatewayRunner._load_background_notifications_mode() == "error"
 
     def test_env_var_overrides_config(self, monkeypatch, tmp_path):
-        (tmp_path / "config.yaml").write_text(
-            "display:\n  background_process_notifications: error\n"
-        )
+        (tmp_path / "config.yaml").write_text("display:\n  background_process_notifications: error\n")
         import gateway.run as gw
+
         monkeypatch.setattr(gw, "_hermes_home", tmp_path)
         monkeypatch.setenv("HERMES_BACKGROUND_NOTIFICATIONS", "off")
         assert GatewayRunner._load_background_notifications_mode() == "off"
 
     def test_false_value_maps_to_off(self, monkeypatch, tmp_path):
-        (tmp_path / "config.yaml").write_text(
-            "display:\n  background_process_notifications: false\n"
-        )
+        (tmp_path / "config.yaml").write_text("display:\n  background_process_notifications: false\n")
         import gateway.run as gw
+
         monkeypatch.setattr(gw, "_hermes_home", tmp_path)
         monkeypatch.delenv("HERMES_BACKGROUND_NOTIFICATIONS", raising=False)
         assert GatewayRunner._load_background_notifications_mode() == "off"
 
     def test_invalid_value_defaults_to_all(self, monkeypatch, tmp_path):
-        (tmp_path / "config.yaml").write_text(
-            "display:\n  background_process_notifications: banana\n"
-        )
+        (tmp_path / "config.yaml").write_text("display:\n  background_process_notifications: banana\n")
         import gateway.run as gw
+
         monkeypatch.setattr(gw, "_hermes_home", tmp_path)
         monkeypatch.delenv("HERMES_BACKGROUND_NOTIFICATIONS", raising=False)
         assert GatewayRunner._load_background_notifications_mode() == "all"
@@ -114,6 +112,7 @@ class TestLoadBackgroundNotificationsMode:
 # ---------------------------------------------------------------------------
 # _run_process_watcher integration tests
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
@@ -176,9 +175,7 @@ class TestLoadBackgroundNotificationsMode:
         ),
     ],
 )
-async def test_run_process_watcher_respects_notification_mode(
-    monkeypatch, tmp_path, mode, sessions, expected_calls, expected_fragment
-):
+async def test_run_process_watcher_respects_notification_mode(monkeypatch, tmp_path, mode, sessions, expected_calls, expected_fragment):
     import tools.process_registry as pr_module
 
     monkeypatch.setattr(pr_module, "process_registry", _FakeRegistry(sessions))
@@ -186,6 +183,7 @@ async def test_run_process_watcher_respects_notification_mode(
     # Patch asyncio.sleep to avoid real delays
     async def _instant_sleep(*_a, **_kw):
         pass
+
     monkeypatch.setattr(asyncio, "sleep", _instant_sleep)
 
     runner = _build_runner(monkeypatch, tmp_path, mode)
@@ -193,9 +191,7 @@ async def test_run_process_watcher_respects_notification_mode(
 
     await runner._run_process_watcher(_watcher_dict())
 
-    assert adapter.send.await_count == expected_calls, (
-        f"mode={mode}: expected {expected_calls} sends, got {adapter.send.await_count}"
-    )
+    assert adapter.send.await_count == expected_calls, f"mode={mode}: expected {expected_calls} sends, got {adapter.send.await_count}"
     if expected_fragment is not None:
         sent_message = adapter.send.await_args.args[1]
         assert expected_fragment in sent_message
@@ -211,6 +207,7 @@ async def test_thread_id_passed_to_send(monkeypatch, tmp_path):
 
     async def _instant_sleep(*_a, **_kw):
         pass
+
     monkeypatch.setattr(asyncio, "sleep", _instant_sleep)
 
     runner = _build_runner(monkeypatch, tmp_path, "all")
@@ -233,6 +230,7 @@ async def test_no_thread_id_sends_no_metadata(monkeypatch, tmp_path):
 
     async def _instant_sleep(*_a, **_kw):
         pass
+
     monkeypatch.setattr(asyncio, "sleep", _instant_sleep)
 
     runner = _build_runner(monkeypatch, tmp_path, "all")

@@ -40,9 +40,7 @@ def _http_get(url: str) -> Any:
 
 
 def _http_post(url: str, data: str) -> Any:
-    req = urllib.request.Request(
-        url, data=data.encode(), headers={"User-Agent": USER_AGENT}
-    )
+    req = urllib.request.Request(url, data=data.encode(), headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
         return json.loads(r.read())
 
@@ -70,9 +68,7 @@ def geocode(query: str) -> tuple[float, float]:
 def find_nearby(lat: float, lon: float, types: list[str], radius: int = 1500, limit: int = 15) -> list[dict]:
     """Query Overpass for nearby amenities."""
     # Build Overpass QL query
-    type_filters = "".join(
-        f'nwr["amenity"="{t}"](around:{radius},{lat},{lon});' for t in types
-    )
+    type_filters = "".join(f'nwr["amenity"="{t}"](around:{radius},{lat},{lon});' for t in types)
     query = f"[out:json][timeout:{TIMEOUT}];({type_filters});out center tags;"
 
     # Try each Overpass server
@@ -168,7 +164,7 @@ def main():
             return
         print(f"Found {len(places)} places within {args.radius}m:\n")
         for i, p in enumerate(places, 1):
-            dist_str = f"{p['distance_m']}m" if p["distance_m"] < 1000 else f"{p['distance_m']/1000:.1f}km"
+            dist_str = f"{p['distance_m']}m" if p["distance_m"] < 1000 else f"{p['distance_m'] / 1000:.1f}km"
             print(f"  {i}. {p['name']} ({p['type']}) — {dist_str}")
             if p.get("cuisine"):
                 print(f"     Cuisine: {p['cuisine']}")

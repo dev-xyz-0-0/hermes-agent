@@ -127,12 +127,14 @@ def _build_pid_record() -> dict:
 
 def _build_runtime_status_record() -> dict[str, Any]:
     payload = _build_pid_record()
-    payload.update({
-        "gateway_state": "starting",
-        "exit_reason": None,
-        "platforms": {},
-        "updated_at": _utc_now_iso(),
-    })
+    payload.update(
+        {
+            "gateway_state": "starting",
+            "exit_reason": None,
+            "platforms": {},
+            "updated_at": _utc_now_iso(),
+        }
+    )
     return payload
 
 
@@ -271,11 +273,7 @@ def acquire_scoped_lock(scope: str, identity: str, metadata: Optional[dict[str, 
                 stale = True
             else:
                 current_start = _get_process_start_time(existing_pid)
-                if (
-                    existing.get("start_time") is not None
-                    and current_start is not None
-                    and current_start != existing.get("start_time")
-                ):
+                if existing.get("start_time") is not None and current_start is not None and current_start != existing.get("start_time"):
                     stale = True
                 # Check if process is stopped (Ctrl+Z / SIGTSTP) — stopped
                 # processes still respond to os.kill(pid, 0) but are not

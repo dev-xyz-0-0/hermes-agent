@@ -9,7 +9,6 @@ import os
 from unittest.mock import patch
 
 
-
 class TestDiscordThreadPersistence:
     """Thread IDs are saved to disk and reloaded on init."""
 
@@ -77,6 +76,7 @@ class TestDiscordThreadPersistence:
         fake_home = tmp_path / "nonexistent" / "deep"
         with patch.dict(os.environ, {"HERMES_HOME": str(fake_home)}):
             from gateway.platforms.discord import DiscordAdapter
+
             # _load should return empty set, not crash
             threads = DiscordAdapter._load_participated_threads()
             assert threads == set()

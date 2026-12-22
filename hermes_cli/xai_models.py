@@ -119,6 +119,7 @@ RETIRED_XAI_MODELS: Dict[str, Dict[str, Optional[str]]] = {
 # Retirement model
 # =============================================================================
 
+
 @dataclass(frozen=True)
 class RetirementInfo:
     """Information about a retired xAI model."""
@@ -131,6 +132,7 @@ class RetirementInfo:
 # =============================================================================
 # General helpers
 # =============================================================================
+
 
 def _clean(value: Any) -> str:
     """Return a stripped string or an empty string."""
@@ -162,6 +164,7 @@ def _dedupe_model_ids(model_ids: List[str]) -> List[str]:
 # Model normalization
 # =============================================================================
 
+
 def normalize_xai_model_id(model_id: str) -> str:
     """Normalize provider-prefixed xAI model IDs.
 
@@ -190,7 +193,7 @@ def normalize_xai_model_id(model_id: str) -> str:
         "grok-oauth/",
     ):
         if normalized.startswith(prefix):
-            normalized = normalized[len(prefix):]
+            normalized = normalized[len(prefix) :]
             break
 
     prefix, separator, name = normalized.partition(":")
@@ -210,6 +213,7 @@ def _is_grok_model(model_id: str) -> bool:
 # =============================================================================
 # Retirement handling
 # =============================================================================
+
 
 def get_retirement_info(
     model_id: str,
@@ -262,6 +266,7 @@ def get_recommended_xai_model(model_id: str) -> str:
 # Model filtering
 # =============================================================================
 
+
 def _filter_xai_models(model_ids: List[str]) -> List[str]:
     """Filter a model list for models Hermes should expose.
 
@@ -305,6 +310,7 @@ def _filter_xai_models(model_ids: List[str]) -> List[str]:
 # =============================================================================
 # Live xAI model discovery
 # =============================================================================
+
 
 def _fetch_models_from_api(
     access_token: str,
@@ -376,23 +382,18 @@ def _fetch_models_from_api(
         return []
 
     if not isinstance(payload, dict):
-        logger.debug(
-            "xAI model discovery response was not a JSON object."
-        )
+        logger.debug("xAI model discovery response was not a JSON object.")
         return []
 
     entries = payload.get("data")
 
     if not isinstance(entries, list):
-        logger.debug(
-            "xAI model discovery response did not contain data[]."
-        )
+        logger.debug("xAI model discovery response did not contain data[].")
         return []
 
     discovered: List[str] = []
 
     for item in entries:
-
         if not isinstance(item, dict):
             continue
 
@@ -414,6 +415,7 @@ def _fetch_models_from_api(
 # =============================================================================
 # Public model discovery API
 # =============================================================================
+
 
 def get_xai_model_ids(
     access_token: Optional[str] = None,
@@ -444,10 +446,7 @@ def get_xai_model_ids(
     """
 
     resolved_base_url = (
-        _clean(base_url)
-        or _clean(os.getenv("HERMES_XAI_BASE_URL"))
-        or _clean(os.getenv("XAI_BASE_URL"))
-        or DEFAULT_XAI_BASE_URL
+        _clean(base_url) or _clean(os.getenv("HERMES_XAI_BASE_URL")) or _clean(os.getenv("XAI_BASE_URL")) or DEFAULT_XAI_BASE_URL
     )
 
     # -----------------------------------------------------------------
@@ -455,7 +454,6 @@ def get_xai_model_ids(
     # -----------------------------------------------------------------
 
     if access_token:
-
         api_models = _fetch_models_from_api(
             access_token,
             base_url=resolved_base_url,
@@ -468,9 +466,7 @@ def get_xai_model_ids(
     # Fallback
     # -----------------------------------------------------------------
 
-    fallback_models = _filter_xai_models(
-        list(DEFAULT_XAI_MODELS)
-    )
+    fallback_models = _filter_xai_models(list(DEFAULT_XAI_MODELS))
 
     return fallback_models
 
@@ -478,6 +474,7 @@ def get_xai_model_ids(
 # =============================================================================
 # Configuration validation helpers
 # =============================================================================
+
 
 def check_current_xai_model(
     model_id: str,
@@ -507,15 +504,9 @@ def format_xai_retirement_warning(
     if not info:
         return None
 
-    message = (
-        f"xAI model '{info.model}' is retired. "
-        f"Recommended replacement: '{info.replacement}'."
-    )
+    message = f"xAI model '{info.model}' is retired. Recommended replacement: '{info.replacement}'."
 
     if info.reasoning_effort:
-        message += (
-            f" Recommended reasoning_effort: "
-            f"'{info.reasoning_effort}'."
-        )
+        message += f" Recommended reasoning_effort: '{info.reasoning_effort}'."
 
     return message

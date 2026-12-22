@@ -16,7 +16,9 @@ from hermes_constants import get_hermes_home
 
 def _ns(**kwargs):
     defaults = {
-        "json": False, "dry_run": True, "allow_backup_warnings": False,
+        "json": False,
+        "dry_run": True,
+        "allow_backup_warnings": False,
         "backup_from": None,
     }
     defaults.update(kwargs)
@@ -63,6 +65,7 @@ class TestRestoreCommand:
 
         db_path = _seed_live()
         import hashlib
+
         before = hashlib.sha256(db_path.read_bytes()).hexdigest()
 
         with pytest.raises(SystemExit) as exc_info:

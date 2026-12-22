@@ -209,8 +209,7 @@ def _make_compressor(config=None):
     """Create a TrajectoryCompressor with mocked tokenizer and summarizer."""
     if config is None:
         config = CompressionConfig()
-    with patch.object(TrajectoryCompressor, '_init_tokenizer'), \
-         patch.object(TrajectoryCompressor, '_init_summarizer'):
+    with patch.object(TrajectoryCompressor, "_init_tokenizer"), patch.object(TrajectoryCompressor, "_init_summarizer"):
         compressor = TrajectoryCompressor(config)
     # Provide a simple token counter for tests (1 token per 4 chars)
     compressor.tokenizer = MagicMock()
@@ -367,15 +366,15 @@ class TestTokenCounting:
     def test_count_trajectory_tokens(self):
         tc = _make_compressor()
         trajectory = [
-            {"from": "system", "value": "12345678"},   # 2 tokens
-            {"from": "human", "value": "1234567890ab"}, # 3 tokens
+            {"from": "system", "value": "12345678"},  # 2 tokens
+            {"from": "human", "value": "1234567890ab"},  # 3 tokens
         ]
         assert tc.count_trajectory_tokens(trajectory) == 5
 
     def test_count_turn_tokens(self):
         tc = _make_compressor()
         trajectory = [
-            {"from": "system", "value": "1234"},     # 1 token
+            {"from": "system", "value": "1234"},  # 1 token
             {"from": "human", "value": "12345678"},  # 2 tokens
         ]
         result = tc.count_turn_tokens(trajectory)
@@ -392,9 +391,7 @@ class TestGenerateSummary:
     def test_generate_summary_handles_none_content(self):
         tc = _make_compressor()
         tc.client = MagicMock()
-        tc.client.chat.completions.create.return_value = SimpleNamespace(
-            choices=[SimpleNamespace(message=SimpleNamespace(content=None))]
-        )
+        tc.client.chat.completions.create.return_value = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=None))])
         metrics = TrajectoryMetrics()
 
         summary = tc._generate_summary("Turn content", metrics)
@@ -406,9 +403,7 @@ class TestGenerateSummary:
         tc = _make_compressor()
         mock_client = MagicMock()
         mock_client.chat.completions.create = AsyncMock(
-            return_value=SimpleNamespace(
-                choices=[SimpleNamespace(message=SimpleNamespace(content=None))]
-            )
+            return_value=SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=None))])
         )
         tc._get_async_client = MagicMock(return_value=mock_client)
         metrics = TrajectoryMetrics()

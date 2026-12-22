@@ -82,10 +82,7 @@ def _check_target_path_clean(repo_root: Path, rel_path: Path) -> Optional[str]:
             continue
         index_status = line[0]
         if index_status not in (" ", "?"):
-            return (
-                f"Target path '{rel_path}' already has a staged change in "
-                f"the repo's real index -- refusing to commit over it:\n{line}"
-            )
+            return f"Target path '{rel_path}' already has a staged change in the repo's real index -- refusing to commit over it:\n{line}"
     return None
 
 
@@ -101,9 +98,7 @@ def detect_repo_root(path: Path) -> Optional[Path]:
     return Path(result.stdout.strip())
 
 
-def commit_published_skill(
-    repo_root: Path, published_path: Path, skill_name: str
-) -> Dict[str, Any]:
+def commit_published_skill(repo_root: Path, published_path: Path, skill_name: str) -> Dict[str, Any]:
     """Commit exactly *published_path* against an isolated temporary index.
 
     Returns a dict matching ``manifest.publication["git"]``'s shape:
@@ -174,13 +169,9 @@ def commit_published_skill(
             return result
         commit_sha = commit_tree.stdout.strip()
 
-        update_ref = _run_git(
-            ["update-ref", f"refs/heads/{branch}", commit_sha, head_sha], cwd=repo_root
-        )
+        update_ref = _run_git(["update-ref", f"refs/heads/{branch}", commit_sha, head_sha], cwd=repo_root)
         if update_ref.returncode != 0:
-            result["error"] = (
-                f"git update-ref failed (branch moved concurrently?): {update_ref.stderr.strip()}"
-            )
+            result["error"] = f"git update-ref failed (branch moved concurrently?): {update_ref.stderr.strip()}"
             return result
 
         result["committed"] = True

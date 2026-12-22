@@ -24,9 +24,7 @@ class TestClawHubSource(unittest.TestCase):
     @patch("tools.skills_hub._read_index_cache", return_value=None)
     @patch.object(ClawHubSource, "_load_catalog_index", return_value=[])
     @patch("tools.skills_hub.httpx.get")
-    def test_search_uses_listing_endpoint_as_fallback(
-        self, mock_get, _mock_load_catalog, _mock_read_cache, _mock_write_cache
-    ):
+    def test_search_uses_listing_endpoint_as_fallback(self, mock_get, _mock_load_catalog, _mock_read_cache, _mock_write_cache):
         def side_effect(url, *args, **kwargs):
             if url.endswith("/skills"):
                 return _MockResponse(
@@ -153,9 +151,7 @@ class TestClawHubSource(unittest.TestCase):
             tags=["automation"],
         ),
     )
-    def test_search_matches_space_separated_query_to_hyphenated_slug(
-        self, _mock_exact_slug
-    ):
+    def test_search_matches_space_separated_query_to_hyphenated_slug(self, _mock_exact_slug):
         results = self.src.search("self improving", limit=5)
 
         self.assertEqual(len(results), 1)

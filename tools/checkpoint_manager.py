@@ -69,6 +69,7 @@ _MAX_FILES = 50_000
 # Shadow repo helpers
 # ---------------------------------------------------------------------------
 
+
 def _shadow_repo_path(working_dir: str) -> Path:
     """Deterministic shadow repo path: sha256(abs_path)[:16]."""
     abs_path = str(Path(working_dir).resolve())
@@ -118,7 +119,9 @@ def _run_git(
         if not ok and result.returncode not in allowed_returncodes:
             logger.error(
                 "Git command failed: %s (rc=%d) stderr=%s",
-                " ".join(cmd), result.returncode, stderr,
+                " ".join(cmd),
+                result.returncode,
+                stderr,
             )
         return ok, stdout, stderr
     except subprocess.TimeoutExpired:
@@ -149,13 +152,9 @@ def _init_shadow_repo(shadow_repo: Path, working_dir: str) -> Optional[str]:
 
     info_dir = shadow_repo / "info"
     info_dir.mkdir(exist_ok=True)
-    (info_dir / "exclude").write_text(
-        "\n".join(DEFAULT_EXCLUDES) + "\n", encoding="utf-8"
-    )
+    (info_dir / "exclude").write_text("\n".join(DEFAULT_EXCLUDES) + "\n", encoding="utf-8")
 
-    (shadow_repo / "HERMES_WORKDIR").write_text(
-        str(Path(working_dir).resolve()) + "\n", encoding="utf-8"
-    )
+    (shadow_repo / "HERMES_WORKDIR").write_text(str(Path(working_dir).resolve()) + "\n", encoding="utf-8")
 
     logger.debug("Initialised checkpoint repo at %s for %s", shadow_repo, working_dir)
     return None
@@ -177,6 +176,7 @@ def _dir_file_count(path: str) -> int:
 # ---------------------------------------------------------------------------
 # CheckpointManager
 # ---------------------------------------------------------------------------
+
 
 class CheckpointManager:
     """Manages automatic filesystem checkpoints.
@@ -262,7 +262,8 @@ class CheckpointManager:
 
         ok, stdout, _ = _run_git(
             ["log", "--format=%H|%h|%aI|%s", "-n", str(self.max_snapshots)],
-            shadow, abs_dir,
+            shadow,
+            abs_dir,
         )
 
         if not ok or not stdout:
@@ -284,7 +285,8 @@ class CheckpointManager:
                 # Get diffstat for this commit
                 stat_ok, stat_out, _ = _run_git(
                     ["diff", "--shortstat", f"{parts[0]}~1", parts[0]],
-                    shadow, abs_dir,
+                    shadow,
+                    abs_dir,
                     allowed_returncodes={128, 129},  # first commit has no parent
                 )
                 if stat_ok and stat_out:
@@ -296,13 +298,14 @@ class CheckpointManager:
     def _parse_shortstat(stat_line: str, entry: Dict) -> None:
         """Parse git --shortstat output into entry dict."""
         import re
-        m = re.search(r'(\d+) file', stat_line)
+
+        m = re.search(r"(\d+) file", stat_line)
         if m:
             entry["files_changed"] = int(m.group(1))
-        m = re.search(r'(\d+) insertion', stat_line)
+        m = re.search(r"(\d+) insertion", stat_line)
         if m:
             entry["insertions"] = int(m.group(1))
-        m = re.search(r'(\d+) deletion', stat_line)
+        m = re.search(r"(\d+) deletion", stat_line)
         if m:
             entry["deletions"] = int(m.group(1))
 
@@ -319,7 +322,9 @@ class CheckpointManager:
 
         # Verify the commit exists
         ok, _, err = _run_git(
-            ["cat-file", "-t", commit_hash], shadow, abs_dir,
+            ["cat-file", "-t", commit_hash],
+            shadow,
+            abs_dir,
         )
         if not ok:
             return {"success": False, "error": f"Checkpoint '{commit_hash}' not found"}
@@ -330,13 +335,15 @@ class CheckpointManager:
         # Get stat summary: checkpoint vs current working tree
         ok_stat, stat_out, _ = _run_git(
             ["diff", "--stat", commit_hash, "--cached"],
-            shadow, abs_dir,
+            shadow,
+            abs_dir,
         )
 
         # Get actual diff (limited to avoid terminal flood)
         ok_diff, diff_out, _ = _run_git(
             ["diff", commit_hash, "--cached", "--no-color"],
-            shadow, abs_dir,
+            shadow,
+            abs_dir,
         )
 
         # Unstage to avoid polluting the shadow repo index
@@ -372,7 +379,9 @@ class CheckpointManager:
 
         # Verify the commit exists
         ok, _, err = _run_git(
-            ["cat-file", "-t", commit_hash], shadow, abs_dir,
+            ["cat-file", "-t", commit_hash],
+            shadow,
+            abs_dir,
         )
         if not ok:
             return {"success": False, "error": f"Checkpoint '{commit_hash}' not found", "debug": err or None}
@@ -384,7 +393,9 @@ class CheckpointManager:
         restore_target = file_path if file_path else "."
         ok, stdout, err = _run_git(
             ["checkout", commit_hash, "--", restore_target],
-            shadow, abs_dir, timeout=_GIT_TIMEOUT * 2,
+            shadow,
+            abs_dir,
+            timeout=_GIT_TIMEOUT * 2,
         )
 
         if not ok:
@@ -392,7 +403,9 @@ class CheckpointManager:
 
         # Get info about what was restored
         ok2, reason_out, _ = _run_git(
-            ["log", "--format=%s", "-1", commit_hash], shadow, abs_dir,
+            ["log", "--format=%s", "-1", commit_hash],
+            shadow,
+            abs_dir,
         )
         reason = reason_out if ok2 else "unknown"
 
@@ -420,8 +433,7 @@ class CheckpointManager:
             candidate = path.parent
 
         # Walk up looking for project root markers
-        markers = {".git", "pyproject.toml", "package.json", "Cargo.toml",
-                    "go.mod", "Makefile", "pom.xml", ".hg", "Gemfile"}
+        markers = {".git", "pyproject.toml", "package.json", "Cargo.toml", "go.mod", "Makefile", "pom.xml", ".hg", "Gemfile"}
         check = candidate
         while check != check.parent:
             if any((check / m).exists() for m in markers):
@@ -452,7 +464,10 @@ class CheckpointManager:
 
         # Stage everything
         ok, _, err = _run_git(
-            ["add", "-A"], shadow, working_dir, timeout=_GIT_TIMEOUT * 2,
+            ["add", "-A"],
+            shadow,
+            working_dir,
+            timeout=_GIT_TIMEOUT * 2,
         )
         if not ok:
             logger.debug("Checkpoint git-add failed: %s", err)
@@ -473,7 +488,9 @@ class CheckpointManager:
         # Commit
         ok, _, err = _run_git(
             ["commit", "-m", reason, "--allow-empty-message"],
-            shadow, working_dir, timeout=_GIT_TIMEOUT * 2,
+            shadow,
+            working_dir,
+            timeout=_GIT_TIMEOUT * 2,
         )
         if not ok:
             logger.debug("Checkpoint commit failed: %s", err)
@@ -489,7 +506,9 @@ class CheckpointManager:
     def _prune(self, shadow_repo: Path, working_dir: str) -> None:
         """Keep only the last max_snapshots commits via orphan reset."""
         ok, stdout, _ = _run_git(
-            ["rev-list", "--count", "HEAD"], shadow_repo, working_dir,
+            ["rev-list", "--count", "HEAD"],
+            shadow_repo,
+            working_dir,
         )
         if not ok:
             return
@@ -504,9 +523,9 @@ class CheckpointManager:
 
         # Get the hash of the commit at the cutoff point
         ok, cutoff_hash, _ = _run_git(
-            ["rev-list", "--reverse", "HEAD", "--skip=0",
-             "--max-count=1"],
-            shadow_repo, working_dir,
+            ["rev-list", "--reverse", "HEAD", "--skip=0", "--max-count=1"],
+            shadow_repo,
+            working_dir,
         )
 
         # For simplicity, we don't actually prune — git's pack mechanism

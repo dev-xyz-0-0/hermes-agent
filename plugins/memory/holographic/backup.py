@@ -110,8 +110,7 @@ def create_backup(db_path: str, backup_dir: str) -> BackupInfo:
         json.dump(sidecar, f, indent=2)
     os.chmod(sidecar_path, 0o600)
 
-    return BackupInfo(path=dest_path, sidecar_path=sidecar_path, checksum=checksum,
-                       timestamp=timestamp, fact_count=fact_count)
+    return BackupInfo(path=dest_path, sidecar_path=sidecar_path, checksum=checksum, timestamp=timestamp, fact_count=fact_count)
 
 
 def verify_backup(backup_path: str) -> VerifyResult:
@@ -155,6 +154,7 @@ def verify_backup(backup_path: str) -> VerifyResult:
 # ---------------------------------------------------------------------------
 # Namespace-safe tombstone helpers
 # ---------------------------------------------------------------------------
+
 
 def _normalize_tombstones(tombstones) -> frozenset:
     """Normalize tombstone input into (content_hash, namespace) pairs.
@@ -200,9 +200,7 @@ def _run_staging_validation(conn: sqlite3.Connection) -> tuple[bool, str]:
     if facts_ids != indexed_ids:
         missing = len(facts_ids - indexed_ids)
         extra = len(indexed_ids - facts_ids)
-        return False, (
-            f"FTS parity mismatch: {missing} unindexed fact(s), {extra} stale index entr(y/ies)"
-        )
+        return False, (f"FTS parity mismatch: {missing} unindexed fact(s), {extra} stale index entr(y/ies)")
 
     # 4. Orphaned fact_entities.
     orphan_fe = conn.execute(
@@ -243,9 +241,7 @@ def _run_staging_validation(conn: sqlite3.Connection) -> tuple[bool, str]:
     #    the expected bank set from the active facts and compare.
     expected_banks = _expected_bank_names(conn)
     try:
-        bank_rows = conn.execute(
-            "SELECT bank_name, vector, dim FROM memory_banks"
-        ).fetchall()
+        bank_rows = conn.execute("SELECT bank_name, vector, dim FROM memory_banks").fetchall()
     except sqlite3.DatabaseError:
         bank_rows = []
     for bank_name, vector, dim in bank_rows:
@@ -288,9 +284,7 @@ def _expected_bank_names(conn: sqlite3.Connection) -> set[str]:
     from .store import bank_name  # local import: avoid a hard module-level cycle
 
     expected: set[str] = set()
-    rows = conn.execute(
-        "SELECT DISTINCT namespace, category FROM facts WHERE status != 'superseded'"
-    ).fetchall()
+    rows = conn.execute("SELECT DISTINCT namespace, category FROM facts WHERE status != 'superseded'").fetchall()
     for row in rows:
         ns = row["namespace"] or ""
         cat = row["category"] or "general"
@@ -359,9 +353,7 @@ def _reconcile_staging_banks(
         else:
             # No NumPy: cannot recompute the vector; keep the existing row
             # if it exists, otherwise delete (no active vectors to back it).
-            existing = conn.execute(
-                "SELECT bank_name FROM memory_banks WHERE bank_name = ?", (name,)
-            ).fetchone()
+            existing = conn.execute("SELECT bank_name FROM memory_banks WHERE bank_name = ?", (name,)).fetchone()
             if existing is None:
                 conn.execute("DELETE FROM memory_banks WHERE bank_name = ?", (name,))
 
@@ -487,9 +479,7 @@ def restore_backup(
         try:
             # --- 4. Namespace-scoped tombstone sweep ---
             if pairs:
-                rows = conn.execute(
-                    "SELECT fact_id, content, namespace, category FROM facts"
-                ).fetchall()
+                rows = conn.execute("SELECT fact_id, content, namespace, category FROM facts").fetchall()
                 to_delete = []
                 for row in rows:
                     from .store import content_hash  # local import: avoid a hard module-level cycle
@@ -569,8 +559,7 @@ def restore_backup(
             # for tombstones already present in the backup.
             for ch, ns in pairs:
                 conn.execute(
-                    "INSERT OR REPLACE INTO forgotten_facts (content_hash, namespace, forgotten_at) "
-                    "VALUES (?, ?, CURRENT_TIMESTAMP)",
+                    "INSERT OR REPLACE INTO forgotten_facts (content_hash, namespace, forgotten_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
                     (ch, ns),
                 )
 
@@ -582,7 +571,8 @@ def restore_backup(
             if not ok:
                 conn.rollback()
                 return RestoreResult(
-                    ok=False, reason=f"staging validation failed: {reason}",
+                    ok=False,
+                    reason=f"staging validation failed: {reason}",
                     reactivated_blocked=0,
                 )
 
@@ -620,9 +610,7 @@ def restore_backup(
     safety_copy_path = ""
     try:
         if os.path.exists(target_db_path):
-            safety_copy_path = (
-                f"{target_db_path}.pre-restore-{time.strftime('%Y%m%d-%H%M%S')}.bak"
-            )
+            safety_copy_path = f"{target_db_path}.pre-restore-{time.strftime('%Y%m%d-%H%M%S')}.bak"
             shutil.copy2(target_db_path, safety_copy_path)
             os.chmod(safety_copy_path, 0o600)
             for ext in ("-wal", "-shm"):

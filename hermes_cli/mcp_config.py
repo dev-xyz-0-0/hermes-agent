@@ -31,14 +31,18 @@ logger = logging.getLogger(__name__)
 
 # ─── UI Helpers ───────────────────────────────────────────────────────────────
 
+
 def _info(text: str):
     print(color(f"  {text}", Colors.DIM))
+
 
 def _success(text: str):
     print(color(f"  ✓ {text}", Colors.GREEN))
 
+
 def _warning(text: str):
     print(color(f"  ⚠ {text}", Colors.YELLOW))
+
 
 def _error(text: str):
     print(color(f"  ✗ {text}", Colors.RED))
@@ -73,6 +77,7 @@ def _prompt(question: str, *, password: bool = False, default: str = "") -> str:
 
 
 # ─── Config Helpers ───────────────────────────────────────────────────────────
+
 
 def _get_mcp_servers(config: Optional[dict] = None) -> Dict[str, dict]:
     """Return the ``mcp_servers`` dict from config, or empty dict."""
@@ -111,9 +116,8 @@ def _env_key_for_server(name: str) -> str:
 
 # ─── Discovery (temporary connect) ───────────────────────────────────────────
 
-def _probe_single_server(
-    name: str, config: dict, connect_timeout: float = 30
-) -> List[Tuple[str, str]]:
+
+def _probe_single_server(name: str, config: dict, connect_timeout: float = 30) -> List[Tuple[str, str]]:
     """Temporarily connect to one MCP server, list its tools, disconnect.
 
     Returns list of ``(tool_name, description)`` tuples.
@@ -131,9 +135,7 @@ def _probe_single_server(
     tools_found: List[Tuple[str, str]] = []
 
     async def _probe():
-        server = await asyncio.wait_for(
-            _connect_server(name, config), timeout=connect_timeout
-        )
+        server = await asyncio.wait_for(_connect_server(name, config), timeout=connect_timeout)
         for t in server._tools:
             desc = getattr(t, "description", "") or ""
             # Truncate long descriptions for display
@@ -170,6 +172,7 @@ def _unwrap_exception_group(exc: BaseException) -> Exception:
 
 # ─── hermes mcp add ──────────────────────────────────────────────────────────
 
+
 def cmd_mcp_add(args):
     """Add a new MCP server with discovery-first tool selection."""
     name = args.name
@@ -183,7 +186,7 @@ def cmd_mcp_add(args):
         _error("Must specify --url <endpoint> or --command <cmd>")
         _info("Examples:")
         _info('  hermes mcp add ink --url "https://mcp.ml.ink/mcp"')
-        _info('  hermes mcp add github --command npx --args @modelcontextprotocol/server-github')
+        _info("  hermes mcp add github --command npx --args @modelcontextprotocol/server-github")
         return
 
     # Check if server already exists
@@ -210,11 +213,12 @@ def cmd_mcp_add(args):
         oauth_ok = False
         try:
             from tools.mcp_oauth import build_oauth_auth
+
             oauth_auth = build_oauth_auth(name, url)
             if oauth_auth:
                 server_config["auth"] = "oauth"
                 _success("OAuth configured (tokens will be acquired on first connection)")
-                oauth_ok=True
+                oauth_ok = True
             else:
                 _warning("OAuth setup failed — MCP SDK auth module not available")
         except Exception as exc:
@@ -249,9 +253,7 @@ def cmd_mcp_add(args):
 
                 # Set header with env var interpolation
                 if api_key or existing_key:
-                    server_config["headers"] = {
-                        "Authorization": f"Bearer ${{{env_key}}}"
-                    }
+                    server_config["headers"] = {"Authorization": f"Bearer ${{{env_key}}}"}
 
     # ── Discovery: connect and list tools ─────────────────────────────
 
@@ -288,9 +290,7 @@ def cmd_mcp_add(args):
 
     # Ask: enable all, select, or cancel
     try:
-        choice = input(
-            color(f"  Enable all {len(tools)} tools? [Y/n/select]: ", Colors.YELLOW)
-        ).strip().lower()
+        choice = input(color(f"  Enable all {len(tools)} tools? [Y/n/select]: ", Colors.YELLOW)).strip().lower()
     except (KeyboardInterrupt, EOFError):
         print()
         _info("Cancelled.")
@@ -339,6 +339,7 @@ def cmd_mcp_add(args):
 
 # ─── hermes mcp remove ───────────────────────────────────────────────────────
 
+
 def cmd_mcp_remove(args):
     """Remove an MCP server from config."""
     name = args.name
@@ -361,6 +362,7 @@ def cmd_mcp_remove(args):
     # Clean up OAuth tokens if they exist
     try:
         from tools.mcp_oauth import remove_oauth_tokens
+
         remove_oauth_tokens(name)
         _success("Cleaned up OAuth tokens")
     except Exception:
@@ -368,6 +370,7 @@ def cmd_mcp_remove(args):
 
 
 # ─── hermes mcp list ──────────────────────────────────────────────────────────
+
 
 def cmd_mcp_list(args=None):
     """List all configured MCP servers."""
@@ -378,8 +381,8 @@ def cmd_mcp_list(args=None):
         _info("No MCP servers configured.")
         print()
         _info("Add one with:")
-        _info('  hermes mcp add <name> --url <endpoint>')
-        _info('  hermes mcp add <name> --command <cmd> --args <args...>')
+        _info("  hermes mcp add <name> --url <endpoint>")
+        _info("  hermes mcp add <name> --command <cmd> --args <args...>")
         print()
         return
 
@@ -437,6 +440,7 @@ def cmd_mcp_list(args=None):
 
 
 # ─── hermes mcp test ──────────────────────────────────────────────────────────
+
 
 def cmd_mcp_test(args):
     """Test connection to an MCP server."""
@@ -502,16 +506,20 @@ def cmd_mcp_test(args):
 
 def _interpolate_value(value: str) -> str:
     """Resolve ``${ENV_VAR}`` references in a string."""
+
     def _replace(m):
         return os.getenv(m.group(1), "")
+
     return re.sub(r"\$\{(\w+)\}", _replace, value)
 
 
 # ─── hermes mcp configure ────────────────────────────────────────────────────
 
+
 def cmd_mcp_configure(args):
     """Reconfigure which tools are enabled for an existing MCP server."""
     import sys as _sys
+
     if not _sys.stdin.isatty():
         print("Error: 'hermes mcp configure' requires an interactive terminal.", file=_sys.stderr)
         _sys.exit(1)
@@ -554,14 +562,10 @@ def cmd_mcp_configure(args):
 
     if include and isinstance(include, list):
         include_set = set(include)
-        pre_selected = {
-            i for i, tn in enumerate(tool_names) if tn in include_set
-        }
+        pre_selected = {i for i, tn in enumerate(tool_names) if tn in include_set}
     elif exclude and isinstance(exclude, list):
         exclude_set = set(exclude)
-        pre_selected = {
-            i for i, tn in enumerate(tool_names) if tn not in exclude_set
-        }
+        pre_selected = {i for i, tn in enumerate(tool_names) if tn not in exclude_set}
     else:
         pre_selected = set(range(len(all_tools)))
 
@@ -608,12 +612,14 @@ def cmd_mcp_configure(args):
 
 # ─── Dispatcher ───────────────────────────────────────────────────────────────
 
+
 def mcp_command(args):
     """Main dispatcher for ``hermes mcp`` subcommands."""
     action = getattr(args, "mcp_action", None)
 
     if action == "serve":
         from mcp_serve import run_mcp_server
+
         run_mcp_server(verbose=getattr(args, "verbose", False))
         return
 

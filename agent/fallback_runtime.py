@@ -54,11 +54,7 @@ def try_activate_fallback(
             fb_api_key_hint = (fb.get("api_key") or "").strip() or None
             if not fb_api_key_hint and fb.get("api_key_env"):
                 fb_api_key_hint = os.getenv(fb["api_key_env"], "").strip() or None
-            if (
-                fb_base_url_hint
-                and urlsplit(fb_base_url_hint).hostname in {"ollama.com", "api.ollama.com"}
-                and not fb_api_key_hint
-            ):
+            if fb_base_url_hint and urlsplit(fb_base_url_hint).hostname in {"ollama.com", "api.ollama.com"} and not fb_api_key_hint:
                 fb_api_key_hint = os.getenv("OLLAMA_API_KEY") or None
             fb_client, _ = resolve_checked_client(
                 fb_provider,
@@ -85,10 +81,7 @@ def try_activate_fallback(
 
             old_model = get_model_fn()
             is_native_anthropic = fb_api_mode == "anthropic_messages"
-            use_prompt_caching = (
-                ("openrouter" in fb_base_url.lower() and "claude" in fb_model.lower())
-                or is_native_anthropic
-            )
+            use_prompt_caching = ("openrouter" in fb_base_url.lower() and "claude" in fb_model.lower()) or is_native_anthropic
 
             if is_native_anthropic:
                 from agent.anthropic_adapter import (
@@ -98,9 +91,7 @@ def try_activate_fallback(
                 )
 
                 effective_key = (
-                    (fb_client.api_key or resolve_anthropic_token() or "")
-                    if fb_provider == "anthropic"
-                    else (fb_client.api_key or "")
+                    (fb_client.api_key or resolve_anthropic_token() or "") if fb_provider == "anthropic" else (fb_client.api_key or "")
                 )
                 anthropic_base_url = getattr(fb_client, "base_url", None)
                 apply_runtime_state_fn(
@@ -148,14 +139,9 @@ def try_activate_fallback(
                 context_compressor.api_key = effective_api_key
                 context_compressor.provider = fb_provider
                 context_compressor.context_length = fb_context_length
-                context_compressor.threshold_tokens = int(
-                    fb_context_length * context_compressor.threshold_percent
-                )
+                context_compressor.threshold_tokens = int(fb_context_length * context_compressor.threshold_percent)
 
-            emit_status_fn(
-                f"🔄 Primary model failed — switching to fallback: "
-                f"{fb_model} via {fb_provider}"
-            )
+            emit_status_fn(f"🔄 Primary model failed — switching to fallback: {fb_model} via {fb_provider}")
             logging.info(
                 "Fallback activated: %s → %s (%s)",
                 old_model,

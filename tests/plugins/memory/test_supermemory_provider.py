@@ -25,15 +25,16 @@ class FakeClient:
         self.forgotten_ids = []
         self.forget_by_query_response = {"success": True, "message": "Forgot"}
 
-    def add_memory(self, content, metadata=None, *, entity_context="",
-                   container_tag=None, custom_id=None):
-        self.add_calls.append({
-            "content": content,
-            "metadata": metadata,
-            "entity_context": entity_context,
-            "container_tag": container_tag,
-            "custom_id": custom_id,
-        })
+    def add_memory(self, content, metadata=None, *, entity_context="", container_tag=None, custom_id=None):
+        self.add_calls.append(
+            {
+                "content": content,
+                "metadata": metadata,
+                "entity_context": entity_context,
+                "container_tag": container_tag,
+                "custom_id": custom_id,
+            }
+        )
         return {"id": "mem_123"}
 
     def search_memories(self, query, *, limit=5, container_tag=None, search_mode=None):
@@ -71,6 +72,7 @@ def test_is_available_false_when_import_missing(monkeypatch):
     monkeypatch.setenv("SUPERMEMORY_API_KEY", "test-key")
 
     import builtins
+
     real_import = builtins.__import__
 
     def fake_import(name, *args, **kwargs):
@@ -181,15 +183,16 @@ def test_shutdown_joins_and_clears_threads(provider, monkeypatch):
     started = threading.Event()
     release = threading.Event()
 
-    def slow_add_memory(content, metadata=None, *, entity_context="",
-                        container_tag=None, custom_id=None):
+    def slow_add_memory(content, metadata=None, *, entity_context="", container_tag=None, custom_id=None):
         started.set()
         release.wait(timeout=1)
-        provider._client.add_calls.append({
-            "content": content,
-            "metadata": metadata,
-            "entity_context": entity_context,
-        })
+        provider._client.add_calls.append(
+            {
+                "content": content,
+                "metadata": metadata,
+                "entity_context": entity_context,
+            }
+        )
         return {"id": "mem_slow"}
 
     monkeypatch.setattr(provider._client, "add_memory", slow_add_memory)
@@ -223,9 +226,7 @@ def test_store_tool_returns_saved_payload(provider):
 
 
 def test_search_tool_formats_results(provider):
-    provider._client.search_results = [
-        {"id": "m1", "memory": "Jordan likes concise docs", "similarity": 0.92}
-    ]
+    provider._client.search_results = [{"id": "m1", "memory": "Jordan likes concise docs", "similarity": 0.92}]
     result = json.loads(provider.handle_tool_call("supermemory_search", {"query": "concise docs"}))
     assert result["count"] == 1
     assert result["results"][0]["similarity"] == 92
@@ -335,10 +336,13 @@ def test_multi_container_enabled_adds_schema_param(monkeypatch, tmp_path):
     """When enabled, tool schemas include container_tag parameter."""
     monkeypatch.setenv("SUPERMEMORY_API_KEY", "test-key")
     monkeypatch.setattr("plugins.memory.supermemory._SupermemoryClient", FakeClient)
-    _save_supermemory_config({
-        "enable_custom_container_tags": True,
-        "custom_containers": ["project-alpha", "shared"],
-    }, str(tmp_path))
+    _save_supermemory_config(
+        {
+            "enable_custom_container_tags": True,
+            "custom_containers": ["project-alpha", "shared"],
+        },
+        str(tmp_path),
+    )
     p = SupermemoryMemoryProvider()
     p.initialize("s1", hermes_home=str(tmp_path), platform="cli")
     assert p._enable_custom_containers is True
@@ -352,16 +356,24 @@ def test_multi_container_tool_store_with_custom_tag(monkeypatch, tmp_path):
     """supermemory_store uses the resolved container_tag when multi-container is enabled."""
     monkeypatch.setenv("SUPERMEMORY_API_KEY", "test-key")
     monkeypatch.setattr("plugins.memory.supermemory._SupermemoryClient", FakeClient)
-    _save_supermemory_config({
-        "enable_custom_container_tags": True,
-        "custom_containers": ["project-alpha"],
-    }, str(tmp_path))
+    _save_supermemory_config(
+        {
+            "enable_custom_container_tags": True,
+            "custom_containers": ["project-alpha"],
+        },
+        str(tmp_path),
+    )
     p = SupermemoryMemoryProvider()
     p.initialize("s1", hermes_home=str(tmp_path), platform="cli")
-    result = json.loads(p.handle_tool_call("supermemory_store", {
-        "content": "test memory",
-        "container_tag": "project-alpha",
-    }))
+    result = json.loads(
+        p.handle_tool_call(
+            "supermemory_store",
+            {
+                "content": "test memory",
+                "container_tag": "project-alpha",
+            },
+        )
+    )
     assert result["saved"] is True
     assert result["container_tag"] == "project_alpha"
     assert p._client.add_calls[-1]["container_tag"] == "project_alpha"
@@ -371,16 +383,24 @@ def test_multi_container_rejects_unlisted_tag(monkeypatch, tmp_path):
     """Tool calls with a non-whitelisted container_tag return an error."""
     monkeypatch.setenv("SUPERMEMORY_API_KEY", "test-key")
     monkeypatch.setattr("plugins.memory.supermemory._SupermemoryClient", FakeClient)
-    _save_supermemory_config({
-        "enable_custom_container_tags": True,
-        "custom_containers": ["allowed-tag"],
-    }, str(tmp_path))
+    _save_supermemory_config(
+        {
+            "enable_custom_container_tags": True,
+            "custom_containers": ["allowed-tag"],
+        },
+        str(tmp_path),
+    )
     p = SupermemoryMemoryProvider()
     p.initialize("s1", hermes_home=str(tmp_path), platform="cli")
-    result = json.loads(p.handle_tool_call("supermemory_store", {
-        "content": "test",
-        "container_tag": "forbidden-tag",
-    }))
+    result = json.loads(
+        p.handle_tool_call(
+            "supermemory_store",
+            {
+                "content": "test",
+                "container_tag": "forbidden-tag",
+            },
+        )
+    )
     assert "error" in result
     assert "not allowed" in result["error"]
 
@@ -389,11 +409,14 @@ def test_multi_container_system_prompt_includes_instructions(monkeypatch, tmp_pa
     """system_prompt_block includes container list and instructions when multi-container is enabled."""
     monkeypatch.setenv("SUPERMEMORY_API_KEY", "test-key")
     monkeypatch.setattr("plugins.memory.supermemory._SupermemoryClient", FakeClient)
-    _save_supermemory_config({
-        "enable_custom_container_tags": True,
-        "custom_containers": ["docs"],
-        "custom_container_instructions": "Use docs for documentation context.",
-    }, str(tmp_path))
+    _save_supermemory_config(
+        {
+            "enable_custom_container_tags": True,
+            "custom_containers": ["docs"],
+            "custom_container_instructions": "Use docs for documentation context.",
+        },
+        str(tmp_path),
+    )
     p = SupermemoryMemoryProvider()
     p.initialize("s1", hermes_home=str(tmp_path), platform="cli")
     block = p.system_prompt_block()

@@ -49,9 +49,7 @@ class _RuntimeRetryableAdapter(BasePlatformAdapter):
 @pytest.mark.asyncio
 async def test_runner_requests_clean_exit_for_nonretryable_startup_conflict(monkeypatch, tmp_path):
     config = GatewayConfig(
-        platforms={
-            Platform.TELEGRAM: PlatformConfig(enabled=True, token="token")
-        },
+        platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="token")},
         sessions_dir=tmp_path / "sessions",
     )
     runner = GatewayRunner(config)
@@ -70,9 +68,7 @@ async def test_runner_queues_retryable_runtime_fatal_for_reconnection(monkeypatc
     """Retryable runtime fatal errors queue the platform for reconnection
     instead of shutting down the gateway."""
     config = GatewayConfig(
-        platforms={
-            Platform.WHATSAPP: PlatformConfig(enabled=True, token="token")
-        },
+        platforms={Platform.WHATSAPP: PlatformConfig(enabled=True, token="token")},
         sessions_dir=tmp_path / "sessions",
     )
     runner = GatewayRunner(config)

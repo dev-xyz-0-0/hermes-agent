@@ -18,11 +18,13 @@ import re
 # Effort level parsing
 # ---------------------------------------------------------------------------
 
+
 class TestParseReasoningConfig(unittest.TestCase):
     """Verify _parse_reasoning_config handles all effort levels."""
 
     def _parse(self, effort):
         from cli import _parse_reasoning_config
+
         return _parse_reasoning_config(effort)
 
     def test_none_disables(self):
@@ -53,6 +55,7 @@ class TestParseReasoningConfig(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # /reasoning command handler (combined effort + display)
 # ---------------------------------------------------------------------------
+
 
 class TestHandleReasoningCommand(unittest.TestCase):
     """Test the combined _handle_reasoning_command method."""
@@ -102,6 +105,7 @@ class TestHandleReasoningCommand(unittest.TestCase):
     def test_effort_level_sets_config(self):
         """Setting an effort level should update reasoning_config."""
         from cli import _parse_reasoning_config
+
         stub = self._make_cli()
         arg = "high"
         parsed = _parse_reasoning_config(arg)
@@ -110,6 +114,7 @@ class TestHandleReasoningCommand(unittest.TestCase):
 
     def test_effort_none_disables_reasoning(self):
         from cli import _parse_reasoning_config
+
         stub = self._make_cli()
         parsed = _parse_reasoning_config("none")
         stub.reasoning_config = parsed
@@ -118,6 +123,7 @@ class TestHandleReasoningCommand(unittest.TestCase):
     def test_invalid_argument_rejected(self):
         """Invalid arguments should be rejected (parsed returns None)."""
         from cli import _parse_reasoning_config
+
         parsed = _parse_reasoning_config("turbo")
         self.assertIsNone(parsed)
 
@@ -159,6 +165,7 @@ class TestHandleReasoningCommand(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # Reasoning extraction and result dict
 # ---------------------------------------------------------------------------
+
 
 class TestLastReasoningInResult(unittest.TestCase):
     """Verify reasoning extraction from the messages list."""
@@ -220,6 +227,7 @@ class TestLastReasoningInResult(unittest.TestCase):
 # Reasoning display collapse
 # ---------------------------------------------------------------------------
 
+
 class TestReasoningCollapse(unittest.TestCase):
     """Verify long reasoning is collapsed to 10 lines in the box."""
 
@@ -262,6 +270,7 @@ class TestReasoningCollapse(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # Reasoning callback
 # ---------------------------------------------------------------------------
+
 
 class TestReasoningCallback(unittest.TestCase):
     """Verify reasoning_callback invocation."""
@@ -346,9 +355,7 @@ class TestReasoningPreviewBuffering(unittest.TestCase):
     def test_reasoning_preview_compacts_newlines_and_wraps_to_terminal(self, _mock_term, mock_cprint):
         cli = self._make_cli()
 
-        cli._emit_reasoning_preview(
-            "First line\nstill same thought\n\n\nSecond paragraph with more detail here."
-        )
+        cli._emit_reasoning_preview("First line\nstill same thought\n\n\nSecond paragraph with more detail here.")
 
         rendered = mock_cprint.call_args[0][0]
         plain = re.sub(r"\x1b\[[0-9;]*m", "", rendered)
@@ -402,11 +409,13 @@ class TestReasoningDisplayModeSelection(unittest.TestCase):
 # Real provider format extraction
 # ---------------------------------------------------------------------------
 
+
 class TestExtractReasoningFormats(unittest.TestCase):
     """Test _extract_reasoning with real provider response formats."""
 
     def _get_extractor(self):
         from run_agent import AIAgent
+
         return AIAgent._extract_reasoning
 
     def test_openrouter_reasoning_details(self):
@@ -449,6 +458,7 @@ class TestExtractReasoningFormats(unittest.TestCase):
 # Inline <think> block extraction fallback
 # ---------------------------------------------------------------------------
 
+
 class TestInlineThinkBlockExtraction(unittest.TestCase):
     """Test _build_assistant_message extracts inline <think> blocks as reasoning
     when no structured API-level reasoning fields are present."""
@@ -467,6 +477,7 @@ class TestInlineThinkBlockExtraction(unittest.TestCase):
     def _make_agent(self):
         """Create a minimal agent with _build_assistant_message."""
         from run_agent import AIAgent
+
         agent = MagicMock(spec=AIAgent)
         agent._build_assistant_message = AIAgent._build_assistant_message.__get__(agent)
         agent._extract_reasoning = AIAgent._extract_reasoning.__get__(agent)
@@ -534,11 +545,13 @@ class TestInlineThinkBlockExtraction(unittest.TestCase):
 # Config defaults
 # ---------------------------------------------------------------------------
 
+
 class TestConfigDefault(unittest.TestCase):
     """Verify config default for show_reasoning."""
 
     def test_default_config_has_show_reasoning(self):
         from hermes_cli.config import DEFAULT_CONFIG
+
         display = DEFAULT_CONFIG.get("display", {})
         self.assertIn("show_reasoning", display)
         self.assertFalse(display["show_reasoning"])
@@ -549,12 +562,14 @@ class TestCommandRegistered(unittest.TestCase):
 
     def test_reasoning_in_commands(self):
         from hermes_cli.commands import COMMANDS
+
         self.assertIn("/reasoning", COMMANDS)
 
 
 # ---------------------------------------------------------------------------
 # End-to-end pipeline
 # ---------------------------------------------------------------------------
+
 
 class TestEndToEndPipeline(unittest.TestCase):
     """Simulate the full pipeline: extraction -> result dict -> display."""
@@ -610,12 +625,14 @@ class TestEndToEndPipeline(unittest.TestCase):
 # Duplicate reasoning box prevention (Bug fix: 3 boxes for 1 reasoning)
 # ---------------------------------------------------------------------------
 
+
 class TestReasoningDeltasFiredFlag(unittest.TestCase):
     """_build_assistant_message should not re-fire reasoning_callback when
     reasoning was already streamed via _fire_reasoning_delta."""
 
     def _make_agent(self):
         from run_agent import AIAgent
+
         agent = AIAgent.__new__(AIAgent)
         agent.reasoning_callback = None
         agent.stream_delta_callback = None
@@ -709,6 +726,7 @@ class TestReasoningShownThisTurnFlag(unittest.TestCase):
 
     def _make_cli(self):
         from cli import HermesCLI
+
         cli = HermesCLI.__new__(HermesCLI)
         cli.show_reasoning = True
         cli.streaming_enabled = True

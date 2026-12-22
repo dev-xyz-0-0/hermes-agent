@@ -103,8 +103,7 @@ class TestVerboseCommand:
         for mode in expected:
             result = await runner._handle_verbose_command(_make_event())
             saved = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-            assert saved["display"]["tool_progress"] == mode, \
-                f"Expected {mode}, got {saved['display']['tool_progress']}"
+            assert saved["display"]["tool_progress"] == mode, f"Expected {mode}, got {saved['display']['tool_progress']}"
 
     @pytest.mark.asyncio
     async def test_defaults_to_all_when_no_tool_progress_set(self, tmp_path, monkeypatch):
@@ -143,4 +142,5 @@ class TestVerboseCommand:
     def test_verbose_is_in_gateway_known_commands(self):
         """The /verbose command is recognized by the gateway dispatch."""
         from hermes_cli.commands import GATEWAY_KNOWN_COMMANDS
+
         assert "verbose" in GATEWAY_KNOWN_COMMANDS

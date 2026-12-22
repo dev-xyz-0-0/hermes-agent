@@ -4,6 +4,7 @@ Used by `hermes tools` and `hermes skills` for interactive checklists.
 Provides a curses multi-select with keyboard navigation, plus a
 text-based numbered fallback for terminals without curses support.
 """
+
 import sys
 from typing import Callable, List, Optional, Set
 
@@ -39,6 +40,7 @@ def curses_checklist(
 
     try:
         import curses
+
         chosen = set(selected)
         result_holder: list = [None]
 
@@ -67,9 +69,11 @@ def curses_checklist(
                         hattr |= curses.color_pair(2)
                     stdscr.addnstr(0, 0, title, max_x - 1, hattr)
                     stdscr.addnstr(
-                        1, 0,
+                        1,
+                        0,
                         "  ↑↓ navigate  SPACE toggle  ENTER confirm  ESC cancel",
-                        max_x - 1, curses.A_DIM,
+                        max_x - 1,
+                        curses.A_DIM,
                     )
                 except curses.error:
                     pass
@@ -81,9 +85,7 @@ def curses_checklist(
                 elif cursor >= scroll_offset + visible_rows:
                     scroll_offset = cursor - visible_rows + 1
 
-                for draw_i, i in enumerate(
-                    range(scroll_offset, min(len(items), scroll_offset + visible_rows))
-                ):
+                for draw_i, i in enumerate(range(scroll_offset, min(len(items), scroll_offset + visible_rows))):
                     y = draw_i + 3
                     if y >= max_y - 1 - footer_rows:
                         break

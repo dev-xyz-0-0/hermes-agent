@@ -52,8 +52,10 @@ class TestSendMattermost:
         resp = _make_aiohttp_resp(201, json_data={"id": "post123"})
         session_ctx, session = _make_aiohttp_session(resp)
 
-        with patch("aiohttp.ClientSession", return_value=session_ctx), \
-             patch.dict(os.environ, {"MATTERMOST_URL": "", "MATTERMOST_TOKEN": ""}, clear=False):
+        with (
+            patch("aiohttp.ClientSession", return_value=session_ctx),
+            patch.dict(os.environ, {"MATTERMOST_URL": "", "MATTERMOST_TOKEN": ""}, clear=False),
+        ):
             extra = {"url": "https://mm.example.com"}
             result = asyncio.run(_send_mattermost("tok-abc", extra, "channel1", "hello"))
 
@@ -69,9 +71,7 @@ class TestSendMattermost:
         session_ctx, _ = _make_aiohttp_session(resp)
 
         with patch("aiohttp.ClientSession", return_value=session_ctx):
-            result = asyncio.run(_send_mattermost(
-                "tok", {"url": "https://mm.example.com"}, "ch", "hi"
-            ))
+            result = asyncio.run(_send_mattermost("tok", {"url": "https://mm.example.com"}, "ch", "hi"))
 
         assert "error" in result
         assert "400" in result["error"]
@@ -88,8 +88,10 @@ class TestSendMattermost:
         resp = _make_aiohttp_resp(200, json_data={"id": "p99"})
         session_ctx, session = _make_aiohttp_session(resp)
 
-        with patch("aiohttp.ClientSession", return_value=session_ctx), \
-             patch.dict(os.environ, {"MATTERMOST_URL": "https://mm.env.com", "MATTERMOST_TOKEN": "env-tok"}, clear=False):
+        with (
+            patch("aiohttp.ClientSession", return_value=session_ctx),
+            patch.dict(os.environ, {"MATTERMOST_URL": "https://mm.env.com", "MATTERMOST_TOKEN": "env-tok"}, clear=False),
+        ):
             result = asyncio.run(_send_mattermost("", {}, "ch", "hi"))
 
         assert result["success"] is True
@@ -108,8 +110,10 @@ class TestSendMatrix:
         resp = _make_aiohttp_resp(200, json_data={"event_id": "$abc123"})
         session_ctx, session = _make_aiohttp_session(resp)
 
-        with patch("aiohttp.ClientSession", return_value=session_ctx), \
-             patch.dict(os.environ, {"MATRIX_HOMESERVER": "", "MATRIX_ACCESS_TOKEN": ""}, clear=False):
+        with (
+            patch("aiohttp.ClientSession", return_value=session_ctx),
+            patch.dict(os.environ, {"MATRIX_HOMESERVER": "", "MATRIX_ACCESS_TOKEN": ""}, clear=False),
+        ):
             extra = {"homeserver": "https://matrix.example.com"}
             result = asyncio.run(_send_matrix("syt_tok", extra, "!room:example.com", "hello matrix"))
 
@@ -124,17 +128,14 @@ class TestSendMatrix:
         url = call_kwargs[0][0]
         assert url.startswith("https://matrix.example.com/_matrix/client/v3/rooms/!room:example.com/send/m.room.message/")
         assert call_kwargs[1]["headers"]["Authorization"] == "Bearer syt_tok"
-        #assert call_kwargs[1]["json"] == {"msgtype": "m.text", "body": "hello matrix"}
+        # assert call_kwargs[1]["json"] == {"msgtype": "m.text", "body": "hello matrix"}
 
     def test_http_error(self):
         resp = _make_aiohttp_resp(403, text_data="Forbidden")
         session_ctx, _ = _make_aiohttp_session(resp)
 
         with patch("aiohttp.ClientSession", return_value=session_ctx):
-            result = asyncio.run(_send_matrix(
-                "tok", {"homeserver": "https://matrix.example.com"},
-                "!room:example.com", "hi"
-            ))
+            result = asyncio.run(_send_matrix("tok", {"homeserver": "https://matrix.example.com"}, "!room:example.com", "hi"))
 
         assert "error" in result
         assert "403" in result["error"]
@@ -151,11 +152,17 @@ class TestSendMatrix:
         resp = _make_aiohttp_resp(200, json_data={"event_id": "$ev1"})
         session_ctx, session = _make_aiohttp_session(resp)
 
-        with patch("aiohttp.ClientSession", return_value=session_ctx), \
-             patch.dict(os.environ, {
-                 "MATRIX_HOMESERVER": "https://matrix.env.com",
-                 "MATRIX_ACCESS_TOKEN": "env-tok",
-             }, clear=False):
+        with (
+            patch("aiohttp.ClientSession", return_value=session_ctx),
+            patch.dict(
+                os.environ,
+                {
+                    "MATRIX_HOMESERVER": "https://matrix.env.com",
+                    "MATRIX_ACCESS_TOKEN": "env-tok",
+                },
+                clear=False,
+            ),
+        ):
             result = asyncio.run(_send_matrix("", {}, "!r:env.com", "hi"))
 
         assert result["success"] is True
@@ -183,6 +190,7 @@ class TestSendMatrix:
         extra = {"homeserver": "https://matrix.example.com"}
 
         import time
+
         with patch("aiohttp.ClientSession", return_value=session_ctx):
             asyncio.run(_send_matrix("tok", extra, "!r:example.com", "first"))
         time.sleep(0.002)
@@ -203,8 +211,10 @@ class TestSendHomeAssistant:
         resp = _make_aiohttp_resp(200)
         session_ctx, session = _make_aiohttp_session(resp)
 
-        with patch("aiohttp.ClientSession", return_value=session_ctx), \
-             patch.dict(os.environ, {"HASS_URL": "", "HASS_TOKEN": ""}, clear=False):
+        with (
+            patch("aiohttp.ClientSession", return_value=session_ctx),
+            patch.dict(os.environ, {"HASS_URL": "", "HASS_TOKEN": ""}, clear=False),
+        ):
             extra = {"url": "https://hass.example.com"}
             result = asyncio.run(_send_homeassistant("hass-tok", extra, "mobile_app_phone", "alert!"))
 
@@ -220,10 +230,7 @@ class TestSendHomeAssistant:
         session_ctx, _ = _make_aiohttp_session(resp)
 
         with patch("aiohttp.ClientSession", return_value=session_ctx):
-            result = asyncio.run(_send_homeassistant(
-                "bad-tok", {"url": "https://hass.example.com"},
-                "target", "msg"
-            ))
+            result = asyncio.run(_send_homeassistant("bad-tok", {"url": "https://hass.example.com"}, "target", "msg"))
 
         assert "error" in result
         assert "401" in result["error"]
@@ -240,8 +247,10 @@ class TestSendHomeAssistant:
         resp = _make_aiohttp_resp(200)
         session_ctx, session = _make_aiohttp_session(resp)
 
-        with patch("aiohttp.ClientSession", return_value=session_ctx), \
-             patch.dict(os.environ, {"HASS_URL": "https://hass.env.com", "HASS_TOKEN": "env-tok"}, clear=False):
+        with (
+            patch("aiohttp.ClientSession", return_value=session_ctx),
+            patch.dict(os.environ, {"HASS_URL": "https://hass.env.com", "HASS_TOKEN": "env-tok"}, clear=False),
+        ):
             result = asyncio.run(_send_homeassistant("", {}, "notify_target", "hi"))
 
         assert result["success"] is True
@@ -290,10 +299,7 @@ class TestSendDingtalk:
         client_ctx, _ = self._make_httpx_client(resp)
 
         with patch("httpx.AsyncClient", return_value=client_ctx):
-            result = asyncio.run(_send_dingtalk(
-                {"webhook_url": "https://oapi.dingtalk.com/robot/send?access_token=bad"},
-                "ch", "hi"
-            ))
+            result = asyncio.run(_send_dingtalk({"webhook_url": "https://oapi.dingtalk.com/robot/send?access_token=bad"}, "ch", "hi"))
 
         assert "error" in result
         assert "sign not match" in result["error"]
@@ -305,10 +311,7 @@ class TestSendDingtalk:
         client_ctx, _ = self._make_httpx_client(resp)
 
         with patch("httpx.AsyncClient", return_value=client_ctx):
-            result = asyncio.run(_send_dingtalk(
-                {"webhook_url": "https://oapi.dingtalk.com/robot/send?access_token=tok"},
-                "ch", "hi"
-            ))
+            result = asyncio.run(_send_dingtalk({"webhook_url": "https://oapi.dingtalk.com/robot/send?access_token=tok"}, "ch", "hi"))
 
         assert "error" in result
         assert "DingTalk send failed" in result["error"]
@@ -317,9 +320,7 @@ class TestSendDingtalk:
         token = "supersecret-access-token-123456789"
         resp = self._make_httpx_resp(status_code=401)
         resp.raise_for_status = MagicMock(
-            side_effect=Exception(
-                f"POST https://oapi.dingtalk.com/robot/send?access_token={token} returned 401"
-            )
+            side_effect=Exception(f"POST https://oapi.dingtalk.com/robot/send?access_token={token} returned 401")
         )
         client_ctx, _ = self._make_httpx_client(resp)
 
@@ -347,8 +348,10 @@ class TestSendDingtalk:
         resp = self._make_httpx_resp(json_data={"errcode": 0, "errmsg": "ok"})
         client_ctx, client = self._make_httpx_client(resp)
 
-        with patch("httpx.AsyncClient", return_value=client_ctx), \
-             patch.dict(os.environ, {"DINGTALK_WEBHOOK_URL": "https://oapi.dingtalk.com/robot/send?access_token=env"}, clear=False):
+        with (
+            patch("httpx.AsyncClient", return_value=client_ctx),
+            patch.dict(os.environ, {"DINGTALK_WEBHOOK_URL": "https://oapi.dingtalk.com/robot/send?access_token=env"}, clear=False),
+        ):
             result = asyncio.run(_send_dingtalk({}, "ch", "hi"))
 
         assert result["success"] is True

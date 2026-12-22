@@ -52,6 +52,7 @@ _MODELS = [
     "anthropic/claude-sonnet-4",
 ]
 
+
 def _get_api_key():
     key = os.getenv("OPENROUTER_API_KEY", "")
     if not key:
@@ -101,12 +102,7 @@ CALC_TOOL = {
         "description": "Calculate a math expression. Returns the numeric result.",
         "parameters": {
             "type": "object",
-            "properties": {
-                "expression": {
-                    "type": "string",
-                    "description": "Math expression to evaluate, e.g. '2 + 3'"
-                }
-            },
+            "properties": {"expression": {"type": "string", "description": "Math expression to evaluate, e.g. '2 + 3'"}},
             "required": ["expression"],
         },
     },
@@ -120,12 +116,7 @@ WEATHER_TOOL = {
         "description": "Get the current weather for a city. Returns temperature and conditions.",
         "parameters": {
             "type": "object",
-            "properties": {
-                "city": {
-                    "type": "string",
-                    "description": "City name, e.g. 'Tokyo'"
-                }
-            },
+            "properties": {"city": {"type": "string", "description": "City name, e.g. 'Tokyo'"}},
             "required": ["city"],
         },
     },
@@ -139,12 +130,7 @@ LOOKUP_TOOL = {
         "description": "Look up a fact. Returns a short answer string.",
         "parameters": {
             "type": "object",
-            "properties": {
-                "query": {
-                    "type": "string",
-                    "description": "What to look up"
-                }
-            },
+            "properties": {"query": {"type": "string", "description": "What to look up"}},
             "required": ["query"],
         },
     },
@@ -158,9 +144,7 @@ ERROR_TOOL = {
         "description": "A tool that always fails with an error.",
         "parameters": {
             "type": "object",
-            "properties": {
-                "input": {"type": "string"}
-            },
+            "properties": {"input": {"type": "string"}},
             "required": ["input"],
         },
     },
@@ -181,12 +165,14 @@ def _fake_tool_handler(tool_name: str, args: Dict[str, Any], **kwargs) -> str:
     elif tool_name == "get_weather":
         city = args.get("city", "Unknown")
         # Return canned weather
-        return json.dumps({
-            "city": city,
-            "temperature": 22,
-            "conditions": "sunny",
-            "humidity": 45,
-        })
+        return json.dumps(
+            {
+                "city": city,
+                "temperature": 22,
+                "conditions": "sunny",
+                "humidity": 45,
+            }
+        )
 
     elif tool_name == "lookup":
         query = args.get("query", "")
@@ -201,6 +187,7 @@ def _fake_tool_handler(tool_name: str, args: Dict[str, Any], **kwargs) -> str:
 # =========================================================================
 # Tests
 # =========================================================================
+
 
 @pytest.mark.asyncio
 async def test_single_tool_call():
@@ -266,12 +253,15 @@ async def test_multi_tool_single_turn():
         )
 
         messages = [
-            {"role": "user", "content": (
-                "I need two things at once: "
-                "1) What's the weather in Paris? Use get_weather. "
-                "2) What is 15 * 7? Use calculate. "
-                "Call BOTH tools in a single response."
-            )},
+            {
+                "role": "user",
+                "content": (
+                    "I need two things at once: "
+                    "1) What's the weather in Paris? Use get_weather. "
+                    "2) What is 15 * 7? Use calculate. "
+                    "Call BOTH tools in a single response."
+                ),
+            },
         ]
 
         with patch("environments.agent_loop.handle_function_call", side_effect=_fake_tool_handler):
@@ -308,11 +298,14 @@ async def test_multi_turn_conversation():
         )
 
         messages = [
-            {"role": "user", "content": (
-                "First, use the lookup tool to look up 'meaning of life'. "
-                "Then use calculate to compute 6 * 7. "
-                "Do these in separate tool calls, one at a time."
-            )},
+            {
+                "role": "user",
+                "content": (
+                    "First, use the lookup tool to look up 'meaning of life'. "
+                    "Then use calculate to compute 6 * 7. "
+                    "Do these in separate tool calls, one at a time."
+                ),
+            },
         ]
 
         with patch("environments.agent_loop.handle_function_call", side_effect=_fake_tool_handler):
@@ -384,10 +377,10 @@ async def test_max_turns_limit():
         )
 
         messages = [
-            {"role": "user", "content": (
-                "Keep looking up facts. Look up 'fact 1', then 'fact 2', "
-                "then 'fact 3', then 'fact 4'. Do them one at a time."
-            )},
+            {
+                "role": "user",
+                "content": ("Keep looking up facts. Look up 'fact 1', then 'fact 2', then 'fact 3', then 'fact 4'. Do them one at a time."),
+            },
         ]
 
         with patch("environments.agent_loop.handle_function_call", side_effect=_fake_tool_handler):

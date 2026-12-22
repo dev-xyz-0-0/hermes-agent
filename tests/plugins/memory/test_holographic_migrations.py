@@ -42,6 +42,7 @@ from tests.plugins.memory.conftest import _PRE_PR2_SCHEMA
 # tombstones on a pre-current-schema database).
 # ---------------------------------------------------------------------------
 
+
 def _seed_pre_pr3_db_with_history(db_path) -> dict:
     """A pre-PR3-shaped database (PR2 columns present, global UNIQUE(content)
     still present, no `namespace` column) containing:
@@ -91,8 +92,7 @@ def _seed_pre_pr3_db_with_history(db_path) -> dict:
         )
 
         cur = conn.execute(
-            "INSERT INTO facts (content, category, tags, trust_score, status, confidence) "
-            "VALUES (?, 'project', '', 0.5, 'active', 1.0)",
+            "INSERT INTO facts (content, category, tags, trust_score, status, confidence) VALUES (?, 'project', '', 0.5, 'active', 1.0)",
             ("The corrected, current value.",),
         )
         new_id = cur.lastrowid
@@ -109,6 +109,7 @@ def _seed_pre_pr3_db_with_history(db_path) -> dict:
         )
 
         import hashlib
+
         forgotten_hash = hashlib.sha256(b"A fact nobody wants anymore.").hexdigest()
         conn.execute(
             "INSERT INTO forgotten_facts (content_hash, namespace) VALUES (?, '')",
@@ -125,9 +126,7 @@ def _schema_dump(db_path) -> list[tuple]:
     used to assert "no schema change happened" across a reopen."""
     conn = sqlite3.connect(str(db_path))
     try:
-        rows = conn.execute(
-            "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type, name"
-        ).fetchall()
+        rows = conn.execute("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type, name").fetchall()
         return list(rows)
     finally:
         conn.close()
@@ -148,6 +147,7 @@ def _facts_dump(db_path) -> list[tuple]:
 # Fresh database
 # ---------------------------------------------------------------------------
 
+
 class TestFreshDatabase:
     def test_fresh_db_creates_latest_schema(self, tmp_path):
         db_path = tmp_path / "fresh.db"
@@ -160,22 +160,19 @@ class TestFreshDatabase:
             assert report.ok is True
             assert report.exit_code == diagnostics.EXIT_OK
 
-            tables = {
-                row[0] for row in store._conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type = 'table'"
-                ).fetchall()
-            }
+            tables = {row[0] for row in store._conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()}
             assert {
-                "facts", "entities", "fact_entities", "fact_sources",
-                "forgotten_facts", "memory_banks", "entity_relationships",
+                "facts",
+                "entities",
+                "fact_entities",
+                "fact_sources",
+                "forgotten_facts",
+                "memory_banks",
+                "entity_relationships",
                 "schema_metadata",
             } <= tables
 
-            triggers = {
-                row[0] for row in store._conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type = 'trigger'"
-                ).fetchall()
-            }
+            triggers = {row[0] for row in store._conn.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'").fetchall()}
             assert {"facts_ai", "facts_ad", "facts_au"} <= triggers
         finally:
             store.close()
@@ -184,6 +181,7 @@ class TestFreshDatabase:
 # ---------------------------------------------------------------------------
 # Pre-PR2 / pre-PR3 migration — reusing the Phase 0 fixtures
 # ---------------------------------------------------------------------------
+
 
 class TestLegacyFixturesMigrate:
     def test_pre_pr2_fixture_migrates_successfully(self, pre_pr2_db):
@@ -205,9 +203,7 @@ class TestLegacyFixturesMigrate:
             assert store._last_detected_schema_generation == "pre_pr3"
             assert store.get_schema_version() == CURRENT_SCHEMA_VERSION
             rows = store._conn.execute("SELECT content, namespace FROM facts").fetchall()
-            assert [tuple(r) for r in rows] == [
-                ("Legacy fact from before PR 3 (global unique content)", "")
-            ]
+            assert [tuple(r) for r in rows] == [("Legacy fact from before PR 3 (global unique content)", "")]
             # The global UNIQUE(content) constraint must be gone.
             assert store._has_unique_on_content_alone() is False
         finally:
@@ -219,15 +215,11 @@ class TestLegacyFixturesMigrate:
     @pytest.mark.parametrize("fixture_name", ["pre_pr2_db", "pre_pr3_db"])
     def test_facts_and_categories_survive_migration(self, fixture_name, request):
         db_path = request.getfixturevalue(fixture_name)
-        before = sqlite3.connect(str(db_path)).execute(
-            "SELECT content, category FROM facts ORDER BY fact_id"
-        ).fetchall()
+        before = sqlite3.connect(str(db_path)).execute("SELECT content, category FROM facts ORDER BY fact_id").fetchall()
 
         store = MemoryStore(db_path=db_path, hrr_dim=32)
         try:
-            after = store._conn.execute(
-                "SELECT content, category FROM facts ORDER BY fact_id"
-            ).fetchall()
+            after = store._conn.execute("SELECT content, category FROM facts ORDER BY fact_id").fetchall()
         finally:
             store.close()
 
@@ -246,6 +238,7 @@ class TestLegacyFixturesMigrate:
 # ---------------------------------------------------------------------------
 # Idempotency
 # ---------------------------------------------------------------------------
+
 
 class TestIdempotency:
     def test_current_db_migration_is_idempotent(self, current_schema_mixed_status_db):
@@ -283,6 +276,7 @@ class TestIdempotency:
 # History, provenance, and tombstones survive a real migration
 # ---------------------------------------------------------------------------
 
+
 class TestHistoryAndProvenanceSurvive:
     def test_active_superseded_and_revision_links_survive(self, tmp_path):
         db_path = tmp_path / "history.db"
@@ -290,15 +284,11 @@ class TestHistoryAndProvenanceSurvive:
 
         store = MemoryStore(db_path=db_path, hrr_dim=32)
         try:
-            row = store._conn.execute(
-                "SELECT status, superseded_by FROM facts WHERE fact_id = ?", (ids["old_id"],)
-            ).fetchone()
+            row = store._conn.execute("SELECT status, superseded_by FROM facts WHERE fact_id = ?", (ids["old_id"],)).fetchone()
             assert row["status"] == "superseded"
             assert row["superseded_by"] == ids["new_id"]
 
-            new_row = store._conn.execute(
-                "SELECT status FROM facts WHERE fact_id = ?", (ids["new_id"],)
-            ).fetchone()
+            new_row = store._conn.execute("SELECT status FROM facts WHERE fact_id = ?", (ids["new_id"],)).fetchone()
             assert new_row["status"] == "active"
 
             history = store.get_history(namespace="")
@@ -317,9 +307,7 @@ class TestHistoryAndProvenanceSurvive:
 
         store = MemoryStore(db_path=db_path, hrr_dim=32)
         try:
-            sources = store._conn.execute(
-                "SELECT fact_id, via, platform FROM fact_sources WHERE fact_id = ?", (ids["new_id"],)
-            ).fetchall()
+            sources = store._conn.execute("SELECT fact_id, via, platform FROM fact_sources WHERE fact_id = ?", (ids["new_id"],)).fetchall()
             assert len(sources) == 1
             assert sources[0]["via"] == "rule"
             assert sources[0]["platform"] == "cli"
@@ -338,16 +326,12 @@ class TestHistoryAndProvenanceSurvive:
 
     def test_tombstones_survive_noop_migration_of_current_db(self, current_schema_mixed_status_db):
         db_path, _ids = current_schema_mixed_status_db
-        tombstones_before = sqlite3.connect(str(db_path)).execute(
-            "SELECT content_hash, namespace FROM forgotten_facts"
-        ).fetchall()
+        tombstones_before = sqlite3.connect(str(db_path)).execute("SELECT content_hash, namespace FROM forgotten_facts").fetchall()
         assert tombstones_before  # the fixture always has exactly one
 
         store = MemoryStore(db_path=db_path, hrr_dim=32)
         try:
-            tombstones_after = store._conn.execute(
-                "SELECT content_hash, namespace FROM forgotten_facts"
-            ).fetchall()
+            tombstones_after = store._conn.execute("SELECT content_hash, namespace FROM forgotten_facts").fetchall()
         finally:
             store.close()
 
@@ -357,6 +341,7 @@ class TestHistoryAndProvenanceSurvive:
 # ---------------------------------------------------------------------------
 # Relationship-scope migration
 # ---------------------------------------------------------------------------
+
 
 class TestRelationshipScopeMigration:
     @pytest.mark.parametrize("fixture_name", ["pre_pr2_db", "pre_pr3_db"])
@@ -383,24 +368,33 @@ class TestRelationshipScopeMigration:
         finally:
             store.close()
 
-        before = sqlite3.connect(str(db_path)).execute(
-            "SELECT relationship_id, source_entity_id, target_entity_id, relationship_type, namespace "
-            "FROM entity_relationships ORDER BY relationship_id"
-        ).fetchall()
+        before = (
+            sqlite3.connect(str(db_path))
+            .execute(
+                "SELECT relationship_id, source_entity_id, target_entity_id, relationship_type, namespace "
+                "FROM entity_relationships ORDER BY relationship_id"
+            )
+            .fetchall()
+        )
         assert before  # at least the one we just inserted
 
         store2 = MemoryStore(db_path=db_path, hrr_dim=32)
         try:
-            assert store2._conn.execute(
-                "SELECT relationship_id FROM entity_relationships WHERE relationship_id = ?", (rel_id,)
-            ).fetchone() is not None
+            assert (
+                store2._conn.execute("SELECT relationship_id FROM entity_relationships WHERE relationship_id = ?", (rel_id,)).fetchone()
+                is not None
+            )
         finally:
             store2.close()
 
-        after = sqlite3.connect(str(db_path)).execute(
-            "SELECT relationship_id, source_entity_id, target_entity_id, relationship_type, namespace "
-            "FROM entity_relationships ORDER BY relationship_id"
-        ).fetchall()
+        after = (
+            sqlite3.connect(str(db_path))
+            .execute(
+                "SELECT relationship_id, source_entity_id, target_entity_id, relationship_type, namespace "
+                "FROM entity_relationships ORDER BY relationship_id"
+            )
+            .fetchall()
+        )
         assert after == before
 
 
@@ -408,11 +402,10 @@ class TestRelationshipScopeMigration:
 # Injected migration failure — the safety-critical case
 # ---------------------------------------------------------------------------
 
+
 class TestInjectedMigrationFailure:
     def test_failed_validation_preserves_the_original_database(self, pre_pr3_db, monkeypatch):
-        original_rows = sqlite3.connect(str(pre_pr3_db)).execute(
-            "SELECT content FROM facts"
-        ).fetchall()
+        original_rows = sqlite3.connect(str(pre_pr3_db)).execute("SELECT content FROM facts").fetchall()
 
         def _force_failure(self, *_args, **_kwargs):
             raise MigrationValidationError("forced failure for test")
@@ -472,9 +465,7 @@ class TestInjectedMigrationFailure:
             assert store._has_unique_on_content_alone() is False
             assert store.get_schema_version() == CURRENT_SCHEMA_VERSION
             rows = store._conn.execute("SELECT content, namespace FROM facts").fetchall()
-            assert [tuple(r) for r in rows] == [
-                ("Legacy fact from before PR 3 (global unique content)", "")
-            ]
+            assert [tuple(r) for r in rows] == [("Legacy fact from before PR 3 (global unique content)", "")]
         finally:
             store.close()
 
@@ -485,6 +476,7 @@ class TestInjectedMigrationFailure:
 # ---------------------------------------------------------------------------
 # Reopen after a successful migration remains healthy
 # ---------------------------------------------------------------------------
+
 
 class TestReopenRemainsHealthy:
     @pytest.mark.parametrize("fixture_name", ["pre_pr2_db", "pre_pr3_db"])

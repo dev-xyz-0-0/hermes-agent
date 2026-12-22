@@ -41,8 +41,10 @@ def test_runtime_status_failures_preserve_adapter_state_and_are_visible(caplog):
         config=PlatformConfig(enabled=True, token="test"),
         platform=Platform.TELEGRAM,
     )
-    with patch("gateway.status.write_runtime_status", side_effect=OSError("disk unavailable")), \
-         caplog.at_level(logging.DEBUG, logger="gateway.platforms.base"):
+    with (
+        patch("gateway.status.write_runtime_status", side_effect=OSError("disk unavailable")),
+        caplog.at_level(logging.DEBUG, logger="gateway.platforms.base"),
+    ):
         adapter._mark_connected()
         assert adapter._running is True
         adapter._mark_disconnected()
@@ -59,10 +61,7 @@ def test_runtime_status_failures_preserve_adapter_state_and_are_visible(caplog):
 
 class TestSafeUrlForLog:
     def test_strips_query_fragment_and_userinfo(self):
-        url = (
-            "https://user:pass@example.com/private/path/image.png"
-            "?X-Amz-Signature=supersecret&token=abc#frag"
-        )
+        url = "https://user:pass@example.com/private/path/image.png?X-Amz-Signature=supersecret&token=abc#frag"
         result = _safe_url_for_log(url)
         assert result == "https://example.com/.../image.png"
         assert "supersecret" not in result
@@ -275,10 +274,7 @@ class TestExtractImages:
     def test_non_image_link_preserved_when_mixed_with_images(self):
         """Regression: non-image markdown links must not be silently removed
         when the response also contains real images."""
-        content = (
-            "Here is the image: ![photo](https://fal.media/cat.png)\n"
-            "And a doc: ![report](https://example.com/report.pdf)"
-        )
+        content = "Here is the image: ![photo](https://fal.media/cat.png)\nAnd a doc: ![report](https://example.com/report.pdf)"
         images, cleaned = BasePlatformAdapter.extract_images(content)
         assert len(images) == 1
         assert images[0][0] == "https://fal.media/cat.png"
@@ -485,9 +481,7 @@ class TestTruncateMessage:
         if len(chunks) > 1:
             # At least one continuation chunk should reopen with ```javascript
             reopened_with_lang = any("```javascript" in chunk for chunk in chunks[1:])
-            assert reopened_with_lang, (
-                "No continuation chunk reopened with language tag"
-            )
+            assert reopened_with_lang, "No continuation chunk reopened with language tag"
 
     def test_continuation_chunks_have_balanced_fences(self):
         """Regression: continuation chunks must close reopened code blocks."""
@@ -497,9 +491,7 @@ class TestTruncateMessage:
         assert len(chunks) > 1
         for i, chunk in enumerate(chunks):
             fence_count = chunk.count("```")
-            assert fence_count % 2 == 0, (
-                f"Chunk {i} has unbalanced fences ({fence_count})"
-            )
+            assert fence_count % 2 == 0, f"Chunk {i} has unbalanced fences ({fence_count})"
 
     def test_each_chunk_under_max_length(self):
         adapter = self._adapter()
@@ -507,9 +499,7 @@ class TestTruncateMessage:
         max_len = 200
         chunks = adapter.truncate_message(msg, max_length=max_len)
         for i, chunk in enumerate(chunks):
-            assert len(chunk) <= max_len + 20, (
-                f"Chunk {i} too long: {len(chunk)} > {max_len}"
-            )
+            assert len(chunk) <= max_len + 20, f"Chunk {i} too long: {len(chunk)} > {max_len}"
 
 
 # ---------------------------------------------------------------------------

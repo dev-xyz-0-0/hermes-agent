@@ -34,7 +34,7 @@ def stream_timeouts(provider: str) -> StreamTimeouts:
     xai = provider in XAI_PROVIDERS
 
     def resolve(field, default):
-        for prefix in (("HERMES_XAI", "HERMES") if xai else ("HERMES",)):
+        for prefix in ("HERMES_XAI", "HERMES") if xai else ("HERMES",):
             key = f"{prefix}_STREAM_{field.upper()}_TIMEOUT"
             raw = os.getenv(key)
             if raw is None:
@@ -649,8 +649,12 @@ def run_stream_attempt(
             attempt > 1,
             outcome,
             timeout_reason,
-            provider, policy, model_wait["last_event"], model_wait["response_id"],
-            model_wait["request_id"], model_wait.get("timeout_owner"),
+            provider,
+            policy,
+            model_wait["last_event"],
+            model_wait["response_id"],
+            model_wait["request_id"],
+            model_wait.get("timeout_owner"),
         )
 
     finished_at = None

@@ -136,9 +136,7 @@ class WebSearchProvider(abc.ABC):
         raises NotImplementedError; callers should gate on
         :meth:`supports_search` before calling.
         """
-        raise NotImplementedError(
-            f"{self.name} does not support search (override supports_search)"
-        )
+        raise NotImplementedError(f"{self.name} does not support search (override supports_search)")
 
     def extract(self, urls: List[str], **kwargs: Any) -> Any:
         """Extract content from one or more URLs.
@@ -169,9 +167,7 @@ class WebSearchProvider(abc.ABC):
         ``kwargs`` may carry forward-compat fields (``format``, ``include_raw``,
         ``max_chars``) — implementations should ignore unknown keys.
         """
-        raise NotImplementedError(
-            f"{self.name} does not support extract (override supports_extract)"
-        )
+        raise NotImplementedError(f"{self.name} does not support extract (override supports_extract)")
 
     def crawl(self, url: str, **kwargs: Any) -> Any:
         """Crawl a seed URL and return results.
@@ -189,9 +185,7 @@ class WebSearchProvider(abc.ABC):
         ``kwargs`` may carry forward-compat fields (e.g. ``max_depth``,
         ``include_domains``) — implementations should ignore unknown keys.
         """
-        raise NotImplementedError(
-            f"{self.name} does not support crawl (override supports_crawl)"
-        )
+        raise NotImplementedError(f"{self.name} does not support crawl (override supports_crawl)")
 
     def get_setup_schema(self) -> Dict[str, Any]:
         """Return provider metadata for the ``hermes tools`` picker.

@@ -38,15 +38,14 @@ class TestDynamicRouteLoading:
         assert "static" in adapter._routes
 
     def test_static_takes_precedence(self, tmp_path):
-        (tmp_path / _DYNAMIC_ROUTES_FILENAME).write_text(
-            json.dumps({"conflict": {"secret": "dynamic", "prompt": "dyn"}})
-        )
+        (tmp_path / _DYNAMIC_ROUTES_FILENAME).write_text(json.dumps({"conflict": {"secret": "dynamic", "prompt": "dyn"}}))
         adapter = _make_adapter(routes={"conflict": {"secret": "static", "prompt": "stat"}})
         adapter._reload_dynamic_routes()
         assert adapter._routes["conflict"]["secret"] == "static"
 
     def test_mtime_gated(self, tmp_path):
         import time
+
         path = tmp_path / _DYNAMIC_ROUTES_FILENAME
         path.write_text(json.dumps({"v1": {"secret": "s"}}))
 

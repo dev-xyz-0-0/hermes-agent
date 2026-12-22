@@ -23,8 +23,7 @@ def _make_bare_agent(tmp_path=None):
 class TestErrorFormattingCharacterization:
     def test_summarize_api_error_cloudflare_json_and_fallback(self):
         html_err = RuntimeError(
-            "<!DOCTYPE html><html><head><title>502 Bad Gateway</title></head>"
-            "Cloudflare Ray ID: <strong>abc123</strong></html>"
+            "<!DOCTYPE html><html><head><title>502 Bad Gateway</title></head>Cloudflare Ray ID: <strong>abc123</strong></html>"
         )
         html_err.status_code = 502
         assert AIAgent._summarize_api_error(html_err) == "HTTP 502 — 502 Bad Gateway — Ray abc123"

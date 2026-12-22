@@ -102,11 +102,25 @@ class TestDashboardRoute:
 
 
 class TestExtendedStaticAllowlist:
-    @pytest.mark.parametrize("name", sorted({
-        "css/viewer.css", "js/app.js", "js/api.js", "js/charts.js", "js/dashboard.js",
-        "js/facts.js", "js/entities.js", "js/search.js", "js/timeline.js", "js/utils.js",
-        "vendor/chart.umd.4.4.7.min.js", "vendor/vis-network.9.1.9.min.js",
-    }))
+    @pytest.mark.parametrize(
+        "name",
+        sorted(
+            {
+                "css/viewer.css",
+                "js/app.js",
+                "js/api.js",
+                "js/charts.js",
+                "js/dashboard.js",
+                "js/facts.js",
+                "js/entities.js",
+                "js/search.js",
+                "js/timeline.js",
+                "js/utils.js",
+                "vendor/chart.umd.4.4.7.min.js",
+                "vendor/vis-network.9.1.9.min.js",
+            }
+        ),
+    )
     def test_approved_asset_is_served(self, db_path, name):
         s = _start_server(db_path)
         try:
@@ -116,10 +130,13 @@ class TestExtendedStaticAllowlist:
         finally:
             s.stop()
 
-    @pytest.mark.parametrize("name,expected_prefix", [
-        ("css/viewer.css", "text/css"),
-        ("js/app.js", "application/javascript"),
-    ])
+    @pytest.mark.parametrize(
+        "name,expected_prefix",
+        [
+            ("css/viewer.css", "text/css"),
+            ("js/app.js", "application/javascript"),
+        ],
+    )
     def test_approved_asset_content_type(self, db_path, name, expected_prefix):
         s = _start_server(db_path)
         try:
@@ -128,10 +145,18 @@ class TestExtendedStaticAllowlist:
         finally:
             s.stop()
 
-    @pytest.mark.parametrize("name", [
-        "js/not_a_real_file.js", "css/not_real.css", "js/../viewer.py",
-        "js/app.js.bak", "benchmark.js", "js/tiers.js", "js/activity.js",
-    ])
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "js/not_a_real_file.js",
+            "css/not_real.css",
+            "js/../viewer.py",
+            "js/app.js.bak",
+            "benchmark.js",
+            "js/tiers.js",
+            "js/activity.js",
+        ],
+    )
     def test_unapproved_asset_is_404(self, db_path, name):
         s = _start_server(db_path)
         try:
@@ -218,9 +243,7 @@ class TestMutationModeAttribute:
             assert resp.status == 200
             csp = resp.getheader("Content-Security-Policy")
             assert "script-src 'self'" in csp
-            script_src_clause = [
-                c.strip() for c in csp.split(";") if c.strip().startswith("script-src")
-            ][0]
+            script_src_clause = [c.strip() for c in csp.split(";") if c.strip().startswith("script-src")][0]
             assert "unsafe-inline" not in script_src_clause
             assert "unsafe-eval" not in script_src_clause
         finally:

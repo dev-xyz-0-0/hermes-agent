@@ -13,10 +13,10 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 
-
 # ---------------------------------------------------------------------------
 # 1. smart_model_routing: credential_pool preserved in no-route path
 # ---------------------------------------------------------------------------
+
 
 class TestSmartRoutingPoolPreservation:
     def test_no_route_preserves_credential_pool(self):
@@ -106,19 +106,19 @@ class TestSmartRoutingPoolPreservation:
 # 2 & 3. CLI and Gateway _resolve_turn_agent_config include credential_pool
 # ---------------------------------------------------------------------------
 
+
 class TestCliTurnRoutePool:
     def test_resolve_turn_includes_pool(self, monkeypatch, tmp_path):
         """CLI's _resolve_turn_agent_config must pass credential_pool to primary."""
         from agent.smart_model_routing import resolve_turn_route
+
         captured = {}
 
         def spy_resolve(user_message, routing_config, primary):
             captured["primary"] = primary
             return resolve_turn_route(user_message, routing_config, primary)
 
-        monkeypatch.setattr(
-            "agent.smart_model_routing.resolve_turn_route", spy_resolve
-        )
+        monkeypatch.setattr("agent.smart_model_routing.resolve_turn_route", spy_resolve)
 
         # Build a minimal HermesCLI-like object with the method
         shell = SimpleNamespace(
@@ -135,6 +135,7 @@ class TestCliTurnRoutePool:
 
         # Import and bind the real method
         from cli import HermesCLI
+
         bound = HermesCLI._resolve_turn_agent_config.__get__(shell)
         bound("test message")
 
@@ -146,15 +147,14 @@ class TestGatewayTurnRoutePool:
     def test_resolve_turn_includes_pool(self, monkeypatch):
         """Gateway's _resolve_turn_agent_config must pass credential_pool."""
         from agent.smart_model_routing import resolve_turn_route
+
         captured = {}
 
         def spy_resolve(user_message, routing_config, primary):
             captured["primary"] = primary
             return resolve_turn_route(user_message, routing_config, primary)
 
-        monkeypatch.setattr(
-            "agent.smart_model_routing.resolve_turn_route", spy_resolve
-        )
+        monkeypatch.setattr("agent.smart_model_routing.resolve_turn_route", spy_resolve)
 
         from gateway.run import GatewayRunner
 
@@ -182,6 +182,7 @@ class TestGatewayTurnRoutePool:
 # ---------------------------------------------------------------------------
 # 4 & 5. Eager fallback deferred/fires based on credential pool
 # ---------------------------------------------------------------------------
+
 
 class TestEagerFallbackWithPool:
     """Test the eager fallback guard in run_agent.py's error handling loop."""
@@ -251,6 +252,7 @@ class TestEagerFallbackWithPool:
 # 6. Full 429 rotation cycle via _recover_with_credential_pool
 # ---------------------------------------------------------------------------
 
+
 class TestPoolRotationCycle:
     """Verify the retry-same → rotate → exhaust flow in _recover_with_credential_pool."""
 
@@ -289,9 +291,7 @@ class TestPoolRotationCycle:
     def test_first_429_sets_retry_flag_no_rotation(self):
         """First 429 should just set has_retried_429=True, no rotation."""
         agent, pool, _ = self._make_agent_with_pool(3)
-        recovered, has_retried = agent._recover_with_credential_pool(
-            status_code=429, has_retried_429=False
-        )
+        recovered, has_retried = agent._recover_with_credential_pool(status_code=429, has_retried_429=False)
         assert recovered is False
         assert has_retried is True
         pool.mark_exhausted_and_rotate.assert_not_called()
@@ -299,9 +299,7 @@ class TestPoolRotationCycle:
     def test_second_429_rotates_to_next(self):
         """Second consecutive 429 should rotate to next credential."""
         agent, pool, entries = self._make_agent_with_pool(3)
-        recovered, has_retried = agent._recover_with_credential_pool(
-            status_code=429, has_retried_429=True
-        )
+        recovered, has_retried = agent._recover_with_credential_pool(status_code=429, has_retried_429=True)
         assert recovered is True
         assert has_retried is False  # reset after rotation
         pool.mark_exhausted_and_rotate.assert_called_once_with(status_code=429, error_context=None)
@@ -311,23 +309,17 @@ class TestPoolRotationCycle:
         """When all credentials exhausted, recovery should return False."""
         agent, pool, _ = self._make_agent_with_pool(1)
         # First 429 sets flag
-        _, has_retried = agent._recover_with_credential_pool(
-            status_code=429, has_retried_429=False
-        )
+        _, has_retried = agent._recover_with_credential_pool(status_code=429, has_retried_429=False)
         assert has_retried is True
 
         # Second 429 tries to rotate but pool is exhausted (only 1 entry)
-        recovered, _ = agent._recover_with_credential_pool(
-            status_code=429, has_retried_429=True
-        )
+        recovered, _ = agent._recover_with_credential_pool(status_code=429, has_retried_429=True)
         assert recovered is False
 
     def test_402_immediate_rotation(self):
         """402 (billing) should immediately rotate, no retry-first."""
         agent, pool, entries = self._make_agent_with_pool(3)
-        recovered, has_retried = agent._recover_with_credential_pool(
-            status_code=402, has_retried_429=False
-        )
+        recovered, has_retried = agent._recover_with_credential_pool(status_code=402, has_retried_429=False)
         assert recovered is True
         assert has_retried is False
         pool.mark_exhausted_and_rotate.assert_called_once_with(status_code=402, error_context=None)
@@ -340,8 +332,6 @@ class TestPoolRotationCycle:
             agent = AIAgent()
         agent._credential_pool = None
 
-        recovered, has_retried = agent._recover_with_credential_pool(
-            status_code=429, has_retried_429=False
-        )
+        recovered, has_retried = agent._recover_with_credential_pool(status_code=429, has_retried_429=False)
         assert recovered is False
         assert has_retried is False

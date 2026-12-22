@@ -59,6 +59,7 @@ if str(_repo_root) not in sys.path:
 # ---------------------------------------------------------------------------
 try:
     from datasets import load_dataset
+
     HF_AVAILABLE = True
 except ImportError:
     HF_AVAILABLE = False
@@ -143,6 +144,7 @@ SAMPLE_QUESTIONS = [
 # Configuration
 # ---------------------------------------------------------------------------
 
+
 class WebResearchEnvConfig(HermesAgentEnvConfig):
     """Configuration for the web research RL environment."""
 
@@ -194,6 +196,7 @@ class WebResearchEnvConfig(HermesAgentEnvConfig):
 # ---------------------------------------------------------------------------
 # Environment
 # ---------------------------------------------------------------------------
+
 
 class WebResearchEnv(HermesAgentBaseEnv):
     """
@@ -287,10 +290,7 @@ class WebResearchEnv(HermesAgentBaseEnv):
                 random.shuffle(self._items)
                 self._eval_items = self._items[:eval_size]
                 self._items = self._items[eval_size:]
-                logger.info(
-                    f"Loaded {len(self._items)} train / {len(self._eval_items)} eval items "
-                    f"from FRAMES benchmark."
-                )
+                logger.info(f"Loaded {len(self._items)} train / {len(self._eval_items)} eval items from FRAMES benchmark.")
                 return
             except Exception as e:
                 logger.warning(f"Could not load FRAMES from HuggingFace: {e}. Using built-in samples.")
@@ -300,10 +300,7 @@ class WebResearchEnv(HermesAgentBaseEnv):
         split = max(1, len(SAMPLE_QUESTIONS) * 8 // 10)
         self._items = SAMPLE_QUESTIONS[:split]
         self._eval_items = SAMPLE_QUESTIONS[split:]
-        logger.info(
-            f"Using built-in sample dataset: {len(self._items)} train / "
-            f"{len(self._eval_items)} eval items."
-        )
+        logger.info(f"Using built-in sample dataset: {len(self._items)} train / {len(self._eval_items)} eval items.")
 
     # ------------------------------------------------------------------
     # 2. get_next_item — return the next question
@@ -394,12 +391,7 @@ class WebResearchEnv(HermesAgentBaseEnv):
         diversity = cfg.diversity_bonus if len(domains) >= 2 else 0.0
 
         # ---- Combine ------------------------------------------------
-        reward = (
-            cfg.correctness_weight * correctness
-            + cfg.tool_usage_weight * tool_used
-            + cfg.efficiency_weight * efficiency
-            + diversity
-        )
+        reward = cfg.correctness_weight * correctness + cfg.tool_usage_weight * tool_used + cfg.efficiency_weight * efficiency + diversity
         reward = min(1.0, max(0.0, reward))  # clamp to [0, 1]
 
         # Track for wandb
@@ -450,7 +442,7 @@ class WebResearchEnv(HermesAgentBaseEnv):
 
         for i, item in enumerate(eval_items):
             task_id = str(uuid.uuid4())
-            logger.info(f"Eval [{i+1}/{len(eval_items)}]: {item['question'][:80]}...")
+            logger.info(f"Eval [{i + 1}/{len(eval_items)}]: {item['question'][:80]}...")
 
             try:
                 # Build messages
@@ -495,46 +487,45 @@ class WebResearchEnv(HermesAgentBaseEnv):
 
                 # Extract correctness from the buffer (compute_reward appended it)
                 # then remove eval entries from training buffers
-                correctness = (
-                    self._correctness_buffer[buf_len]
-                    if len(self._correctness_buffer) > buf_len
-                    else 0.0
-                )
+                correctness = self._correctness_buffer[buf_len] if len(self._correctness_buffer) > buf_len else 0.0
                 # Roll back buffers to avoid polluting training metrics
                 for buf in (
-                    self._reward_buffer, self._correctness_buffer,
-                    self._tool_usage_buffer, self._efficiency_buffer,
+                    self._reward_buffer,
+                    self._correctness_buffer,
+                    self._tool_usage_buffer,
+                    self._efficiency_buffer,
                     self._diversity_buffer,
                 ):
                     if len(buf) > buf_len:
                         buf.pop()
 
-                samples.append({
-                    "prompt": item["question"],
-                    "response": final_response[:500],
-                    "expected": item["answer"],
-                    "correctness": correctness,
-                    "reward": reward,
-                    "tool_calls": tool_call_count,
-                    "turns": result.turns_used,
-                })
-
-                logger.info(
-                    f"  → correctness={correctness:.2f}, reward={reward:.3f}, "
-                    f"tools={tool_call_count}, turns={result.turns_used}"
+                samples.append(
+                    {
+                        "prompt": item["question"],
+                        "response": final_response[:500],
+                        "expected": item["answer"],
+                        "correctness": correctness,
+                        "reward": reward,
+                        "tool_calls": tool_call_count,
+                        "turns": result.turns_used,
+                    }
                 )
+
+                logger.info(f"  → correctness={correctness:.2f}, reward={reward:.3f}, tools={tool_call_count}, turns={result.turns_used}")
 
             except Exception as e:
                 logger.error(f"Eval error on item: {e}")
-                samples.append({
-                    "prompt": item["question"],
-                    "response": f"ERROR: {e}",
-                    "expected": item["answer"],
-                    "correctness": 0.0,
-                    "reward": 0.0,
-                    "tool_calls": 0,
-                    "turns": 0,
-                })
+                samples.append(
+                    {
+                        "prompt": item["question"],
+                        "response": f"ERROR: {e}",
+                        "expected": item["answer"],
+                        "correctness": 0.0,
+                        "reward": 0.0,
+                        "tool_calls": 0,
+                        "turns": 0,
+                    }
+                )
 
         end_time = time.time()
 
@@ -584,12 +575,8 @@ class WebResearchEnv(HermesAgentBaseEnv):
             wandb_metrics["train/total_rollouts"] = n
 
             # Accuracy buckets
-            wandb_metrics["train/correct_rate"] = (
-                sum(1 for c in self._correctness_buffer if c >= 0.7) / n
-            )
-            wandb_metrics["train/tool_usage_rate"] = (
-                sum(1 for t in self._tool_usage_buffer if t > 0) / n
-            )
+            wandb_metrics["train/correct_rate"] = sum(1 for c in self._correctness_buffer if c >= 0.7) / n
+            wandb_metrics["train/tool_usage_rate"] = sum(1 for t in self._tool_usage_buffer if t > 0) / n
 
             # Clear buffers
             self._reward_buffer.clear()
@@ -670,13 +657,38 @@ class WebResearchEnv(HermesAgentBaseEnv):
     def _heuristic_score(expected: str, model_answer: str) -> float:
         """Lightweight keyword overlap score as fallback."""
         stopwords = {
-            "the", "a", "an", "is", "are", "was", "were", "of", "in", "on",
-            "at", "to", "for", "with", "and", "or", "but", "it", "its",
-            "this", "that", "as", "by", "from", "be", "has", "have", "had",
+            "the",
+            "a",
+            "an",
+            "is",
+            "are",
+            "was",
+            "were",
+            "of",
+            "in",
+            "on",
+            "at",
+            "to",
+            "for",
+            "with",
+            "and",
+            "or",
+            "but",
+            "it",
+            "its",
+            "this",
+            "that",
+            "as",
+            "by",
+            "from",
+            "be",
+            "has",
+            "have",
+            "had",
         }
 
         def tokenize(text: str) -> set:
-            tokens = re.findall(r'\b\w+\b', text.lower())
+            tokens = re.findall(r"\b\w+\b", text.lower())
             return {t for t in tokens if t not in stopwords and len(t) > 2}
 
         expected_tokens = tokenize(expected)

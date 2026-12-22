@@ -18,24 +18,29 @@ from run_agent import _CompressionControl
 def _compressor():
     with patch("agent.context_compressor.get_model_context_length", return_value=100_000):
         c = ContextCompressor(
-            model="primary-model", provider="primary", quiet_mode=True,
-            protect_first_n=2, protect_last_n=2,
+            model="primary-model",
+            provider="primary",
+            quiet_mode=True,
+            protect_first_n=2,
+            protect_last_n=2,
         )
     c.last_prompt_tokens = 90000  # above 50% of 100k threshold
     return c
 
 
 def _messages():
-    return [
-        {"role": "user" if index % 2 == 0 else "assistant", "content": str(index)}
-        for index in range(14)
-    ]
+    return [{"role": "user" if index % 2 == 0 else "assistant", "content": str(index)} for index in range(14)]
 
 
 def _response(text="summary"):
-    return SimpleNamespace(choices=[SimpleNamespace(
-        finish_reason="stop", message=SimpleNamespace(content=text),
-    )])
+    return SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                finish_reason="stop",
+                message=SimpleNamespace(content=text),
+            )
+        ]
+    )
 
 
 def _available_route(*_args, **_kwargs):
@@ -59,9 +64,11 @@ def test_primary_stall_uses_one_fallback_and_commits_once():
         progress.set_supported(False)
         return _response("fallback summary")
 
-    with patch("agent.context_compressor.call_llm", side_effect=call), \
-         patch("agent.context_compressor.resolve_task_route", return_value=("primary", "primary-model")), \
-         patch("agent.context_compressor.resolve_provider_client", side_effect=_available_route):
+    with (
+        patch("agent.context_compressor.call_llm", side_effect=call),
+        patch("agent.context_compressor.resolve_task_route", return_value=("primary", "primary-model")),
+        patch("agent.context_compressor.resolve_provider_client", side_effect=_available_route),
+    ):
         result = compressor.compress(
             messages,
             fallback_routes=[{"provider": "backup", "model": "fallback-model"}],
@@ -88,8 +95,10 @@ def test_stall_without_route_preserves_exact_transcript():
         assert released.wait(timeout=2)
         raise InterruptedError("abandoned")
 
-    with patch("agent.context_compressor.call_llm", side_effect=stalled), \
-         patch("agent.context_compressor.resolve_task_route", return_value=("primary", "primary-model")):
+    with (
+        patch("agent.context_compressor.call_llm", side_effect=stalled),
+        patch("agent.context_compressor.resolve_task_route", return_value=("primary", "primary-model")),
+    ):
         result = compressor.compress(messages, fallback_routes=[], stall_timeout=0.01)
 
     assert result is messages
@@ -108,8 +117,10 @@ def test_overflow_recovery_consumes_budget_and_never_falls_back():
         calls += 1
         raise RuntimeError("maximum context length exceeded")
 
-    with patch("agent.context_compressor.call_llm", side_effect=call), \
-         patch("agent.context_compressor.resolve_provider_client", side_effect=AssertionError("no fallback")):
+    with (
+        patch("agent.context_compressor.call_llm", side_effect=call),
+        patch("agent.context_compressor.resolve_provider_client", side_effect=AssertionError("no fallback")),
+    ):
         result = compressor.compress(
             messages,
             fallback_routes=[{"provider": "backup", "model": "fallback-model"}],
@@ -172,18 +183,30 @@ def test_progress_stream_ignores_empty_frames_and_preserves_completion_metadata(
 
     chunks = [
         SimpleNamespace(choices=[]),
-        SimpleNamespace(choices=[SimpleNamespace(
-            delta=SimpleNamespace(content="", reasoning_content=None, tool_calls=None),
-            finish_reason=None,
-        )]),
-        SimpleNamespace(choices=[SimpleNamespace(
-            delta=SimpleNamespace(content="hello", reasoning_content=None, tool_calls=None),
-            finish_reason=None,
-        )]),
-        SimpleNamespace(choices=[SimpleNamespace(
-            delta=SimpleNamespace(content=None, reasoning_content=None, tool_calls=None),
-            finish_reason="stop",
-        )]),
+        SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    delta=SimpleNamespace(content="", reasoning_content=None, tool_calls=None),
+                    finish_reason=None,
+                )
+            ]
+        ),
+        SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    delta=SimpleNamespace(content="hello", reasoning_content=None, tool_calls=None),
+                    finish_reason=None,
+                )
+            ]
+        ),
+        SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    delta=SimpleNamespace(content=None, reasoning_content=None, tool_calls=None),
+                    finish_reason="stop",
+                )
+            ]
+        ),
     ]
     stream = Stream(chunks)
     progress = CountingProgress()
@@ -222,9 +245,11 @@ def test_late_primary_cannot_overwrite_fallback_state():
         progress.set_supported(False)
         return _response("winner")
 
-    with patch("agent.context_compressor.call_llm", side_effect=call), \
-         patch("agent.context_compressor.resolve_task_route", return_value=("primary", "primary-model")), \
-         patch("agent.context_compressor.resolve_provider_client", side_effect=_available_route):
+    with (
+        patch("agent.context_compressor.call_llm", side_effect=call),
+        patch("agent.context_compressor.resolve_task_route", return_value=("primary", "primary-model")),
+        patch("agent.context_compressor.resolve_provider_client", side_effect=_available_route),
+    ):
         result = compressor.compress(
             messages,
             fallback_routes=[{"provider": "backup", "model": "fallback-model"}],

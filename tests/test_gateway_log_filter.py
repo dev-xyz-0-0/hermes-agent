@@ -34,8 +34,13 @@ def test_gateway_filter_routing_matrix(tmp_path):
         logging.LogRecord("third.party", logging.ERROR, __file__, 1, "third-party", (), None),
     ]
     marked = logging.LogRecord(
-        "hermes_exception_hooks", logging.ERROR, __file__, 1,
-        "marked Authorization: Bearer gateway-secret-value", (), None,
+        "hermes_exception_hooks",
+        logging.ERROR,
+        __file__,
+        1,
+        "marked Authorization: Bearer gateway-secret-value",
+        (),
+        None,
     )
     marked.hermes_component = "gateway"
     records.append(marked)
@@ -60,12 +65,20 @@ def test_handler_and_filters_are_idempotent(tmp_path):
     path = tmp_path / "gateway.log"
     formatter = RedactingFormatter(_LOG_FORMAT)
     first = _add_rotating_handler(
-        logger, path, level=logging.INFO, max_bytes=1024,
-        backup_count=1, formatter=formatter,
+        logger,
+        path,
+        level=logging.INFO,
+        max_bytes=1024,
+        backup_count=1,
+        formatter=formatter,
     )
     second = _add_rotating_handler(
-        logger, path, level=logging.INFO, max_bytes=1024,
-        backup_count=1, formatter=formatter,
+        logger,
+        path,
+        level=logging.INFO,
+        max_bytes=1024,
+        backup_count=1,
+        formatter=formatter,
     )
     assert first is second
     add_filter_once(first, HermesLogContextFilter)
@@ -84,17 +97,27 @@ def test_gateway_reconfiguration_preserves_filters_and_switches_path(tmp_path):
     first_path = tmp_path / "first" / "gateway.log"
     second_path = tmp_path / "second" / "gateway.log"
     first = _add_rotating_handler(
-        logger, first_path, level=logging.INFO, max_bytes=1024,
-        backup_count=1, formatter=RedactingFormatter(_LOG_FORMAT),
-        managed_kind="gateway", reconfigure=True,
+        logger,
+        first_path,
+        level=logging.INFO,
+        max_bytes=1024,
+        backup_count=1,
+        formatter=RedactingFormatter(_LOG_FORMAT),
+        managed_kind="gateway",
+        reconfigure=True,
     )
     add_filter_once(first, HermesLogContextFilter)
     add_filter_once(first, GatewayLogFilter)
 
     second = _add_rotating_handler(
-        logger, second_path, level=logging.WARNING, max_bytes=2048,
-        backup_count=2, formatter=RedactingFormatter(_LOG_FORMAT),
-        managed_kind="gateway", reconfigure=True,
+        logger,
+        second_path,
+        level=logging.WARNING,
+        max_bytes=2048,
+        backup_count=2,
+        formatter=RedactingFormatter(_LOG_FORMAT),
+        managed_kind="gateway",
+        reconfigure=True,
     )
 
     assert second is not first
@@ -113,18 +136,28 @@ def test_gateway_in_place_reconfiguration_preserves_filter_instances(tmp_path):
     logger.propagate = False
     path = tmp_path / "gateway.log"
     first = _add_rotating_handler(
-        logger, path, level=logging.INFO, max_bytes=1024,
-        backup_count=1, formatter=RedactingFormatter(_LOG_FORMAT),
-        managed_kind="gateway", reconfigure=True,
+        logger,
+        path,
+        level=logging.INFO,
+        max_bytes=1024,
+        backup_count=1,
+        formatter=RedactingFormatter(_LOG_FORMAT),
+        managed_kind="gateway",
+        reconfigure=True,
     )
     add_filter_once(first, HermesLogContextFilter)
     add_filter_once(first, GatewayLogFilter)
     original_filters = tuple(first.filters)
 
     second = _add_rotating_handler(
-        logger, path, level=logging.WARNING, max_bytes=2048,
-        backup_count=2, formatter=RedactingFormatter(_LOG_FORMAT),
-        managed_kind="gateway", reconfigure=True,
+        logger,
+        path,
+        level=logging.WARNING,
+        max_bytes=2048,
+        backup_count=2,
+        formatter=RedactingFormatter(_LOG_FORMAT),
+        managed_kind="gateway",
+        reconfigure=True,
     )
 
     assert second is first

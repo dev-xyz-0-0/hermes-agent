@@ -1,4 +1,5 @@
 """Tests for slash command prefix matching in HermesCLI.process_command."""
+
 from unittest.mock import MagicMock, patch
 from cli import HermesCLI
 
@@ -18,7 +19,7 @@ class TestSlashCommandPrefixMatching:
     def test_unique_prefix_dispatches_command(self):
         """/con should dispatch to /config when it uniquely matches."""
         cli_obj = _make_cli()
-        with patch.object(cli_obj, 'show_config') as mock_config:
+        with patch.object(cli_obj, "show_config") as mock_config:
             cli_obj.process_command("/con")
         mock_config.assert_called_once()
 
@@ -36,8 +37,7 @@ class TestSlashCommandPrefixMatching:
             return original(self_inner, cmd)
 
         # Mock show_config since the test is about recursion, not config display
-        with patch.object(type(cli_obj), 'process_command', counting_process_command), \
-             patch.object(cli_obj, 'show_config'):
+        with patch.object(type(cli_obj), "process_command", counting_process_command), patch.object(cli_obj, "show_config"):
             try:
                 cli_obj.process_command("/con set key value")
             except RecursionError:
@@ -60,8 +60,7 @@ class TestSlashCommandPrefixMatching:
             return original_pc(self_inner, cmd)
 
         # Mock show_config since the test is about recursion, not config display
-        with patch.object(HermesCLI, 'process_command', guarded), \
-             patch.object(cli_obj, 'show_config'):
+        with patch.object(HermesCLI, "process_command", guarded), patch.object(cli_obj, "show_config"):
             try:
                 cli_obj.process_command("/config set key value")
             except RecursionError:
@@ -88,7 +87,7 @@ class TestSlashCommandPrefixMatching:
     def test_exact_command_still_works(self):
         """/help should still work as exact match."""
         cli_obj = _make_cli()
-        with patch.object(cli_obj, 'show_help') as mock_help:
+        with patch.object(cli_obj, "show_help") as mock_help:
             cli_obj.process_command("/help")
         mock_help.assert_called_once()
 
@@ -100,7 +99,8 @@ class TestSlashCommandPrefixMatching:
         cli_obj.console.print = lambda *a, **kw: printed.append(str(a))
 
         import cli as cli_mod
-        with patch.object(cli_mod, '_skill_commands', fake_skill):
+
+        with patch.object(cli_mod, "_skill_commands", fake_skill):
             cli_obj.process_command("/test-skill-xy")
 
         # Should NOT show "Unknown command" — should have dispatched or attempted skill
@@ -114,7 +114,8 @@ class TestSlashCommandPrefixMatching:
         fake_skill = {"/help-extra": {"name": "Help Extra", "description": "test"}}
 
         import cli as cli_mod
-        with patch.object(cli_mod, '_skill_commands', fake_skill),              patch.object(cli_obj, 'show_help') as mock_help:
+
+        with patch.object(cli_mod, "_skill_commands", fake_skill), patch.object(cli_obj, "show_help") as mock_help:
             cli_obj.process_command("/help")
 
         # /help is an exact match so should work normally, not show ambiguous
@@ -128,7 +129,8 @@ class TestSlashCommandPrefixMatching:
         fake_skill = {"/quint-pipeline": {"name": "Quint Pipeline", "description": "test"}}
 
         import cli as cli_mod
-        with patch.object(cli_mod, '_skill_commands', fake_skill):
+
+        with patch.object(cli_mod, "_skill_commands", fake_skill):
             # /quit is caught by the exact "/quit" branch → process_command returns False
             result = cli_obj.process_command("/qui")
 
@@ -142,7 +144,8 @@ class TestSlashCommandPrefixMatching:
         cli_obj = _make_cli()
         printed = []
         import cli as cli_mod
-        with patch.object(cli_mod, '_cprint', side_effect=lambda t: printed.append(t)):
+
+        with patch.object(cli_mod, "_cprint", side_effect=lambda t: printed.append(t)):
             cli_obj.process_command("/re")
         combined = " ".join(printed)
         assert "Ambiguous" in combined or "Did you mean" in combined
@@ -152,8 +155,8 @@ class TestSlashCommandPrefixMatching:
         cli_obj = _make_cli()
         fake_skill = {"/help-extra": {"name": "Help Extra", "description": ""}}
         import cli as cli_mod
-        with patch.object(cli_mod, '_skill_commands', fake_skill), \
-             patch.object(cli_obj, 'show_help') as mock_help:
+
+        with patch.object(cli_mod, "_skill_commands", fake_skill), patch.object(cli_obj, "show_help") as mock_help:
             cli_obj.process_command("/help")
         mock_help.assert_called_once()
         printed = " ".join(str(c) for c in cli_obj.console.print.call_args_list)

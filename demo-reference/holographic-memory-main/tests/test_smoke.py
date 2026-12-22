@@ -1,14 +1,17 @@
 """Smoke tests for holographic memory core."""
+
 import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../src'))
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../src"))
 
 from holographic_memory.store import MemoryStore
 from holographic_memory.retrieval import FactRetriever
 import tempfile, json
 
+
 def test_add_and_retrieve():
     """最基本的写入+检索测试"""
-    with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as f:
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     try:
         store = MemoryStore(db_path=db_path)
@@ -18,7 +21,7 @@ def test_add_and_retrieve():
         retriever = FactRetriever(store)
         results = retriever.search("Python", limit=5)
         assert len(results) > 0, "search should find the fact"
-        assert any("编程语言" in r.get('content', '') for r in results)
+        assert any("编程语言" in r.get("content", "") for r in results)
 
         # probe entity
         results = retriever.probe("Python", limit=5)
@@ -26,9 +29,10 @@ def test_add_and_retrieve():
     finally:
         os.unlink(db_path)
 
+
 def test_privacy_filter():
     """隐私过滤不应存储API key"""
-    with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as f:
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     try:
         store = MemoryStore(db_path=db_path)
@@ -37,7 +41,8 @@ def test_privacy_filter():
     finally:
         os.unlink(db_path)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     test_add_and_retrieve()
     test_privacy_filter()
     print("✅ All tests passed")

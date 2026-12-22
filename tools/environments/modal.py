@@ -176,9 +176,7 @@ class ModalEnvironment(BaseModalExecutionEnvironment):
         restored_snapshot_id = None
         restored_from_legacy_key = False
         if self._persistent:
-            restored_snapshot_id, restored_from_legacy_key = _get_snapshot_restore_candidate(
-                self._task_id
-            )
+            restored_snapshot_id, restored_from_legacy_key = _get_snapshot_restore_candidate(self._task_id)
             if restored_snapshot_id:
                 logger.info("Modal: restoring from snapshot %s", restored_snapshot_id[:20])
 
@@ -310,12 +308,10 @@ class ModalEnvironment(BaseModalExecutionEnvironment):
             return False
 
         import base64
+
         b64 = base64.b64encode(content).decode("ascii")
         container_dir = str(Path(container_path).parent)
-        cmd = (
-            f"mkdir -p {shlex.quote(container_dir)} && "
-            f"echo {shlex.quote(b64)} | base64 -d > {shlex.quote(container_path)}"
-        )
+        cmd = f"mkdir -p {shlex.quote(container_dir)} && echo {shlex.quote(b64)} | base64 -d > {shlex.quote(container_path)}"
 
         async def _write():
             proc = await self._sandbox.exec.aio("bash", "-c", cmd)
@@ -363,6 +359,7 @@ class ModalEnvironment(BaseModalExecutionEnvironment):
 
         def _run():
             try:
+
                 async def _do_execute():
                     process = await self._sandbox.exec.aio(
                         "bash",
@@ -413,6 +410,7 @@ class ModalEnvironment(BaseModalExecutionEnvironment):
 
         if self._persistent:
             try:
+
                 async def _snapshot():
                     img = await self._sandbox.snapshot_filesystem.aio()
                     return img.object_id

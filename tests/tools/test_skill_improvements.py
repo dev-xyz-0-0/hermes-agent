@@ -62,7 +62,7 @@ description: Whitespace test
 """
         _create_skill("ws-skill", skill)
         # Agent sends patch with no leading whitespace (common LLM behaviour)
-        result = _patch_skill("ws-skill", "def hello():\n    print(\"hi\")", "def hello():\n    print(\"hello world\")")
+        result = _patch_skill("ws-skill", 'def hello():\n    print("hi")', 'def hello():\n    print("hello world")')
         assert result["success"] is True
         content = (self.skills_dir / "ws-skill" / "SKILL.md").read_text()
         assert 'print("hello world")' in content
@@ -83,11 +83,7 @@ description: Indentation test
 """
         _create_skill("indent-skill", skill)
         # Agent sends with different indentation
-        result = _patch_skill(
-            "indent-skill",
-            "1. First step\n2. Second step",
-            "1. Updated first\n2. Updated second"
-        )
+        result = _patch_skill("indent-skill", "1. First step\n2. Second step", "1. Updated first\n2. Updated second")
         assert result["success"] is True
         content = (self.skills_dir / "indent-skill" / "SKILL.md").read_text()
         assert "Updated first" in content
@@ -143,7 +139,7 @@ word word word
             "test-skill",
             "function hello() {\nconsole.log('hi');\n}",
             "function hello() {\nconsole.log('hello world');\n}",
-            file_path="references/code.js"
+            file_path="references/code.js",
         )
         assert result["success"] is True
         content = (self.skills_dir / "test-skill" / "references" / "code.js").read_text()

@@ -39,6 +39,7 @@ def _completions(completer: SlashCommandCompleter, text: str):
 # CommandDef registry tests
 # ---------------------------------------------------------------------------
 
+
 class TestCommandRegistry:
     def test_registry_is_nonempty(self):
         assert len(COMMAND_REGISTRY) > 30
@@ -60,8 +61,9 @@ class TestCommandRegistry:
                     # reset -> new is intentional (reset IS an alias for new)
                     target = next(c for c in COMMAND_REGISTRY if c.name == alias)
                     # This should only happen if the alias points to the same entry
-                    assert resolve_command(alias).name == cmd.name or alias == cmd.name, \
+                    assert resolve_command(alias).name == cmd.name or alias == cmd.name, (
                         f"Alias '{alias}' of '{cmd.name}' shadows canonical '{target.name}'"
+                    )
 
     def test_every_entry_has_valid_category(self):
         valid_categories = {"Session", "Configuration", "Tools & Skills", "Info", "Exit"}
@@ -70,13 +72,13 @@ class TestCommandRegistry:
 
     def test_cli_only_and_gateway_only_are_mutually_exclusive(self):
         for cmd in COMMAND_REGISTRY:
-            assert not (cmd.cli_only and cmd.gateway_only), \
-                f"{cmd.name} cannot be both cli_only and gateway_only"
+            assert not (cmd.cli_only and cmd.gateway_only), f"{cmd.name} cannot be both cli_only and gateway_only"
 
 
 # ---------------------------------------------------------------------------
 # resolve_command tests
 # ---------------------------------------------------------------------------
+
 
 class TestResolveCommand:
     def test_canonical_name_resolves(self):
@@ -105,19 +107,18 @@ class TestResolveCommand:
 # Derived dicts (backwards compat)
 # ---------------------------------------------------------------------------
 
+
 class TestDerivedDicts:
     def test_commands_dict_excludes_gateway_only(self):
         """gateway_only commands should NOT appear in the CLI COMMANDS dict."""
         for cmd in COMMAND_REGISTRY:
             if cmd.gateway_only:
-                assert f"/{cmd.name}" not in COMMANDS, \
-                    f"gateway_only command /{cmd.name} should not be in COMMANDS"
+                assert f"/{cmd.name}" not in COMMANDS, f"gateway_only command /{cmd.name} should not be in COMMANDS"
 
     def test_commands_dict_includes_all_cli_commands(self):
         for cmd in COMMAND_REGISTRY:
             if not cmd.gateway_only:
-                assert f"/{cmd.name}" in COMMANDS, \
-                    f"/{cmd.name} missing from COMMANDS dict"
+                assert f"/{cmd.name}" in COMMANDS, f"/{cmd.name} missing from COMMANDS dict"
 
     def test_commands_dict_includes_aliases(self):
         assert "/bg" in COMMANDS
@@ -140,6 +141,7 @@ class TestDerivedDicts:
 # Gateway helpers
 # ---------------------------------------------------------------------------
 
+
 class TestGatewayKnownCommands:
     def test_context_and_alias_are_gateway_commands(self):
         assert "context" in GATEWAY_KNOWN_COMMANDS
@@ -148,15 +150,13 @@ class TestGatewayKnownCommands:
     def test_excludes_cli_only_without_config_gate(self):
         for cmd in COMMAND_REGISTRY:
             if cmd.cli_only and not cmd.gateway_config_gate:
-                assert cmd.name not in GATEWAY_KNOWN_COMMANDS, \
-                    f"cli_only command '{cmd.name}' should not be in GATEWAY_KNOWN_COMMANDS"
+                assert cmd.name not in GATEWAY_KNOWN_COMMANDS, f"cli_only command '{cmd.name}' should not be in GATEWAY_KNOWN_COMMANDS"
 
     def test_includes_config_gated_cli_only(self):
         """Commands with gateway_config_gate are always in GATEWAY_KNOWN_COMMANDS."""
         for cmd in COMMAND_REGISTRY:
             if cmd.gateway_config_gate:
-                assert cmd.name in GATEWAY_KNOWN_COMMANDS, \
-                    f"config-gated command '{cmd.name}' should be in GATEWAY_KNOWN_COMMANDS"
+                assert cmd.name in GATEWAY_KNOWN_COMMANDS, f"config-gated command '{cmd.name}' should be in GATEWAY_KNOWN_COMMANDS"
 
     def test_includes_gateway_commands(self):
         for cmd in COMMAND_REGISTRY:
@@ -187,8 +187,7 @@ class TestGatewayHelpLines:
         joined = "\n".join(lines)
         for cmd in COMMAND_REGISTRY:
             if cmd.cli_only and not cmd.gateway_config_gate:
-                assert f"`/{cmd.name}" not in joined, \
-                    f"cli_only command /{cmd.name} should not be in gateway help"
+                assert f"`/{cmd.name}" not in joined, f"cli_only command /{cmd.name} should not be in gateway help"
 
     def test_includes_alias_note_for_bg(self):
         lines = gateway_help_lines()
@@ -216,6 +215,7 @@ class TestTelegramBotCommands:
     def test_all_names_valid_telegram_chars(self):
         """Telegram requires: lowercase a-z, 0-9, underscores only."""
         import re
+
         tg_valid = re.compile(r"^[a-z0-9_]+$")
         for name, _ in telegram_bot_commands():
             assert tg_valid.match(name), f"Invalid Telegram command name: {name!r}"
@@ -253,6 +253,7 @@ class TestSlackSubcommandMap:
 # ---------------------------------------------------------------------------
 # Config-gated gateway commands
 # ---------------------------------------------------------------------------
+
 
 class TestGatewayConfigGate:
     """Tests for the gateway_config_gate mechanism on CommandDef."""
@@ -324,6 +325,7 @@ class TestGatewayConfigGate:
 # ---------------------------------------------------------------------------
 # Autocomplete (SlashCommandCompleter)
 # ---------------------------------------------------------------------------
+
 
 class TestSlashCommandCompleter:
     # -- basic prefix completion -----------------------------------------
@@ -653,9 +655,7 @@ class TestTelegramMenuCommands:
     def test_all_names_within_limit(self):
         menu, _ = telegram_menu_commands(max_commands=100)
         for name, _desc in menu:
-            assert 1 <= len(name) <= _TG_NAME_LIMIT, (
-                f"Command '{name}' is {len(name)} chars (limit {_TG_NAME_LIMIT})"
-            )
+            assert 1 <= len(name) <= _TG_NAME_LIMIT, f"Command '{name}' is {len(name)} chars (limit {_TG_NAME_LIMIT})"
 
     def test_excludes_telegram_disabled_skills(self, tmp_path, monkeypatch):
         """Skills disabled for telegram should not appear in the menu."""
@@ -663,12 +663,7 @@ class TestTelegramMenuCommands:
 
         # Set up a config with a telegram-specific disabled list
         config_file = tmp_path / "config.yaml"
-        config_file.write_text(
-            "skills:\n"
-            "  platform_disabled:\n"
-            "    telegram:\n"
-            "      - my-disabled-skill\n"
-        )
+        config_file.write_text("skills:\n  platform_disabled:\n    telegram:\n      - my-disabled-skill\n")
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
         # Mock get_skill_commands to return two skills
@@ -771,6 +766,7 @@ class TestTelegramMenuCommands:
 # Backward-compat aliases
 # ---------------------------------------------------------------------------
 
+
 class TestBackwardCompatAliases:
     """The renamed constants/functions still exist under the old names."""
 
@@ -784,6 +780,7 @@ class TestBackwardCompatAliases:
 # ---------------------------------------------------------------------------
 # Discord skill command registration
 # ---------------------------------------------------------------------------
+
 
 class TestDiscordSkillCommands:
     """Tests for discord_skill_commands() — centralized skill registration."""
@@ -814,7 +811,8 @@ class TestDiscordSkillCommands:
             patch("tools.skills_tool.SKILLS_DIR", tmp_path / "skills"),
         ):
             entries, hidden = discord_skill_commands(
-                max_slots=50, reserved_names=set(),
+                max_slots=50,
+                reserved_names=set(),
             )
 
         names = {n for n, _d, _k in entries}
@@ -846,7 +844,8 @@ class TestDiscordSkillCommands:
             patch("tools.skills_tool.SKILLS_DIR", tmp_path / "skills"),
         ):
             entries, _ = discord_skill_commands(
-                max_slots=50, reserved_names=set(),
+                max_slots=50,
+                reserved_names=set(),
             )
 
         assert entries[0][0] == "my-cool-skill"  # hyphens preserved
@@ -872,7 +871,8 @@ class TestDiscordSkillCommands:
             patch("tools.skills_tool.SKILLS_DIR", tmp_path / "skills"),
         ):
             entries, hidden = discord_skill_commands(
-                max_slots=5, reserved_names=set(),
+                max_slots=5,
+                reserved_names=set(),
             )
 
         assert len(entries) == 5
@@ -883,12 +883,7 @@ class TestDiscordSkillCommands:
         from unittest.mock import patch
 
         config_file = tmp_path / "config.yaml"
-        config_file.write_text(
-            "skills:\n"
-            "  platform_disabled:\n"
-            "    discord:\n"
-            "      - secret-skill\n"
-        )
+        config_file.write_text("skills:\n  platform_disabled:\n    discord:\n      - secret-skill\n")
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
         fake_skills_dir = str(tmp_path / "skills")
@@ -912,7 +907,8 @@ class TestDiscordSkillCommands:
             patch("tools.skills_tool.SKILLS_DIR", tmp_path / "skills"),
         ):
             entries, _ = discord_skill_commands(
-                max_slots=50, reserved_names=set(),
+                max_slots=50,
+                reserved_names=set(),
             )
 
         names = {n for n, _d, _k in entries}
@@ -939,7 +935,8 @@ class TestDiscordSkillCommands:
             patch("tools.skills_tool.SKILLS_DIR", tmp_path / "skills"),
         ):
             entries, _ = discord_skill_commands(
-                max_slots=50, reserved_names={"status"},
+                max_slots=50,
+                reserved_names={"status"},
             )
 
         names = {n for n, _d, _k in entries}
@@ -966,7 +963,8 @@ class TestDiscordSkillCommands:
             patch("tools.skills_tool.SKILLS_DIR", tmp_path / "skills"),
         ):
             entries, _ = discord_skill_commands(
-                max_slots=50, reserved_names=set(),
+                max_slots=50,
+                reserved_names=set(),
             )
 
         assert len(entries[0][1]) == 100
@@ -993,10 +991,9 @@ class TestDiscordSkillCommands:
             patch("tools.skills_tool.SKILLS_DIR", tmp_path / "skills"),
         ):
             entries, _ = discord_skill_commands(
-                max_slots=50, reserved_names=set(),
+                max_slots=50,
+                reserved_names=set(),
             )
 
         for name, _d, _k in entries:
-            assert len(name) <= _CMD_NAME_LIMIT, (
-                f"Name '{name}' is {len(name)} chars (limit {_CMD_NAME_LIMIT})"
-            )
+            assert len(name) <= _CMD_NAME_LIMIT, f"Name '{name}' is {len(name)} chars (limit {_CMD_NAME_LIMIT})"

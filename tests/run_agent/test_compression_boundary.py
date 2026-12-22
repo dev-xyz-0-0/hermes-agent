@@ -16,6 +16,7 @@ from run_agent import AIAgent
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _tc(call_id: str) -> dict:
     """Create a minimal tool_call dict."""
     return {"id": call_id, "type": "function", "function": {"name": "test", "arguments": "{}"}}
@@ -80,9 +81,14 @@ class TestTransactionalCompressionBoundary:
         compressor = _make_compressor(protect_first_n=2, protect_last_n=2)
         agent = _minimal_agent_for_compression(compressor)
         messages = [{"role": "user", "content": str(i)} for i in range(12)]
-        response = SimpleNamespace(choices=[SimpleNamespace(
-            finish_reason="stop", message=SimpleNamespace(content="valid summary"),
-        )])
+        response = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    finish_reason="stop",
+                    message=SimpleNamespace(content="valid summary"),
+                )
+            ]
+        )
         with patch("agent.context_compressor.call_llm", return_value=response):
             result, _system = agent._compress_context(messages, "system", approx_tokens=7000)
         assert result is not messages
@@ -91,16 +97,16 @@ class TestTransactionalCompressionBoundary:
 
     def test_stall_fallback_does_not_repeat_pre_compression_callbacks(self):
         compressor = _make_compressor(
-            model="primary-model", provider="primary",
-            protect_first_n=2, protect_last_n=2,
+            model="primary-model",
+            provider="primary",
+            protect_first_n=2,
+            protect_last_n=2,
         )
         agent = _minimal_agent_for_compression(compressor)
         agent._fallback_chain = [{"provider": "backup", "model": "fallback-model"}]
         counts = {"flush": 0, "provider": 0}
         agent.flush_memories = lambda *_args, **_kwargs: counts.__setitem__("flush", counts["flush"] + 1)
-        agent._memory_manager = SimpleNamespace(
-            on_pre_compress=lambda _messages: counts.__setitem__("provider", counts["provider"] + 1)
-        )
+        agent._memory_manager = SimpleNamespace(on_pre_compress=lambda _messages: counts.__setitem__("provider", counts["provider"] + 1))
         messages = [{"role": "user", "content": str(i)} for i in range(12)]
         released = threading.Event()
         calls = 0
@@ -114,14 +120,21 @@ class TestTransactionalCompressionBoundary:
                 assert released.wait(timeout=2)
                 raise InterruptedError("abandoned")
             kwargs["progress"].set_supported(False)
-            return SimpleNamespace(choices=[SimpleNamespace(
-                finish_reason="stop", message=SimpleNamespace(content="fallback"),
-            )])
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="stop",
+                        message=SimpleNamespace(content="fallback"),
+                    )
+                ]
+            )
 
-        with patch("agent.context_compressor.call_llm", side_effect=call), \
-             patch("agent.context_compressor.resolve_task_route", return_value=("primary", "primary-model")), \
-             patch("agent.context_compressor.resolve_provider_client", return_value=(object(), "fallback-model")), \
-             patch("agent.auxiliary_client.get_compression_stall_timeout", return_value=0.01):
+        with (
+            patch("agent.context_compressor.call_llm", side_effect=call),
+            patch("agent.context_compressor.resolve_task_route", return_value=("primary", "primary-model")),
+            patch("agent.context_compressor.resolve_provider_client", return_value=(object(), "fallback-model")),
+            patch("agent.auxiliary_client.get_compression_stall_timeout", return_value=0.01),
+        ):
             result, _system = agent._compress_context(messages, "system", approx_tokens=7000)
 
         assert result is not messages
@@ -131,6 +144,7 @@ class TestTransactionalCompressionBoundary:
 # ---------------------------------------------------------------------------
 # _align_boundary_backward tests
 # ---------------------------------------------------------------------------
+
 
 class TestAlignBoundaryBackward:
     """Test that compress-end boundary never splits a tool_call/result group."""
@@ -159,8 +173,8 @@ class TestAlignBoundaryBackward:
             {"role": "user", "content": "hello"},
             {"role": "assistant", "content": "hi"},
             _assistant_with_tools("tc_1", "tc_2"),  # idx=3
-            _tool_result("tc_1"),                    # idx=4
-            _tool_result("tc_2"),                    # idx=5
+            _tool_result("tc_1"),  # idx=4
+            _tool_result("tc_2"),  # idx=5
             {"role": "user", "content": "next"},
         ]
         # Boundary at 4, messages[3] = assistant with tool_calls → pull back to 3
@@ -175,11 +189,11 @@ class TestAlignBoundaryBackward:
             {"role": "assistant", "content": "hi"},
             {"role": "user", "content": "do 5 things"},
             _assistant_with_tools("tc_A", "tc_B", "tc_C", "tc_D", "tc_E"),  # idx=4
-            _tool_result("tc_A", "result A"),    # idx=5
-            _tool_result("tc_B", "result B"),    # idx=6
-            _tool_result("tc_C", "result C"),    # idx=7
-            _tool_result("tc_D", "result D"),    # idx=8
-            _tool_result("tc_E", "result E"),    # idx=9
+            _tool_result("tc_A", "result A"),  # idx=5
+            _tool_result("tc_B", "result B"),  # idx=6
+            _tool_result("tc_C", "result C"),  # idx=7
+            _tool_result("tc_D", "result D"),  # idx=8
+            _tool_result("tc_E", "result E"),  # idx=9
             {"role": "user", "content": "ok"},
             {"role": "assistant", "content": "done"},
         ]
@@ -195,9 +209,9 @@ class TestAlignBoundaryBackward:
             {"role": "user", "content": "hello"},
             {"role": "assistant", "content": "hi"},
             _assistant_with_tools("tc_1", "tc_2", "tc_3"),  # idx=3
-            _tool_result("tc_1"),    # idx=4
-            _tool_result("tc_2"),    # idx=5
-            _tool_result("tc_3"),    # idx=6
+            _tool_result("tc_1"),  # idx=4
+            _tool_result("tc_2"),  # idx=5
+            _tool_result("tc_3"),  # idx=6
             {"role": "user", "content": "next"},
         ]
         # Boundary at 7 — messages[6] is last tool result.
@@ -210,12 +224,12 @@ class TestAlignBoundaryBackward:
         messages = [
             {"role": "system", "content": "sys"},
             {"role": "user", "content": "hello"},
-            _assistant_with_tools("tc_1"),     # idx=2
-            _tool_result("tc_1"),              # idx=3
+            _assistant_with_tools("tc_1"),  # idx=2
+            _tool_result("tc_1"),  # idx=3
             {"role": "user", "content": "more"},
             _assistant_with_tools("tc_2", "tc_3"),  # idx=5
-            _tool_result("tc_2"),              # idx=6
-            _tool_result("tc_3"),              # idx=7
+            _tool_result("tc_2"),  # idx=6
+            _tool_result("tc_3"),  # idx=7
             {"role": "user", "content": "done"},
         ]
         # Boundary at 7 — messages[6] = tool result for tc_2 group
@@ -227,6 +241,7 @@ class TestAlignBoundaryBackward:
 # End-to-end: compression must not lose tool results
 # ---------------------------------------------------------------------------
 
+
 class TestCompressionToolResultPreservation:
     """Verify that compress() never silently drops tool results."""
 
@@ -235,21 +250,21 @@ class TestCompressionToolResultPreservation:
         comp = _make_compressor(protect_first_n=3, protect_last_n=4)
 
         messages = [
-            {"role": "system", "content": "You are helpful."},            # 0
-            {"role": "user", "content": "Hello"},                         # 1
-            {"role": "assistant", "content": "Hi there!"},                # 2  (end of head)
-            {"role": "user", "content": "Read 7 files for me"},           # 3
+            {"role": "system", "content": "You are helpful."},  # 0
+            {"role": "user", "content": "Hello"},  # 1
+            {"role": "assistant", "content": "Hi there!"},  # 2  (end of head)
+            {"role": "user", "content": "Read 7 files for me"},  # 3
             _assistant_with_tools("tc_A", "tc_B", "tc_C", "tc_D", "tc_E", "tc_F", "tc_G"),  # 4
-            _tool_result("tc_A", "content of file A"),                    # 5
-            _tool_result("tc_B", "content of file B"),                    # 6
-            _tool_result("tc_C", "content of file C"),                    # 7
-            _tool_result("tc_D", "content of file D"),                    # 8
-            _tool_result("tc_E", "content of file E"),                    # 9
-            _tool_result("tc_F", "content of file F"),                    # 10
-            _tool_result("tc_G", "CRITICAL DATA in file G"),              # 11 ← compress_end=15-4=11
-            {"role": "user", "content": "Now summarize them"},            # 12
-            {"role": "assistant", "content": "Here is the summary..."},   # 13
-            {"role": "user", "content": "Thanks"},                        # 14
+            _tool_result("tc_A", "content of file A"),  # 5
+            _tool_result("tc_B", "content of file B"),  # 6
+            _tool_result("tc_C", "content of file C"),  # 7
+            _tool_result("tc_D", "content of file D"),  # 8
+            _tool_result("tc_E", "content of file E"),  # 9
+            _tool_result("tc_F", "content of file F"),  # 10
+            _tool_result("tc_G", "CRITICAL DATA in file G"),  # 11 ← compress_end=15-4=11
+            {"role": "user", "content": "Now summarize them"},  # 12
+            {"role": "assistant", "content": "Here is the summary..."},  # 13
+            {"role": "user", "content": "Thanks"},  # 14
         ]
         # 15 messages. compress_end = 15 - 4 = 11 (before fix: splits tool group)
 
@@ -281,5 +296,6 @@ class TestCompressionToolResultPreservation:
         # Every assistant tool_call must have a real result (not a stub)
         for msg in result:
             if msg.get("role") == "tool":
-                assert msg["content"] != "[Result from earlier conversation — see context summary above]", \
+                assert msg["content"] != "[Result from earlier conversation — see context summary above]", (
                     f"Stub result found for {msg.get('tool_call_id')} — real result was lost"
+                )

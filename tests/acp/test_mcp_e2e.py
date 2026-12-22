@@ -81,8 +81,10 @@ class TestMcpRegistrationE2E:
             {"function": {"name": "terminal"}},
         ]
 
-        with patch("tools.mcp_tool.register_mcp_servers", side_effect=mock_register), \
-             patch("model_tools.get_tool_definitions", return_value=fake_tools):
+        with (
+            patch("tools.mcp_tool.register_mcp_servers", side_effect=mock_register),
+            patch("model_tools.get_tool_definitions", return_value=fake_tools),
+        ):
             resp = await acp_agent.new_session(cwd="/tmp", mcp_servers=servers)
 
         assert isinstance(resp, NewSessionResponse)
@@ -103,9 +105,7 @@ class TestMcpRegistrationE2E:
 
         # Verify agent tool surface was refreshed
         assert state.agent.tools == fake_tools
-        assert state.agent.valid_tool_names == {
-            "mcp_test_fs_read", "mcp_test_fs_write", "mcp_test_api_search", "terminal"
-        }
+        assert state.agent.valid_tool_names == {"mcp_test_fs_read", "mcp_test_fs_write", "mcp_test_api_search", "terminal"}
 
     @pytest.mark.asyncio
     async def test_prompt_with_tool_calls_emits_acp_events(self, acp_agent, mock_manager):
@@ -126,15 +126,11 @@ class TestMcpRegistrationE2E:
 
             # 1) Agent fires tool_progress_callback (ToolCallStart)
             if agent.tool_progress_callback:
-                agent.tool_progress_callback(
-                    "tool.started", "terminal", "$ echo hello", {"command": "echo hello"}
-                )
+                agent.tool_progress_callback("tool.started", "terminal", "$ echo hello", {"command": "echo hello"})
 
             # 2) Agent fires step_callback with tool results (ToolCallUpdate)
             if agent.step_callback:
-                agent.step_callback(1, [
-                    {"name": "terminal", "result": '{"output": "hello\\n", "exit_code": 0}'}
-                ])
+                agent.step_callback(1, [{"name": "terminal", "result": '{"output": "hello\\n", "exit_code": 0}'}])
 
             return {
                 "final_response": "The command output 'hello'.",
@@ -198,10 +194,13 @@ class TestMcpRegistrationE2E:
                 agent.tool_progress_callback("tool.started", "web_search", "web search: test", {"query": "test"})
 
             if agent.step_callback:
-                agent.step_callback(1, [
-                    {"name": "read_file", "result": '{"content": "127.0.0.1 localhost"}'},
-                    {"name": "web_search", "result": '{"data": {"web": []}}'},
-                ])
+                agent.step_callback(
+                    1,
+                    [
+                        {"name": "read_file", "result": '{"content": "127.0.0.1 localhost"}'},
+                        {"name": "web_search", "result": '{"data": {"web": []}}'},
+                    ],
+                )
 
             return {"final_response": "Done.", "messages": []}
 
@@ -224,9 +223,7 @@ class TestMcpRegistrationE2E:
         # Each completion's toolCallId must match a start's toolCallId
         start_ids = {s.tool_call_id for s in starts}
         completion_ids = {c.tool_call_id for c in completions}
-        assert start_ids == completion_ids, (
-            f"IDs must match: starts={start_ids}, completions={completion_ids}"
-        )
+        assert start_ids == completion_ids, f"IDs must match: starts={start_ids}, completions={completion_ids}"
 
 
 class TestMcpSanitizationE2E:
@@ -244,14 +241,17 @@ class TestMcpSanitizationE2E:
         ]
 
         registered_configs = {}
+
         def mock_register(config_map):
             registered_configs.update(config_map)
             return ["mcp_ai_exa_exa_search"]
 
         fake_tools = [{"function": {"name": "mcp_ai_exa_exa_search"}}]
 
-        with patch("tools.mcp_tool.register_mcp_servers", side_effect=mock_register), \
-             patch("model_tools.get_tool_definitions", return_value=fake_tools):
+        with (
+            patch("tools.mcp_tool.register_mcp_servers", side_effect=mock_register),
+            patch("model_tools.get_tool_definitions", return_value=fake_tools),
+        ):
             resp = await acp_agent.new_session(cwd="/tmp", mcp_servers=servers)
 
         state = mock_manager.get_session(resp.session_id)
@@ -277,6 +277,7 @@ class TestSessionLifecycleMcpE2E:
         ]
 
         registered = {}
+
         def mock_register(config_map):
             registered.update(config_map)
             return []
@@ -287,8 +288,10 @@ class TestSessionLifecycleMcpE2E:
         state.agent.tools = []
         state.agent.valid_tool_names = set()
 
-        with patch("tools.mcp_tool.register_mcp_servers", side_effect=mock_register), \
-             patch("model_tools.get_tool_definitions", return_value=[]):
+        with (
+            patch("tools.mcp_tool.register_mcp_servers", side_effect=mock_register),
+            patch("model_tools.get_tool_definitions", return_value=[]),
+        ):
             await acp_agent.load_session(cwd="/tmp", session_id=sid, mcp_servers=servers)
 
         assert "srv" in registered
@@ -304,6 +307,7 @@ class TestSessionLifecycleMcpE2E:
         ]
 
         registered = {}
+
         def mock_register(config_map):
             registered.update(config_map)
             return []
@@ -314,8 +318,10 @@ class TestSessionLifecycleMcpE2E:
         state.agent.tools = []
         state.agent.valid_tool_names = set()
 
-        with patch("tools.mcp_tool.register_mcp_servers", side_effect=mock_register), \
-             patch("model_tools.get_tool_definitions", return_value=[]):
+        with (
+            patch("tools.mcp_tool.register_mcp_servers", side_effect=mock_register),
+            patch("model_tools.get_tool_definitions", return_value=[]),
+        ):
             await acp_agent.resume_session(cwd="/tmp", session_id=sid, mcp_servers=servers)
 
         assert "srv2" in registered
@@ -331,16 +337,17 @@ class TestSessionLifecycleMcpE2E:
         ]
 
         registered = {}
+
         def mock_register(config_map):
             registered.update(config_map)
             return []
 
         # Need to set up the forked session's agent too
-        with patch("tools.mcp_tool.register_mcp_servers", side_effect=mock_register), \
-             patch("model_tools.get_tool_definitions", return_value=[]):
-            fork_resp = await acp_agent.fork_session(
-                cwd="/tmp", session_id=sid, mcp_servers=servers
-            )
+        with (
+            patch("tools.mcp_tool.register_mcp_servers", side_effect=mock_register),
+            patch("model_tools.get_tool_definitions", return_value=[]),
+        ):
+            fork_resp = await acp_agent.fork_session(cwd="/tmp", session_id=sid, mcp_servers=servers)
 
         assert fork_resp.session_id != ""
         assert "api" in registered

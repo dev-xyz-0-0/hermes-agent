@@ -48,6 +48,7 @@ def _resolve_timezone_name() -> str:
     # 2. config.yaml ``timezone`` key
     try:
         import yaml
+
         hermes_home = get_hermes_home()
         config_path = hermes_home / "config.yaml"
         if config_path.exists():
@@ -71,7 +72,8 @@ def _get_zoneinfo(name: str) -> Optional[ZoneInfo]:
     except (KeyError, Exception) as exc:
         logger.warning(
             "Invalid timezone '%s': %s. Falling back to server local time.",
-            name, exc,
+            name,
+            exc,
         )
         return None
 

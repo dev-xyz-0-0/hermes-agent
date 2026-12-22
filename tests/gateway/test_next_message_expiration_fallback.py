@@ -71,9 +71,7 @@ async def test_expired_session_finalized_before_rotation():
     # Finalization must use the OLD transcript, loaded for the OLD
     # session_id, before any rotation call is made.
     session_store.load_transcript.assert_called_once_with("sess-old")
-    old_agent.shutdown_memory_provider.assert_called_once_with(
-        [{"role": "user", "content": "old message"}]
-    )
+    old_agent.shutdown_memory_provider.assert_called_once_with([{"role": "user", "content": "old message"}])
     old_agent.release_memory_provider.assert_not_called()
     with runner._agent_cache_lock:
         assert session_key not in runner._agent_cache

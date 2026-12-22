@@ -98,6 +98,7 @@ def _get_token_dir() -> Path:
     """
     try:
         from hermes_constants import get_hermes_home
+
         base = Path(get_hermes_home())
     except ImportError:
         base = Path(os.environ.get("HERMES_HOME", str(Path.home() / ".hermes")))
@@ -261,11 +262,9 @@ def _make_callback_handler() -> tuple[type, dict]:
             result["error"] = error
 
             body = (
-                "<html><body><h2>Authorization Successful</h2>"
-                "<p>You can close this tab and return to Hermes.</p></body></html>"
-            ) if code else (
-                "<html><body><h2>Authorization Failed</h2>"
-                f"<p>Error: {error or 'unknown'}</p></body></html>"
+                ("<html><body><h2>Authorization Successful</h2><p>You can close this tab and return to Hermes.</p></body></html>")
+                if code
+                else (f"<html><body><h2>Authorization Failed</h2><p>Error: {error or 'unknown'}</p></body></html>")
             )
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -289,11 +288,7 @@ async def _redirect_handler(authorization_url: str) -> None:
     Opens the browser automatically when possible; always prints the URL
     as a fallback for headless/SSH/gateway environments.
     """
-    msg = (
-        f"\n  MCP OAuth: authorization required.\n"
-        f"  Open this URL in your browser:\n\n"
-        f"    {authorization_url}\n"
-    )
+    msg = f"\n  MCP OAuth: authorization required.\n  Open this URL in your browser:\n\n    {authorization_url}\n"
     print(msg, file=sys.stderr)
 
     if _can_open_browser():
@@ -333,8 +328,7 @@ async def _wait_for_callback() -> tuple[str, str | None]:
         # Port already in use — the server from build_oauth_auth is running.
         # Fall back to polling the server started by build_oauth_auth.
         raise OAuthNonInteractiveError(
-            "OAuth callback timed out — could not bind callback port. "
-            "Complete the authorization in a browser first, then retry."
+            "OAuth callback timed out — could not bind callback port. Complete the authorization in a browser first, then retry."
         )
 
     server_thread = threading.Thread(target=server.handle_request, daemon=True)
@@ -355,8 +349,7 @@ async def _wait_for_callback() -> tuple[str, str | None]:
         raise RuntimeError(f"OAuth authorization failed: {result['error']}")
     if result["auth_code"] is None:
         raise OAuthNonInteractiveError(
-            "OAuth callback timed out — no authorization code received. "
-            "Ensure you completed the browser authorization flow."
+            "OAuth callback timed out — no authorization code received. Ensure you completed the browser authorization flow."
         )
 
     return result["auth_code"], result["state"]
@@ -394,8 +387,7 @@ def build_oauth_auth(
     """
     if not _OAUTH_AVAILABLE:
         logger.warning(
-            "MCP OAuth requested for '%s' but SDK auth types are not available. "
-            "Install with: pip install 'mcp>=1.10.0'",
+            "MCP OAuth requested for '%s' but SDK auth types are not available. Install with: pip install 'mcp>=1.10.0'",
             server_name,
         )
         return None

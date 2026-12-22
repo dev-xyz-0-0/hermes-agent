@@ -349,6 +349,7 @@ class TestChatCompletionsEndpoint:
         """stream=true returns SSE format with the full response."""
         app = _create_app(adapter)
         async with TestClient(TestServer(app)) as cli:
+
             async def _mock_run_agent(**kwargs):
                 # Simulate streaming: invoke stream_delta_callback with tokens
                 cb = kwargs.get("stream_delta_callback")
@@ -389,16 +390,17 @@ class TestChatCompletionsEndpoint:
 
         app = _create_app(adapter)
         async with TestClient(TestServer(app)) as cli:
+
             async def _mock_run_agent(**kwargs):
                 cb = kwargs.get("stream_delta_callback")
                 if cb:
                     # Simulate: agent streams partial text, then fires None
                     # (tool call box-close signal), then streams the final answer
                     cb("Thinking")
-                    cb(None)          # mid-stream None from tool calls
+                    cb(None)  # mid-stream None from tool calls
                     await asyncio.sleep(0.05)  # simulate tool execution delay
                     cb(" about it...")
-                    cb(None)          # another None (possible second tool round)
+                    cb(None)  # another None (possible second tool round)
                     await asyncio.sleep(0.05)
                     cb(" The answer is 42.")
                 return (
@@ -431,6 +433,7 @@ class TestChatCompletionsEndpoint:
 
         app = _create_app(adapter)
         async with TestClient(TestServer(app)) as cli:
+
             async def _mock_run_agent(**kwargs):
                 cb = kwargs.get("stream_delta_callback")
                 tp_cb = kwargs.get("tool_progress_callback")
@@ -469,6 +472,7 @@ class TestChatCompletionsEndpoint:
 
         app = _create_app(adapter)
         async with TestClient(TestServer(app)) as cli:
+
             async def _mock_run_agent(**kwargs):
                 cb = kwargs.get("stream_delta_callback")
                 tp_cb = kwargs.get("tool_progress_callback")
@@ -620,9 +624,9 @@ class TestChatCompletionsEndpoint:
             assert resp.status == 500
             data = await resp.json()
             assert "Provider failed" in data["error"]["message"]
-            
+
     @pytest.mark.asyncio
-    async def test_session_id_rejected_when_no_api_key(self,adapter):
+    async def test_session_id_rejected_when_no_api_key(self, adapter):
         """
         If X-Hermes-Session-Id is provided but no API key is configured,
         request must be rejected with 403.
@@ -642,9 +646,8 @@ class TestChatCompletionsEndpoint:
             data = await resp.json()
             assert "Session continuation requires API key" in data["error"]["message"]
 
-
     @pytest.mark.asyncio
-    async def test_session_id_rejected_even_with_auth_header_if_no_server_key(self,adapter):
+    async def test_session_id_rejected_even_with_auth_header_if_no_server_key(self, adapter):
         """
         Even if Authorization header is present, session continuation must fail
         when server has no API key configured.
@@ -666,7 +669,7 @@ class TestChatCompletionsEndpoint:
             assert resp.status == 403
 
     @pytest.mark.asyncio
-    async def test_blank_session_id_is_ignored(self,auth_adapter):
+    async def test_blank_session_id_is_ignored(self, auth_adapter):
         """
         Blank or whitespace session ID should be treated as not provided,
         so request should proceed normally.
@@ -695,7 +698,7 @@ class TestChatCompletionsEndpoint:
             assert resp.headers.get("X-Hermes-Session-Id") is not None
 
     @pytest.mark.asyncio
-    async def test_session_id_not_forwarded_on_rejection(self,adapter):
+    async def test_session_id_not_forwarded_on_rejection(self, adapter):
         """
         If session continuation is rejected, _run_agent must NOT be called.
         """
@@ -714,10 +717,9 @@ class TestChatCompletionsEndpoint:
 
             assert resp.status == 403
             mock_run.assert_not_called()
-            
-            
+
     @pytest.mark.asyncio
-    async def test_session_id_allowed_with_api_key(self,auth_adapter):
+    async def test_session_id_allowed_with_api_key(self, auth_adapter):
         """
         When API key is configured and request is authenticated,
         session continuation should succeed.
@@ -749,9 +751,8 @@ class TestChatCompletionsEndpoint:
             call_kwargs = mock_run.call_args.kwargs
             assert call_kwargs["session_id"] == "valid-session"
 
-
     @pytest.mark.asyncio
-    async def test_session_id_trimmed_before_validation(self,auth_adapter):
+    async def test_session_id_trimmed_before_validation(self, auth_adapter):
         """
         Session ID should be stripped before validation and usage.
         """
@@ -781,6 +782,8 @@ class TestChatCompletionsEndpoint:
             assert resp.status == 200
             call_kwargs = mock_run.call_args.kwargs
             assert call_kwargs["session_id"] == "trimmed-session"
+
+
 # ---------------------------------------------------------------------------
 # /v1/responses endpoint
 # ---------------------------------------------------------------------------
@@ -1085,6 +1088,7 @@ class TestConfigIntegration:
     def test_env_override_enables_api_server(self, monkeypatch):
         monkeypatch.setenv("API_SERVER_ENABLED", "true")
         from gateway.config import load_gateway_config
+
         config = load_gateway_config()
         assert Platform.API_SERVER in config.platforms
         assert config.platforms[Platform.API_SERVER].enabled is True
@@ -1092,6 +1096,7 @@ class TestConfigIntegration:
     def test_env_override_with_key(self, monkeypatch):
         monkeypatch.setenv("API_SERVER_KEY", "sk-mykey")
         from gateway.config import load_gateway_config
+
         config = load_gateway_config()
         assert Platform.API_SERVER in config.platforms
         assert config.platforms[Platform.API_SERVER].extra.get("key") == "sk-mykey"
@@ -1101,6 +1106,7 @@ class TestConfigIntegration:
         monkeypatch.setenv("API_SERVER_PORT", "9999")
         monkeypatch.setenv("API_SERVER_HOST", "0.0.0.0")
         from gateway.config import load_gateway_config
+
         config = load_gateway_config()
         assert config.platforms[Platform.API_SERVER].extra.get("port") == 9999
         assert config.platforms[Platform.API_SERVER].extra.get("host") == "0.0.0.0"
@@ -1112,6 +1118,7 @@ class TestConfigIntegration:
             "http://localhost:3000, http://127.0.0.1:3000",
         )
         from gateway.config import load_gateway_config
+
         config = load_gateway_config()
         assert config.platforms[Platform.API_SERVER].extra.get("cors_origins") == [
             "http://localhost:3000",
@@ -1425,11 +1432,14 @@ class TestTruncation:
 
         # Pre-seed a stored response with a long history
         long_history = [{"role": "user", "content": f"msg {i}"} for i in range(150)]
-        adapter._response_store.put("resp_prev", {
-            "response": {"id": "resp_prev", "object": "response"},
-            "conversation_history": long_history,
-            "instructions": None,
-        })
+        adapter._response_store.put(
+            "resp_prev",
+            {
+                "response": {"id": "resp_prev", "object": "response"},
+                "conversation_history": long_history,
+                "instructions": None,
+            },
+        )
 
         app = _create_app(adapter)
         async with TestClient(TestServer(app)) as cli:
@@ -1456,11 +1466,14 @@ class TestTruncation:
         mock_result = {"final_response": "OK", "messages": [], "api_calls": 1}
 
         long_history = [{"role": "user", "content": f"msg {i}"} for i in range(150)]
-        adapter._response_store.put("resp_prev2", {
-            "response": {"id": "resp_prev2", "object": "response"},
-            "conversation_history": long_history,
-            "instructions": None,
-        })
+        adapter._response_store.put(
+            "resp_prev2",
+            {
+                "response": {"id": "resp_prev2", "object": "response"},
+                "conversation_history": long_history,
+                "instructions": None,
+            },
+        )
 
         app = _create_app(adapter)
         async with TestClient(TestServer(app)) as cli:
@@ -1598,7 +1611,6 @@ class TestCORS:
             assert resp.headers.get("Access-Control-Allow-Origin") == "http://localhost:3000"
             assert "Authorization" in resp.headers.get("Access-Control-Allow-Headers", "")
 
-
     @pytest.mark.asyncio
     async def test_cors_preflight_sets_max_age(self):
         adapter = _make_adapter(cors_origins=["http://localhost:3000"])
@@ -1614,6 +1626,8 @@ class TestCORS:
             )
             assert resp.status == 200
             assert resp.headers.get("Access-Control-Max-Age") == "600"
+
+
 # ---------------------------------------------------------------------------
 # Conversation parameter
 # ---------------------------------------------------------------------------
@@ -1630,10 +1644,13 @@ class TestConversationParameter:
                     {"final_response": "Hello!", "messages": [], "api_calls": 1},
                     {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
                 )
-                resp = await cli.post("/v1/responses", json={
-                    "input": "hi",
-                    "conversation": "my-chat",
-                })
+                resp = await cli.post(
+                    "/v1/responses",
+                    json={
+                        "input": "hi",
+                        "conversation": "my-chat",
+                    },
+                )
                 assert resp.status == 200
                 data = await resp.json()
                 assert data["status"] == "completed"
@@ -1651,10 +1668,13 @@ class TestConversationParameter:
                     {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
                 )
                 # First request
-                resp1 = await cli.post("/v1/responses", json={
-                    "input": "hello",
-                    "conversation": "test-conv",
-                })
+                resp1 = await cli.post(
+                    "/v1/responses",
+                    json={
+                        "input": "hello",
+                        "conversation": "test-conv",
+                    },
+                )
                 assert resp1.status == 200
                 data1 = await resp1.json()
                 resp1_id = data1["id"]
@@ -1664,17 +1684,21 @@ class TestConversationParameter:
                     {"final_response": "Second response", "messages": [], "api_calls": 1},
                     {"input_tokens": 20, "output_tokens": 10, "total_tokens": 30},
                 )
-                resp2 = await cli.post("/v1/responses", json={
-                    "input": "follow up",
-                    "conversation": "test-conv",
-                })
+                resp2 = await cli.post(
+                    "/v1/responses",
+                    json={
+                        "input": "follow up",
+                        "conversation": "test-conv",
+                    },
+                )
                 assert resp2.status == 200
 
                 # The second call should have received conversation history from the first
                 assert mock_run.call_count == 2
                 second_call_kwargs = mock_run.call_args_list[1]
-                history = second_call_kwargs.kwargs.get("conversation_history",
-                          second_call_kwargs[1].get("conversation_history", []) if len(second_call_kwargs) > 1 else [])
+                history = second_call_kwargs.kwargs.get(
+                    "conversation_history", second_call_kwargs[1].get("conversation_history", []) if len(second_call_kwargs) > 1 else []
+                )
                 # History should be non-empty (contains messages from first response)
                 assert len(history) > 0
 
@@ -1683,11 +1707,14 @@ class TestConversationParameter:
         """Cannot use both conversation and previous_response_id."""
         app = _create_app(adapter)
         async with TestClient(TestServer(app)) as cli:
-            resp = await cli.post("/v1/responses", json={
-                "input": "hi",
-                "conversation": "my-chat",
-                "previous_response_id": "resp_abc123",
-            })
+            resp = await cli.post(
+                "/v1/responses",
+                json={
+                    "input": "hi",
+                    "conversation": "my-chat",
+                    "previous_response_id": "resp_abc123",
+                },
+            )
             assert resp.status == 400
             data = await resp.json()
             assert "Cannot use both" in data["error"]["message"]
@@ -1724,11 +1751,14 @@ class TestConversationParameter:
                     {"final_response": "Ephemeral", "messages": [], "api_calls": 1},
                     {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
                 )
-                resp = await cli.post("/v1/responses", json={
-                    "input": "hi",
-                    "conversation": "ephemeral-chat",
-                    "store": False,
-                })
+                resp = await cli.post(
+                    "/v1/responses",
+                    json={
+                        "input": "hi",
+                        "conversation": "ephemeral-chat",
+                        "store": False,
+                    },
+                )
                 assert resp.status == 200
                 # Conversation mapping should NOT be set since store=false
                 assert adapter._response_store.get_conversation("ephemeral-chat") is None
@@ -1825,8 +1855,10 @@ class TestSessionIdHeader:
         auth_adapter._session_db = None
         app = _create_app(auth_adapter)
         async with TestClient(TestServer(app)) as cli:
-            with patch.object(auth_adapter, "_run_agent", new_callable=AsyncMock) as mock_run, \
-                 patch("hermes_state.SessionDB", side_effect=Exception("DB unavailable")):
+            with (
+                patch.object(auth_adapter, "_run_agent", new_callable=AsyncMock) as mock_run,
+                patch("hermes_state.SessionDB", side_effect=Exception("DB unavailable")),
+            ):
                 mock_run.return_value = (mock_result, {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0})
 
                 resp = await cli.post(

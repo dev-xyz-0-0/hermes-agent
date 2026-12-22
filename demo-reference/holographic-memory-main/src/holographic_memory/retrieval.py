@@ -89,9 +89,7 @@ class FactRetriever:
                 hrr_sim = 0.5  # neutral
 
             # Combine FTS5 + Jaccard + HRR
-            relevance = (self.fts_weight * fts_score
-                        + self.jaccard_weight * jaccard
-                        + self.hrr_weight * hrr_sim)
+            relevance = self.fts_weight * fts_score + self.jaccard_weight * jaccard + self.hrr_weight * hrr_sim
 
             # Trust weighting
             score = relevance * fact["trust_score"]
@@ -147,9 +145,7 @@ class FactRetriever:
                 bank_vec = hrr.bytes_to_phases(bank_row["vector"])
                 extracted = hrr.unbind(bank_vec, probe_key)
                 # Use extracted signal to score individual facts
-                return self._score_facts_by_vector(
-                    extracted, category=category, limit=limit
-                )
+                return self._score_facts_by_vector(extracted, category=category, limit=limit)
 
         # Score against individual fact vectors directly
         where = "WHERE hrr_vector IS NOT NULL"
@@ -429,14 +425,16 @@ class FactRetriever:
                     # Strip hrr_vector from output (not JSON serializable)
                     f1_clean = {k: v for k, v in f1.items() if k != "hrr_vector"}
                     f2_clean = {k: v for k, v in f2.items() if k != "hrr_vector"}
-                    contradictions.append({
-                        "fact_a": f1_clean,
-                        "fact_b": f2_clean,
-                        "entity_overlap": round(entity_overlap, 3),
-                        "content_similarity": round(content_sim, 3),
-                        "contradiction_score": round(contradiction_score, 3),
-                        "shared_entities": sorted(ents1 & ents2),
-                    })
+                    contradictions.append(
+                        {
+                            "fact_a": f1_clean,
+                            "fact_b": f2_clean,
+                            "entity_overlap": round(entity_overlap, 3),
+                            "content_similarity": round(content_sim, 3),
+                            "contradiction_score": round(contradiction_score, 3),
+                            "shared_entities": sorted(ents1 & ents2),
+                        }
+                    )
 
         contradictions.sort(key=lambda x: x["contradiction_score"], reverse=True)
         return contradictions[:limit]
@@ -611,8 +609,12 @@ class FactRetriever:
         ).fetchall()
 
         if not rows:
-            return {"status": "insufficient_data", "fts_weight": self.fts_weight,
-                    "jaccard_weight": self.jaccard_weight, "hrr_weight": self.hrr_weight}
+            return {
+                "status": "insufficient_data",
+                "fts_weight": self.fts_weight,
+                "jaccard_weight": self.jaccard_weight,
+                "hrr_weight": self.hrr_weight,
+            }
 
         # Facts with high trust + multiple retrievals = good retrieval
         good = sum(1 for r in rows if r["trust_score"] > 0.6 and r["retrieval_count"] > 1)

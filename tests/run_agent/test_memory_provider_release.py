@@ -85,11 +85,13 @@ def test_repeated_holographic_release_closes_once_without_extracting(tmp_path, m
     monkeypatch.setenv("HERMES_HOME", str(hermes_home))
     db_path = tmp_path / "holographic.db"
 
-    provider = HolographicMemoryProvider({
-        "auto_extract": True,
-        "db_path": str(db_path),
-        "profile_isolation": True,
-    })
+    provider = HolographicMemoryProvider(
+        {
+            "auto_extract": True,
+            "db_path": str(db_path),
+            "profile_isolation": True,
+        }
+    )
     provider.initialize(
         "session-1",
         hermes_home=str(hermes_home),

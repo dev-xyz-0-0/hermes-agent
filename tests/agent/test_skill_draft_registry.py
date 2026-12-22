@@ -57,9 +57,13 @@ class TestAllocateAndSaveManifest:
 
         draft_id, draft_dir = registry.allocate_draft_dir()
         manifest = DraftManifest(
-            draft_id=draft_id, name="atomic-skill", category=None,
-            state=DraftState.DRAFT, content_hash="sha256:x",
-            created_at="t", updated_at="t",
+            draft_id=draft_id,
+            name="atomic-skill",
+            category=None,
+            state=DraftState.DRAFT,
+            content_hash="sha256:x",
+            created_at="t",
+            updated_at="t",
         )
         registry.save_manifest(manifest)
         # No leftover temp files after a successful write.
@@ -127,11 +131,18 @@ class TestListAndDeleteDrafts:
 
         ok_id, _ = registry.allocate_draft_dir()
         from agent.skill_creation.models import DraftManifest, DraftState
-        registry.save_manifest(DraftManifest(
-            draft_id=ok_id, name="listed-skill", category=None,
-            state=DraftState.DRAFT, content_hash="sha256:x",
-            created_at="t", updated_at="t",
-        ))
+
+        registry.save_manifest(
+            DraftManifest(
+                draft_id=ok_id,
+                name="listed-skill",
+                category=None,
+                state=DraftState.DRAFT,
+                content_hash="sha256:x",
+                created_at="t",
+                updated_at="t",
+            )
+        )
         registry.allocate_draft_dir()  # orphan, no manifest
 
         drafts = registry.list_drafts()

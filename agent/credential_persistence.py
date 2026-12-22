@@ -17,60 +17,66 @@ from typing import Any, Dict, Mapping
 # Sources Hermes owns and can intentionally persist in auth.json.  Everything
 # else with a non-empty source is treated as borrowed/reference-only by default
 # so future external secret providers fail closed at the disk boundary.
-_PERSISTABLE_PROVIDER_SOURCES = frozenset({
-    ("anthropic", "hermes_pkce"),
-    ("minimax-oauth", "oauth"),
-    ("nous", "device_code"),
-    ("openai-codex", "device_code"),
-    ("xai-oauth", "loopback_pkce"),
-})
+_PERSISTABLE_PROVIDER_SOURCES = frozenset(
+    {
+        ("anthropic", "hermes_pkce"),
+        ("minimax-oauth", "oauth"),
+        ("nous", "device_code"),
+        ("openai-codex", "device_code"),
+        ("xai-oauth", "loopback_pkce"),
+    }
+)
 
-_SAFE_SECRETISH_METADATA_KEYS = frozenset({
-    "secret_fingerprint",
-    "secret_source",
-    "token_type",
-    "scope",
-    "client_id",
-    "agent_key_id",
-    "agent_key_expires_at",
-    "agent_key_expires_in",
-    "agent_key_reused",
-    "agent_key_obtained_at",
-    "expires_at",
-    "expires_at_ms",
-    "expires_in",
-    "last_refresh",
-    "last_status",
-    "last_status_at",
-    "last_error_code",
-    "last_error_reason",
-    "last_error_message",
-    "last_error_reset_at",
-})
+_SAFE_SECRETISH_METADATA_KEYS = frozenset(
+    {
+        "secret_fingerprint",
+        "secret_source",
+        "token_type",
+        "scope",
+        "client_id",
+        "agent_key_id",
+        "agent_key_expires_at",
+        "agent_key_expires_in",
+        "agent_key_reused",
+        "agent_key_obtained_at",
+        "expires_at",
+        "expires_at_ms",
+        "expires_in",
+        "last_refresh",
+        "last_status",
+        "last_status_at",
+        "last_error_code",
+        "last_error_reason",
+        "last_error_message",
+        "last_error_reset_at",
+    }
+)
 
-_SECRET_VALUE_KEYS = frozenset({
-    "access_token",
-    "refresh_token",
-    "agent_key",
-    "api_key",
-    "apikey",
-    "api_token",
-    "auth_token",
-    "authorization",
-    "bearer_token",
-    "client_secret",
-    "credential",
-    "credentials",
-    "id_token",
-    "oauth_token",
-    "private_key",
-    "secret_key",
-    "session_token",
-    "password",
-    "secret",
-    "token",
-    "tokens",
-})
+_SECRET_VALUE_KEYS = frozenset(
+    {
+        "access_token",
+        "refresh_token",
+        "agent_key",
+        "api_key",
+        "apikey",
+        "api_token",
+        "auth_token",
+        "authorization",
+        "bearer_token",
+        "client_secret",
+        "credential",
+        "credentials",
+        "id_token",
+        "oauth_token",
+        "private_key",
+        "secret_key",
+        "session_token",
+        "password",
+        "secret",
+        "token",
+        "tokens",
+    }
+)
 
 _SECRET_VALUE_SUFFIXES = (
     "_api_key",
@@ -164,11 +170,7 @@ def sanitize_borrowed_credential_payload(
         return result
 
     fingerprint = _credential_secret_fingerprint(result)
-    sanitized = {
-        key: value
-        for key, value in result.items()
-        if not _is_secret_payload_key(key)
-    }
+    sanitized = {key: value for key, value in result.items() if not _is_secret_payload_key(key)}
     if fingerprint:
         sanitized["secret_fingerprint"] = fingerprint
     return sanitized

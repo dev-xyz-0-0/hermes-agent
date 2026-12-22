@@ -283,9 +283,7 @@ def test_xai_web_search_uses_xai_oauth_when_available(monkeypatch):
             "base_url": "https://api.x.ai/v1",
         }
 
-    monkeypatch.setattr(
-        "tools.xai_web_search_tool.resolve_xai_http_credentials", _fake_resolve
-    )
+    monkeypatch.setattr("tools.xai_web_search_tool.resolve_xai_http_credentials", _fake_resolve)
     invalidate_check_fn_cache()
 
     assert check_xai_web_search_requirements() is True
@@ -318,9 +316,7 @@ def test_xai_web_search_returns_tool_error_when_no_credentials(monkeypatch):
             "base_url": "https://api.x.ai/v1",
         }
 
-    monkeypatch.setattr(
-        "tools.xai_web_search_tool.resolve_xai_http_credentials", _fake_resolve
-    )
+    monkeypatch.setattr("tools.xai_web_search_tool.resolve_xai_http_credentials", _fake_resolve)
     invalidate_check_fn_cache()
 
     assert check_xai_web_search_requirements() is False

@@ -124,12 +124,14 @@ def _install_modal_test_modules(
             self.terminate = types.SimpleNamespace(aio=_terminate_aio)
 
     async def _create_aio(*_args, image=None, app=None, timeout=None, **kwargs):
-        create_calls.append({
-            "image": image,
-            "app": app,
-            "timeout": timeout,
-            **kwargs,
-        })
+        create_calls.append(
+            {
+                "image": image,
+                "app": app,
+                "timeout": timeout,
+                **kwargs,
+            }
+        )
         image_id = image.get("image_id") if isinstance(image, dict) else None
         if fail_on_snapshot_ids and image_id in fail_on_snapshot_ids:
             raise RuntimeError(f"cannot restore {image_id}")

@@ -33,10 +33,7 @@ class FirecrawlProvider(CloudBrowserProvider):
     def _headers(self) -> Dict[str, str]:
         api_key = os.environ.get("FIRECRAWL_API_KEY")
         if not api_key:
-            raise ValueError(
-                "FIRECRAWL_API_KEY environment variable is required. "
-                "Get your key at https://firecrawl.dev"
-            )
+            raise ValueError("FIRECRAWL_API_KEY environment variable is required. Get your key at https://firecrawl.dev")
         return {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key}",
@@ -55,10 +52,7 @@ class FirecrawlProvider(CloudBrowserProvider):
         )
 
         if not response.ok:
-            raise RuntimeError(
-                f"Failed to create Firecrawl browser session: "
-                f"{response.status_code} {response.text}"
-            )
+            raise RuntimeError(f"Failed to create Firecrawl browser session: {response.status_code} {response.text}")
 
         data = response.json()
         session_name = f"hermes_{task_id}_{uuid.uuid4().hex[:8]}"

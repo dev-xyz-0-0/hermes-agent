@@ -93,10 +93,7 @@ class TestOldCheckWouldFail:
 
     def _old_path_escapes(self, resolved: Path, skill_dir_resolved: Path) -> bool:
         """The BROKEN check that used hardcoded '/'."""
-        return (
-            not str(resolved).startswith(str(skill_dir_resolved) + "/")
-            and resolved != skill_dir_resolved
-        )
+        return not str(resolved).startswith(str(skill_dir_resolved) + "/") and resolved != skill_dir_resolved
 
     @pytest.mark.skipif(os.sep == "/", reason="Bug only manifests on Windows")
     def test_old_check_false_positive_on_windows(self, tmp_path):

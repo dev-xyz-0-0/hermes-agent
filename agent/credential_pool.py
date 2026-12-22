@@ -10,7 +10,7 @@ import uuid
 import os
 import re
 from dataclasses import dataclass, fields, replace
-from datetime import datetime , timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from hermes_constants import OPENROUTER_BASE_URL
@@ -64,14 +64,16 @@ STATUS_DEAD = "dead"
 # OAuth error reasons that indicate the credential is permanently invalid
 # server-side and cannot be recovered by retry/refresh.  Sourced from
 # OpenAI Codex Responses API, Anthropic, xAI, and Google OAuth spec.
-_TERMINAL_AUTH_REASONS = frozenset({
-    "token_invalidated",   # OpenAI Codex: "Your authentication token has been invalidated."
-    "token_revoked",        # OAuth 2.0 RFC 7009: token explicitly revoked
-    "invalid_token",        # RFC 6750: bearer token is malformed/expired/revoked
-    "invalid_grant",        # RFC 6749: refresh_token rejected during refresh
-    "unauthorized_client",  # RFC 6749: client no longer authorized
-    "refresh_token_reused", # Single-use refresh token consumed by another process
-})
+_TERMINAL_AUTH_REASONS = frozenset(
+    {
+        "token_invalidated",  # OpenAI Codex: "Your authentication token has been invalidated."
+        "token_revoked",  # OAuth 2.0 RFC 7009: token explicitly revoked
+        "invalid_token",  # RFC 6750: bearer token is malformed/expired/revoked
+        "invalid_grant",  # RFC 6749: refresh_token rejected during refresh
+        "unauthorized_client",  # RFC 6749: client no longer authorized
+        "refresh_token_reused",  # Single-use refresh token consumed by another process
+    }
+)
 
 # How long a DEAD manual credential is preserved before being pruned.
 # Manual entries (``manual:*``) are independent credentials with no singleton
@@ -106,9 +108,9 @@ SUPPORTED_POOL_STRATEGIES = {
 # Transient 401 auth failures cool down briefly so single-key setups can recover.
 # 429 (rate-limited), 402 (billing/quota), and other failures cool down after 1 hour.
 # Provider-supplied reset_at timestamps override these defaults.
-EXHAUSTED_TTL_401_SECONDS = 5 * 60           # 5 minutes
-EXHAUSTED_TTL_429_SECONDS = 60 * 60          # 1 hour
-EXHAUSTED_TTL_DEFAULT_SECONDS = 60 * 60      # 1 hour
+EXHAUSTED_TTL_401_SECONDS = 5 * 60  # 5 minutes
+EXHAUSTED_TTL_429_SECONDS = 60 * 60  # 1 hour
+EXHAUSTED_TTL_DEFAULT_SECONDS = 60 * 60  # 1 hour
 
 # Pool key prefix for custom OpenAI-compatible endpoints.
 # Custom endpoints all share provider='custom' but are keyed by their
@@ -117,11 +119,23 @@ CUSTOM_POOL_PREFIX = "custom:"
 
 
 # Fields that are only round-tripped through JSON — never used for logic as attributes.
-_EXTRA_KEYS = frozenset({
-    "token_type", "scope", "client_id", "portal_base_url", "obtained_at",
-    "expires_in", "agent_key_id", "agent_key_expires_in", "agent_key_reused",
-    "agent_key_obtained_at", "tls", "secret_source", "secret_fingerprint",
-})
+_EXTRA_KEYS = frozenset(
+    {
+        "token_type",
+        "scope",
+        "client_id",
+        "portal_base_url",
+        "obtained_at",
+        "expires_in",
+        "agent_key_id",
+        "agent_key_expires_in",
+        "agent_key_reused",
+        "agent_key_obtained_at",
+        "tls",
+        "secret_source",
+        "secret_fingerprint",
+    }
+)
 
 
 @dataclass
@@ -302,11 +316,7 @@ def _normalize_error_context(error_context: Optional[Dict[str, Any]]) -> Dict[st
     message = error_context.get("message")
     if isinstance(message, str) and message.strip():
         normalized["message"] = message.strip()
-    reset_at = (
-        error_context.get("reset_at")
-        or error_context.get("resets_at")
-        or error_context.get("retry_until")
-    )
+    reset_at = error_context.get("reset_at") or error_context.get("resets_at") or error_context.get("retry_until")
     parsed_reset_at = _parse_absolute_timestamp(reset_at)
     if parsed_reset_at is None and isinstance(message, str):
         retry_delay_seconds = _extract_retry_delay_seconds(message)
@@ -393,10 +403,7 @@ def list_custom_pool_providers() -> List[str]:
     """Return all 'custom:*' pool keys that have entries in auth.json."""
     pool_data = read_credential_pool(None)
     return sorted(
-        key for key in pool_data
-        if key.startswith(CUSTOM_POOL_PREFIX)
-        and isinstance(pool_data.get(key), list)
-        and pool_data[key]
+        key for key in pool_data if key.startswith(CUSTOM_POOL_PREFIX) and isinstance(pool_data.get(key), list) and pool_data[key]
     )
 
 
@@ -404,7 +411,7 @@ def _get_custom_provider_config(pool_key: str) -> Optional[Dict[str, Any]]:
     """Return the custom_providers config entry matching a pool key like 'custom:together.ai'."""
     if not pool_key.startswith(CUSTOM_POOL_PREFIX):
         return None
-    suffix = pool_key[len(CUSTOM_POOL_PREFIX):]
+    suffix = pool_key[len(CUSTOM_POOL_PREFIX) :]
     for norm_name, entry in _iter_custom_providers():
         if norm_name == suffix:
             return entry
@@ -534,6 +541,7 @@ class CredentialPool:
             return entry
         try:
             from agent.anthropic_adapter import read_claude_code_credentials
+
             creds = read_claude_code_credentials()
             if not creds:
                 return entry
@@ -594,13 +602,9 @@ class CredentialPool:
             # another process means our entry's pair is consumed/stale.
             entry_access = entry.access_token or ""
             entry_refresh = entry.refresh_token or ""
-            if store_access and (
-                store_access != entry_access
-                or (store_refresh and store_refresh != entry_refresh)
-            ):
+            if store_access and (store_access != entry_access or (store_refresh and store_refresh != entry_refresh)):
                 logger.debug(
-                    "Pool entry %s: syncing Codex tokens from auth.json "
-                    "(refreshed by another process)",
+                    "Pool entry %s: syncing Codex tokens from auth.json (refreshed by another process)",
                     entry.id,
                 )
                 field_updates: Dict[str, Any] = {
@@ -652,13 +656,9 @@ class CredentialPool:
             store_refresh = tokens.get("refresh_token", "")
             entry_access = entry.access_token or ""
             entry_refresh = entry.refresh_token or ""
-            if store_access and (
-                store_access != entry_access
-                or (store_refresh and store_refresh != entry_refresh)
-            ):
+            if store_access and (store_access != entry_access or (store_refresh and store_refresh != entry_refresh)):
                 logger.debug(
-                    "Pool entry %s: syncing xAI OAuth tokens from auth.json "
-                    "(refreshed by another process)",
+                    "Pool entry %s: syncing xAI OAuth tokens from auth.json (refreshed by another process)",
                     entry.id,
                 )
                 field_updates: Dict[str, Any] = {
@@ -709,10 +709,7 @@ class CredentialPool:
                 "agent_key_expires_at": state.get("agent_key_expires_at"),
                 "inference_base_url": state.get("inference_base_url"),
             }
-            should_sync = any(
-                value not in (None, "") and getattr(entry, key, None) != value
-                for key, value in comparable_updates.items()
-            )
+            should_sync = any(value not in (None, "") and getattr(entry, key, None) != value for key, value in comparable_updates.items())
             if should_sync:
                 logger.debug(
                     "Pool entry %s: syncing Nous state from auth.json",
@@ -739,9 +736,14 @@ class CredentialPool:
                 if state.get("inference_base_url"):
                     field_updates["inference_base_url"] = state["inference_base_url"]
                 extra_updates = dict(entry.extra)
-                for extra_key in ("obtained_at", "expires_in", "agent_key_id",
-                                  "agent_key_expires_in", "agent_key_reused",
-                                  "agent_key_obtained_at"):
+                for extra_key in (
+                    "obtained_at",
+                    "expires_in",
+                    "agent_key_id",
+                    "agent_key_expires_in",
+                    "agent_key_reused",
+                    "agent_key_obtained_at",
+                ):
                     val = state.get(extra_key)
                     if val is not None:
                         extra_updates[extra_key] = val
@@ -796,9 +798,14 @@ class CredentialPool:
                         state["agent_key"] = entry.agent_key
                     if entry.agent_key_expires_at:
                         state["agent_key_expires_at"] = entry.agent_key_expires_at
-                    for extra_key in ("obtained_at", "expires_in", "agent_key_id",
-                                      "agent_key_expires_in", "agent_key_reused",
-                                      "agent_key_obtained_at"):
+                    for extra_key in (
+                        "obtained_at",
+                        "expires_in",
+                        "agent_key_id",
+                        "agent_key_expires_in",
+                        "agent_key_reused",
+                        "agent_key_obtained_at",
+                    ):
                         val = entry.extra.get(extra_key)
                         if val is not None:
                             state[extra_key] = val
@@ -867,6 +874,7 @@ class CredentialPool:
                 if entry.source == "claude_code":
                     try:
                         from agent.anthropic_adapter import _write_claude_code_credentials
+
                         _write_claude_code_credentials(
                             refreshed["access_token"],
                             refreshed["refresh_token"],
@@ -917,11 +925,7 @@ class CredentialPool:
                     entry = synced
                 auth_mod.resolve_nous_runtime_credentials(
                     min_key_ttl_seconds=DEFAULT_AGENT_KEY_MIN_TTL_SECONDS,
-                    inference_auth_mode=(
-                        auth_mod.NOUS_INFERENCE_AUTH_MODE_LEGACY
-                        if force
-                        else auth_mod.NOUS_INFERENCE_AUTH_MODE_AUTO
-                    ),
+                    inference_auth_mode=(auth_mod.NOUS_INFERENCE_AUTH_MODE_LEGACY if force else auth_mod.NOUS_INFERENCE_AUTH_MODE_AUTO),
                 )
                 updated = self._sync_nous_entry_from_auth_store(entry)
             else:
@@ -937,6 +941,7 @@ class CredentialPool:
                     logger.debug("Retrying refresh with synced token from credentials file")
                     try:
                         from agent.anthropic_adapter import refresh_anthropic_oauth_pure
+
                         refreshed = refresh_anthropic_oauth_pure(
                             synced.refresh_token,
                             use_json=synced.source.endswith("hermes_pkce"),
@@ -954,6 +959,7 @@ class CredentialPool:
                         self._persist()
                         try:
                             from agent.anthropic_adapter import _write_claude_code_credentials
+
                             _write_claude_code_credentials(
                                 refreshed["access_token"],
                                 refreshed["refresh_token"],
@@ -977,9 +983,7 @@ class CredentialPool:
             if self.provider == "xai-oauth":
                 synced = self._sync_xai_oauth_entry_from_auth_store(entry)
                 if synced.refresh_token != entry.refresh_token:
-                    logger.debug(
-                        "xAI OAuth refresh failed but auth.json has newer tokens — adopting"
-                    )
+                    logger.debug("xAI OAuth refresh failed but auth.json has newer tokens — adopting")
                     updated = replace(
                         synced,
                         last_status=STATUS_OK,
@@ -998,9 +1002,7 @@ class CredentialPool:
                 # remove all singleton-seeded (loopback_pkce) entries from the
                 # in-memory pool.  Mirrors the Nous quarantine path above.
                 if auth_mod._is_terminal_xai_oauth_refresh_error(exc):
-                    logger.debug(
-                        "xAI OAuth refresh token is terminally invalid; clearing local token state"
-                    )
+                    logger.debug("xAI OAuth refresh token is terminally invalid; clearing local token state")
                     try:
                         with _auth_store_lock():
                             auth_store = _load_auth_store()
@@ -1025,13 +1027,8 @@ class CredentialPool:
                                         _save_provider_state(auth_store, "xai-oauth", state)
                                         _save_auth_store(auth_store)
                     except Exception as clear_exc:
-                        logger.debug(
-                            "Failed to clear terminal xAI OAuth state: %s", clear_exc
-                        )
-                    self._entries = [
-                        item for item in self._entries
-                        if item.source != "loopback_pkce"
-                    ]
+                        logger.debug("Failed to clear terminal xAI OAuth state: %s", clear_exc)
+                    self._entries = [item for item in self._entries if item.source != "loopback_pkce"]
                     if self._current_id == entry.id:
                         self._current_id = None
                     self._persist()
@@ -1043,9 +1040,7 @@ class CredentialPool:
             if self.provider == "openai-codex":
                 synced = self._sync_codex_entry_from_auth_store(entry)
                 if synced.refresh_token != entry.refresh_token:
-                    logger.debug(
-                        "Codex OAuth refresh failed but auth.json has newer tokens — adopting"
-                    )
+                    logger.debug("Codex OAuth refresh failed but auth.json has newer tokens — adopting")
                     updated = replace(
                         synced,
                         last_status=STATUS_OK,
@@ -1064,9 +1059,7 @@ class CredentialPool:
                 # remove all singleton-seeded (device_code) entries from the
                 # in-memory pool.  Mirrors the xAI and Nous quarantine paths.
                 if auth_mod._is_terminal_codex_oauth_refresh_error(exc):
-                    logger.debug(
-                        "Codex OAuth refresh token is terminally invalid; clearing local token state"
-                    )
+                    logger.debug("Codex OAuth refresh token is terminally invalid; clearing local token state")
                     try:
                         with _auth_store_lock():
                             auth_store = _load_auth_store()
@@ -1091,13 +1084,8 @@ class CredentialPool:
                                         _save_provider_state(auth_store, "openai-codex", state)
                                         _save_auth_store(auth_store)
                     except Exception as clear_exc:
-                        logger.debug(
-                            "Failed to clear terminal Codex OAuth state: %s", clear_exc
-                        )
-                    self._entries = [
-                        item for item in self._entries
-                        if item.source != "device_code"
-                    ]
+                        logger.debug("Failed to clear terminal Codex OAuth state: %s", clear_exc)
+                    self._entries = [item for item in self._entries if item.source != "device_code"]
                     if self._current_id == entry.id:
                         self._current_id = None
                     self._persist()
@@ -1157,10 +1145,7 @@ class CredentialPool:
                         auth_mod.NOUS_DEVICE_CODE_SOURCE,
                         f"manual:{auth_mod.NOUS_DEVICE_CODE_SOURCE}",
                     }
-                    self._entries = [
-                        item for item in self._entries
-                        if item.source not in singleton_sources
-                    ]
+                    self._entries = [item for item in self._entries if item.source not in singleton_sources]
                     if self._current_id == entry.id:
                         self._current_id = None
                     self._persist()
@@ -1239,8 +1224,7 @@ class CredentialPool:
             # For anthropic claude_code entries, sync from the credentials file
             # before any status/refresh checks. This picks up tokens refreshed
             # by other processes (Claude Code CLI, other Hermes profiles).
-            if (self.provider == "anthropic" and entry.source == "claude_code"
-                    and entry.last_status in {STATUS_EXHAUSTED, STATUS_DEAD}):
+            if self.provider == "anthropic" and entry.source == "claude_code" and entry.last_status in {STATUS_EXHAUSTED, STATUS_DEAD}:
                 synced = self._sync_anthropic_entry_from_credentials_file(entry)
                 if synced is not entry:
                     entry = synced
@@ -1249,9 +1233,7 @@ class CredentialPool:
             # Another process may have successfully refreshed via
             # resolve_nous_runtime_credentials(), making this entry's
             # exhausted status stale.
-            if (self.provider == "nous"
-                    and entry.source == "device_code"
-                    and entry.last_status in {STATUS_EXHAUSTED, STATUS_DEAD}):
+            if self.provider == "nous" and entry.source == "device_code" and entry.last_status in {STATUS_EXHAUSTED, STATUS_DEAD}:
                 synced = self._sync_nous_entry_from_auth_store(entry)
                 if synced is not entry:
                     entry = synced
@@ -1261,9 +1243,7 @@ class CredentialPool:
             # leaving fresh tokens on disk while the pool entry is still
             # frozen behind last_error_reset_at (can be hours in the
             # future for ChatGPT weekly windows).
-            if (self.provider == "openai-codex"
-                    and entry.source == "device_code"
-                    and entry.last_status in {STATUS_EXHAUSTED, STATUS_DEAD}):
+            if self.provider == "openai-codex" and entry.source == "device_code" and entry.last_status in {STATUS_EXHAUSTED, STATUS_DEAD}:
                 synced = self._sync_codex_entry_from_auth_store(entry)
                 if synced is not entry:
                     entry = synced
@@ -1272,9 +1252,7 @@ class CredentialPool:
             # an entry frozen as exhausted may simply be holding stale
             # tokens that another process (or a fresh `hermes model` ->
             # xAI Grok OAuth login) has since rotated in auth.json.
-            if (self.provider == "xai-oauth"
-                    and entry.source == "loopback_pkce"
-                    and entry.last_status in {STATUS_EXHAUSTED, STATUS_DEAD}):
+            if self.provider == "xai-oauth" and entry.source == "loopback_pkce" and entry.last_status in {STATUS_EXHAUSTED, STATUS_DEAD}:
                 synced = self._sync_xai_oauth_entry_from_auth_store(entry)
                 if synced is not entry:
                     entry = synced
@@ -1292,8 +1270,7 @@ class CredentialPool:
                     if dead_at and now - dead_at > DEAD_MANUAL_PRUNE_TTL_SECONDS:
                         _label = entry.label or entry.id[:8]
                         logger.warning(
-                            "credential pool: pruning DEAD manual entry %s "
-                            "(reason=%s, age=%.1fh) — re-add via `hermes auth add %s`",
+                            "credential pool: pruning DEAD manual entry %s (reason=%s, age=%.1fh) — re-add via `hermes auth add %s`",
                             _label,
                             entry.last_error_reason or "unknown",
                             (now - dead_at) / 3600.0,
@@ -1405,18 +1382,22 @@ class CredentialPool:
             self._mark_exhausted(entry, status_code, error_context)
             # Re-read the updated entry to log the correct terminal state.
             updated_entry = next(
-                (e for e in self._entries if e.id == entry.id), entry,
+                (e for e in self._entries if e.id == entry.id),
+                entry,
             )
             if updated_entry.last_status == STATUS_DEAD:
                 logger.warning(
                     "credential pool: marking %s DEAD (status=%s, reason=%s) — "
                     "permanently failed, will NOT re-enter rotation until re-auth",
-                    _label, status_code, updated_entry.last_error_reason or "unknown",
+                    _label,
+                    status_code,
+                    updated_entry.last_error_reason or "unknown",
                 )
             else:
                 logger.info(
                     "credential pool: marking %s exhausted (status=%s), rotating",
-                    _label, status_code,
+                    _label,
+                    status_code,
                 )
             self._current_id = None
             next_entry = self._select_unlocked()
@@ -1443,10 +1424,7 @@ class CredentialPool:
             if not available:
                 return None
 
-            below_cap = [
-                entry for entry in available
-                if self._active_leases.get(entry.id, 0) < self._max_concurrent
-            ]
+            below_cap = [entry for entry in available if self._active_leases.get(entry.id, 0) < self._max_concurrent]
             candidates = below_cap if below_cap else available
             chosen = min(
                 candidates,
@@ -1511,10 +1489,7 @@ class CredentialPool:
         if index < 1 or index > len(self._entries):
             return None
         removed = self._entries.pop(index - 1)
-        self._entries = [
-            replace(entry, priority=new_priority)
-            for new_priority, entry in enumerate(self._entries)
-        ]
+        self._entries = [replace(entry, priority=new_priority) for new_priority, entry in enumerate(self._entries)]
         self._persist()
         if self._current_id == removed.id:
             self._current_id = None
@@ -1529,11 +1504,7 @@ class CredentialPool:
             if entry.id == raw:
                 return idx, entry, None
 
-        label_matches = [
-            (idx, entry)
-            for idx, entry in enumerate(self._entries, start=1)
-            if entry.label.strip().lower() == raw.lower()
-        ]
+        label_matches = [(idx, entry) for idx, entry in enumerate(self._entries, start=1) if entry.label.strip().lower() == raw.lower()]
         if len(label_matches) == 1:
             return label_matches[0][0], label_matches[0][1], None
         if len(label_matches) > 1:
@@ -1637,6 +1608,7 @@ def _seed_from_singletons(provider: str, entries: List[PooledCredential]) -> Tup
     try:
         from hermes_cli.auth import is_source_suppressed as _is_suppressed
     except ImportError:
+
         def _is_suppressed(_p, _s):  # type: ignore[misc]
             return False
 
@@ -1647,6 +1619,7 @@ def _seed_from_singletons(provider: str, entries: List[PooledCredential]) -> Tup
         # ~/.claude/.credentials.json without user consent.  See PR #4210.
         try:
             from hermes_cli.auth import is_provider_explicitly_configured
+
             if not is_provider_explicitly_configured("anthropic"):
                 return changed, active_sources
         except ImportError:
@@ -1674,9 +1647,7 @@ def _seed_from_singletons(provider: str, entries: List[PooledCredential]) -> Tup
             return (_env_file.get(key) or os.environ.get(key) or "").strip()
 
         anthropic_api_key = _env_val("ANTHROPIC_API_KEY")
-        anthropic_oauth_env = (
-            _env_val("ANTHROPIC_TOKEN") or _env_val("CLAUDE_CODE_OAUTH_TOKEN")
-        )
+        anthropic_oauth_env = _env_val("ANTHROPIC_TOKEN") or _env_val("CLAUDE_CODE_OAUTH_TOKEN")
         api_key_path_explicit = bool(anthropic_api_key and not anthropic_oauth_env)
 
         if api_key_path_explicit:
@@ -1685,10 +1656,7 @@ def _seed_from_singletons(provider: str, entries: List[PooledCredential]) -> Tup
             # Without this, switching OAuth -> API key at setup leaves the
             # OAuth entries dormant in auth.json forever and rotation on a
             # transient 401 could revive them.
-            retained = [
-                entry for entry in entries
-                if entry.source not in {"hermes_pkce", "claude_code"}
-            ]
+            retained = [entry for entry in entries if entry.source not in {"hermes_pkce", "claude_code"}]
             if len(retained) != len(entries):
                 entries[:] = retained
                 changed = True
@@ -1721,17 +1689,10 @@ def _seed_from_singletons(provider: str, entries: List[PooledCredential]) -> Tup
     elif provider == "nous":
         state = _load_provider_state(auth_store, "nous")
         has_runtime_material = bool(
-            isinstance(state, dict)
-            and (
-                str(state.get("access_token") or "").strip()
-                or str(state.get("agent_key") or "").strip()
-            )
+            isinstance(state, dict) and (str(state.get("access_token") or "").strip() or str(state.get("agent_key") or "").strip())
         )
         if state and not has_runtime_material:
-            retained = [
-                entry for entry in entries
-                if entry.source not in {"device_code", "manual:device_code"}
-            ]
+            retained = [entry for entry in entries if entry.source not in {"device_code", "manual:device_code"}]
             if len(retained) != len(entries):
                 entries[:] = retained
                 changed = True
@@ -1742,9 +1703,7 @@ def _seed_from_singletons(provider: str, entries: List[PooledCredential]) -> Tup
             # `hermes auth add nous --label <name>`).  Fall back to the
             # auto-derived token fingerprint for logins that didn't supply one.
             custom_label = str(state.get("label") or "").strip()
-            seeded_label = custom_label or label_from_token(
-                state.get("access_token", ""), "device_code"
-            )
+            seeded_label = custom_label or label_from_token(state.get("access_token", ""), "device_code")
             changed |= _upsert_entry(
                 entries,
                 provider,
@@ -1785,6 +1744,7 @@ def _seed_from_singletons(provider: str, entries: List[PooledCredential]) -> Tup
         # the auth store or credential pool, so we resolve them here.
         try:
             from hermes_cli.copilot_auth import resolve_copilot_token, get_copilot_api_token
+
             token, source = resolve_copilot_token()
             if token:
                 api_token = get_copilot_api_token(token)
@@ -1815,6 +1775,7 @@ def _seed_from_singletons(provider: str, entries: List[PooledCredential]) -> Tup
         # pool loading / provider discovery.
         try:
             from hermes_cli.auth import resolve_qwen_runtime_credentials
+
             creds = resolve_qwen_runtime_credentials(refresh_if_expiring=False)
             token = creds.get("api_key", "")
             if token:
@@ -1846,6 +1807,7 @@ def _seed_from_singletons(provider: str, entries: List[PooledCredential]) -> Tup
         # surprise network calls during provider discovery.
         try:
             from hermes_cli.auth import get_provider_auth_state
+
             state = get_provider_auth_state("minimax-oauth")
             if state and state.get("access_token"):
                 source_name = "oauth"
@@ -1854,6 +1816,7 @@ def _seed_from_singletons(provider: str, entries: List[PooledCredential]) -> Tup
                     expires_at_ms = None
                     try:
                         from datetime import datetime as _dt
+
                         raw = state.get("expires_at", "")
                         if raw:
                             expires_at_ms = int(_dt.fromisoformat(raw).timestamp() * 1000)
@@ -1871,9 +1834,7 @@ def _seed_from_singletons(provider: str, entries: List[PooledCredential]) -> Tup
                             "refresh_token": state.get("refresh_token"),
                             "expires_at_ms": expires_at_ms,
                             "base_url": base_url,
-                            "label": state.get("label", "") or label_from_token(
-                                state.get("access_token", ""), source_name
-                            ),
+                            "label": state.get("label", "") or label_from_token(state.get("access_token", ""), source_name),
                         },
                     )
         except Exception as exc:
@@ -1967,12 +1928,14 @@ def _seed_from_env(provider: str, entries: List[PooledCredential]) -> Tuple[bool
     try:
         from hermes_cli.auth import is_source_suppressed as _is_source_suppressed
     except ImportError:
+
         def _is_source_suppressed(_p, _s):  # type: ignore[misc]
             return False
 
     def _secret_source_for_env(env_var: str) -> Optional[str]:
         try:
             from hermes_cli.env_loader import get_secret_source
+
             source_label = get_secret_source(env_var)
         except Exception:
             source_label = None
@@ -2094,6 +2057,7 @@ def _seed_custom_pool(pool_key: str, entries: List[PooledCredential]) -> Tuple[b
     try:
         from hermes_cli.auth import is_source_suppressed as _is_suppressed
     except ImportError:
+
         def _is_suppressed(_p, _s):  # type: ignore[misc]
             return False
 
@@ -2162,9 +2126,7 @@ def load_pool(provider: str) -> CredentialPool:
     provider = (provider or "").strip().lower()
     raw_entries = read_credential_pool(provider)
     raw_needs_sanitization = any(
-        isinstance(payload, dict)
-        and sanitize_borrowed_credential_payload(payload, provider) != payload
-        for payload in raw_entries
+        isinstance(payload, dict) and sanitize_borrowed_credential_payload(payload, provider) != payload for payload in raw_entries
     )
     entries = [PooledCredential.from_dict(provider, payload) for payload in raw_entries]
 

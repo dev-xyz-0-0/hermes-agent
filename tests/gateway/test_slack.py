@@ -25,6 +25,7 @@ from gateway.platforms.base import (
 # Mock the slack-bolt package if it's not installed
 # ---------------------------------------------------------------------------
 
+
 def _ensure_slack_mock():
     """Install mock slack modules so SlackAdapter can be imported."""
     if "slack_bolt" in sys.modules and hasattr(sys.modules["slack_bolt"], "__file__"):
@@ -54,6 +55,7 @@ _ensure_slack_mock()
 
 # Patch SLACK_AVAILABLE before importing the adapter
 import gateway.platforms.slack as _slack_mod
+
 _slack_mod.SLACK_AVAILABLE = True
 
 from gateway.platforms.slack import SlackAdapter  # noqa: E402
@@ -62,6 +64,7 @@ from gateway.platforms.slack import SlackAdapter  # noqa: E402
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture()
 def adapter():
@@ -85,14 +88,13 @@ def adapter():
 @pytest.fixture(autouse=True)
 def _redirect_cache(tmp_path, monkeypatch):
     """Point document cache to tmp_path so tests don't touch ~/.hermes."""
-    monkeypatch.setattr(
-        "gateway.platforms.base.DOCUMENT_CACHE_DIR", tmp_path / "doc_cache"
-    )
+    monkeypatch.setattr("gateway.platforms.base.DOCUMENT_CACHE_DIR", tmp_path / "doc_cache")
 
 
 # ---------------------------------------------------------------------------
 # TestAppMentionHandler
 # ---------------------------------------------------------------------------
+
 
 class TestAppMentionHandler:
     """Verify that the app_mention event handler is registered."""
@@ -112,37 +114,45 @@ class TestAppMentionHandler:
             def decorator(fn):
                 registered_events.append(event_type)
                 return fn
+
             return decorator
 
         def mock_command(cmd):
             def decorator(fn):
                 registered_commands.append(cmd)
                 return fn
+
             return decorator
 
         mock_app.event = mock_event
         mock_app.command = mock_command
         mock_app.client = AsyncMock()
-        mock_app.client.auth_test = AsyncMock(return_value={
-            "user_id": "U_BOT",
-            "user": "testbot",
-        })
+        mock_app.client.auth_test = AsyncMock(
+            return_value={
+                "user_id": "U_BOT",
+                "user": "testbot",
+            }
+        )
 
         # Mock AsyncWebClient so multi-workspace auth_test is awaitable
         mock_web_client = AsyncMock()
-        mock_web_client.auth_test = AsyncMock(return_value={
-            "user_id": "U_BOT",
-            "user": "testbot",
-            "team_id": "T_FAKE",
-            "team": "FakeTeam",
-        })
+        mock_web_client.auth_test = AsyncMock(
+            return_value={
+                "user_id": "U_BOT",
+                "user": "testbot",
+                "team_id": "T_FAKE",
+                "team": "FakeTeam",
+            }
+        )
 
-        with patch.object(_slack_mod, "AsyncApp", return_value=mock_app), \
-             patch.object(_slack_mod, "AsyncWebClient", return_value=mock_web_client), \
-             patch.object(_slack_mod, "AsyncSocketModeHandler", return_value=MagicMock()), \
-             patch.dict(os.environ, {"SLACK_APP_TOKEN": "xapp-fake"}), \
-             patch("gateway.status.acquire_scoped_lock", return_value=(True, None)), \
-             patch("asyncio.create_task"):
+        with (
+            patch.object(_slack_mod, "AsyncApp", return_value=mock_app),
+            patch.object(_slack_mod, "AsyncWebClient", return_value=mock_web_client),
+            patch.object(_slack_mod, "AsyncSocketModeHandler", return_value=MagicMock()),
+            patch.dict(os.environ, {"SLACK_APP_TOKEN": "xapp-fake"}),
+            patch("gateway.status.acquire_scoped_lock", return_value=(True, None)),
+            patch("asyncio.create_task"),
+        ):
             asyncio.run(adapter.connect())
 
         assert "message" in registered_events
@@ -153,6 +163,7 @@ class TestAppMentionHandler:
 # ---------------------------------------------------------------------------
 # TestSendDocument
 # ---------------------------------------------------------------------------
+
 
 class TestSendDocument:
     @pytest.mark.asyncio
@@ -219,9 +230,7 @@ class TestSendDocument:
         test_file = tmp_path / "doc.pdf"
         test_file.write_bytes(b"content")
 
-        adapter._app.client.files_upload_v2 = AsyncMock(
-            side_effect=RuntimeError("Slack API error")
-        )
+        adapter._app.client.files_upload_v2 = AsyncMock(side_effect=RuntimeError("Slack API error"))
 
         # Should fall back to base class (text message)
         result = await adapter.send_document(
@@ -253,6 +262,7 @@ class TestSendDocument:
 # ---------------------------------------------------------------------------
 # TestSendVideo
 # ---------------------------------------------------------------------------
+
 
 class TestSendVideo:
     @pytest.mark.asyncio
@@ -299,9 +309,7 @@ class TestSendVideo:
         video = tmp_path / "clip.mp4"
         video.write_bytes(b"fake video")
 
-        adapter._app.client.files_upload_v2 = AsyncMock(
-            side_effect=RuntimeError("Slack API error")
-        )
+        adapter._app.client.files_upload_v2 = AsyncMock(side_effect=RuntimeError("Slack API error"))
 
         # Should fall back to base class (text message)
         result = await adapter.send_video(
@@ -315,6 +323,7 @@ class TestSendVideo:
 # ---------------------------------------------------------------------------
 # TestIncomingDocumentHandling
 # ---------------------------------------------------------------------------
+
 
 class TestIncomingDocumentHandling:
     def _make_event(self, files=None, text="hello", channel_type="im"):
@@ -335,12 +344,16 @@ class TestIncomingDocumentHandling:
 
         with patch.object(adapter, "_download_slack_file_bytes", new_callable=AsyncMock) as dl:
             dl.return_value = pdf_bytes
-            event = self._make_event(files=[{
-                "mimetype": "application/pdf",
-                "name": "report.pdf",
-                "url_private_download": "https://files.slack.com/report.pdf",
-                "size": len(pdf_bytes),
-            }])
+            event = self._make_event(
+                files=[
+                    {
+                        "mimetype": "application/pdf",
+                        "name": "report.pdf",
+                        "url_private_download": "https://files.slack.com/report.pdf",
+                        "size": len(pdf_bytes),
+                    }
+                ]
+            )
             await adapter._handle_slack_message(event)
 
         msg_event = adapter.handle_message.call_args[0][0]
@@ -358,12 +371,14 @@ class TestIncomingDocumentHandling:
             dl.return_value = content
             event = self._make_event(
                 text="summarize this",
-                files=[{
-                    "mimetype": "text/plain",
-                    "name": "notes.txt",
-                    "url_private_download": "https://files.slack.com/notes.txt",
-                    "size": len(content),
-                }],
+                files=[
+                    {
+                        "mimetype": "text/plain",
+                        "name": "notes.txt",
+                        "url_private_download": "https://files.slack.com/notes.txt",
+                        "size": len(content),
+                    }
+                ],
             )
             await adapter._handle_slack_message(event)
 
@@ -379,12 +394,17 @@ class TestIncomingDocumentHandling:
 
         with patch.object(adapter, "_download_slack_file_bytes", new_callable=AsyncMock) as dl:
             dl.return_value = content
-            event = self._make_event(files=[{
-                "mimetype": "text/markdown",
-                "name": "readme.md",
-                "url_private_download": "https://files.slack.com/readme.md",
-                "size": len(content),
-            }], text="")
+            event = self._make_event(
+                files=[
+                    {
+                        "mimetype": "text/markdown",
+                        "name": "readme.md",
+                        "url_private_download": "https://files.slack.com/readme.md",
+                        "size": len(content),
+                    }
+                ],
+                text="",
+            )
             await adapter._handle_slack_message(event)
 
         msg_event = adapter.handle_message.call_args[0][0]
@@ -397,12 +417,17 @@ class TestIncomingDocumentHandling:
 
         with patch.object(adapter, "_download_slack_file_bytes", new_callable=AsyncMock) as dl:
             dl.return_value = content
-            event = self._make_event(files=[{
-                "mimetype": "text/plain",
-                "name": "big.txt",
-                "url_private_download": "https://files.slack.com/big.txt",
-                "size": len(content),
-            }], text="")
+            event = self._make_event(
+                files=[
+                    {
+                        "mimetype": "text/plain",
+                        "name": "big.txt",
+                        "url_private_download": "https://files.slack.com/big.txt",
+                        "size": len(content),
+                    }
+                ],
+                text="",
+            )
             await adapter._handle_slack_message(event)
 
         msg_event = adapter.handle_message.call_args[0][0]
@@ -414,12 +439,16 @@ class TestIncomingDocumentHandling:
         """A .zip file should be cached as a supported document."""
         with patch.object(adapter, "_download_slack_file_bytes", new_callable=AsyncMock) as dl:
             dl.return_value = b"PK\x03\x04zip"
-            event = self._make_event(files=[{
-                "mimetype": "application/zip",
-                "name": "archive.zip",
-                "url_private_download": "https://files.slack.com/archive.zip",
-                "size": 1024,
-            }])
+            event = self._make_event(
+                files=[
+                    {
+                        "mimetype": "application/zip",
+                        "name": "archive.zip",
+                        "url_private_download": "https://files.slack.com/archive.zip",
+                        "size": 1024,
+                    }
+                ]
+            )
             await adapter._handle_slack_message(event)
 
         msg_event = adapter.handle_message.call_args[0][0]
@@ -430,12 +459,16 @@ class TestIncomingDocumentHandling:
     @pytest.mark.asyncio
     async def test_oversized_document_skipped(self, adapter):
         """A document over 20MB should be skipped."""
-        event = self._make_event(files=[{
-            "mimetype": "application/pdf",
-            "name": "huge.pdf",
-            "url_private_download": "https://files.slack.com/huge.pdf",
-            "size": 25 * 1024 * 1024,
-        }])
+        event = self._make_event(
+            files=[
+                {
+                    "mimetype": "application/pdf",
+                    "name": "huge.pdf",
+                    "url_private_download": "https://files.slack.com/huge.pdf",
+                    "size": 25 * 1024 * 1024,
+                }
+            ]
+        )
         await adapter._handle_slack_message(event)
 
         msg_event = adapter.handle_message.call_args[0][0]
@@ -446,12 +479,16 @@ class TestIncomingDocumentHandling:
         """If document download fails, handler should not crash."""
         with patch.object(adapter, "_download_slack_file_bytes", new_callable=AsyncMock) as dl:
             dl.side_effect = RuntimeError("download failed")
-            event = self._make_event(files=[{
-                "mimetype": "application/pdf",
-                "name": "report.pdf",
-                "url_private_download": "https://files.slack.com/report.pdf",
-                "size": 1024,
-            }])
+            event = self._make_event(
+                files=[
+                    {
+                        "mimetype": "application/pdf",
+                        "name": "report.pdf",
+                        "url_private_download": "https://files.slack.com/report.pdf",
+                        "size": 1024,
+                    }
+                ]
+            )
             await adapter._handle_slack_message(event)
 
         # Handler should still be called (the exception is caught)
@@ -462,12 +499,16 @@ class TestIncomingDocumentHandling:
         """Image attachments should still go through the image path, not document."""
         with patch.object(adapter, "_download_slack_file", new_callable=AsyncMock) as dl:
             dl.return_value = "/tmp/cached_image.jpg"
-            event = self._make_event(files=[{
-                "mimetype": "image/jpeg",
-                "name": "photo.jpg",
-                "url_private_download": "https://files.slack.com/photo.jpg",
-                "size": 1024,
-            }])
+            event = self._make_event(
+                files=[
+                    {
+                        "mimetype": "image/jpeg",
+                        "name": "photo.jpg",
+                        "url_private_download": "https://files.slack.com/photo.jpg",
+                        "size": 1024,
+                    }
+                ]
+            )
             await adapter._handle_slack_message(event)
 
         msg_event = adapter.handle_message.call_args[0][0]
@@ -477,6 +518,7 @@ class TestIncomingDocumentHandling:
 # ---------------------------------------------------------------------------
 # TestMessageRouting
 # ---------------------------------------------------------------------------
+
 
 class TestMessageRouting:
     @pytest.mark.asyncio
@@ -574,9 +616,7 @@ class TestSendTyping:
 
     @pytest.mark.asyncio
     async def test_handles_missing_scope_gracefully(self, adapter):
-        adapter._app.client.assistant_threads_setStatus = AsyncMock(
-            side_effect=Exception("missing_scope")
-        )
+        adapter._app.client.assistant_threads_setStatus = AsyncMock(side_effect=Exception("missing_scope"))
         # Should not raise
         await adapter.send_typing("C123", metadata={"thread_id": "ts1"})
 
@@ -657,9 +697,7 @@ class TestReactions:
         adapter._app.client.reactions_add = AsyncMock()
         result = await adapter._add_reaction("C123", "ts1", "eyes")
         assert result is True
-        adapter._app.client.reactions_add.assert_called_once_with(
-            channel="C123", timestamp="ts1", name="eyes"
-        )
+        adapter._app.client.reactions_add.assert_called_once_with(channel="C123", timestamp="ts1", name="eyes")
 
     @pytest.mark.asyncio
     async def test_add_reaction_handles_error(self, adapter):
@@ -678,9 +716,7 @@ class TestReactions:
         """Reactions should be added on receipt and swapped on completion."""
         adapter._app.client.reactions_add = AsyncMock()
         adapter._app.client.reactions_remove = AsyncMock()
-        adapter._app.client.users_info = AsyncMock(return_value={
-            "user": {"profile": {"display_name": "Tyler"}}
-        })
+        adapter._app.client.users_info = AsyncMock(return_value={"user": {"profile": {"display_name": "Tyler"}}})
 
         event = {
             "text": "hello",
@@ -736,9 +772,7 @@ class TestThreadReplyHandling:
         return a
 
     @pytest.mark.asyncio
-    async def test_thread_reply_without_mention_no_session_ignored(
-        self, adapter_with_session_store, mock_session_store
-    ):
+    async def test_thread_reply_without_mention_no_session_ignored(self, adapter_with_session_store, mock_session_store):
         """Thread replies without mention should be ignored if no active session."""
         mock_session_store._entries = {}  # No active sessions
 
@@ -755,9 +789,7 @@ class TestThreadReplyHandling:
         adapter_with_session_store.handle_message.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_thread_reply_without_mention_with_session_processed(
-        self, adapter_with_session_store, mock_session_store
-    ):
+    async def test_thread_reply_without_mention_with_session_processed(self, adapter_with_session_store, mock_session_store):
         """Thread replies without mention should be processed if there's an active session."""
         # Simulate an active session for this thread
         session_key = "agent:main:slack:group:C123:123.000:U_USER"
@@ -780,9 +812,7 @@ class TestThreadReplyHandling:
         assert msg_event.text == "Follow-up question"
 
     @pytest.mark.asyncio
-    async def test_thread_reply_with_mention_strips_bot_id(
-        self, adapter_with_session_store, mock_session_store
-    ):
+    async def test_thread_reply_with_mention_strips_bot_id(self, adapter_with_session_store, mock_session_store):
         """Thread replies with @mention should still strip the bot ID."""
         # Even with a session, mentions should be stripped
         session_key = "agent:main:slack:group:C123:123.000:U_USER"
@@ -805,9 +835,7 @@ class TestThreadReplyHandling:
         assert msg_event.text == "thanks for the help"
 
     @pytest.mark.asyncio
-    async def test_top_level_message_requires_mention_even_with_session(
-        self, adapter_with_session_store, mock_session_store
-    ):
+    async def test_top_level_message_requires_mention_even_with_session(self, adapter_with_session_store, mock_session_store):
         """Top-level channel messages should require mention even if session exists."""
         # Session exists but this is a top-level message (no thread_ts)
         session_key = "agent:main:slack:group:C123:123.000:U_USER"
@@ -826,9 +854,7 @@ class TestThreadReplyHandling:
         adapter_with_session_store.handle_message.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_no_session_store_ignores_thread_replies(
-        self, adapter
-    ):
+    async def test_no_session_store_ignores_thread_replies(self, adapter):
         """If no session store is attached, thread replies without mention should be ignored."""
         # adapter fixture has no session store attached
         event = {
@@ -854,25 +880,19 @@ class TestUserNameResolution:
 
     @pytest.mark.asyncio
     async def test_resolves_display_name(self, adapter):
-        adapter._app.client.users_info = AsyncMock(return_value={
-            "user": {"profile": {"display_name": "Tyler", "real_name": "Tyler B"}}
-        })
+        adapter._app.client.users_info = AsyncMock(return_value={"user": {"profile": {"display_name": "Tyler", "real_name": "Tyler B"}}})
         name = await adapter._resolve_user_name("U123")
         assert name == "Tyler"
 
     @pytest.mark.asyncio
     async def test_falls_back_to_real_name(self, adapter):
-        adapter._app.client.users_info = AsyncMock(return_value={
-            "user": {"profile": {"display_name": "", "real_name": "Tyler B"}}
-        })
+        adapter._app.client.users_info = AsyncMock(return_value={"user": {"profile": {"display_name": "", "real_name": "Tyler B"}}})
         name = await adapter._resolve_user_name("U123")
         assert name == "Tyler B"
 
     @pytest.mark.asyncio
     async def test_caches_result(self, adapter):
-        adapter._app.client.users_info = AsyncMock(return_value={
-            "user": {"profile": {"display_name": "Tyler"}}
-        })
+        adapter._app.client.users_info = AsyncMock(return_value={"user": {"profile": {"display_name": "Tyler"}}})
         await adapter._resolve_user_name("U123")
         await adapter._resolve_user_name("U123")
         # Only one API call despite two lookups
@@ -887,9 +907,7 @@ class TestUserNameResolution:
     @pytest.mark.asyncio
     async def test_user_name_in_message_source(self, adapter):
         """Message source should include resolved user name."""
-        adapter._app.client.users_info = AsyncMock(return_value={
-            "user": {"profile": {"display_name": "Tyler"}}
-        })
+        adapter._app.client.users_info = AsyncMock(return_value={"user": {"profile": {"display_name": "Tyler"}}})
         adapter._app.client.reactions_add = AsyncMock()
         adapter._app.client.reactions_remove = AsyncMock()
 
@@ -963,9 +981,7 @@ class TestMessageSplitting:
     async def test_long_message_split_into_chunks(self, adapter):
         """Messages over MAX_MESSAGE_LENGTH should be split."""
         long_text = "x" * 45000  # Over Slack's 40k API limit
-        adapter._app.client.chat_postMessage = AsyncMock(
-            return_value={"ts": "ts1"}
-        )
+        adapter._app.client.chat_postMessage = AsyncMock(return_value={"ts": "ts1"})
         await adapter.send("C123", long_text)
         # Should have been called multiple times
         assert adapter._app.client.chat_postMessage.call_count >= 2
@@ -973,9 +989,7 @@ class TestMessageSplitting:
     @pytest.mark.asyncio
     async def test_short_message_single_send(self, adapter):
         """Short messages should be sent in one call."""
-        adapter._app.client.chat_postMessage = AsyncMock(
-            return_value={"ts": "ts1"}
-        )
+        adapter._app.client.chat_postMessage = AsyncMock(return_value={"ts": "ts1"})
         await adapter.send("C123", "hello world")
         assert adapter._app.client.chat_postMessage.call_count == 1
 
@@ -990,9 +1004,7 @@ class TestReplyBroadcast:
 
     @pytest.mark.asyncio
     async def test_broadcast_disabled_by_default(self, adapter):
-        adapter._app.client.chat_postMessage = AsyncMock(
-            return_value={"ts": "ts1"}
-        )
+        adapter._app.client.chat_postMessage = AsyncMock(return_value={"ts": "ts1"})
         await adapter.send("C123", "hi", metadata={"thread_id": "parent_ts"})
         kwargs = adapter._app.client.chat_postMessage.call_args.kwargs
         assert "reply_broadcast" not in kwargs
@@ -1000,9 +1012,7 @@ class TestReplyBroadcast:
     @pytest.mark.asyncio
     async def test_broadcast_enabled_via_config(self, adapter):
         adapter.config.extra["reply_broadcast"] = True
-        adapter._app.client.chat_postMessage = AsyncMock(
-            return_value={"ts": "ts1"}
-        )
+        adapter._app.client.chat_postMessage = AsyncMock(return_value={"ts": "ts1"})
         await adapter.send("C123", "hi", metadata={"thread_id": "parent_ts"})
         kwargs = adapter._app.client.chat_postMessage.call_args.kwargs
         assert kwargs.get("reply_broadcast") is True
@@ -1011,6 +1021,7 @@ class TestReplyBroadcast:
 # ---------------------------------------------------------------------------
 # TestFallbackPreservesThreadContext
 # ---------------------------------------------------------------------------
+
 
 class TestFallbackPreservesThreadContext:
     """Bug fix: file upload fallbacks lost thread context (metadata) when
@@ -1022,12 +1033,8 @@ class TestFallbackPreservesThreadContext:
         test_file = tmp_path / "photo.jpg"
         test_file.write_bytes(b"\xff\xd8\xff\xe0")
 
-        adapter._app.client.files_upload_v2 = AsyncMock(
-            side_effect=Exception("upload failed")
-        )
-        adapter._app.client.chat_postMessage = AsyncMock(
-            return_value={"ts": "msg_ts"}
-        )
+        adapter._app.client.files_upload_v2 = AsyncMock(side_effect=Exception("upload failed"))
+        adapter._app.client.chat_postMessage = AsyncMock(return_value={"ts": "msg_ts"})
 
         metadata = {"thread_id": "parent_ts_123"}
         await adapter.send_image_file(
@@ -1045,12 +1052,8 @@ class TestFallbackPreservesThreadContext:
         test_file = tmp_path / "clip.mp4"
         test_file.write_bytes(b"\x00\x00\x00\x1c")
 
-        adapter._app.client.files_upload_v2 = AsyncMock(
-            side_effect=Exception("upload failed")
-        )
-        adapter._app.client.chat_postMessage = AsyncMock(
-            return_value={"ts": "msg_ts"}
-        )
+        adapter._app.client.files_upload_v2 = AsyncMock(side_effect=Exception("upload failed"))
+        adapter._app.client.chat_postMessage = AsyncMock(return_value={"ts": "msg_ts"})
 
         metadata = {"thread_id": "parent_ts_456"}
         await adapter.send_video(
@@ -1067,12 +1070,8 @@ class TestFallbackPreservesThreadContext:
         test_file = tmp_path / "report.pdf"
         test_file.write_bytes(b"%PDF-1.4")
 
-        adapter._app.client.files_upload_v2 = AsyncMock(
-            side_effect=Exception("upload failed")
-        )
-        adapter._app.client.chat_postMessage = AsyncMock(
-            return_value={"ts": "msg_ts"}
-        )
+        adapter._app.client.files_upload_v2 = AsyncMock(side_effect=Exception("upload failed"))
+        adapter._app.client.chat_postMessage = AsyncMock(return_value={"ts": "msg_ts"})
 
         metadata = {"thread_id": "parent_ts_789"}
         await adapter.send_document(
@@ -1090,12 +1089,8 @@ class TestFallbackPreservesThreadContext:
         test_file = tmp_path / "photo.jpg"
         test_file.write_bytes(b"\xff\xd8\xff\xe0")
 
-        adapter._app.client.files_upload_v2 = AsyncMock(
-            side_effect=Exception("upload failed")
-        )
-        adapter._app.client.chat_postMessage = AsyncMock(
-            return_value={"ts": "msg_ts"}
-        )
+        adapter._app.client.files_upload_v2 = AsyncMock(side_effect=Exception("upload failed"))
+        adapter._app.client.chat_postMessage = AsyncMock(return_value={"ts": "msg_ts"})
 
         await adapter.send_image_file(
             chat_id="C123",
@@ -1110,6 +1105,7 @@ class TestFallbackPreservesThreadContext:
 # ---------------------------------------------------------------------------
 # TestProgressMessageThread
 # ---------------------------------------------------------------------------
+
 
 class TestProgressMessageThread:
     """Verify that progress messages go to the correct thread.
@@ -1146,16 +1142,12 @@ class TestProgressMessageThread:
 
         # For a top-level DM: source.thread_id should remain None
         # (session keying must not be affected)
-        assert source.thread_id is None, (
-            "source.thread_id must stay None for top-level DMs "
-            "so they share one continuous session"
-        )
+        assert source.thread_id is None, "source.thread_id must stay None for top-level DMs so they share one continuous session"
 
         # The message_id should be the event's ts — this is what the gateway
         # passes as event_message_id so progress messages can thread correctly
         assert msg_event.message_id == "1234567890.000001", (
-            "message_id must equal the event ts so _run_agent can use it as "
-            "the fallback thread anchor for progress messages"
+            "message_id must equal the event ts so _run_agent can use it as the fallback thread anchor for progress messages"
         )
 
         # Verify that the Slack send() method correctly threads a message
@@ -1169,8 +1161,7 @@ class TestProgressMessageThread:
         assert result.success
         call_kwargs = adapter._app.client.chat_postMessage.call_args[1]
         assert call_kwargs.get("thread_ts") == "1234567890.000001", (
-            "send() must pass thread_ts when metadata has thread_id, "
-            "ensuring progress messages land in the thread"
+            "send() must pass thread_ts when metadata has thread_id, ensuring progress messages land in the thread"
         )
 
     @pytest.mark.asyncio
@@ -1198,7 +1189,6 @@ class TestProgressMessageThread:
 
         # For channel @mention: thread_id should equal the event ts (fallback)
         assert source.thread_id == "2000000000.000001", (
-            "source.thread_id must equal the event ts for channel messages "
-            "so each @mention starts its own thread"
+            "source.thread_id must equal the event ts for channel messages so each @mention starts its own thread"
         )
         assert msg_event.message_id == "2000000000.000001"

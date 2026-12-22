@@ -12,9 +12,10 @@ import json, os, sys, time, argparse
 from datetime import datetime
 
 # 复用 holographic memory 的 store
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from holographic_memory import MemoryStore
 from holographic_memory.store import _DEDUP_THRESHOLD
+
 
 def main():
     parser = argparse.ArgumentParser(description="从已有记忆中提取实体关系")
@@ -68,7 +69,7 @@ def main():
         processed += len(batch)
 
     print(f"\n\n✅ 完成！处理 {processed} 条事实，提取 {relations_found} 条关系")
-    
+
     # 最终统计
     final_rels = conn.execute("SELECT COUNT(*) FROM entity_relationships").fetchone()[0]
     print(f"📊 关系总计: {final_rels} 条（之前 {existing_rels} 条，新增 {final_rels - existing_rels} 条）")
@@ -88,12 +89,14 @@ def process_batch(rows, store, api_key, dry_run):
         "只输出 JSON，不要其他文字。"
     )
 
-    body = json.dumps({
-        "model": "deepseek-chat",
-        "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0.1,
-        "max_tokens": 2000,
-    }).encode()
+    body = json.dumps(
+        {
+            "model": "deepseek-chat",
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.1,
+            "max_tokens": 2000,
+        }
+    ).encode()
 
     req = urllib.request.Request(
         "https://api.deepseek.com/v1/chat/completions",

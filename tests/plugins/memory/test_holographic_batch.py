@@ -126,9 +126,7 @@ def _distinct(i: int) -> str:
 
 
 def _fact_count(store: MemoryStore, namespace: str = "") -> int:
-    row = store._conn.execute(
-        "SELECT COUNT(*) FROM facts WHERE namespace = ?", (namespace,)
-    ).fetchone()
+    row = store._conn.execute("SELECT COUNT(*) FROM facts WHERE namespace = ?", (namespace,)).fetchone()
     return int(row[0])
 
 
@@ -147,8 +145,11 @@ class TestSuccessfulAtomicBatch:
             _cand('Vincent Van Gogh painted "Starry Night" in one sitting.'),
         ]
         result = ingest_candidates_batch(
-            store, retriever, candidates,
-            namespace="ns1", source=SourceContext(via="batch_test", platform="cli"),
+            store,
+            retriever,
+            candidates,
+            namespace="ns1",
+            source=SourceContext(via="batch_test", platform="cli"),
         )
         assert result.committed is True
         assert result.counts[STATUS_INSERTED] == 3
@@ -156,15 +157,11 @@ class TestSuccessfulAtomicBatch:
 
         for item in result.items:
             assert item.fact_id is not None
-            src = store._conn.execute(
-                "SELECT via, platform FROM fact_sources WHERE fact_id = ?", (item.fact_id,)
-            ).fetchone()
+            src = store._conn.execute("SELECT via, platform FROM fact_sources WHERE fact_id = ?", (item.fact_id,)).fetchone()
             assert src is not None
             assert src["via"] == "batch_test"
             assert src["platform"] == "cli"
-            entity_links = store._conn.execute(
-                "SELECT COUNT(*) FROM fact_entities WHERE fact_id = ?", (item.fact_id,)
-            ).fetchone()[0]
+            entity_links = store._conn.execute("SELECT COUNT(*) FROM fact_entities WHERE fact_id = ?", (item.fact_id,)).fetchone()[0]
             assert entity_links >= 1  # each sentence has at least one capitalized name
 
         bank = _bank_row(store, "ns1", "general")
@@ -188,8 +185,11 @@ class TestSuccessfulAtomicBatch:
         # recompute work this requirement actually bounds.
         with patch("plugins.memory.holographic.store.bank_name", wraps=bank_name) as name_spy:
             result = ingest_candidates_batch(
-                store, retriever, candidates,
-                namespace="ns-bounded", source=SourceContext(),
+                store,
+                retriever,
+                candidates,
+                namespace="ns-bounded",
+                source=SourceContext(),
             )
         assert result.counts[STATUS_INSERTED] == 5
         assert name_spy.call_count == 1
@@ -210,8 +210,12 @@ class TestMidBatchFailureRollsBack:
 
         with patch.object(MemoryStore, "add_fact", _flaky_add_fact):
             result = ingest_candidates_batch(
-                store, retriever, candidates,
-                namespace="ns-fail", source=SourceContext(), atomic=True,
+                store,
+                retriever,
+                candidates,
+                namespace="ns-fail",
+                source=SourceContext(),
+                atomic=True,
             )
 
         assert result.committed is False
@@ -235,8 +239,12 @@ class TestMidBatchFailureRollsBack:
 
         with patch.object(MemoryStore, "add_fact", _flaky_add_fact):
             result = ingest_candidates_batch(
-                store, retriever, candidates,
-                namespace="ns-nonatomic", source=SourceContext(), atomic=False,
+                store,
+                retriever,
+                candidates,
+                namespace="ns-nonatomic",
+                source=SourceContext(),
+                atomic=False,
             )
 
         assert result.committed is True
@@ -254,11 +262,15 @@ class TestDryRun:
 
         candidates = [
             _cand("Pre-existing fact about ExistingThing."),  # exact duplicate
-            _cand("Brand new fact about NewThing here."),      # would insert
+            _cand("Brand new fact about NewThing here."),  # would insert
         ]
         result = ingest_candidates_batch(
-            store, retriever, candidates,
-            namespace="ns-dry", source=SourceContext(), dry_run=True,
+            store,
+            retriever,
+            candidates,
+            namespace="ns-dry",
+            source=SourceContext(),
+            dry_run=True,
         )
 
         assert result.dry_run is True
@@ -286,16 +298,20 @@ class TestPerItemStatusCoverage:
         store.add_fact("The sky is blue today.", namespace="ns-all")
 
         candidates = [
-            _cand("A completely new standalone fact about Zephyr."),          # inserted
-            _cand("The sky is blue today."),                                  # duplicate
+            _cand("A completely new standalone fact about Zephyr."),  # inserted
+            _cand("The sky is blue today."),  # duplicate
             _cand("my favorite color is actually green", operation="correction", old_text="favorite color is blue"),  # superseded
-            _cand("I used to live in Chicago.", operation="forget"),          # forgotten
-            _cand("delete the thing", operation="forget"),                    # noop (no match)
-            _cand("x" * (MAX_ITEM_CONTENT_LEN + 1)),                          # rejected
+            _cand("I used to live in Chicago.", operation="forget"),  # forgotten
+            _cand("delete the thing", operation="forget"),  # noop (no match)
+            _cand("x" * (MAX_ITEM_CONTENT_LEN + 1)),  # rejected
         ]
         result = ingest_candidates_batch(
-            store, retriever, candidates,
-            namespace="ns-all", source=SourceContext(), atomic=False,
+            store,
+            retriever,
+            candidates,
+            namespace="ns-all",
+            source=SourceContext(),
+            atomic=False,
         )
 
         seen = {item.status for item in result.items}
@@ -309,8 +325,12 @@ class TestPerItemStatusCoverage:
         # Now force a STATUS_FAILED with an injected exception.
         with patch.object(MemoryStore, "add_fact", side_effect=RuntimeError("boom")):
             failed_result = ingest_candidates_batch(
-                store, retriever, [_cand("Yet another totally new fact about Quokka.")],
-                namespace="ns-all", source=SourceContext(), atomic=False,
+                store,
+                retriever,
+                [_cand("Yet another totally new fact about Quokka.")],
+                namespace="ns-all",
+                source=SourceContext(),
+                atomic=False,
             )
         assert failed_result.items[0].status == STATUS_FAILED
 
@@ -320,7 +340,11 @@ class TestProvenance:
         candidates = [_cand(_distinct(i)) for i in range(6, 10)]
         source = SourceContext(via="builtin_import", platform="cli", author="tester")
         result = ingest_candidates_batch(
-            store, retriever, candidates, namespace="ns-prov", source=source,
+            store,
+            retriever,
+            candidates,
+            namespace="ns-prov",
+            source=source,
         )
         assert result.counts[STATUS_INSERTED] == 4
         for item in result.items:
@@ -337,10 +361,18 @@ class TestNamespaceIsolation:
     def test_same_text_different_namespaces_both_insert(self, store, retriever):
         text = "Shared phrasing used in two different chats."
         r1 = ingest_candidates_batch(
-            store, retriever, [_cand(text)], namespace="chat_A", source=SourceContext(),
+            store,
+            retriever,
+            [_cand(text)],
+            namespace="chat_A",
+            source=SourceContext(),
         )
         r2 = ingest_candidates_batch(
-            store, retriever, [_cand(text)], namespace="chat_B", source=SourceContext(),
+            store,
+            retriever,
+            [_cand(text)],
+            namespace="chat_B",
+            source=SourceContext(),
         )
         assert r1.counts[STATUS_INSERTED] == 1
         assert r2.counts[STATUS_INSERTED] == 1
@@ -349,8 +381,11 @@ class TestNamespaceIsolation:
     def test_same_text_one_namespace_consolidates_intra_batch(self, store, retriever):
         text = "Repeated statement inside a single batch call."
         result = ingest_candidates_batch(
-            store, retriever, [_cand(text), _cand(text)],
-            namespace="ns-intra", source=SourceContext(),
+            store,
+            retriever,
+            [_cand(text), _cand(text)],
+            namespace="ns-intra",
+            source=SourceContext(),
         )
         assert result.counts[STATUS_INSERTED] == 1
         assert result.counts[STATUS_DUPLICATE] == 1
@@ -359,10 +394,18 @@ class TestNamespaceIsolation:
     def test_same_text_one_namespace_consolidates_cross_batch(self, store, retriever):
         text = "Repeated statement across two separate batch calls."
         r1 = ingest_candidates_batch(
-            store, retriever, [_cand(text)], namespace="ns-cross", source=SourceContext(),
+            store,
+            retriever,
+            [_cand(text)],
+            namespace="ns-cross",
+            source=SourceContext(),
         )
         r2 = ingest_candidates_batch(
-            store, retriever, [_cand(text)], namespace="ns-cross", source=SourceContext(),
+            store,
+            retriever,
+            [_cand(text)],
+            namespace="ns-cross",
+            source=SourceContext(),
         )
         assert r1.counts[STATUS_INSERTED] == 1
         assert r2.counts[STATUS_DUPLICATE] == 1
@@ -371,14 +414,22 @@ class TestNamespaceIsolation:
     def test_namespace_none_is_rejected(self, store, retriever):
         with pytest.raises(ValueError):
             ingest_candidates_batch(
-                store, retriever, [_cand('x')], namespace=None, source=SourceContext(),
+                store,
+                retriever,
+                [_cand("x")],
+                namespace=None,
+                source=SourceContext(),
             )
 
     def test_isolation_blocked_refuses_to_run(self, store, retriever):
         with pytest.raises(PermissionError):
             ingest_candidates_batch(
-                store, retriever, [_cand("x")], namespace="whatever",
-                source=SourceContext(), isolation_blocked=True,
+                store,
+                retriever,
+                [_cand("x")],
+                namespace="whatever",
+                source=SourceContext(),
+                isolation_blocked=True,
             )
         assert _fact_count(store, "whatever") == 0
 
@@ -387,9 +438,11 @@ class TestTombstonePolicy:
     def test_batch_forget_writes_tombstone(self, store, retriever):
         store.add_fact("I used to work at OldCo full time.", namespace="ns-tomb")
         result = ingest_candidates_batch(
-            store, retriever,
+            store,
+            retriever,
             [_cand("I used to work at OldCo full time.", operation="forget")],
-            namespace="ns-tomb", source=SourceContext(),
+            namespace="ns-tomb",
+            source=SourceContext(),
         )
         assert result.counts[STATUS_FORGOTTEN] == 1
         tombstones = store.get_tombstones(namespace="ns-tomb")
@@ -403,13 +456,20 @@ class TestTombstonePolicy:
         text = "I used to work at OldCo full time."
         store.add_fact(text, namespace="ns-tomb2")
         ingest_candidates_batch(
-            store, retriever, [_cand(text, operation="forget")],
-            namespace="ns-tomb2", source=SourceContext(),
+            store,
+            retriever,
+            [_cand(text, operation="forget")],
+            namespace="ns-tomb2",
+            source=SourceContext(),
         )
         assert _fact_count(store, "ns-tomb2") == 0
 
         result = ingest_candidates_batch(
-            store, retriever, [_cand(text)], namespace="ns-tomb2", source=SourceContext(),
+            store,
+            retriever,
+            [_cand(text)],
+            namespace="ns-tomb2",
+            source=SourceContext(),
         )
         assert result.counts[STATUS_INSERTED] == 1
         assert _fact_count(store, "ns-tomb2") == 1
@@ -422,8 +482,11 @@ class TestTombstonePolicy:
         info = backup_module.create_backup(str(store.db_path), str(backup_dir))
 
         ingest_candidates_batch(
-            store, retriever, [_cand(text, operation="forget")],
-            namespace="", source=SourceContext(),
+            store,
+            retriever,
+            [_cand(text, operation="forget")],
+            namespace="",
+            source=SourceContext(),
         )
         assert _fact_count(store, "") == 0
 
@@ -434,9 +497,7 @@ class TestTombstonePolicy:
 
         reopened = MemoryStore(db_path=store.db_path, hrr_dim=32)
         try:
-            row = reopened._conn.execute(
-                "SELECT COUNT(*) FROM facts WHERE content = ?", (text,)
-            ).fetchone()
+            row = reopened._conn.execute("SELECT COUNT(*) FROM facts WHERE content = ?", (text,)).fetchone()
             assert row[0] == 0  # tombstone prevented the restore from reviving it
         finally:
             reopened.close()
@@ -447,14 +508,22 @@ class TestBoundedInput:
         candidates = [_cand(f"Fact {i} about Thing{i}.") for i in range(MAX_BATCH_SIZE + 1)]
         with pytest.raises(ValueError):
             ingest_candidates_batch(
-                store, retriever, candidates, namespace="ns-big", source=SourceContext(),
+                store,
+                retriever,
+                candidates,
+                namespace="ns-big",
+                source=SourceContext(),
             )
         assert _fact_count(store, "ns-big") == 0
 
     def test_oversized_item_is_rejected_not_crashed(self, store, retriever):
         candidates = [_cand("x" * (MAX_ITEM_CONTENT_LEN + 1))]
         result = ingest_candidates_batch(
-            store, retriever, candidates, namespace="ns-oversize", source=SourceContext(),
+            store,
+            retriever,
+            candidates,
+            namespace="ns-oversize",
+            source=SourceContext(),
         )
         assert result.counts[STATUS_REJECTED] == 1
         assert _fact_count(store, "ns-oversize") == 0
@@ -468,15 +537,16 @@ class TestConcurrency:
             try:
                 candidates = [_cand(_distinct(offset + i)) for i in range(n)]
                 ingest_candidates_batch(
-                    store, retriever, candidates, namespace=namespace, source=SourceContext(),
+                    store,
+                    retriever,
+                    candidates,
+                    namespace=namespace,
+                    source=SourceContext(),
                 )
             except Exception as exc:  # pragma: no cover - surfaced via `errors`
                 errors.append(exc)
 
-        threads = [
-            threading.Thread(target=_run, args=(f"ns-thread-{t}", t * 10, 10))
-            for t in range(4)
-        ]
+        threads = [threading.Thread(target=_run, args=(f"ns-thread-{t}", t * 10, 10)) for t in range(4)]
         for t in threads:
             t.start()
         for t in threads:

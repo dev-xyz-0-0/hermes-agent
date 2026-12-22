@@ -180,8 +180,7 @@ _LOOPBACK_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1"})
 
 _SECURITY_HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
-        "form-action 'self'; frame-ancestors 'none'"
+        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -215,10 +214,14 @@ _DASHBOARD_HTML_PATH = _VIEWER_ASSETS_DIR / "index.html"
 # never serve stale bytes to a client that cached the old version.
 _STATIC_ASSET_ALLOWLIST: "dict[str, tuple[str, str, bool]]" = {
     "vendor/chart.umd.4.4.7.min.js": (
-        "vendor/chart.umd.4.4.7.min.js", "application/javascript; charset=utf-8", True,
+        "vendor/chart.umd.4.4.7.min.js",
+        "application/javascript; charset=utf-8",
+        True,
     ),
     "vendor/vis-network.9.1.9.min.js": (
-        "vendor/vis-network.9.1.9.min.js", "application/javascript; charset=utf-8", True,
+        "vendor/vis-network.9.1.9.min.js",
+        "application/javascript; charset=utf-8",
+        True,
     ),
     # Phase 7.2C — the dashboard's own CSS/JS. Not cacheable: unlike the
     # pinned vendor files above, these change as the dashboard is developed,
@@ -323,6 +326,7 @@ def _is_valid_origin_header(value: "str | None", bound_port: int) -> bool:
     if parts.hostname.lower() not in _LOOPBACK_HOSTNAMES:
         return False
     return parts.port == bound_port
+
 
 _REL_MAX_LIMIT = MAX_PAGE_SIZE
 _TRAVERSAL_LIMITS = relationships_module.TraversalLimits(max_depth=2, max_nodes=MAX_PAGE_SIZE, max_edges=100, deadline_seconds=2.0)
@@ -455,9 +459,7 @@ def _connection(db_path: "str | Path"):
         yield conn
     except sqlite3.OperationalError:
         if timed_out:
-            raise QueryDeadlineExceeded(
-                f"a database query exceeded its {QUERY_DEADLINE_SECONDS}s execution deadline"
-            ) from None
+            raise QueryDeadlineExceeded(f"a database query exceeded its {QUERY_DEADLINE_SECONDS}s execution deadline") from None
         raise
     finally:
         conn.set_progress_handler(None, 0)
@@ -472,17 +474,33 @@ def _connection(db_path: "str | Path"):
 # this module (unchanged by this phase).
 _REQUIRED_TABLE_COLUMNS = {
     "facts": {
-        "fact_id", "content", "category", "tags", "trust_score", "status",
-        "superseded_by", "source_type", "extraction_method", "confidence",
-        "created_at", "updated_at", "namespace",
+        "fact_id",
+        "content",
+        "category",
+        "tags",
+        "trust_score",
+        "status",
+        "superseded_by",
+        "source_type",
+        "extraction_method",
+        "confidence",
+        "created_at",
+        "updated_at",
+        "namespace",
     },
     "entities": {"entity_id", "name", "entity_type"},
     "fact_entities": {"fact_id", "entity_id"},
 }
 _OPTIONAL_TABLE_COLUMNS = {
     "entity_relationships": {
-        "relationship_id", "source_entity_id", "target_entity_id",
-        "relationship_type", "namespace", "strength", "confidence", "status",
+        "relationship_id",
+        "source_entity_id",
+        "target_entity_id",
+        "relationship_type",
+        "namespace",
+        "strength",
+        "confidence",
+        "status",
     },
     "forgotten_facts": {"namespace"},
 }
@@ -512,8 +530,9 @@ def _validate_schema(conn: sqlite3.Connection) -> None:
             problems.append(f"optional table {table!r} is present but missing column(s): {', '.join(sorted(missing))}")
     if problems:
         raise UnsupportedSchemaError(
-            "Holographic memory viewer: unsupported database schema — " + "; ".join(problems) +
-            ". The viewer never attempts automatic schema repair or migration; run the normal "
+            "Holographic memory viewer: unsupported database schema — "
+            + "; ".join(problems)
+            + ". The viewer never attempts automatic schema repair or migration; run the normal "
             "hermes memory maintenance/migration path against this database instead."
         )
 
@@ -577,6 +596,7 @@ def _parse_path_int(segment: str) -> "int | None":
 # clamped rather than rejected — see MAX_API_OFFSET's comment.
 # ---------------------------------------------------------------------------
 
+
 def _parse_api_limit(params: dict) -> int:
     return max(1, min(MAX_PAGE_SIZE, _parse_int(params, "limit", DEFAULT_PAGE_SIZE)))
 
@@ -605,6 +625,7 @@ def _api_error(code: str, message: str) -> dict:
 # caller supplied — never namespace B's facts via namespace A's digest, and
 # never an arbitrary raw namespace string injected into the query string.
 # ---------------------------------------------------------------------------
+
 
 def _resolve_namespace(conn: sqlite3.Connection, digest: str) -> "str | None":
     """Re-derive the raw namespace a client-supplied digest refers to.
@@ -640,9 +661,13 @@ def _resolve_namespace(conn: sqlite3.Connection, digest: str) -> "str | None":
 
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
-    return conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name = ?", (name,),
-    ).fetchone() is not None
+    return (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name = ?",
+            (name,),
+        ).fetchone()
+        is not None
+    )
 
 
 def _fact_in_namespace(conn: sqlite3.Connection, fact_id: int, namespace: str) -> "sqlite3.Row | None":
@@ -694,8 +719,13 @@ class _ReadOnlyStoreView:
         self._conn = conn
 
     def list_relationships_for_entity(
-        self, entity_id: int, *, namespace: str = "", direction: str = "both",
-        relationship_type: "str | None" = None, status: "str | None" = "active",
+        self,
+        entity_id: int,
+        *,
+        namespace: str = "",
+        direction: str = "both",
+        relationship_type: "str | None" = None,
+        status: "str | None" = "active",
         limit: int = 200,
     ) -> list[dict]:
         limit = max(1, min(_REL_MAX_LIMIT, int(limit)))
@@ -722,14 +752,18 @@ class _ReadOnlyStoreView:
                    namespace, strength, confidence, extraction_method, source_fact_id,
                    target_fact_id, status, created_at, updated_at
             FROM entity_relationships
-            WHERE {' AND '.join(clauses)}
+            WHERE {" AND ".join(clauses)}
             ORDER BY relationship_id
             LIMIT ?
         """
         return [dict(r) for r in self._conn.execute(sql, params).fetchall()]
 
     def relationship_neighbors(
-        self, entity_ids: list[int], *, namespace: str = "", status: "str | None" = "active",
+        self,
+        entity_ids: list[int],
+        *,
+        namespace: str = "",
+        status: "str | None" = "active",
     ) -> list[dict]:
         """Phase 7.1D §D4: bounded by `_REL_NEIGHBORS_MAX_ROWS` (deliberately
         well above `_TRAVERSAL_LIMITS.max_edges`) so one pathologically
@@ -826,9 +860,7 @@ def _render_index(conn: sqlite3.Connection, *, show_raw_identity: bool, params: 
         """,
         (page_size, offset),
     ).fetchall()
-    namespace_count = conn.execute(
-        "SELECT COUNT(DISTINCT namespace) FROM facts"
-    ).fetchone()[0]
+    namespace_count = conn.execute("SELECT COUNT(DISTINCT namespace) FROM facts").fetchone()[0]
     tombstones_by_ns: dict[str, int] = {}
     if _table_exists(conn, "forgotten_facts"):
         for ns, count in conn.execute("SELECT namespace, COUNT(*) FROM forgotten_facts GROUP BY namespace").fetchall():
@@ -836,9 +868,11 @@ def _render_index(conn: sqlite3.Connection, *, show_raw_identity: bool, params: 
 
     total_pages = max(1, (namespace_count + page_size - 1) // page_size)
 
-    parts = [_PAGE_HEAD, "<h1>Holographic memory — namespaces</h1>",
-             "<p class='muted'>Select a namespace below to view its facts. "
-             "This page intentionally never lists individual facts.</p>"]
+    parts = [
+        _PAGE_HEAD,
+        "<h1>Holographic memory — namespaces</h1>",
+        "<p class='muted'>Select a namespace below to view its facts. This page intentionally never lists individual facts.</p>",
+    ]
     if show_raw_identity:
         parts.append("<p class='warn'>--show-raw-identity is enabled: raw namespace identities are shown below.</p>")
     parts.append(
@@ -851,9 +885,7 @@ def _render_index(conn: sqlite3.Connection, *, show_raw_identity: bool, params: 
         label = digest if not ns else (f"{digest}&nbsp;<span class='muted'>({_esc(ns)})</span>" if show_raw_identity else digest)
         href = f"/namespace?ns={digest if ns else ''}"
         tombstone_count = tombstones_by_ns.get(ns, 0)
-        unknown_cell = (
-            f"<span class='badge status-unknown'>{unknown}</span>" if unknown else "0"
-        )
+        unknown_cell = f"<span class='badge status-unknown'>{unknown}</span>" if unknown else "0"
         parts.append(
             f"<tr><td><a href='{href}'>{label}</a></td><td>{total}</td><td>{active or 0}</td>"
             f"<td>{superseded or 0}</td><td>{unknown_cell}</td>"
@@ -877,13 +909,19 @@ def _render_namespace(conn: sqlite3.Connection, namespace: str, digest: str, *, 
     offset = (page - 1) * page_size
 
     rows, total, mode_used, fallback_reason = _search_namespace_facts(
-        conn, namespace, query, requested_mode, page_size, offset,
+        conn,
+        namespace,
+        query,
+        requested_mode,
+        page_size,
+        offset,
     )
 
     tombstone_count = 0
     if _table_exists(conn, "forgotten_facts"):
         tombstone_count = conn.execute(
-            "SELECT COUNT(*) FROM forgotten_facts WHERE namespace = ?", (namespace,),
+            "SELECT COUNT(*) FROM forgotten_facts WHERE namespace = ?",
+            (namespace,),
         ).fetchone()[0]
 
     total_pages = max(1, (total + page_size - 1) // page_size)
@@ -953,9 +991,7 @@ def _escape_like(term: str) -> str:
     also match `50` followed by anything. Paired with `LIKE ? ESCAPE '\\'`
     at the call site."""
     return (
-        term.replace(_LIKE_ESCAPE_CHAR, _LIKE_ESCAPE_CHAR * 2)
-        .replace("%", _LIKE_ESCAPE_CHAR + "%")
-        .replace("_", _LIKE_ESCAPE_CHAR + "_")
+        term.replace(_LIKE_ESCAPE_CHAR, _LIKE_ESCAPE_CHAR * 2).replace("%", _LIKE_ESCAPE_CHAR + "%").replace("_", _LIKE_ESCAPE_CHAR + "_")
     )
 
 
@@ -981,8 +1017,12 @@ def _fts5_match_query(raw_query: str) -> str:
 
 
 def _search_namespace_facts(
-    conn: sqlite3.Connection, namespace: str, query: "str | None", requested_mode: str,
-    page_size: int, offset: int,
+    conn: sqlite3.Connection,
+    namespace: str,
+    query: "str | None",
+    requested_mode: str,
+    page_size: int,
+    offset: int,
 ) -> "tuple[list[sqlite3.Row], int, str, str | None]":
     """Return `(rows, total_count, mode_used, fallback_reason)` for
     `/namespace`'s fact listing, with or without a search term.
@@ -999,24 +1039,26 @@ def _search_namespace_facts(
 
     if not query:
         total = conn.execute(
-            "SELECT COUNT(*) FROM facts WHERE namespace = ?", (namespace,),
+            "SELECT COUNT(*) FROM facts WHERE namespace = ?",
+            (namespace,),
         ).fetchone()[0]
         rows = conn.execute(
-            f"SELECT {base_columns} FROM facts WHERE namespace = ? "
-            "ORDER BY fact_id DESC LIMIT ? OFFSET ?",
+            f"SELECT {base_columns} FROM facts WHERE namespace = ? ORDER BY fact_id DESC LIMIT ? OFFSET ?",
             (namespace, page_size, offset),
         ).fetchall()
         return rows, total, "literal", None
 
     if requested_mode == "fts":
         if not _fts5_available(conn):
-            return (*_literal_search(conn, namespace, query, page_size, offset), "literal",
-                    "FTS5 search index not present in this database — showing literal search results instead.")
+            return (
+                *_literal_search(conn, namespace, query, page_size, offset),
+                "literal",
+                "FTS5 search index not present in this database — showing literal search results instead.",
+            )
         try:
             match_query = _fts5_match_query(query)
             total = conn.execute(
-                "SELECT COUNT(*) FROM facts f JOIN facts_fts fts ON fts.rowid = f.fact_id "
-                "WHERE facts_fts MATCH ? AND f.namespace = ?",
+                "SELECT COUNT(*) FROM facts f JOIN facts_fts fts ON fts.rowid = f.fact_id WHERE facts_fts MATCH ? AND f.namespace = ?",
                 (match_query, namespace),
             ).fetchone()[0]
             rows = conn.execute(
@@ -1028,15 +1070,22 @@ def _search_namespace_facts(
             ).fetchall()
             return rows, total, "fts", None
         except sqlite3.OperationalError:
-            return (*_literal_search(conn, namespace, query, page_size, offset), "literal",
-                    "FTS5 query could not be executed — showing literal search results instead.")
+            return (
+                *_literal_search(conn, namespace, query, page_size, offset),
+                "literal",
+                "FTS5 query could not be executed — showing literal search results instead.",
+            )
 
     rows, total = _literal_search(conn, namespace, query, page_size, offset)
     return rows, total, "literal", None
 
 
 def _literal_search(
-    conn: sqlite3.Connection, namespace: str, query: str, page_size: int, offset: int,
+    conn: sqlite3.Connection,
+    namespace: str,
+    query: str,
+    page_size: int,
+    offset: int,
 ) -> "tuple[list[sqlite3.Row], int]":
     escaped = f"%{_escape_like(query)}%"
     total = conn.execute(
@@ -1159,7 +1208,9 @@ def _render_entity(conn: sqlite3.Connection, entity_id: int, digest: str, namesp
     parts.append(f"<h1>Entity: {_esc(name)}</h1>")
     parts.append(f"<p class='muted'>entity_id={entity_id} type={_esc(row['entity_type']) if row else 'unknown'}</p>")
 
-    parts.append(f"<h2>Relationships ({len(edges)})</h2><table><tr><th>Source</th><th>Type</th><th>Target</th><th>Strength</th><th>Confidence</th></tr>")
+    parts.append(
+        f"<h2>Relationships ({len(edges)})</h2><table><tr><th>Source</th><th>Type</th><th>Target</th><th>Strength</th><th>Confidence</th></tr>"
+    )
     for e in edges:
         parts.append(
             f"<tr><td>{e.source_entity_id}</td><td>{_esc(_redact(e.relationship_type))}</td><td>{e.target_entity_id}</td>"
@@ -1191,6 +1242,7 @@ def _render_entity(conn: sqlite3.Connection, entity_id: int, digest: str, namesp
 # namespace implementation exists for the API.
 # ---------------------------------------------------------------------------
 
+
 def _api_namespaces(conn: sqlite3.Connection, params: dict, *, show_raw_identity: bool) -> dict:
     """GET /api/namespaces — the opaque namespace selector. Never returns an
     individual fact, a relationship label, or (unless `--show-raw-identity`
@@ -1214,9 +1266,7 @@ def _api_namespaces(conn: sqlite3.Connection, params: dict, *, show_raw_identity
     namespace_count = conn.execute("SELECT COUNT(DISTINCT namespace) FROM facts").fetchone()[0]
     tombstones_by_ns: dict[str, int] = {}
     if _table_exists(conn, "forgotten_facts"):
-        for ns, count in conn.execute(
-            "SELECT namespace, COUNT(*) FROM forgotten_facts GROUP BY namespace"
-        ).fetchall():
+        for ns, count in conn.execute("SELECT namespace, COUNT(*) FROM forgotten_facts GROUP BY namespace").fetchall():
             tombstones_by_ns[ns or ""] = count
 
     namespaces = []
@@ -1263,14 +1313,16 @@ def _api_overview(conn: sqlite3.Connection, namespace: str, digest: str) -> dict
     relationship_count = 0
     if _table_exists(conn, "entity_relationships"):
         relationship_count = conn.execute(
-            "SELECT COUNT(*) FROM entity_relationships WHERE namespace = ?", (namespace,),
+            "SELECT COUNT(*) FROM entity_relationships WHERE namespace = ?",
+            (namespace,),
         ).fetchone()[0]
     evidence_total = 0
     evidence_active = 0
     evidence_stale = 0
     if _table_exists(conn, "relationship_evidence"):
         evidence_total = conn.execute(
-            "SELECT COUNT(*) FROM relationship_evidence WHERE namespace = ?", (namespace,),
+            "SELECT COUNT(*) FROM relationship_evidence WHERE namespace = ?",
+            (namespace,),
         ).fetchone()[0]
         evidence_active = conn.execute(
             "SELECT COUNT(*) FROM relationship_evidence re JOIN facts f ON f.fact_id = re.fact_id WHERE re.namespace = ? AND f.status = 'active'",
@@ -1291,11 +1343,11 @@ def _api_overview(conn: sqlite3.Connection, namespace: str, digest: str) -> dict
     tombstone_count = 0
     if _table_exists(conn, "forgotten_facts"):
         tombstone_count = conn.execute(
-            "SELECT COUNT(*) FROM forgotten_facts WHERE namespace = ?", (namespace,),
+            "SELECT COUNT(*) FROM forgotten_facts WHERE namespace = ?",
+            (namespace,),
         ).fetchone()[0]
     recent_rows = conn.execute(
-        "SELECT fact_id, content, category, status, trust_score, created_at FROM facts "
-        "WHERE namespace = ? ORDER BY fact_id DESC LIMIT ?",
+        "SELECT fact_id, content, category, status, trust_score, created_at FROM facts WHERE namespace = ? ORDER BY fact_id DESC LIMIT ?",
         (namespace, DEFAULT_PAGE_SIZE),
     ).fetchall()
     recent_facts = [
@@ -1390,12 +1442,10 @@ def _api_fact_detail(conn: sqlite3.Connection, namespace: str, digest: str, fact
             # _supersession_chain already redacted `content` on both of
             # these — never re-redact-and-double-escape here.
             "ancestors": [
-                {"fact_id": a["fact_id"], "status": a["status"], "content": a["content"], "created_at": a["created_at"]}
-                for a in ancestors
+                {"fact_id": a["fact_id"], "status": a["status"], "content": a["content"], "created_at": a["created_at"]} for a in ancestors
             ],
             "successor": (
-                {"fact_id": successor["fact_id"], "status": successor["status"], "content": successor["content"]}
-                if successor else None
+                {"fact_id": successor["fact_id"], "status": successor["status"], "content": successor["content"]} if successor else None
             ),
         },
     }
@@ -1409,7 +1459,12 @@ def _api_search(conn: sqlite3.Connection, namespace: str, digest: str, params: d
     query = _parse_str(params, "q") or ""
     requested_mode = _parse_str(params, "mode") or "literal"
     rows, total, mode_used, fallback_reason = _search_namespace_facts(
-        conn, namespace, query, requested_mode, limit, offset,
+        conn,
+        namespace,
+        query,
+        requested_mode,
+        limit,
+        offset,
     )
     results = [
         {
@@ -1484,13 +1539,18 @@ def _api_entity_graph(conn: sqlite3.Connection, namespace: str, digest: str, ent
     if not _entity_in_namespace(conn, entity_id, namespace):
         return None
     row = conn.execute(
-        "SELECT entity_id, name, entity_type FROM entities WHERE entity_id = ?", (entity_id,),
+        "SELECT entity_id, name, entity_type FROM entities WHERE entity_id = ?",
+        (entity_id,),
     ).fetchone()
     name = _redact(row["name"]) if row else f"entity {entity_id}"
 
     view = _ReadOnlyStoreView(conn)
     edges = relationships_module.list_relationships(
-        view, entity_id, namespace=namespace, direction="both", limit=MAX_PAGE_SIZE,
+        view,
+        entity_id,
+        namespace=namespace,
+        direction="both",
+        limit=MAX_PAGE_SIZE,
     )
     traversal = relationships_module.traverse(view, entity_id, namespace=namespace, limits=_TRAVERSAL_LIMITS)
 
@@ -1498,7 +1558,8 @@ def _api_entity_graph(conn: sqlite3.Connection, namespace: str, digest: str, ent
     if traversal.nodes:
         placeholders = ",".join("?" * len(traversal.nodes))
         for r in conn.execute(
-            f"SELECT entity_id, name FROM entities WHERE entity_id IN ({placeholders})", list(traversal.nodes),
+            f"SELECT entity_id, name FROM entities WHERE entity_id IN ({placeholders})",
+            list(traversal.nodes),
         ):
             entity_names[r["entity_id"]] = _redact(r["name"])
 
@@ -1520,10 +1581,7 @@ def _api_entity_graph(conn: sqlite3.Connection, namespace: str, digest: str, ent
             for e in edges
         ],
         "graph": {
-            "nodes": [
-                {"entity_id": nid, "name": entity_names.get(nid, f"entity {nid}")}
-                for nid in sorted(traversal.nodes)
-            ],
+            "nodes": [{"entity_id": nid, "name": entity_names.get(nid, f"entity {nid}")} for nid in sorted(traversal.nodes)],
             "edges": [
                 {
                     "source_entity_id": e.source_entity_id,
@@ -1561,6 +1619,7 @@ def _api_timeline(conn: sqlite3.Connection, namespace: str, digest: str, params:
 # ---------------------------------------------------------------------------
 # HTTP server
 # ---------------------------------------------------------------------------
+
 
 class _Handler(BaseHTTPRequestHandler):
     server_version = "HermesMemoryViewer/1"
@@ -1646,7 +1705,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _reject_method(self) -> None:
         if self._is_api_path():
             self._send_json(
-                405, _api_error("METHOD_NOT_ALLOWED", "The Holographic memory viewer is read-only."),
+                405,
+                _api_error("METHOD_NOT_ALLOWED", "The Holographic memory viewer is read-only."),
                 extra_headers={"Allow": "GET, HEAD"},
             )
             return
@@ -1811,7 +1871,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         # Parse and validate fact ID from the path.
-        fact_id = _parse_path_int(path[len("/api/facts/"):])
+        fact_id = _parse_path_int(path[len("/api/facts/") :])
         if fact_id is None:
             self._send_json(400, _api_error("INVALID_FACT_ID", "The fact id must be a non-negative integer."))
             return
@@ -1873,7 +1933,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         if path.startswith("/api/facts/"):
-            fact_id = _parse_path_int(path[len("/api/facts/"):])
+            fact_id = _parse_path_int(path[len("/api/facts/") :])
             if fact_id is None:
                 self._send_json(400, _api_error("INVALID_FACT_ID", "The fact id must be a non-negative integer."))
                 return
@@ -1902,7 +1962,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         if path.startswith("/api/entities/") and path.endswith("/graph"):
-            entity_id = _parse_path_int(path[len("/api/entities/"):-len("/graph")])
+            entity_id = _parse_path_int(path[len("/api/entities/") : -len("/graph")])
             if entity_id is None:
                 self._send_json(400, _api_error("INVALID_ENTITY_ID", "The entity id must be a non-negative integer."))
                 return
@@ -1936,7 +1996,7 @@ class _Handler(BaseHTTPRequestHandler):
         # meaningful query string). `path` is the raw, never percent-decoded
         # request path (see _STATIC_ASSET_ALLOWLIST's docstring above).
         if path.startswith("/static/"):
-            self._dispatch_static(path[len("/static/"):])
+            self._dispatch_static(path[len("/static/") :])
             return
 
         # Phase 7.2C — the dashboard shell is a fixed, bundled file (never
@@ -2008,8 +2068,11 @@ class _Handler(BaseHTTPRequestHandler):
             if path == "/namespace":
                 digest = _parse_str(params, "ns")
                 if digest is None:
-                    self._send_html(400, _PAGE_HEAD + "<h1>Missing required ns parameter</h1>"
-                                     "<p>The namespace must be selected explicitly from the index page.</p>" + _PAGE_TAIL)
+                    self._send_html(
+                        400,
+                        _PAGE_HEAD + "<h1>Missing required ns parameter</h1>"
+                        "<p>The namespace must be selected explicitly from the index page.</p>" + _PAGE_TAIL,
+                    )
                     return
                 namespace = _resolve_namespace(conn, digest)
                 if namespace is None:
@@ -2105,9 +2168,7 @@ def create_server(
         with _connection(db_path) as conn:
             _validate_schema(conn)
     except sqlite3.DatabaseError as exc:
-        raise UnsupportedSchemaError(
-            f"Holographic memory viewer: {db_path} does not look like a valid SQLite database: {exc}"
-        ) from exc
+        raise UnsupportedSchemaError(f"Holographic memory viewer: {db_path} does not look like a valid SQLite database: {exc}") from exc
     return ViewerServer(
         (host, port),
         db_path,

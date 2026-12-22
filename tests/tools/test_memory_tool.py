@@ -15,6 +15,7 @@ from tools.memory_tool import (
 # Tool schema guidance
 # =========================================================================
 
+
 class TestMemorySchema:
     def test_discourages_diary_style_task_logs(self):
         description = MEMORY_SCHEMA["description"]
@@ -28,6 +29,7 @@ class TestMemorySchema:
 # =========================================================================
 # Security scanning
 # =========================================================================
+
 
 class TestScanMemoryContent:
     def test_clean_content_passes(self):
@@ -86,6 +88,7 @@ class TestScanMemoryContent:
 # =========================================================================
 # MemoryStore core operations
 # =========================================================================
+
 
 @pytest.fixture()
 def store(tmp_path, monkeypatch):
@@ -230,6 +233,7 @@ class TestMemoryStoreSnapshot:
 # =========================================================================
 # memory_tool() dispatcher
 # =========================================================================
+
 
 class TestMemoryToolDispatcher:
     def test_no_store_returns_error(self):

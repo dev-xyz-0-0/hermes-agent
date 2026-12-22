@@ -29,12 +29,16 @@ class TestGatewayPidState:
     def test_get_running_pid_accepts_gateway_metadata_when_cmdline_unavailable(self, tmp_path, monkeypatch):
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         pid_path = tmp_path / "gateway.pid"
-        pid_path.write_text(json.dumps({
-            "pid": os.getpid(),
-            "kind": "hermes-gateway",
-            "argv": ["python", "-m", "hermes_cli.main", "gateway"],
-            "start_time": 123,
-        }))
+        pid_path.write_text(
+            json.dumps(
+                {
+                    "pid": os.getpid(),
+                    "kind": "hermes-gateway",
+                    "argv": ["python", "-m", "hermes_cli.main", "gateway"],
+                    "start_time": 123,
+                }
+            )
+        )
 
         monkeypatch.setattr(status.os, "kill", lambda pid, sig: None)
         monkeypatch.setattr(status, "_get_process_start_time", lambda pid: 123)
@@ -45,12 +49,16 @@ class TestGatewayPidState:
     def test_get_running_pid_accepts_script_style_gateway_cmdline(self, tmp_path, monkeypatch):
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         pid_path = tmp_path / "gateway.pid"
-        pid_path.write_text(json.dumps({
-            "pid": os.getpid(),
-            "kind": "hermes-gateway",
-            "argv": ["/venv/bin/python", "/repo/hermes_cli/main.py", "gateway", "run", "--replace"],
-            "start_time": 123,
-        }))
+        pid_path.write_text(
+            json.dumps(
+                {
+                    "pid": os.getpid(),
+                    "kind": "hermes-gateway",
+                    "argv": ["/venv/bin/python", "/repo/hermes_cli/main.py", "gateway", "run", "--replace"],
+                    "start_time": 123,
+                }
+            )
+        )
 
         monkeypatch.setattr(status.os, "kill", lambda pid, sig: None)
         monkeypatch.setattr(status, "_get_process_start_time", lambda pid: 123)
@@ -70,13 +78,17 @@ class TestGatewayRuntimeStatus:
 
         # Simulate a previous gateway run that left a state file with a stale PID
         state_path = tmp_path / "gateway_state.json"
-        state_path.write_text(json.dumps({
-            "pid": 99999,
-            "start_time": 1000.0,
-            "kind": "hermes-gateway",
-            "platforms": {},
-            "updated_at": "2025-01-01T00:00:00Z",
-        }))
+        state_path.write_text(
+            json.dumps(
+                {
+                    "pid": 99999,
+                    "start_time": 1000.0,
+                    "kind": "hermes-gateway",
+                    "platforms": {},
+                    "updated_at": "2025-01-01T00:00:00Z",
+                }
+            )
+        )
 
         status.write_runtime_status(gateway_state="running")
 
@@ -109,11 +121,15 @@ class TestScopedLocks:
         monkeypatch.setenv("HERMES_GATEWAY_LOCK_DIR", str(tmp_path / "locks"))
         lock_path = tmp_path / "locks" / "telegram-bot-token-2bb80d537b1da3e3.lock"
         lock_path.parent.mkdir(parents=True, exist_ok=True)
-        lock_path.write_text(json.dumps({
-            "pid": 99999,
-            "start_time": 123,
-            "kind": "hermes-gateway",
-        }))
+        lock_path.write_text(
+            json.dumps(
+                {
+                    "pid": 99999,
+                    "start_time": 123,
+                    "kind": "hermes-gateway",
+                }
+            )
+        )
 
         monkeypatch.setattr(status.os, "kill", lambda pid, sig: None)
         monkeypatch.setattr(status, "_get_process_start_time", lambda pid: 123)
@@ -127,11 +143,15 @@ class TestScopedLocks:
         monkeypatch.setenv("HERMES_GATEWAY_LOCK_DIR", str(tmp_path / "locks"))
         lock_path = tmp_path / "locks" / "telegram-bot-token-2bb80d537b1da3e3.lock"
         lock_path.parent.mkdir(parents=True, exist_ok=True)
-        lock_path.write_text(json.dumps({
-            "pid": 99999,
-            "start_time": 123,
-            "kind": "hermes-gateway",
-        }))
+        lock_path.write_text(
+            json.dumps(
+                {
+                    "pid": 99999,
+                    "start_time": 123,
+                    "kind": "hermes-gateway",
+                }
+            )
+        )
 
         def fake_kill(pid, sig):
             raise ProcessLookupError

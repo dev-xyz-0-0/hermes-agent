@@ -57,6 +57,7 @@ def _session_entry_name(origin: Dict[str, Any]) -> str:
 # Build / refresh
 # ---------------------------------------------------------------------------
 
+
 def build_channel_directory(adapters: Dict[Any, Any]) -> Dict[str, Any]:
     """
     Build a channel directory from connected platform adapters and session data.
@@ -108,12 +109,14 @@ def _build_discord(adapter) -> List[Dict[str, str]]:
 
     for guild in client.guilds:
         for ch in guild.text_channels:
-            channels.append({
-                "id": str(ch.id),
-                "name": ch.name,
-                "guild": guild.name,
-                "type": "channel",
-            })
+            channels.append(
+                {
+                    "id": str(ch.id),
+                    "name": ch.name,
+                    "guild": guild.name,
+                    "type": "channel",
+                }
+            )
         # Also include DM-capable users we've interacted with is not
         # feasible via guild enumeration; those come from sessions.
 
@@ -159,12 +162,14 @@ def _build_from_sessions(platform_name: str) -> List[Dict[str, str]]:
             if not entry_id or entry_id in seen_ids:
                 continue
             seen_ids.add(entry_id)
-            entries.append({
-                "id": entry_id,
-                "name": _session_entry_name(origin),
-                "type": session.get("chat_type", "dm"),
-                "thread_id": origin.get("thread_id"),
-            })
+            entries.append(
+                {
+                    "id": entry_id,
+                    "name": _session_entry_name(origin),
+                    "type": session.get("chat_type", "dm"),
+                    "thread_id": origin.get("thread_id"),
+                }
+            )
     except Exception as e:
         logger.debug("Channel directory: failed to read sessions for %s: %s", platform_name, e)
 
@@ -174,6 +179,7 @@ def _build_from_sessions(platform_name: str) -> List[Dict[str, str]]:
 # ---------------------------------------------------------------------------
 # Read / resolve
 # ---------------------------------------------------------------------------
+
 
 def load_directory() -> Dict[str, Any]:
     """Load the cached channel directory from disk."""

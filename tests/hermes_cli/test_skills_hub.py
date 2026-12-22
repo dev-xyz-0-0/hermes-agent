@@ -87,10 +87,12 @@ def _capture_update(monkeypatch, results) -> tuple[str, list[tuple[str, str, boo
     installs = []
 
     monkeypatch.setattr(hub, "check_for_skill_updates", lambda **_kwargs: results)
-    monkeypatch.setattr(hub, "HubLockFile", lambda: type("L", (), {
-        "get_installed": lambda self, name: {"install_path": "category/" + name}
-    })())
-    monkeypatch.setattr(cli_hub, "do_install", lambda identifier, category="", force=False, console=None: installs.append((identifier, category, force)))
+    monkeypatch.setattr(
+        hub, "HubLockFile", lambda: type("L", (), {"get_installed": lambda self, name: {"install_path": "category/" + name}})()
+    )
+    monkeypatch.setattr(
+        cli_hub, "do_install", lambda identifier, category="", force=False, console=None: installs.append((identifier, category, force))
+    )
 
     do_update(console=console)
     return sink.getvalue(), installs
@@ -153,10 +155,13 @@ def test_do_list_filter_builtin(three_source_env):
 
 
 def test_do_check_reports_available_updates(monkeypatch):
-    output = _capture_check(monkeypatch, [
-        {"name": "hub-skill", "source": "skills.sh", "status": "update_available"},
-        {"name": "other-skill", "source": "github", "status": "up_to_date"},
-    ])
+    output = _capture_check(
+        monkeypatch,
+        [
+            {"name": "hub-skill", "source": "skills.sh", "status": "update_available"},
+            {"name": "other-skill", "source": "github", "status": "up_to_date"},
+        ],
+    )
 
     assert "hub-skill" in output
     assert "update_available" in output
@@ -170,10 +175,13 @@ def test_do_check_handles_no_installed_updates(monkeypatch):
 
 
 def test_do_update_reinstalls_outdated_skills(monkeypatch):
-    output, installs = _capture_update(monkeypatch, [
-        {"name": "hub-skill", "identifier": "skills-sh/example/repo/hub-skill", "status": "update_available"},
-        {"name": "other-skill", "identifier": "github/example/other-skill", "status": "up_to_date"},
-    ])
+    output, installs = _capture_update(
+        monkeypatch,
+        [
+            {"name": "hub-skill", "identifier": "skills-sh/example/repo/hub-skill", "status": "update_available"},
+            {"name": "other-skill", "identifier": "github/example/other-skill", "status": "up_to_date"},
+        ],
+    )
 
     assert installs == [("skills-sh/example/repo/hub-skill", "category", True)]
     assert "Updated 1 skill" in output
@@ -187,20 +195,28 @@ def test_do_install_scans_with_resolved_identifier(monkeypatch, tmp_path, hub_en
 
     class _ResolvedSource:
         def inspect(self, identifier):
-            return type("Meta", (), {
-                "extra": {},
-                "identifier": canonical_identifier,
-            })()
+            return type(
+                "Meta",
+                (),
+                {
+                    "extra": {},
+                    "identifier": canonical_identifier,
+                },
+            )()
 
         def fetch(self, identifier):
-            return type("Bundle", (), {
-                "name": "frontend-design",
-                "files": {"SKILL.md": "# Frontend Design"},
-                "source": "skills.sh",
-                "identifier": canonical_identifier,
-                "trust_level": "trusted",
-                "metadata": {},
-            })()
+            return type(
+                "Bundle",
+                (),
+                {
+                    "name": "frontend-design",
+                    "files": {"SKILL.md": "# Frontend Design"},
+                    "source": "skills.sh",
+                    "identifier": canonical_identifier,
+                    "trust_level": "trusted",
+                    "metadata": {},
+                },
+            )()
 
     q_path = tmp_path / "skills" / ".hub" / "quarantine" / "frontend-design"
     q_path.mkdir(parents=True)

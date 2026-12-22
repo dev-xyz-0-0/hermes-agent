@@ -84,17 +84,10 @@ def cleanup_dead_connections(
         pool = getattr(transport, "_pool", None)
         if pool is None:
             return False
-        connections = (
-            getattr(pool, "_connections", None)
-            or getattr(pool, "_pool", None)
-            or []
-        )
+        connections = getattr(pool, "_connections", None) or getattr(pool, "_pool", None) or []
         dead_count = 0
         for conn in list(connections):
-            stream = (
-                getattr(conn, "_network_stream", None)
-                or getattr(conn, "_stream", None)
-            )
+            stream = getattr(conn, "_network_stream", None) or getattr(conn, "_stream", None)
             if stream is None:
                 continue
             sock = getattr(stream, "_sock", None)

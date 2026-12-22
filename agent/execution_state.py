@@ -89,11 +89,7 @@ def compute_completion_status(
     terminal_error: str | None,
 ) -> bool:
     """Compute whether a conversation turn completed successfully."""
-    return (
-        final_response is not None
-        and api_call_count < max_iterations
-        and terminal_error is None
-    )
+    return final_response is not None and api_call_count < max_iterations and terminal_error is None
 
 
 def build_conversation_result(
@@ -167,11 +163,7 @@ def build_conversation_result(
 
 def collect_completed_tool_ids(messages: list) -> frozenset:
     """Collect tool_call_ids for completed tool-result messages."""
-    return frozenset(
-        item.get("tool_call_id")
-        for item in messages
-        if item.get("role") == "tool" and item.get("tool_call_id")
-    )
+    return frozenset(item.get("tool_call_id") for item in messages if item.get("role") == "tool" and item.get("tool_call_id"))
 
 
 def build_recovery_checkpoint(
@@ -191,9 +183,7 @@ def build_recovery_checkpoint(
         session_id=session_id,
         turn=turn,
         messages=copy.deepcopy(messages),
-        conversation_history=(
-            copy.deepcopy(conversation_history) if conversation_history else None
-        ),
+        conversation_history=(copy.deepcopy(conversation_history) if conversation_history else None),
         original_failure=original_failure,
         recovery_failure=recovery_failure,
         recovery_attempt=recovery_attempt,

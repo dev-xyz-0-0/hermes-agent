@@ -95,13 +95,16 @@ FACT_FEEDBACK_SCHEMA = {
 # Config
 # ---------------------------------------------------------------------------
 
+
 def _load_plugin_config() -> dict:
     from hermes_constants import get_hermes_home
+
     config_path = get_hermes_home() / "config.yaml"
     if not config_path.exists():
         return {}
     try:
         import yaml
+
         with open(config_path, encoding="utf-8-sig") as f:
             all_config = yaml.safe_load(f) or {}
         return cfg_get(all_config, "plugins", "hermes-memory-store", default={}) or {}
@@ -112,6 +115,7 @@ def _load_plugin_config() -> dict:
 # ---------------------------------------------------------------------------
 # MemoryProvider implementation
 # ---------------------------------------------------------------------------
+
 
 class HolographicMemoryProvider(MemoryProvider):
     """Holographic memory with structured facts, entity resolution, and HRR retrieval."""
@@ -132,9 +136,11 @@ class HolographicMemoryProvider(MemoryProvider):
     def save_config(self, values, hermes_home):
         """Write config to config.yaml under plugins.hermes-memory-store."""
         from pathlib import Path
+
         config_path = Path(hermes_home) / "config.yaml"
         try:
             import yaml
+
             existing = {}
             if config_path.exists():
                 with open(config_path, encoding="utf-8-sig") as f:
@@ -148,6 +154,7 @@ class HolographicMemoryProvider(MemoryProvider):
 
     def get_config_schema(self):
         from hermes_constants import display_hermes_home
+
         _default_db = f"{display_hermes_home()}/memory_store.db"
         return [
             {"key": "db_path", "description": "SQLite database path", "default": _default_db},
@@ -158,6 +165,7 @@ class HolographicMemoryProvider(MemoryProvider):
 
     def initialize(self, session_id: str, **kwargs) -> None:
         from hermes_constants import get_hermes_home
+
         _hermes_home = str(get_hermes_home())
         _default_db = _hermes_home + "/memory_store.db"
         db_path = self._config.get("db_path", _default_db)
@@ -185,9 +193,7 @@ class HolographicMemoryProvider(MemoryProvider):
         if not self._store:
             return ""
         try:
-            total = self._store._conn.execute(
-                "SELECT COUNT(*) FROM facts"
-            ).fetchone()[0]
+            total = self._store._conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
         except Exception:
             total = 0
         if total == 0:
@@ -425,18 +431,19 @@ class HolographicMemoryProvider(MemoryProvider):
             '{"facts": ["事实1", "事实2", ...], "relations": [["子ject", "predicate", "object"], ...]}'
         )
 
-        body = json.dumps({
-            "model": llm_config["model"],
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0.1,
-            "max_tokens": 1000,
-        }).encode()
+        body = json.dumps(
+            {
+                "model": llm_config["model"],
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.1,
+                "max_tokens": 1000,
+            }
+        ).encode()
 
         req = urllib.request.Request(
             f"{llm_config['base_url'].rstrip('/')}/chat/completions",
             data=body,
-            headers={"Content-Type": "application/json",
-                     "Authorization": f"Bearer {llm_config['api_key']}"},
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {llm_config['api_key']}"},
             method="POST",
         )
 
@@ -486,6 +493,7 @@ class HolographicMemoryProvider(MemoryProvider):
 # ---------------------------------------------------------------------------
 # Plugin entry point
 # ---------------------------------------------------------------------------
+
 
 def register(ctx) -> None:
     """Register the holographic memory provider with the plugin system."""

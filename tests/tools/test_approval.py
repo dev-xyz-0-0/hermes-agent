@@ -511,10 +511,7 @@ class TestPatternKeyUniqueness:
     def test_find_exec_rm_and_find_delete_have_different_keys(self):
         _, key_exec, _ = detect_dangerous_command("find . -exec rm {} \\;")
         _, key_delete, _ = detect_dangerous_command("find . -name '*.tmp' -delete")
-        assert key_exec != key_delete, (
-            f"find -exec rm and find -delete share key {key_exec!r} — "
-            "approving one silently approves the other"
-        )
+        assert key_exec != key_delete, f"find -exec rm and find -delete share key {key_exec!r} — approving one silently approves the other"
 
     def test_approving_find_exec_does_not_approve_find_delete(self):
         """Session approval for find -exec rm must not carry over to find -delete."""
@@ -524,9 +521,7 @@ class TestPatternKeyUniqueness:
         clear_session(session)
         approve_session(session, key_exec)
         assert is_approved(session, key_exec) is True
-        assert is_approved(session, key_delete) is False, (
-            "approving find -exec rm should not auto-approve find -delete"
-        )
+        assert is_approved(session, key_delete) is False, "approving find -exec rm should not auto-approve find -delete"
         clear_session(session)
 
     def test_legacy_find_key_still_approves_find_exec(self):
@@ -754,9 +749,7 @@ class TestDetectSudoStdin:
     # Positive cases (must match)
 
     def test_canonical_pipe_to_sudo_S_detected(self):
-        is_dangerous, _, desc = detect_dangerous_command(
-            "echo pwd | sudo -S whoami"
-        )
+        is_dangerous, _, desc = detect_dangerous_command("echo pwd | sudo -S whoami")
         assert is_dangerous is True
         assert "sudo" in desc.lower()
 
@@ -773,27 +766,19 @@ class TestDetectSudoStdin:
         # missed this form because `-u root` has a flag-argument (`root`)
         # that broke the (?:\s+-[^\s]+)* loop. The lazy [^;|&\n]*? class
         # consumes flag-args without spanning command separators.
-        is_dangerous, _, _ = detect_dangerous_command(
-            "sudo -u root -S whoami"
-        )
+        is_dangerous, _, _ = detect_dangerous_command("sudo -u root -S whoami")
         assert is_dangerous is True
 
     def test_long_non_interactive_plus_stdin_detected(self):
-        is_dangerous, _, _ = detect_dangerous_command(
-            "sudo --non-interactive -S whoami"
-        )
+        is_dangerous, _, _ = detect_dangerous_command("sudo --non-interactive -S whoami")
         assert is_dangerous is True
 
     def test_long_user_equals_stdin_detected(self):
-        is_dangerous, _, _ = detect_dangerous_command(
-            "sudo --user=root -S id"
-        )
+        is_dangerous, _, _ = detect_dangerous_command("sudo --user=root -S id")
         assert is_dangerous is True
 
     def test_herestring_input_detected(self):
-        is_dangerous, _, _ = detect_dangerous_command(
-            "sudo -S id <<< 'mypwd'"
-        )
+        is_dangerous, _, _ = detect_dangerous_command("sudo -S id <<< 'mypwd'")
         assert is_dangerous is True
 
     def test_combined_short_flags_nS_detected(self):
@@ -802,9 +787,7 @@ class TestDetectSudoStdin:
         assert is_dangerous is True
 
     def test_printf_form_detected(self):
-        is_dangerous, _, _ = detect_dangerous_command(
-            'printf "%s\\n" "$PW" | sudo -S id'
-        )
+        is_dangerous, _, _ = detect_dangerous_command('printf "%s\\n" "$PW" | sudo -S id')
         assert is_dangerous is True
 
     def test_askpass_short_flag_detected(self):
@@ -819,9 +802,7 @@ class TestDetectSudoStdin:
         # The first sudo here is benign (no -S); the second has -S.
         # Lazy [^;|&\n]*? does NOT span past `;`, so re.search anchors
         # on the second sudo invocation independently.
-        is_dangerous, _, _ = detect_dangerous_command(
-            "sudo whoami; sudo -S id"
-        )
+        is_dangerous, _, _ = detect_dangerous_command("sudo whoami; sudo -S id")
         assert is_dangerous is True
 
     # Negative cases (must NOT match)
@@ -847,9 +828,7 @@ class TestDetectSudoStdin:
         assert is_dangerous is False
 
     def test_sudo_user_env_reference_safe(self):
-        is_dangerous, _, _ = detect_dangerous_command(
-            "echo SUDO_USER=$SUDO_USER"
-        )
+        is_dangerous, _, _ = detect_dangerous_command("echo SUDO_USER=$SUDO_USER")
         assert is_dangerous is False
 
     def test_apt_install_sudo_safe(self):
@@ -867,7 +846,5 @@ class TestDetectSudoStdin:
         assert is_dangerous is False
 
     def test_unrelated_redirection_safe(self):
-        is_dangerous, _, _ = detect_dangerous_command(
-            "make 2>&1 | tee build.log"
-        )
+        is_dangerous, _, _ = detect_dangerous_command("make 2>&1 | tee build.log")
         assert is_dangerous is False

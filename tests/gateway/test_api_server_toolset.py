@@ -1,4 +1,5 @@
 """Tests for hermes-api-server toolset and API server tool availability."""
+
 from unittest.mock import patch, MagicMock
 
 
@@ -23,20 +24,35 @@ class TestHermesApiServerToolset:
     def test_toolset_includes_core_tools(self):
         tools = resolve_toolset("hermes-api-server")
         expected = [
-            "terminal", "process",
-            "read_file", "write_file", "patch", "search_files",
-            "vision_analyze", "image_generate",
-            "execute_code", "delegate_task",
-            "todo", "memory", "session_search", "cronjob",
+            "terminal",
+            "process",
+            "read_file",
+            "write_file",
+            "patch",
+            "search_files",
+            "vision_analyze",
+            "image_generate",
+            "execute_code",
+            "delegate_task",
+            "todo",
+            "memory",
+            "session_search",
+            "cronjob",
         ]
         for tool in expected:
             assert tool in tools, f"Missing expected tool: {tool}"
 
     def test_toolset_includes_browser_tools(self):
         tools = resolve_toolset("hermes-api-server")
-        for tool in ["browser_navigate", "browser_snapshot", "browser_click",
-                      "browser_type", "browser_scroll", "browser_back",
-                      "browser_press"]:
+        for tool in [
+            "browser_navigate",
+            "browser_snapshot",
+            "browser_click",
+            "browser_type",
+            "browser_scroll",
+            "browser_back",
+            "browser_press",
+        ]:
             assert tool in tools, f"Missing browser tool: {tool}"
 
     def test_toolset_includes_homeassistant_tools(self):
@@ -60,6 +76,7 @@ class TestHermesApiServerToolset:
 class TestApiServerPlatformConfig:
     def test_platforms_dict_includes_api_server(self):
         from hermes_cli.tools_config import PLATFORMS
+
         assert "api_server" in PLATFORMS
         assert PLATFORMS["api_server"]["default_toolset"] == "hermes-api-server"
 
@@ -73,14 +90,20 @@ class TestApiServerAdapterToolset:
 
         adapter = APIServerAdapter(PlatformConfig())
 
-        with patch("gateway.run._resolve_runtime_agent_kwargs") as mock_kwargs, \
-             patch("gateway.run._resolve_gateway_model") as mock_model, \
-             patch("gateway.run._load_gateway_config") as mock_config, \
-             patch("run_agent.AIAgent") as mock_agent_cls:
-
-            mock_kwargs.return_value = {"api_key": "test-key", "base_url": None,
-                                        "provider": None, "api_mode": None,
-                                        "command": None, "args": []}
+        with (
+            patch("gateway.run._resolve_runtime_agent_kwargs") as mock_kwargs,
+            patch("gateway.run._resolve_gateway_model") as mock_model,
+            patch("gateway.run._load_gateway_config") as mock_config,
+            patch("run_agent.AIAgent") as mock_agent_cls,
+        ):
+            mock_kwargs.return_value = {
+                "api_key": "test-key",
+                "base_url": None,
+                "provider": None,
+                "api_mode": None,
+                "command": None,
+                "args": [],
+            }
             mock_model.return_value = "test/model"
             # No platform_toolsets override — should fall back to hermes-api-server default
             mock_config.return_value = {}
@@ -103,19 +126,23 @@ class TestApiServerAdapterToolset:
 
         adapter = APIServerAdapter(PlatformConfig())
 
-        with patch("gateway.run._resolve_runtime_agent_kwargs") as mock_kwargs, \
-             patch("gateway.run._resolve_gateway_model") as mock_model, \
-             patch("gateway.run._load_gateway_config") as mock_config, \
-             patch("run_agent.AIAgent") as mock_agent_cls:
-
-            mock_kwargs.return_value = {"api_key": "test-key", "base_url": None,
-                                        "provider": None, "api_mode": None,
-                                        "command": None, "args": []}
+        with (
+            patch("gateway.run._resolve_runtime_agent_kwargs") as mock_kwargs,
+            patch("gateway.run._resolve_gateway_model") as mock_model,
+            patch("gateway.run._load_gateway_config") as mock_config,
+            patch("run_agent.AIAgent") as mock_agent_cls,
+        ):
+            mock_kwargs.return_value = {
+                "api_key": "test-key",
+                "base_url": None,
+                "provider": None,
+                "api_mode": None,
+                "command": None,
+                "args": [],
+            }
             mock_model.return_value = "test/model"
             # User overrides with just web and terminal
-            mock_config.return_value = {
-                "platform_toolsets": {"api_server": ["web", "terminal"]}
-            }
+            mock_config.return_value = {"platform_toolsets": {"api_server": ["web", "terminal"]}}
             mock_agent_cls.return_value = MagicMock()
 
             adapter._create_agent()

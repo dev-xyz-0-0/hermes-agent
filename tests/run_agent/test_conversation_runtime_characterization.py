@@ -173,9 +173,7 @@ def test_coordinate_post_tool_execution_refunds_execute_code_and_saves_log():
     rt.iteration_budget.consume()
     assert rt.iteration_budget.remaining == 4
 
-    assistant_msg = SimpleNamespace(
-        tool_calls=[SimpleNamespace(id="tc1", function=SimpleNamespace(name="execute_code"))]
-    )
+    assistant_msg = SimpleNamespace(tool_calls=[SimpleNamespace(id="tc1", function=SimpleNamespace(name="execute_code"))])
     msgs, prompt, compressed, completed_batch = coordinate_post_tool_execution(
         rt,
         assistant_message=assistant_msg,

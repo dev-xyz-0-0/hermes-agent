@@ -40,7 +40,7 @@ MAX_POST_LENGTH = 4000
 _CHANNEL_TYPE_MAP = {
     "D": "dm",
     "G": "group",
-    "P": "group",   # private channel → treat as group
+    "P": "group",  # private channel → treat as group
     "O": "channel",
 }
 
@@ -62,6 +62,7 @@ def check_mattermost_requirements() -> bool:
         return False
     try:
         import aiohttp  # noqa: F401
+
         return True
     except ImportError:
         logger.warning("Mattermost: aiohttp not installed")
@@ -74,10 +75,7 @@ class MattermostAdapter(BasePlatformAdapter):
     def __init__(self, config: PlatformConfig):
         super().__init__(config, Platform.MATTERMOST)
 
-        self._base_url: str = (
-            config.extra.get("url", "")
-            or os.getenv("MATTERMOST_URL", "")
-        ).rstrip("/")
+        self._base_url: str = (config.extra.get("url", "") or os.getenv("MATTERMOST_URL", "")).rstrip("/")
         self._token: str = config.token or os.getenv("MATTERMOST_TOKEN", "")
 
         self._bot_user_id: str = ""
@@ -85,16 +83,13 @@ class MattermostAdapter(BasePlatformAdapter):
 
         # aiohttp session + websocket handle
         self._session: Any = None  # aiohttp.ClientSession
-        self._ws: Any = None       # aiohttp.ClientWebSocketResponse
+        self._ws: Any = None  # aiohttp.ClientWebSocketResponse
         self._ws_task: Optional[asyncio.Task] = None
         self._reconnect_task: Optional[asyncio.Task] = None
         self._closing = False
 
         # Reply mode: "thread" to nest replies, "off" for flat messages.
-        self._reply_mode: str = (
-            config.extra.get("reply_mode", "")
-            or os.getenv("MATTERMOST_REPLY_MODE", "off")
-        ).lower()
+        self._reply_mode: str = (config.extra.get("reply_mode", "") or os.getenv("MATTERMOST_REPLY_MODE", "off")).lower()
 
         # Dedup cache: post_id → timestamp (prevent reprocessing)
         self._seen_posts: Dict[str, float] = {}
@@ -114,6 +109,7 @@ class MattermostAdapter(BasePlatformAdapter):
     async def _api_get(self, path: str) -> Dict[str, Any]:
         """GET /api/v4/{path}."""
         import aiohttp
+
         url = f"{self._base_url}/api/v4/{path.lstrip('/')}"
         try:
             async with self._session.get(url, headers=self._headers(), timeout=aiohttp.ClientTimeout(total=30)) as resp:
@@ -126,17 +122,13 @@ class MattermostAdapter(BasePlatformAdapter):
             logger.error("MM API GET %s network error: %s", path, exc)
             return {}
 
-    async def _api_post(
-        self, path: str, payload: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    async def _api_post(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         """POST /api/v4/{path} with JSON body."""
         import aiohttp
+
         url = f"{self._base_url}/api/v4/{path.lstrip('/')}"
         try:
-            async with self._session.post(
-                url, headers=self._headers(), json=payload,
-                timeout=aiohttp.ClientTimeout(total=30)
-            ) as resp:
+            async with self._session.post(url, headers=self._headers(), json=payload, timeout=aiohttp.ClientTimeout(total=30)) as resp:
                 if resp.status >= 400:
                     body = await resp.text()
                     logger.error("MM API POST %s → %s: %s", path, resp.status, body[:200])
@@ -146,16 +138,13 @@ class MattermostAdapter(BasePlatformAdapter):
             logger.error("MM API POST %s network error: %s", path, exc)
             return {}
 
-    async def _api_put(
-        self, path: str, payload: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    async def _api_put(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         """PUT /api/v4/{path} with JSON body."""
         import aiohttp
+
         url = f"{self._base_url}/api/v4/{path.lstrip('/')}"
         try:
-            async with self._session.put(
-                url, headers=self._headers(), json=payload
-            ) as resp:
+            async with self._session.put(url, headers=self._headers(), json=payload) as resp:
                 if resp.status >= 400:
                     body = await resp.text()
                     logger.error("MM API PUT %s → %s: %s", path, resp.status, body[:200])
@@ -202,9 +191,7 @@ class MattermostAdapter(BasePlatformAdapter):
             logger.error("Mattermost: URL or token not configured")
             return False
 
-        self._session = aiohttp.ClientSession(
-            timeout=aiohttp.ClientTimeout(total=30)
-        )
+        self._session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30))
         self._closing = False
 
         # Verify credentials and fetch bot identity.
@@ -296,18 +283,14 @@ class MattermostAdapter(BasePlatformAdapter):
     # Optional overrides
     # ------------------------------------------------------------------
 
-    async def send_typing(
-        self, chat_id: str, metadata: Optional[Dict[str, Any]] = None
-    ) -> None:
+    async def send_typing(self, chat_id: str, metadata: Optional[Dict[str, Any]] = None) -> None:
         """Send a typing indicator."""
         await self._api_post(
             f"users/{self._bot_user_id}/typing",
             {"channel_id": chat_id},
         )
 
-    async def edit_message(
-        self, chat_id: str, message_id: str, content: str
-    ) -> SendResult:
+    async def edit_message(self, chat_id: str, message_id: str, content: str) -> SendResult:
         """Edit an existing post."""
         formatted = self.format_message(content)
         data = await self._api_put(
@@ -327,9 +310,7 @@ class MattermostAdapter(BasePlatformAdapter):
         metadata: Optional[Dict[str, Any]] = None,
     ) -> SendResult:
         """Download an image and upload it as a file attachment."""
-        return await self._send_url_as_file(
-            chat_id, image_url, caption, reply_to, "image"
-        )
+        return await self._send_url_as_file(chat_id, image_url, caption, reply_to, "image")
 
     async def send_image_file(
         self,
@@ -340,9 +321,7 @@ class MattermostAdapter(BasePlatformAdapter):
         metadata: Optional[Dict[str, Any]] = None,
     ) -> SendResult:
         """Upload a local image file."""
-        return await self._send_local_file(
-            chat_id, image_path, caption, reply_to
-        )
+        return await self._send_local_file(chat_id, image_path, caption, reply_to)
 
     async def send_document(
         self,
@@ -354,9 +333,7 @@ class MattermostAdapter(BasePlatformAdapter):
         metadata: Optional[Dict[str, Any]] = None,
     ) -> SendResult:
         """Upload a local file as a document."""
-        return await self._send_local_file(
-            chat_id, file_path, caption, reply_to, file_name
-        )
+        return await self._send_local_file(chat_id, file_path, caption, reply_to, file_name)
 
     async def send_voice(
         self,
@@ -367,9 +344,7 @@ class MattermostAdapter(BasePlatformAdapter):
         metadata: Optional[Dict[str, Any]] = None,
     ) -> SendResult:
         """Upload an audio file."""
-        return await self._send_local_file(
-            chat_id, audio_path, caption, reply_to
-        )
+        return await self._send_local_file(chat_id, audio_path, caption, reply_to)
 
     async def send_video(
         self,
@@ -380,9 +355,7 @@ class MattermostAdapter(BasePlatformAdapter):
         metadata: Optional[Dict[str, Any]] = None,
     ) -> SendResult:
         """Upload a video file."""
-        return await self._send_local_file(
-            chat_id, video_path, caption, reply_to
-        )
+        return await self._send_local_file(chat_id, video_path, caption, reply_to)
 
     def format_message(self, content: str) -> str:
         """Mattermost uses standard Markdown — mostly pass through.
@@ -408,6 +381,7 @@ class MattermostAdapter(BasePlatformAdapter):
     ) -> SendResult:
         """Download a URL and upload it as a file attachment."""
         from tools.url_safety import is_safe_url
+
         if not is_safe_url(url):
             logger.warning("Mattermost: blocked unsafe URL (SSRF protection)")
             return await self.send(chat_id, f"{caption or ''}\n{url}".strip(), reply_to)
@@ -425,8 +399,7 @@ class MattermostAdapter(BasePlatformAdapter):
                 async with self._session.get(url, timeout=aiohttp.ClientTimeout(total=30)) as resp:
                     if resp.status >= 500 or resp.status == 429:
                         if attempt < 2:
-                            logger.debug("Mattermost download retry %d/2 for %s (status %d)",
-                                         attempt + 1, url[:80], resp.status)
+                            logger.debug("Mattermost download retry %d/2 for %s (status %d)", attempt + 1, url[:80], resp.status)
                             await asyncio.sleep(1.5 * (attempt + 1))
                             continue
                     if resp.status >= 400:
@@ -475,9 +448,7 @@ class MattermostAdapter(BasePlatformAdapter):
 
         p = Path(file_path)
         if not p.exists():
-            return await self.send(
-                chat_id, f"{caption or ''}\n(file not found: {file_path})", reply_to
-            )
+            return await self.send(chat_id, f"{caption or ''}\n(file not found: {file_path})", reply_to)
 
         fname = file_name or p.name
         ct = mimetypes.guess_type(fname)[0] or "application/octet-stream"
@@ -520,6 +491,7 @@ class MattermostAdapter(BasePlatformAdapter):
                 # Detect permanent auth/permission failures that will never
                 # succeed on retry — stop reconnecting instead of looping forever.
                 import aiohttp
+
                 err_str = str(exc).lower()
                 if isinstance(exc, aiohttp.WSServerHandshakeError) and exc.status in (401, 403):
                     logger.error("Mattermost WS auth failed (HTTP %d) — stopping reconnect", exc.status)
@@ -534,6 +506,7 @@ class MattermostAdapter(BasePlatformAdapter):
 
             # Exponential backoff with jitter.
             import random
+
             jitter = delay * _RECONNECT_JITTER * random.random()
             await asyncio.sleep(delay + jitter)
             delay = min(delay * 2, _RECONNECT_MAX_DELAY)
@@ -622,9 +595,7 @@ class MattermostAdapter(BasePlatformAdapter):
         #   MATTERMOST_REQUIRE_MENTION: Require @mention in channels (default: true)
         #   MATTERMOST_FREE_RESPONSE_CHANNELS: Channel IDs where bot responds without mention
         if channel_type_raw != "D":
-            require_mention = os.getenv(
-                "MATTERMOST_REQUIRE_MENTION", "true"
-            ).lower() not in ("false", "0", "no")
+            require_mention = os.getenv("MATTERMOST_REQUIRE_MENTION", "true").lower() not in ("false", "0", "no")
 
             free_channels_raw = os.getenv("MATTERMOST_FREE_RESPONSE_CHANNELS", "")
             free_channels = {ch.strip() for ch in free_channels_raw.split(",") if ch.strip()}
@@ -634,10 +605,7 @@ class MattermostAdapter(BasePlatformAdapter):
                 f"@{self._bot_username}",
                 f"@{self._bot_user_id}",
             ]
-            has_mention = any(
-                pattern.lower() in message_text.lower()
-                for pattern in mention_patterns
-            )
+            has_mention = any(pattern.lower() in message_text.lower() for pattern in mention_patterns)
 
             if require_mention and not is_free_channel and not has_mention:
                 logger.debug(
@@ -649,9 +617,7 @@ class MattermostAdapter(BasePlatformAdapter):
             # Strip @mention from the message text so the agent sees clean input.
             if has_mention:
                 for pattern in mention_patterns:
-                    message_text = re.sub(
-                        re.escape(pattern), "", message_text, flags=re.IGNORECASE
-                    ).strip()
+                    message_text = re.sub(re.escape(pattern), "", message_text, flags=re.IGNORECASE).strip()
 
         # Resolve sender info.
         sender_id = post.get("user_id", "")
@@ -678,6 +644,7 @@ class MattermostAdapter(BasePlatformAdapter):
                 mime = file_info.get("mime_type", "application/octet-stream")
 
                 import aiohttp
+
                 dl_url = f"{self._base_url}/api/v4/files/{fid}"
                 async with self._session.get(
                     dl_url,
@@ -687,12 +654,14 @@ class MattermostAdapter(BasePlatformAdapter):
                     if resp.status < 400:
                         file_data = await resp.read()
                         from gateway.platforms.base import cache_image_from_bytes, cache_document_from_bytes
+
                         if mime.startswith("image/"):
                             local_path = cache_image_from_bytes(file_data, ext or ".png")
                             media_urls.append(local_path)
                             media_types.append(mime)
                         elif mime.startswith("audio/"):
                             from gateway.platforms.base import cache_audio_from_bytes
+
                             local_path = cache_audio_from_bytes(file_data, ext or ".ogg")
                             media_urls.append(local_path)
                             media_types.append(mime)
@@ -739,8 +708,4 @@ class MattermostAdapter(BasePlatformAdapter):
         if len(self._seen_posts) < self._SEEN_MAX:
             return
         now = time.time()
-        self._seen_posts = {
-            pid: ts
-            for pid, ts in self._seen_posts.items()
-            if now - ts < self._SEEN_TTL
-        }
+        self._seen_posts = {pid: ts for pid, ts in self._seen_posts.items() if now - ts < self._SEEN_TTL}

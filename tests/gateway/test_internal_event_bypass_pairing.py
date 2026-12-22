@@ -22,6 +22,7 @@ import uuid
 # Global Isolation Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture(autouse=True)
 def isolate_env(monkeypatch):
     """Ensure no env leakage across tests."""
@@ -61,15 +62,13 @@ def runner(hermes_home):
 
 @pytest.fixture
 def discord_adapter():
-    return SimpleNamespace(
-        send=AsyncMock(),
-        handle_message=AsyncMock()
-    )
+    return SimpleNamespace(send=AsyncMock(), handle_message=AsyncMock())
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 class _FakeRegistry:
     """Return pre-canned sessions, then None once exhausted."""
@@ -99,10 +98,9 @@ def watcher_dict():
 # Tests
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
-async def test_notify_on_complete_sets_internal_flag(
-    monkeypatch, runner, discord_adapter
-):
+async def test_notify_on_complete_sets_internal_flag(monkeypatch, runner, discord_adapter):
     """Synthetic completion event must have internal=True."""
     import tools.process_registry as pr_module
 
@@ -164,15 +162,11 @@ async def test_internal_event_bypasses_authorization(monkeypatch, runner):
     except Exception:
         pass  # Expected — downstream code needs more setup
 
-    assert not auth_called, (
-        "_is_user_authorized should NOT be called for internal events"
-    )
+    assert not auth_called, "_is_user_authorized should NOT be called for internal events"
 
 
 @pytest.mark.asyncio
-async def test_internal_event_does_not_trigger_pairing(
-    monkeypatch, runner, discord_adapter
-):
+async def test_internal_event_does_not_trigger_pairing(monkeypatch, runner, discord_adapter):
     """Internal event must not generate pairing."""
     runner.adapters[Platform.DISCORD] = discord_adapter
 
@@ -205,14 +199,11 @@ async def test_internal_event_does_not_trigger_pairing(
     except Exception:
         pass  # Expected — downstream code needs more setup
 
-    assert not generate_called, (
-        "Pairing code should NOT be generated for internal events"
-    )
+    assert not generate_called, "Pairing code should NOT be generated for internal events"
+
 
 @pytest.mark.asyncio
-async def test_non_internal_event_triggers_pairing(
-    monkeypatch, runner, discord_adapter
-):
+async def test_non_internal_event_triggers_pairing(monkeypatch, runner, discord_adapter):
     """Normal event should trigger pairing."""
     runner.adapters[Platform.DISCORD] = discord_adapter
 
@@ -237,8 +228,8 @@ async def test_non_internal_event_triggers_pairing(
 
     sent_text = discord_adapter.send.await_args.args[1]
     assert "don't recognize you" in sent_text
-    
-    
+
+
 # This test suite verifies a **specific regression scenario in your GatewayRunner message pipeline**:
 
 # > Internal/system-generated events must **bypass user authorization** and **must NOT trigger pairing logic**, even if they lack a `user_id`.

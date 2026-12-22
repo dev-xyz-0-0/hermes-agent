@@ -38,5 +38,3 @@ def test_gateway_provider_picker_includes_authenticated_nvidia(monkeypatch):
     assert nvidia["is_current"] is True
     assert nvidia["total_models"] == 5
     assert nvidia["models"][0] == "nvidia/nemotron-3.5-bolt-e4b"
-
-

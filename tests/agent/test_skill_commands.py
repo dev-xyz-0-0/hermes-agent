@@ -15,9 +15,7 @@ from agent.skill_commands import (
 )
 
 
-def _make_skill(
-    skills_dir, name, frontmatter_extra="", body="Do the thing.", category=None
-):
+def _make_skill(skills_dir, name, frontmatter_extra="", body="Do the thing.", category=None):
     """Helper to create a minimal skill directory with SKILL.md."""
     if category:
         skill_dir = skills_dir / category / name
@@ -48,6 +46,7 @@ def _symlink_category(skills_dir: Path, linked_root: Path, category: str) -> Pat
     except (OSError, NotImplementedError) as exc:
         pytest.skip(f"symlinks unavailable in test environment: {exc}")
     return external_category
+
 
 class TestScanSkillCommands:
     def test_finds_skills(self, tmp_path):
@@ -112,17 +111,13 @@ class TestScanSkillCommands:
         assert "/enabled-skill" in result
         assert "/disabled-skill" not in result
 
-
     def test_special_chars_stripped_from_cmd_key(self, tmp_path):
         """Skill names with +, /, or other special chars produce clean cmd keys."""
         with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
             # Simulate a skill named "Jellyfin + Jellystat 24h Summary"
             skill_dir = tmp_path / "jellyfin-plus"
             skill_dir.mkdir()
-            (skill_dir / "SKILL.md").write_text(
-                "---\nname: Jellyfin + Jellystat 24h Summary\n"
-                "description: Test skill\n---\n\nBody.\n"
-            )
+            (skill_dir / "SKILL.md").write_text("---\nname: Jellyfin + Jellystat 24h Summary\ndescription: Test skill\n---\n\nBody.\n")
             result = scan_skill_commands()
         # The + should be stripped, not left as a literal character
         assert "/jellyfin-jellystat-24h-summary" in result
@@ -134,9 +129,7 @@ class TestScanSkillCommands:
         with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
             skill_dir = tmp_path / "bad-name"
             skill_dir.mkdir()
-            (skill_dir / "SKILL.md").write_text(
-                "---\nname: +++\ndescription: Bad skill\n---\n\nBody.\n"
-            )
+            (skill_dir / "SKILL.md").write_text("---\nname: +++\ndescription: Bad skill\n---\n\nBody.\n")
             result = scan_skill_commands()
         # Should not create a "/" key or any entry
         assert "/" not in result
@@ -147,10 +140,7 @@ class TestScanSkillCommands:
         with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
             skill_dir = tmp_path / "sonarr-api"
             skill_dir.mkdir()
-            (skill_dir / "SKILL.md").write_text(
-                "---\nname: Sonarr v3/v4 API\n"
-                "description: Test skill\n---\n\nBody.\n"
-            )
+            (skill_dir / "SKILL.md").write_text("---\nname: Sonarr v3/v4 API\ndescription: Test skill\n---\n\nBody.\n")
             result = scan_skill_commands()
         assert "/sonarr-v3v4-api" in result
         assert any("/" in k[1:] for k in result) is False  # no unescaped /
@@ -208,9 +198,7 @@ class TestBuildPreloadedSkillsPrompt:
         with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
             _make_skill(tmp_path, "first-skill")
             _make_skill(tmp_path, "second-skill")
-            prompt, loaded, missing = build_preloaded_skills_prompt(
-                ["first-skill", "second-skill"]
-            )
+            prompt, loaded, missing = build_preloaded_skills_prompt(["first-skill", "second-skill"])
 
         assert missing == []
         assert loaded == ["first-skill", "second-skill"]
@@ -221,9 +209,7 @@ class TestBuildPreloadedSkillsPrompt:
     def test_reports_missing_named_skills(self, tmp_path):
         with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
             _make_skill(tmp_path, "present-skill")
-            prompt, loaded, missing = build_preloaded_skills_prompt(
-                ["present-skill", "missing-skill"]
-            )
+            prompt, loaded, missing = build_preloaded_skills_prompt(["present-skill", "missing-skill"])
 
         assert "present-skill" in prompt
         assert loaded == ["present-skill"]
@@ -295,11 +281,7 @@ Generate some audio.
             _make_skill(
                 tmp_path,
                 "test-skill",
-                frontmatter_extra=(
-                    "required_environment_variables:\n"
-                    "  - name: TENOR_API_KEY\n"
-                    "    prompt: Tenor API key\n"
-                ),
+                frontmatter_extra=("required_environment_variables:\n  - name: TENOR_API_KEY\n    prompt: Tenor API key\n"),
             )
             scan_skill_commands()
             msg = build_skill_invocation_message("/test-skill", "do stuff")
@@ -309,15 +291,11 @@ Generate some audio.
         assert len(calls) == 1
         assert calls[0][0] == "TENOR_API_KEY"
 
-    def test_gateway_still_loads_skill_but_returns_setup_guidance(
-        self, tmp_path, monkeypatch
-    ):
+    def test_gateway_still_loads_skill_but_returns_setup_guidance(self, tmp_path, monkeypatch):
         monkeypatch.delenv("TENOR_API_KEY", raising=False)
 
         def fail_if_called(var_name, prompt, metadata=None):
-            raise AssertionError(
-                "gateway flow should not try secure in-band secret capture"
-            )
+            raise AssertionError("gateway flow should not try secure in-band secret capture")
 
         monkeypatch.setattr(
             skills_tool_module,
@@ -326,18 +304,12 @@ Generate some audio.
             raising=False,
         )
 
-        with patch.dict(
-            os.environ, {"HERMES_SESSION_PLATFORM": "telegram"}, clear=False
-        ):
+        with patch.dict(os.environ, {"HERMES_SESSION_PLATFORM": "telegram"}, clear=False):
             with patch("tools.skills_tool.SKILLS_DIR", tmp_path):
                 _make_skill(
                     tmp_path,
                     "test-skill",
-                    frontmatter_extra=(
-                        "required_environment_variables:\n"
-                        "  - name: TENOR_API_KEY\n"
-                        "    prompt: Tenor API key\n"
-                    ),
+                    frontmatter_extra=("required_environment_variables:\n  - name: TENOR_API_KEY\n    prompt: Tenor API key\n"),
                 )
                 scan_skill_commands()
                 msg = build_skill_invocation_message("/test-skill", "do stuff")
@@ -359,11 +331,7 @@ Generate some audio.
             _make_skill(
                 tmp_path,
                 "test-skill",
-                frontmatter_extra=(
-                    "required_environment_variables:\n"
-                    "  - name: TENOR_API_KEY\n"
-                    "    prompt: Tenor API key\n"
-                ),
+                frontmatter_extra=("required_environment_variables:\n  - name: TENOR_API_KEY\n    prompt: Tenor API key\n"),
             )
             scan_skill_commands()
             msg = build_skill_invocation_message("/test-skill", "do stuff")

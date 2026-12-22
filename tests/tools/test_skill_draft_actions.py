@@ -67,7 +67,11 @@ class TestValidateAction:
         assert result["state"] == "validated"
         assert result["report"]["overall"] == "pass"
         assert set(result["report"]["checks"]) == {
-            "structure", "destination", "security", "dependencies", "duplicates",
+            "structure",
+            "destination",
+            "security",
+            "dependencies",
+            "duplicates",
         }
 
 
@@ -249,6 +253,7 @@ class TestPublishAction:
         assert result["state"] == "published"
 
         from tools.skills_tool import skills_list
+
         assert "publish-action-skill" in skills_list()
 
     def test_publish_clears_prompt_cache(self, isolated_create_dir):

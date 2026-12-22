@@ -1,4 +1,5 @@
 """Tests that on_session_finalize and on_session_reset plugin hooks fire in the gateway."""
+
 import asyncio
 from concurrent.futures import Future
 from datetime import datetime
@@ -54,9 +55,7 @@ def _make_runner(platform: Platform = Platform.TELEGRAM):
     from gateway.run import GatewayRunner
 
     runner = object.__new__(GatewayRunner)
-    runner.config = GatewayConfig(
-        platforms={platform: PlatformConfig(enabled=True, token="***")}
-    )
+    runner.config = GatewayConfig(platforms={platform: PlatformConfig(enabled=True, token="***")})
     adapter = MagicMock()
     adapter.send = AsyncMock()
     runner.adapters = {platform: adapter}
@@ -103,9 +102,7 @@ def _make_runner(platform: Platform = Platform.TELEGRAM):
 
 @pytest.mark.asyncio
 @patch("hermes_cli.plugins.invoke_hook")
-async def test_telegram_reset_dispatches_transcript_to_holographic_session_end(
-    mock_invoke_hook, tmp_path, monkeypatch
-):
+async def test_telegram_reset_dispatches_transcript_to_holographic_session_end(mock_invoke_hook, tmp_path, monkeypatch):
     """Telegram /new finalizes Holographic memory with the old transcript."""
     from agent.memory_manager import MemoryManager
     from plugins.memory.holographic import HolographicMemoryProvider
@@ -120,11 +117,13 @@ async def test_telegram_reset_dispatches_transcript_to_holographic_session_end(
         {"role": "assistant", "content": "Understood."},
     ]
 
-    provider = HolographicMemoryProvider({
-        "auto_extract": True,
-        "db_path": str(db_path),
-        "profile_isolation": True,
-    })
+    provider = HolographicMemoryProvider(
+        {
+            "auto_extract": True,
+            "db_path": str(db_path),
+            "profile_isolation": True,
+        }
+    )
     provider.initialize(
         "sess-old",
         hermes_home=str(hermes_home),
@@ -157,9 +156,7 @@ async def test_telegram_reset_dispatches_transcript_to_holographic_session_end(
     assert session_key not in runner._agent_cache
 
     with sqlite3.connect(db_path) as conn:
-        fact = conn.execute(
-            "SELECT category, content, namespace FROM facts"
-        ).fetchone()
+        fact = conn.execute("SELECT category, content, namespace FROM facts").fetchone()
     assert fact == (
         "user_pref",
         "Prefers PostgreSQL for analytics workloads.",
@@ -169,9 +166,7 @@ async def test_telegram_reset_dispatches_transcript_to_holographic_session_end(
 
 @pytest.mark.asyncio
 @patch("hermes_cli.plugins.invoke_hook")
-async def test_reset_finalizes_holographic_on_non_telegram_platform(
-    mock_invoke_hook, tmp_path, monkeypatch
-):
+async def test_reset_finalizes_holographic_on_non_telegram_platform(mock_invoke_hook, tmp_path, monkeypatch):
     """/new finalization is no longer Telegram-only — it must also run for
     other gateway platforms (e.g. Discord) that share this command handler.
     """
@@ -188,11 +183,13 @@ async def test_reset_finalizes_holographic_on_non_telegram_platform(
         {"role": "assistant", "content": "Understood."},
     ]
 
-    provider = HolographicMemoryProvider({
-        "auto_extract": True,
-        "db_path": str(db_path),
-        "profile_isolation": True,
-    })
+    provider = HolographicMemoryProvider(
+        {
+            "auto_extract": True,
+            "db_path": str(db_path),
+            "profile_isolation": True,
+        }
+    )
     provider.initialize(
         "sess-old",
         hermes_home=str(hermes_home),
@@ -225,9 +222,7 @@ async def test_reset_finalizes_holographic_on_non_telegram_platform(
     assert session_key not in runner._agent_cache
 
     with sqlite3.connect(db_path) as conn:
-        fact = conn.execute(
-            "SELECT category, content, namespace FROM facts"
-        ).fetchone()
+        fact = conn.execute("SELECT category, content, namespace FROM facts").fetchone()
     assert fact == (
         "user_pref",
         "Prefers PostgreSQL for analytics workloads.",
@@ -237,9 +232,7 @@ async def test_reset_finalizes_holographic_on_non_telegram_platform(
 
 @pytest.mark.asyncio
 @patch("hermes_cli.plugins.invoke_hook")
-async def test_telegram_reset_preserves_holographic_chat_isolation(
-    mock_invoke_hook, tmp_path, monkeypatch
-):
+async def test_telegram_reset_preserves_holographic_chat_isolation(mock_invoke_hook, tmp_path, monkeypatch):
     """Two Telegram chats sharing one DB only see their own reset extracts."""
     from agent.memory_manager import MemoryManager
     from plugins.memory.holographic import HolographicMemoryProvider
@@ -265,10 +258,7 @@ async def test_telegram_reset_preserves_holographic_chat_isolation(
         )
 
     sources = {chat_id: source(chat_id) for chat_id in ("chat-a", "chat-b")}
-    session_keys = {
-        chat_id: build_session_key(chat_source)
-        for chat_id, chat_source in sources.items()
-    }
+    session_keys = {chat_id: build_session_key(chat_source) for chat_id, chat_source in sources.items()}
     transcripts = {
         "a-old": [
             {"role": "user", "content": "I prefer PostgreSQL for analytics workloads."},
@@ -304,9 +294,7 @@ async def test_telegram_reset_preserves_holographic_chat_isolation(
         session_keys["chat-a"]: entry("chat-a", "a-old"),
         session_keys["chat-b"]: entry("chat-b", "b-old"),
     }
-    runner.session_store.load_transcript.side_effect = lambda session_id: transcripts[
-        session_id
-    ]
+    runner.session_store.load_transcript.side_effect = lambda session_id: transcripts[session_id]
     reset_count = 0
 
     def reset_session(session_key):
@@ -351,15 +339,15 @@ async def test_telegram_reset_preserves_holographic_chat_isolation(
             agent_context="primary",
         )
         try:
-            listed = json.loads(
-                provider.handle_tool_call("fact_store", {"action": "list", "limit": 100})
-            )
+            listed = json.loads(provider.handle_tool_call("fact_store", {"action": "list", "limit": 100}))
             searched = None
             if query is not None:
-                searched = json.loads(provider.handle_tool_call(
-                    "fact_store",
-                    {"action": "search", "query": query, "limit": 100},
-                ))
+                searched = json.loads(
+                    provider.handle_tool_call(
+                        "fact_store",
+                        {"action": "search", "query": query, "limit": 100},
+                    )
+                )
             return listed, searched
         finally:
             provider.shutdown()
@@ -368,9 +356,7 @@ async def test_telegram_reset_preserves_holographic_chat_isolation(
         session_key = session_keys[chat_id]
         agent = cached_agent(chat_id, session_id)
         runner._agent_cache[session_key] = (agent, f"sig-{session_id}")
-        result = await runner._handle_reset_command(
-            MessageEvent(text="/new", source=sources[chat_id], message_id=session_id)
-        )
+        result = await runner._handle_reset_command(MessageEvent(text="/new", source=sources[chat_id], message_id=session_id))
         assert "Session reset" in result
         assert session_key not in runner._agent_cache
 
@@ -398,9 +384,7 @@ async def test_telegram_reset_preserves_holographic_chat_isolation(
     assert b_sqlite["count"] == 1
     assert b_postgres["count"] == 0
 
-    runner.session_store._entries[session_keys["chat-b"]] = entry(
-        "chat-b", "b-postgres"
-    )
+    runner.session_store._entries[session_keys["chat-b"]] = entry("chat-b", "b-postgres")
     await reset_chat("chat-b", "b-postgres")
     a_list, a_postgres = inspect_chat("chat-a", "PostgreSQL")
     b_list, b_postgres = inspect_chat("chat-b", "PostgreSQL")
@@ -423,9 +407,7 @@ async def test_telegram_reset_preserves_holographic_chat_isolation(
 
 @pytest.mark.asyncio
 @patch("hermes_cli.plugins.invoke_hook")
-async def test_telegram_reset_continues_when_provider_shutdown_fails(
-    mock_invoke_hook, caplog, monkeypatch
-):
+async def test_telegram_reset_continues_when_provider_shutdown_fails(mock_invoke_hook, caplog, monkeypatch):
     """A provider failure is logged without preventing reset or eviction."""
     runner = _make_runner()
     monkeypatch.setattr("gateway.run.ThreadPoolExecutor", _InlineExecutor)
@@ -449,9 +431,7 @@ async def test_telegram_reset_continues_when_provider_shutdown_fails(
 
 @pytest.mark.asyncio
 @patch("hermes_cli.plugins.invoke_hook")
-async def test_telegram_reset_finalizes_before_session_reset(
-    mock_invoke_hook, monkeypatch
-):
+async def test_telegram_reset_finalizes_before_session_reset(mock_invoke_hook, monkeypatch):
     """Transcript loading and finalization both precede session mutation."""
     runner = _make_runner()
     monkeypatch.setattr("gateway.run.ThreadPoolExecutor", _InlineExecutor)
@@ -460,17 +440,11 @@ async def test_telegram_reset_finalizes_before_session_reset(
     order = []
     transcript = [{"role": "user", "content": "old"}]
     agent = MagicMock()
-    agent.shutdown_memory_provider.side_effect = lambda messages: order.append(
-        ("finalize", messages)
-    )
+    agent.shutdown_memory_provider.side_effect = lambda messages: order.append(("finalize", messages))
     runner._agent_cache[session_key] = (agent, "sig")
-    runner.session_store.load_transcript.side_effect = lambda session_id: (
-        order.append(("load", session_id)) or transcript
-    )
+    runner.session_store.load_transcript.side_effect = lambda session_id: order.append(("load", session_id)) or transcript
     original_new_entry = runner.session_store.reset_session.return_value
-    runner.session_store.reset_session.side_effect = lambda key: (
-        order.append(("reset", key)) or original_new_entry
-    )
+    runner.session_store.reset_session.side_effect = lambda key: order.append(("reset", key)) or original_new_entry
     runner._async_flush_memories = AsyncMock()
 
     await runner._handle_reset_command(_make_event("/new"))
@@ -485,9 +459,7 @@ async def test_telegram_reset_finalizes_before_session_reset(
 
 @pytest.mark.asyncio
 @patch("hermes_cli.plugins.invoke_hook")
-async def test_telegram_reset_does_not_evict_replacement_agent(
-    mock_invoke_hook, monkeypatch
-):
+async def test_telegram_reset_does_not_evict_replacement_agent(mock_invoke_hook, monkeypatch):
     """Finalization only evicts the agent instance that was captured."""
     runner = _make_runner()
     monkeypatch.setattr("gateway.run.ThreadPoolExecutor", _InlineExecutor)
@@ -517,9 +489,7 @@ async def test_reset_fires_finalize_hook(mock_invoke_hook):
 
     await runner._handle_reset_command(_make_event("/new"))
 
-    mock_invoke_hook.assert_any_call(
-        "on_session_finalize", session_id="sess-old", platform="telegram"
-    )
+    mock_invoke_hook.assert_any_call("on_session_finalize", session_id="sess-old", platform="telegram")
 
 
 @pytest.mark.asyncio
@@ -530,9 +500,7 @@ async def test_reset_fires_reset_hook(mock_invoke_hook):
 
     await runner._handle_reset_command(_make_event("/new"))
 
-    mock_invoke_hook.assert_any_call(
-        "on_session_reset", session_id="sess-new", platform="telegram"
-    )
+    mock_invoke_hook.assert_any_call("on_session_reset", session_id="sess-new", platform="telegram")
 
 
 @pytest.mark.asyncio
@@ -543,8 +511,7 @@ async def test_finalize_before_reset(mock_invoke_hook):
 
     await runner._handle_reset_command(_make_event("/new"))
 
-    calls = [c for c in mock_invoke_hook.call_args_list
-             if c[0][0] in ("on_session_finalize", "on_session_reset")]
+    calls = [c for c in mock_invoke_hook.call_args_list if c[0][0] in ("on_session_finalize", "on_session_reset")]
     hook_names = [c[0][0] for c in calls]
     assert hook_names == ["on_session_finalize", "on_session_reset"]
 
@@ -571,14 +538,10 @@ async def test_shutdown_fires_finalize_for_active_agents(mock_invoke_hook):
     agent2.session_id = "sess-b"
     runner._running_agents = {"key-a": agent1, "key-b": agent2}
 
-    with patch("gateway.status.remove_pid_file"), \
-         patch("gateway.status.write_runtime_status"):
+    with patch("gateway.status.remove_pid_file"), patch("gateway.status.write_runtime_status"):
         await runner.stop()
 
-    finalize_calls = [
-        c for c in mock_invoke_hook.call_args_list
-        if c[0][0] == "on_session_finalize"
-    ]
+    finalize_calls = [c for c in mock_invoke_hook.call_args_list if c[0][0] == "on_session_finalize"]
     session_ids = {c[1]["session_id"] for c in finalize_calls}
     assert session_ids == {"sess-a", "sess-b"}
 
@@ -619,8 +582,7 @@ async def test_shutdown_releases_agents_from_agent_cache(mock_invoke_hook):
     runner._agent_cache_lock = threading.Lock()
     runner._agent_cache = {"key-cached": (agent, "sig-1")}
 
-    with patch("gateway.status.remove_pid_file"), \
-         patch("gateway.status.write_runtime_status"):
+    with patch("gateway.status.remove_pid_file"), patch("gateway.status.write_runtime_status"):
         await runner.stop()
 
     agent.release_memory_provider.assert_called_once()

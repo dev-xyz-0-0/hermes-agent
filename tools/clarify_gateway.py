@@ -33,8 +33,7 @@ def register(session_key: str, question: str, choices: Optional[List[str]]) -> C
     global _next_id
     with _lock:
         _next_id += 1
-        req = ClarifyRequest(_next_id, session_key, question, list(choices) if choices else None,
-                             awaiting_text=not bool(choices))
+        req = ClarifyRequest(_next_id, session_key, question, list(choices) if choices else None, awaiting_text=not bool(choices))
         queue = _requests.setdefault(session_key, [])
         was_empty = not queue
         queue.append(req)
@@ -140,10 +139,7 @@ def resolve_choice(request_id: int, index: int) -> bool:
     """Complete a request with the exact choice selected by a button."""
     with _lock:
         req = _all_requests.get(request_id)
-        if (
-            not req or req.event.is_set() or req.awaiting_text
-            or not req.choices or not 0 <= index < len(req.choices)
-        ):
+        if not req or req.event.is_set() or req.awaiting_text or not req.choices or not 0 <= index < len(req.choices):
             return False
         req.response = req.choices[index]
         req.event.set()

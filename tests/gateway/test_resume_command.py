@@ -14,8 +14,7 @@ from gateway.platforms.base import MessageEvent
 from gateway.session import SessionSource, build_session_key
 
 
-def _make_event(text="/resume", platform=Platform.TELEGRAM,
-                user_id="12345", chat_id="67890"):
+def _make_event(text="/resume", platform=Platform.TELEGRAM, user_id="12345", chat_id="67890"):
     """Build a MessageEvent for testing."""
     source = SessionSource(
         platform=platform,
@@ -31,10 +30,10 @@ def _session_key_for_event(event):
     return build_session_key(event.source)
 
 
-def _make_runner(session_db=None, current_session_id="current_session_001",
-                 event=None):
+def _make_runner(session_db=None, current_session_id="current_session_001", event=None):
     """Create a bare GatewayRunner with a mock session_store and optional session_db."""
     from gateway.run import GatewayRunner
+
     runner = object.__new__(GatewayRunner)
     runner.adapters = {}
     runner._session_model_overrides = {}
@@ -81,6 +80,7 @@ class TestHandleResumeCommand:
     async def test_list_named_sessions_when_no_arg(self, tmp_path):
         """With no argument, lists recently titled sessions."""
         from hermes_state import SessionDB
+
         db = SessionDB(db_path=tmp_path / "state.db")
         db.create_session("sess_001", "telegram")
         db.create_session("sess_002", "telegram")
@@ -99,6 +99,7 @@ class TestHandleResumeCommand:
     async def test_list_shows_usage_when_no_titled(self, tmp_path):
         """With no arg and no titled sessions, shows instructions."""
         from hermes_state import SessionDB
+
         db = SessionDB(db_path=tmp_path / "state.db")
         db.create_session("sess_001", "telegram")  # No title
 
@@ -113,14 +114,14 @@ class TestHandleResumeCommand:
     async def test_resume_by_name(self, tmp_path):
         """Resolves a title and switches to that session."""
         from hermes_state import SessionDB
+
         db = SessionDB(db_path=tmp_path / "state.db")
         db.create_session("old_session_abc", "telegram")
         db.set_session_title("old_session_abc", "My Project")
         db.create_session("current_session_001", "telegram")
 
         event = _make_event(text="/resume My Project")
-        runner = _make_runner(session_db=db, current_session_id="current_session_001",
-                              event=event)
+        runner = _make_runner(session_db=db, current_session_id="current_session_001", event=event)
         result = await runner._handle_resume_command(event)
 
         assert "Resumed" in result
@@ -135,6 +136,7 @@ class TestHandleResumeCommand:
     async def test_resume_nonexistent_name(self, tmp_path):
         """Returns error for unknown session name."""
         from hermes_state import SessionDB
+
         db = SessionDB(db_path=tmp_path / "state.db")
         db.create_session("current_session_001", "telegram")
 
@@ -148,13 +150,13 @@ class TestHandleResumeCommand:
     async def test_resume_already_on_session(self, tmp_path):
         """Returns friendly message when already on the requested session."""
         from hermes_state import SessionDB
+
         db = SessionDB(db_path=tmp_path / "state.db")
         db.create_session("current_session_001", "telegram")
         db.set_session_title("current_session_001", "Active Project")
 
         event = _make_event(text="/resume Active Project")
-        runner = _make_runner(session_db=db, current_session_id="current_session_001",
-                              event=event)
+        runner = _make_runner(session_db=db, current_session_id="current_session_001", event=event)
         result = await runner._handle_resume_command(event)
         assert "Already on session" in result
         db.close()
@@ -163,6 +165,7 @@ class TestHandleResumeCommand:
     async def test_resume_auto_lineage(self, tmp_path):
         """Asking for 'My Project' when 'My Project #2' exists gets the latest."""
         from hermes_state import SessionDB
+
         db = SessionDB(db_path=tmp_path / "state.db")
         db.create_session("sess_v1", "telegram")
         db.set_session_title("sess_v1", "My Project")
@@ -171,8 +174,7 @@ class TestHandleResumeCommand:
         db.create_session("current_session_001", "telegram")
 
         event = _make_event(text="/resume My Project")
-        runner = _make_runner(session_db=db, current_session_id="current_session_001",
-                              event=event)
+        runner = _make_runner(session_db=db, current_session_id="current_session_001", event=event)
         result = await runner._handle_resume_command(event)
 
         assert "Resumed" in result
@@ -185,14 +187,14 @@ class TestHandleResumeCommand:
     async def test_resume_clears_running_agent(self, tmp_path):
         """Switching sessions clears any cached running agent."""
         from hermes_state import SessionDB
+
         db = SessionDB(db_path=tmp_path / "state.db")
         db.create_session("old_session", "telegram")
         db.set_session_title("old_session", "Old Work")
         db.create_session("current_session_001", "telegram")
 
         event = _make_event(text="/resume Old Work")
-        runner = _make_runner(session_db=db, current_session_id="current_session_001",
-                              event=event)
+        runner = _make_runner(session_db=db, current_session_id="current_session_001", event=event)
         # Simulate a running agent using the real session key
         real_key = _session_key_for_event(event)
         runner._running_agents[real_key] = MagicMock()
@@ -210,14 +212,14 @@ class TestHandleResumeCommand:
         session being left behind remains resumable.
         """
         from hermes_state import SessionDB
+
         db = SessionDB(db_path=tmp_path / "state.db")
         db.create_session("old_session", "telegram")
         db.set_session_title("old_session", "Old Work")
         db.create_session("current_session_001", "telegram")
 
         event = _make_event(text="/resume Old Work")
-        runner = _make_runner(session_db=db, current_session_id="current_session_001",
-                              event=event)
+        runner = _make_runner(session_db=db, current_session_id="current_session_001", event=event)
         real_key = _session_key_for_event(event)
         cached_agent = MagicMock()
         runner._agent_cache_lock = threading.Lock()

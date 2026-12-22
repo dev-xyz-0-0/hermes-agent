@@ -111,9 +111,7 @@ class TestFtsParity:
         # Desync the external-content FTS index from facts without going
         # through the trigger-maintained path, using the same special
         # 'delete' command the facts_ad trigger itself uses.
-        store._conn.execute(
-            "INSERT INTO facts_fts(facts_fts, rowid, content, tags) VALUES ('delete', 1, 'fact one', '')"
-        )
+        store._conn.execute("INSERT INTO facts_fts(facts_fts, rowid, content, tags) VALUES ('delete', 1, 'fact one', '')")
         store._conn.commit()
         store.close()
 
@@ -207,9 +205,7 @@ class TestSupersessionValidity:
     def test_invalid_superseded_by_reference_detected(self, tmp_path):
         store = MemoryStore(db_path=tmp_path / "db.sqlite", hrr_dim=32)
         fact_id = store.add_fact("fact", category="general")
-        store._conn.execute(
-            "UPDATE facts SET status = 'superseded', superseded_by = 99999 WHERE fact_id = ?", (fact_id,)
-        )
+        store._conn.execute("UPDATE facts SET status = 'superseded', superseded_by = 99999 WHERE fact_id = ?", (fact_id,))
         store._conn.commit()
         store.close()
 
@@ -221,12 +217,8 @@ class TestSupersessionValidity:
         store = MemoryStore(db_path=tmp_path / "db.sqlite", hrr_dim=32)
         a = store.add_fact("fact a", category="general")
         b = store.add_fact("fact b", category="general")
-        store._conn.execute(
-            "UPDATE facts SET status='superseded', superseded_by = ? WHERE fact_id = ?", (b, a)
-        )
-        store._conn.execute(
-            "UPDATE facts SET status='superseded', superseded_by = ? WHERE fact_id = ?", (a, b)
-        )
+        store._conn.execute("UPDATE facts SET status='superseded', superseded_by = ? WHERE fact_id = ?", (b, a))
+        store._conn.execute("UPDATE facts SET status='superseded', superseded_by = ? WHERE fact_id = ?", (a, b))
         store._conn.commit()
         store.close()
 

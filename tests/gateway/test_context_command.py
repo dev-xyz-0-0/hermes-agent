@@ -101,10 +101,7 @@ async def test_context_all_uses_expanded_view():
 @pytest.mark.asyncio
 async def test_commands_discovery_lists_context_and_ctx():
     runner = _runner()
-    pages = [
-        await runner._handle_commands_command(_event(f"/commands {page}"))
-        for page in range(1, 4)
-    ]
+    pages = [await runner._handle_commands_command(_event(f"/commands {page}")) for page in range(1, 4)]
     result = "\n".join(pages)
     assert "/context" in result
     assert "/ctx" in result
@@ -146,10 +143,7 @@ async def test_gateway_manual_compress_passes_manual_and_releases_owner(monkeypa
     source = _source()
     key = build_session_key(source)
     entry = runner.session_store._entries[key]
-    history = [
-        {"role": "user" if index % 2 == 0 else "assistant", "content": str(index)}
-        for index in range(6)
-    ]
+    history = [{"role": "user" if index % 2 == 0 else "assistant", "content": str(index)} for index in range(6)]
     rewritten = []
     runner.session_store.get_or_create_session = lambda _source: entry
     runner.session_store.load_transcript = lambda _session_id: list(history)
@@ -159,8 +153,11 @@ async def test_gateway_manual_compress_passes_manual_and_releases_owner(monkeypa
 
     if override:
         runner._session_model_overrides[key] = {
-            "model": "nvidia/test", "provider": "nvidia", "api_key": "session",
-            "base_url": "https://example.invalid", "api_mode": "chat_completions",
+            "model": "nvidia/test",
+            "provider": "nvidia",
+            "api_key": "session",
+            "base_url": "https://example.invalid",
+            "api_mode": "chat_completions",
         }
 
     class FakeAgent:
@@ -187,9 +184,11 @@ async def test_gateway_manual_compress_passes_manual_and_releases_owner(monkeypa
     monkeypatch.setattr("run_agent.AIAgent", FakeAgent)
     monkeypatch.setattr("gateway.run._resolve_runtime_agent_kwargs", lambda: {"api_key": "test"})
     monkeypatch.setattr("gateway.run._resolve_gateway_model", lambda config=None: "model")
+
     class InlineLoop:
         async def run_in_executor(self, _executor, callback):
             return callback()
+
     monkeypatch.setattr("gateway.run.asyncio.get_event_loop", lambda: InlineLoop())
 
     result = await runner._handle_compress_command(_event("/compress"))
@@ -210,10 +209,7 @@ async def test_gateway_manual_compress_failure_preserves_transcript(monkeypatch)
     runner = _runner()
     key = build_session_key(_source())
     entry = runner.session_store._entries[key]
-    history = [
-        {"role": "user" if index % 2 == 0 else "assistant", "content": str(index)}
-        for index in range(6)
-    ]
+    history = [{"role": "user" if index % 2 == 0 else "assistant", "content": str(index)} for index in range(6)]
     rewritten = []
     runner.session_store.get_or_create_session = lambda _source: entry
     runner.session_store.load_transcript = lambda _session_id: list(history)
@@ -267,12 +263,7 @@ def test_manual_compression_abort_message_reports_derived_message_requirement():
 
     result = GatewayRunner._manual_compression_abort_message(compressor, 18)
 
-    assert result == (
-        "Compression skipped: insufficient conversation history "
-        "(18 messages; at least 25 required). Transcript unchanged."
-    )
-
-
+    assert result == ("Compression skipped: insufficient conversation history (18 messages; at least 25 required). Transcript unchanged.")
 
 
 @pytest.mark.asyncio
@@ -305,9 +296,7 @@ async def test_gateway_restart_uses_only_validated_persisted_anchor():
     live.api_mode = "chat"
     live.base_url = ""
     anchor = capture_usage_anchor(live, 12_345, 55, history)
-    runner._session_db = SimpleNamespace(
-        get_session_model_config_value=lambda sid, key, default=None: anchor
-    )
+    runner._session_db = SimpleNamespace(get_session_model_config_value=lambda sid, key, default=None: anchor)
     result = await runner._handle_context_command(_event("/context"))
     assert "12,400" in result
     assert "Source: provider_usage" in result
@@ -335,12 +324,16 @@ async def test_holographic_attribution_is_session_and_chat_isolated():
     first_agent = runner._agent_cache[first_key][0]
     second_agent = runner._agent_cache[second_key][0]
     first_agent._holographic_recall_attribution = {
-        "state": "available", "session_id": first_agent.session_id,
-        "tokens": 321, "provenance": "injected_fenced_block",
+        "state": "available",
+        "session_id": first_agent.session_id,
+        "tokens": 321,
+        "provenance": "injected_fenced_block",
     }
     second_agent._holographic_recall_attribution = {
-        "state": "available", "session_id": second_agent.session_id,
-        "tokens": 0, "provenance": "no_recall",
+        "state": "available",
+        "session_id": second_agent.session_id,
+        "tokens": 0,
+        "provenance": "no_recall",
     }
 
     first = await runner._handle_context_command(_event("/context", "chat-a"))
@@ -357,8 +350,10 @@ async def test_context_diagnose_reports_only_redacted_holographic_metadata():
     key = build_session_key(_source())
     agent = runner._agent_cache[key][0]
     agent._holographic_recall_attribution = {
-        "state": "available", "session_id": agent.session_id,
-        "tokens": 44, "provenance": "injected_fenced_block",
+        "state": "available",
+        "session_id": agent.session_id,
+        "tokens": 44,
+        "provenance": "injected_fenced_block",
         "secret_for_test": "private recalled fact",
     }
 
@@ -383,10 +378,7 @@ async def test_context_is_bounded_and_read_only():
     runner = _runner()
     key = build_session_key(_source())
     agent = runner._agent_cache[key][0]
-    agent.tools = [
-        {"type": "function", "function": {"name": f"tool_{i}", "description": "x" * 500}}
-        for i in range(100)
-    ]
+    agent.tools = [{"type": "function", "function": {"name": f"tool_{i}", "description": "x" * 500}} for i in range(100)]
     before = dict(vars(agent.context_compressor))
     result = await runner._handle_context_command(_event("/context all"))
     assert len(result) <= 3_500
@@ -452,13 +444,9 @@ async def test_context_diagnose_reloads_persisted_anchor_at_same_boundary():
         {"role": "assistant", "content": "hi"},
     ]
     live = _agent(session_id)
-    anchor = capture_usage_anchor(
-        live, 123, 7, runner._provider_visible_history(history)
-    )
+    anchor = capture_usage_anchor(live, 123, 7, runner._provider_visible_history(history))
     runner.session_store.load_transcript = lambda _session_id: list(history)
-    runner._session_db = SimpleNamespace(
-        get_session_model_config_value=lambda _sid, _key, _default=None: anchor
-    )
+    runner._session_db = SimpleNamespace(get_session_model_config_value=lambda _sid, _key, _default=None: anchor)
 
     result = await runner._handle_context_command(_event("/context diagnose"))
 
@@ -474,14 +462,20 @@ async def test_delayed_warning_from_reset_session_is_dropped_deterministically()
     class Adapter:
         def __init__(self):
             self.sent = []
+
         async def send(self, chat_id, message, metadata=None):
             self.sent.append((chat_id, message, metadata))
 
     adapter = Adapter()
     runner.session_store._entries[key].session_id = "new-session"
     delivered = await runner._deliver_session_owned_status(
-        session_key=key, session_id=old_id, event_type="context_pressure",
-        adapter=adapter, chat_id="chat-a", message="97%", metadata=None,
+        session_key=key,
+        session_id=old_id,
+        event_type="context_pressure",
+        adapter=adapter,
+        chat_id="chat-a",
+        message="97%",
+        metadata=None,
     )
     assert delivered is False
     assert adapter.sent == []
@@ -497,13 +491,19 @@ async def test_current_session_high_pressure_warning_is_delivered():
     class Adapter:
         def __init__(self):
             self.sent = []
+
         async def send(self, chat_id, message, metadata=None):
             self.sent.append((chat_id, message, metadata))
 
     adapter = Adapter()
     delivered = await runner._deliver_session_owned_status(
-        session_key=key, session_id=session_id, event_type="context_pressure",
-        adapter=adapter, chat_id="chat-a", message="97%", metadata=None,
+        session_key=key,
+        session_id=session_id,
+        event_type="context_pressure",
+        adapter=adapter,
+        chat_id="chat-a",
+        message="97%",
+        metadata=None,
     )
     assert delivered is True
     assert adapter.sent == [("chat-a", "97%", None)]

@@ -17,6 +17,7 @@ from hermes_cli import main as hermes_main
 # mock patches that target "tools.file_tools._get_file_ops" etc.
 # ---------------------------------------------------------------------------
 
+
 def _reset_modules(prefixes: tuple[str, ...]):
     for name in list(sys.modules):
         if any(name == p or name.startswith(p + ".") for p in prefixes):
@@ -28,9 +29,7 @@ def _restore_cli_and_tool_modules():
     """Save and restore tools/cli/run_agent modules around every test."""
     prefixes = ("tools", "cli", "run_agent")
     original_modules = {
-        name: module
-        for name, module in sys.modules.items()
-        if any(name == p or name.startswith(p + ".") for p in prefixes)
+        name: module for name, module in sys.modules.items() if any(name == p or name.startswith(p + ".") for p in prefixes)
     }
     try:
         yield
@@ -276,10 +275,14 @@ def test_codex_provider_replaces_incompatible_default_model(monkeypatch):
     monkeypatch.delenv("LLM_MODEL", raising=False)
     monkeypatch.delenv("OPENAI_MODEL", raising=False)
     # Ensure local user config does not leak a model into the test
-    monkeypatch.setitem(cli.CLI_CONFIG, "model", {
-        "default": "",
-        "base_url": "https://openrouter.ai/api/v1",
-    })
+    monkeypatch.setitem(
+        cli.CLI_CONFIG,
+        "model",
+        {
+            "default": "",
+            "base_url": "https://openrouter.ai/api/v1",
+        },
+    )
 
     def _runtime_resolve(**kwargs):
         return {
@@ -330,7 +333,9 @@ def test_model_flow_nous_prints_subscription_guidance_without_mutating_explicit_
         "hermes_cli.auth.fetch_nous_models",
         lambda *args, **kwargs: ["claude-opus-4-6"],
     )
-    monkeypatch.setattr("hermes_cli.auth._prompt_model_selection", lambda model_ids, current_model="", pricing=None, **kw: "claude-opus-4-6")
+    monkeypatch.setattr(
+        "hermes_cli.auth._prompt_model_selection", lambda model_ids, current_model="", pricing=None, **kw: "claude-opus-4-6"
+    )
     monkeypatch.setattr("hermes_cli.auth._save_model_choice", lambda model: None)
     monkeypatch.setattr("hermes_cli.auth._update_config_for_provider", lambda provider, url: None)
     monkeypatch.setattr(
@@ -368,7 +373,9 @@ def test_model_flow_nous_applies_managed_tts_default_when_unconfigured(monkeypat
         "hermes_cli.auth.fetch_nous_models",
         lambda *args, **kwargs: ["claude-opus-4-6"],
     )
-    monkeypatch.setattr("hermes_cli.auth._prompt_model_selection", lambda model_ids, current_model="", pricing=None, **kw: "claude-opus-4-6")
+    monkeypatch.setattr(
+        "hermes_cli.auth._prompt_model_selection", lambda model_ids, current_model="", pricing=None, **kw: "claude-opus-4-6"
+    )
     monkeypatch.setattr("hermes_cli.auth._save_model_choice", lambda model: None)
     monkeypatch.setattr("hermes_cli.auth._update_config_for_provider", lambda provider, url: None)
     monkeypatch.setattr(
@@ -394,11 +401,15 @@ def test_codex_provider_uses_config_model(monkeypatch):
     monkeypatch.delenv("OPENAI_MODEL", raising=False)
 
     # Set model via config
-    monkeypatch.setitem(cli.CLI_CONFIG, "model", {
-        "default": "gpt-5.2-codex",
-        "provider": "openai-codex",
-        "base_url": "https://chatgpt.com/backend-api/codex",
-    })
+    monkeypatch.setitem(
+        cli.CLI_CONFIG,
+        "model",
+        {
+            "default": "gpt-5.2-codex",
+            "provider": "openai-codex",
+            "base_url": "https://chatgpt.com/backend-api/codex",
+        },
+    )
 
     def _runtime_resolve(**kwargs):
         return {
@@ -437,11 +448,15 @@ def test_codex_config_model_not_replaced_by_normalization(monkeypatch):
     monkeypatch.delenv("OPENAI_MODEL", raising=False)
 
     # User explicitly configured gpt-5.3-codex in config.yaml
-    monkeypatch.setitem(cli.CLI_CONFIG, "model", {
-        "default": "gpt-5.3-codex",
-        "provider": "openai-codex",
-        "base_url": "https://chatgpt.com/backend-api/codex",
-    })
+    monkeypatch.setitem(
+        cli.CLI_CONFIG,
+        "model",
+        {
+            "default": "gpt-5.3-codex",
+            "provider": "openai-codex",
+            "base_url": "https://chatgpt.com/backend-api/codex",
+        },
+    )
 
     def _runtime_resolve(**kwargs):
         return {

@@ -1,6 +1,5 @@
 """Tests for xAI Grok model discovery and retirement handling."""
 
-
 import pytest
 
 from hermes_cli.xai_models import (
@@ -100,9 +99,7 @@ def test_known_retired_models_are_detected(model_id):
 
 
 def test_retirement_detection_handles_provider_prefix():
-    assert is_retired_xai_model(
-        "xai-oauth/grok-3"
-    ) is True
+    assert is_retired_xai_model("xai-oauth/grok-3") is True
 
 
 def test_current_model_is_not_retired():
@@ -110,9 +107,7 @@ def test_current_model_is_not_retired():
 
 
 def test_get_retirement_info():
-    info = get_retirement_info(
-        "grok-4-fast-non-reasoning"
-    )
+    info = get_retirement_info("grok-4-fast-non-reasoning")
 
     assert isinstance(info, RetirementInfo)
 
@@ -126,17 +121,11 @@ def test_get_retirement_info_returns_none_for_current_model():
 
 
 def test_get_recommended_xai_model_for_retired_model():
-    assert (
-        get_recommended_xai_model("grok-3")
-        == "grok-4.3"
-    )
+    assert get_recommended_xai_model("grok-3") == "grok-4.3"
 
 
 def test_get_recommended_xai_model_keeps_current_model():
-    assert (
-        get_recommended_xai_model("grok-4.6")
-        == "grok-4.6"
-    )
+    assert get_recommended_xai_model("grok-4.6") == "grok-4.6"
 
 
 def test_all_retirement_entries_have_replacements():
@@ -152,9 +141,7 @@ def test_all_retirement_entries_have_replacements():
 
 
 def test_format_retirement_warning():
-    warning = format_xai_retirement_warning(
-        "grok-3"
-    )
+    warning = format_xai_retirement_warning("grok-3")
 
     assert warning is not None
     assert "grok-3" in warning
@@ -163,9 +150,7 @@ def test_format_retirement_warning():
 
 
 def test_format_retirement_warning_includes_reasoning_effort():
-    warning = format_xai_retirement_warning(
-        "grok-4-fast-non-reasoning"
-    )
+    warning = format_xai_retirement_warning("grok-4-fast-non-reasoning")
 
     assert warning is not None
     assert "reasoning_effort" in warning
@@ -173,10 +158,7 @@ def test_format_retirement_warning_includes_reasoning_effort():
 
 
 def test_format_retirement_warning_returns_none_for_current_model():
-    assert (
-        format_xai_retirement_warning("grok-4.6")
-        is None
-    )
+    assert format_xai_retirement_warning("grok-4.6") is None
 
 
 # =============================================================================
@@ -266,22 +248,16 @@ def test_fetch_models_from_api(monkeypatch):
         fake_get,
     )
 
-    models = _fetch_models_from_api(
-        "xai-access-token"
-    )
+    models = _fetch_models_from_api("xai-access-token")
 
     assert models == [
         "grok-4.6",
         "grok-4.5",
     ]
 
-    assert captured["url"] == (
-        f"{DEFAULT_XAI_BASE_URL}/models"
-    )
+    assert captured["url"] == (f"{DEFAULT_XAI_BASE_URL}/models")
 
-    assert captured["headers"]["Authorization"] == (
-        "Bearer xai-access-token"
-    )
+    assert captured["headers"]["Authorization"] == ("Bearer xai-access-token")
 
 
 def test_fetch_models_filters_retired_models(monkeypatch):
@@ -302,9 +278,7 @@ def test_fetch_models_filters_retired_models(monkeypatch):
         lambda *args, **kwargs: FakeResponse(),
     )
 
-    models = _fetch_models_from_api(
-        "xai-access-token"
-    )
+    models = _fetch_models_from_api("xai-access-token")
 
     assert models == ["grok-4.6"]
 
@@ -323,12 +297,7 @@ def test_fetch_models_returns_empty_when_api_fails(
         lambda *args, **kwargs: FakeResponse(),
     )
 
-    assert (
-        _fetch_models_from_api(
-            "invalid-token"
-        )
-        == []
-    )
+    assert _fetch_models_from_api("invalid-token") == []
 
 
 def test_fetch_models_returns_empty_on_network_error(
@@ -342,12 +311,7 @@ def test_fetch_models_returns_empty_on_network_error(
         raise_error,
     )
 
-    assert (
-        _fetch_models_from_api(
-            "xai-access-token"
-        )
-        == []
-    )
+    assert _fetch_models_from_api("xai-access-token") == []
 
 
 def test_fetch_models_returns_empty_for_invalid_json(
@@ -364,12 +328,7 @@ def test_fetch_models_returns_empty_for_invalid_json(
         lambda *args, **kwargs: FakeResponse(),
     )
 
-    assert (
-        _fetch_models_from_api(
-            "xai-access-token"
-        )
-        == []
-    )
+    assert _fetch_models_from_api("xai-access-token") == []
 
 
 def test_fetch_models_returns_empty_without_token():
@@ -392,9 +351,7 @@ def test_get_xai_model_ids_prefers_live_api(
         ],
     )
 
-    models = get_xai_model_ids(
-        access_token="xai-access-token"
-    )
+    models = get_xai_model_ids(access_token="xai-access-token")
 
     assert models == [
         "grok-4.6",
@@ -430,15 +387,9 @@ def test_get_xai_model_ids_passes_base_url(
 
     assert models == ["grok-4.6"]
 
-    assert (
-        captured["access_token"]
-        == "xai-access-token"
-    )
+    assert captured["access_token"] == "xai-access-token"
 
-    assert (
-        captured["base_url"]
-        == "https://api.x.ai/v1"
-    )
+    assert captured["base_url"] == "https://api.x.ai/v1"
 
 
 def test_get_xai_model_ids_falls_back_to_defaults(
@@ -449,9 +400,7 @@ def test_get_xai_model_ids_falls_back_to_defaults(
         lambda *args, **kwargs: [],
     )
 
-    models = get_xai_model_ids(
-        access_token="xai-access-token"
-    )
+    models = get_xai_model_ids(access_token="xai-access-token")
 
     assert models == DEFAULT_XAI_MODELS
 
@@ -487,14 +436,9 @@ def test_get_xai_model_ids_uses_environment_base_url(
         fake_fetch,
     )
 
-    get_xai_model_ids(
-        access_token="xai-access-token"
-    )
+    get_xai_model_ids(access_token="xai-access-token")
 
-    assert (
-        captured["base_url"]
-        == "https://api.x.ai/v1"
-    )
+    assert captured["base_url"] == "https://api.x.ai/v1"
 
 
 # =============================================================================
@@ -569,25 +513,16 @@ def test_model_command_uses_runtime_access_token_for_xai_list(
         current_model="xai/grok-4.6",
     )
 
-    assert (
-        captured["access_token"]
-        == "xai-access-token"
-    )
+    assert captured["access_token"] == "xai-access-token"
 
-    assert (
-        captured["base_url"]
-        == "https://api.x.ai/v1"
-    )
+    assert captured["base_url"] == "https://api.x.ai/v1"
 
     assert captured["model_ids"] == [
         "grok-4.6",
         "grok-4.5",
     ]
 
-    assert (
-        captured["current_model"]
-        == "xai/grok-4.6"
-    )
+    assert captured["current_model"] == "xai/grok-4.6"
 
 
 def test_model_command_warns_about_retired_xai_model(

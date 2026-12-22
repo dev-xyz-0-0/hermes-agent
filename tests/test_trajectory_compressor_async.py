@@ -88,6 +88,7 @@ class TestSourceLineVerification:
     @staticmethod
     def _read_file() -> str:
         import os
+
         base = os.path.dirname(os.path.dirname(__file__))
         with open(os.path.join(base, "trajectory_compressor.py")) as f:
             return f.read()
@@ -99,14 +100,12 @@ class TestSourceLineVerification:
         # should not exist — only self.async_client = None
         lines = src.split("\n")
         for i, line in enumerate(lines, 1):
-            if "self.async_client = AsyncOpenAI(" in line and "_get_async_client" not in lines[max(0,i-3):i+1]:
+            if "self.async_client = AsyncOpenAI(" in line and "_get_async_client" not in lines[max(0, i - 3) : i + 1]:
                 # Allow it inside _get_async_client method
                 # Check if we're inside _get_async_client by looking at context
-                context = "\n".join(lines[max(0,i-10):i+1])
+                context = "\n".join(lines[max(0, i - 10) : i + 1])
                 if "_get_async_client" not in context:
-                    pytest.fail(
-                        f"Line {i}: AsyncOpenAI created eagerly outside _get_async_client()"
-                    )
+                    pytest.fail(f"Line {i}: AsyncOpenAI created eagerly outside _get_async_client()")
 
     def test_get_async_client_method_exists(self):
         """_get_async_client method should exist."""

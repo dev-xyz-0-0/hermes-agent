@@ -161,12 +161,7 @@ class TestApplyUpdate:
 
             def read_file(self, path, offset=1, limit=500):
                 return SimpleNamespace(
-                    content=(
-                        'def run():\n'
-                        '    cmd = "echo a | sed s/a/b/"\n'
-                        '    result = 1\n'
-                        '    return result'
-                    ),
+                    content=('def run():\n    cmd = "echo a | sed s/a/b/"\n    result = 1\n    return result'),
                     error=None,
                 )
 
@@ -179,12 +174,7 @@ class TestApplyUpdate:
         result = apply_v4a_operations(operations, file_ops)
 
         assert result.success is True
-        assert file_ops.written == (
-            'def run():\n'
-            '    cmd = "echo a | sed s/a/b/"\n'
-            '    result = 1\n'
-            '    return result + 1'
-        )
+        assert file_ops.written == ('def run():\n    cmd = "echo a | sed s/a/b/"\n    result = 1\n    return result + 1')
 
 
 class TestAdditionOnlyHunks:
@@ -206,16 +196,18 @@ class TestAdditionOnlyHunks:
 
         hunk = ops[0].hunks[0]
         # All lines should be additions
-        assert all(l.prefix == '+' for l in hunk.lines)
+        assert all(l.prefix == "+" for l in hunk.lines)
 
         # Apply to a file that contains the context hint
         class FakeFileOps:
             written = None
+
             def read_file(self, path, **kw):
                 return SimpleNamespace(
                     content="def main():\n    pass\n",
                     error=None,
                 )
+
             def write_file(self, path, content):
                 self.written = content
                 return SimpleNamespace(error=None)
@@ -239,11 +231,13 @@ class TestAdditionOnlyHunks:
 
         class FakeFileOps:
             written = None
+
             def read_file(self, path, **kw):
                 return SimpleNamespace(
                     content="existing = True\n",
                     error=None,
                 )
+
             def write_file(self, path, content):
                 self.written = content
                 return SimpleNamespace(error=None)

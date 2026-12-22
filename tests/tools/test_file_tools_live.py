@@ -11,8 +11,6 @@ asserts zero contamination from shell noise via _assert_clean().
 import pytest
 
 
-
-
 import os
 import sys
 from pathlib import Path
@@ -46,10 +44,7 @@ def _assert_clean(text: str, context: str = "output"):
     if not text:
         return
     for noise in _ALL_NOISE_PATTERNS:
-        assert noise not in text, (
-            f"Shell noise leaked into {context}: found {noise!r} in:\n"
-            f"{text[:500]}"
-        )
+        assert noise not in text, f"Shell noise leaked into {context}: found {noise!r} in:\n{text[:500]}"
 
 
 # ── Fixtures ─────────────────────────────────────────────────────────────
@@ -88,6 +83,7 @@ def populated_dir(tmp_path):
 
 # ── _clean_shell_noise unit tests ────────────────────────────────────────
 
+
 class TestCleanShellNoise:
     def test_single_noise_line(self):
         output = "bash: no job control in this shell\nhello world\n"
@@ -105,10 +101,7 @@ class TestCleanShellNoise:
         _assert_clean(result)
 
     def test_tcsetattr_noise(self):
-        output = (
-            "bash: [12345: 2 (255)] tcsetattr: Inappropriate ioctl for device\n"
-            "real content\n"
-        )
+        output = "bash: [12345: 2 (255)] tcsetattr: Inappropriate ioctl for device\nreal content\n"
         result = _clean_shell_noise(output)
         assert result == "real content\n"
         _assert_clean(result)
@@ -157,13 +150,7 @@ class TestCleanShellNoise:
 
     def test_zsh_full_noise_sandwich(self):
         """Both leading and trailing zsh noise stripped."""
-        output = (
-            "Restored session: Mon Mar  2\n"
-            "command not found: docker\n"
-            "Oh My Zsh on!\n"
-            "actual output\n"
-            "Saving session...completed.\n"
-        )
+        output = "Restored session: Mon Mar  2\ncommand not found: docker\nOh My Zsh on!\nactual output\nSaving session...completed.\n"
         result = _clean_shell_noise(output)
         assert result == "actual output\n"
 
@@ -174,6 +161,7 @@ class TestCleanShellNoise:
 
 
 # ── _extract_fenced_output unit tests ────────────────────────────────────
+
 
 class TestExtractFencedOutput:
     def test_normal_fenced_output(self):
@@ -215,6 +203,7 @@ class TestExtractFencedOutput:
 
 
 # ── LocalEnvironment.execute() ───────────────────────────────────────────
+
 
 class TestLocalEnvironmentExecute:
     def test_echo_exact_output(self, env):
@@ -276,6 +265,7 @@ class TestLocalEnvironmentExecute:
 
 # ── _has_command ─────────────────────────────────────────────────────────
 
+
 class TestHasCommand:
     def test_finds_echo(self, ops):
         assert ops._has_command("echo") is True
@@ -296,11 +286,11 @@ class TestHasCommand:
         assert ops._has_command("nonexistent_tool_xyz_abc_999") is False
 
     def test_rg_or_grep_available(self, ops):
-        assert ops._has_command("rg") or ops._has_command("grep"), \
-            "Neither rg nor grep found -- search_files will break"
+        assert ops._has_command("rg") or ops._has_command("grep"), "Neither rg nor grep found -- search_files will break"
 
 
 # ── read_file ────────────────────────────────────────────────────────────
+
 
 class TestReadFile:
     def test_exact_content(self, ops, tmp_path):
@@ -360,6 +350,7 @@ class TestReadFile:
 
 # ── write_file ───────────────────────────────────────────────────────────
 
+
 class TestWriteFile:
     def test_write_and_verify(self, ops, tmp_path):
         path = str(tmp_path / "written.txt")
@@ -408,6 +399,7 @@ class TestWriteFile:
 
 # ── patch_replace ────────────────────────────────────────────────────────
 
+
 class TestPatchReplace:
     def test_exact_replacement(self, ops, tmp_path):
         path = str(tmp_path / "patch.txt")
@@ -432,6 +424,7 @@ class TestPatchReplace:
 
 
 # ── search ───────────────────────────────────────────────────────────────
+
 
 class TestSearch:
     def test_content_search_finds_exact_match(self, ops, populated_dir):
@@ -490,6 +483,7 @@ class TestSearch:
 
 # ── _expand_path ─────────────────────────────────────────────────────────
 
+
 class TestExpandPath:
     def test_tilde_exact(self, ops):
         result = ops._expand_path("~/test.txt")
@@ -528,6 +522,7 @@ class TestExpandPath:
 
 
 # ── Terminal output cleanliness ──────────────────────────────────────────
+
 
 class TestTerminalOutputCleanliness:
     """Every command the agent might run must produce noise-free output."""

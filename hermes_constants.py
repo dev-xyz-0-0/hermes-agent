@@ -53,6 +53,7 @@ def get_hermes_home() -> Path:
             # configured, and (b) root-logger propagation would double-emit
             # on consoles where a StreamHandler is already attached.
             import sys
+
             msg = (
                 f"[HERMES_HOME fallback] HERMES_HOME is unset but active "
                 f"profile is {active!r}. Falling back to ~/.hermes, which "
@@ -290,7 +291,6 @@ def get_skills_dir() -> Path:
     return get_hermes_home() / "skills"
 
 
-
 def get_env_path() -> Path:
     """Return the path to the ``.env`` file under HERMES_HOME."""
     return get_hermes_home() / ".env"
@@ -329,9 +329,7 @@ def apply_ipv4_preference(force: bool = False) -> None:
     def _ipv4_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
         if family == 0:  # AF_UNSPEC — caller didn't request a specific family
             try:
-                return _original_getaddrinfo(
-                    host, port, socket.AF_INET, type, proto, flags
-                )
+                return _original_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
             except socket.gaierror:
                 # No A record — fall back to full resolution (pure-IPv6 hosts)
                 return _original_getaddrinfo(host, port, family, type, proto, flags)

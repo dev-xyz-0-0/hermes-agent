@@ -110,9 +110,7 @@ def test_update_job_roundtrips_no_agent_flag(hermes_env):
 def test_cronjob_tool_create_no_agent_without_script_errors(hermes_env):
     from tools.cronjob_tools import cronjob
 
-    result = json.loads(
-        cronjob(action="create", schedule="every 5m", no_agent=True, deliver="local")
-    )
+    result = json.loads(cronjob(action="create", schedule="every 5m", no_agent=True, deliver="local"))
 
     assert result.get("success") is False
     assert "no_agent=True requires a script" in result.get("error", "")
@@ -156,9 +154,7 @@ def test_cronjob_tool_update_toggles_no_agent_for_python_script(hermes_env):
     )
     job_id = created["job_id"]
 
-    off = json.loads(
-        cronjob(action="update", job_id=job_id, no_agent=False, prompt="run")
-    )
+    off = json.loads(cronjob(action="update", job_id=job_id, no_agent=False, prompt="run"))
     assert off["success"] is True
     assert off["job"].get("no_agent") in (False, None)
 
@@ -265,11 +261,7 @@ def test_run_job_no_agent_python_script_failure_delivers_error(hermes_env):
     from cron.scheduler import run_job
 
     script_path = hermes_env / "scripts" / "broken.py"
-    script_path.write_text(
-        "import sys\n"
-        "print('oops', file=sys.stderr)\n"
-        "sys.exit(3)\n"
-    )
+    script_path.write_text("import sys\nprint('oops', file=sys.stderr)\nsys.exit(3)\n")
 
     job = create_job(
         prompt=None,
@@ -320,10 +312,7 @@ def test_run_job_script_python_runs_via_python(hermes_env):
     from cron.scheduler import _run_job_script
 
     script_path = hermes_env / "scripts" / "py.py"
-    script_path.write_text(
-        "import sys\n"
-        "print(f'python {sys.version_info.major}')\n"
-    )
+    script_path.write_text("import sys\nprint(f'python {sys.version_info.major}')\n")
 
     ok, output = _run_job_script("py.py")
 
@@ -337,11 +326,7 @@ def test_run_job_script_python_can_write_side_effect_file(hermes_env):
 
     marker = hermes_env / "scripts" / "marker.txt"
     script_path = hermes_env / "scripts" / "writer.py"
-    script_path.write_text(
-        "from pathlib import Path\n"
-        "Path('marker.txt').write_text('PYTHON_CRON_SIDE_EFFECT_OK')\n"
-        "print('done')\n"
-    )
+    script_path.write_text("from pathlib import Path\nPath('marker.txt').write_text('PYTHON_CRON_SIDE_EFFECT_OK')\nprint('done')\n")
 
     ok, output = _run_job_script("writer.py")
 

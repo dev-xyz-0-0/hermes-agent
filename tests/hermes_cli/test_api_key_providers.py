@@ -31,22 +31,26 @@ from hermes_cli.auth import (
 # Provider Registry tests
 # =============================================================================
 
+
 class TestProviderRegistry:
     """Test that new providers are correctly registered."""
 
-    @pytest.mark.parametrize("provider_id,name,auth_type", [
-        ("copilot-acp", "GitHub Copilot ACP", "external_process"),
-        ("copilot", "GitHub Copilot", "api_key"),
-        ("huggingface", "Hugging Face", "api_key"),
-        ("zai", "Z.AI / GLM", "api_key"),
-        ("xai", "xAI", "api_key"),
-        ("nvidia", "NVIDIA NIM", "api_key"),
-        ("kimi-coding", "Kimi / Moonshot", "api_key"),
-        ("minimax", "MiniMax", "api_key"),
-        ("minimax-cn", "MiniMax (China)", "api_key"),
-        ("ai-gateway", "AI Gateway", "api_key"),
-        ("kilocode", "Kilo Code", "api_key"),
-    ])
+    @pytest.mark.parametrize(
+        "provider_id,name,auth_type",
+        [
+            ("copilot-acp", "GitHub Copilot ACP", "external_process"),
+            ("copilot", "GitHub Copilot", "api_key"),
+            ("huggingface", "Hugging Face", "api_key"),
+            ("zai", "Z.AI / GLM", "api_key"),
+            ("xai", "xAI", "api_key"),
+            ("nvidia", "NVIDIA NIM", "api_key"),
+            ("kimi-coding", "Kimi / Moonshot", "api_key"),
+            ("minimax", "MiniMax", "api_key"),
+            ("minimax-cn", "MiniMax (China)", "api_key"),
+            ("ai-gateway", "AI Gateway", "api_key"),
+            ("kilocode", "Kilo Code", "api_key"),
+        ],
+    )
     def test_provider_registered(self, provider_id, name, auth_type):
         assert provider_id in PROVIDER_REGISTRY
         pconfig = PROVIDER_REGISTRY[provider_id]
@@ -58,7 +62,7 @@ class TestProviderRegistry:
         pconfig = PROVIDER_REGISTRY["zai"]
         assert pconfig.api_key_env_vars == ("GLM_API_KEY", "ZAI_API_KEY", "Z_AI_API_KEY")
         assert pconfig.base_url_env_var == "GLM_BASE_URL"
-        
+
     def test_xai_env_vars(self):
         pconfig = PROVIDER_REGISTRY["xai"]
         assert pconfig.api_key_env_vars == ("XAI_API_KEY",)
@@ -130,16 +134,33 @@ class TestProviderRegistry:
 # =============================================================================
 
 PROVIDER_ENV_VARS = (
-    "OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_TOKEN",
+    "OPENROUTER_API_KEY",
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
-    "GLM_API_KEY", "ZAI_API_KEY", "Z_AI_API_KEY",
-    "KIMI_API_KEY", "KIMI_BASE_URL", "MINIMAX_API_KEY", "MINIMAX_CN_API_KEY",
-    "AI_GATEWAY_API_KEY", "AI_GATEWAY_BASE_URL",
-    "KILOCODE_API_KEY", "KILOCODE_BASE_URL",
-    "DASHSCOPE_API_KEY", "OPENCODE_ZEN_API_KEY", "OPENCODE_GO_API_KEY",
-    "NOUS_API_KEY", "GITHUB_TOKEN", "GH_TOKEN",
-    "OPENAI_BASE_URL", "HERMES_COPILOT_ACP_COMMAND", "COPILOT_CLI_PATH",
-    "HERMES_COPILOT_ACP_ARGS", "COPILOT_ACP_BASE_URL",
+    "GLM_API_KEY",
+    "ZAI_API_KEY",
+    "Z_AI_API_KEY",
+    "KIMI_API_KEY",
+    "KIMI_BASE_URL",
+    "MINIMAX_API_KEY",
+    "MINIMAX_CN_API_KEY",
+    "AI_GATEWAY_API_KEY",
+    "AI_GATEWAY_BASE_URL",
+    "KILOCODE_API_KEY",
+    "KILOCODE_BASE_URL",
+    "DASHSCOPE_API_KEY",
+    "OPENCODE_ZEN_API_KEY",
+    "OPENCODE_GO_API_KEY",
+    "NOUS_API_KEY",
+    "GITHUB_TOKEN",
+    "GH_TOKEN",
+    "OPENAI_BASE_URL",
+    "HERMES_COPILOT_ACP_COMMAND",
+    "COPILOT_CLI_PATH",
+    "HERMES_COPILOT_ACP_ARGS",
+    "COPILOT_ACP_BASE_URL",
 )
 
 
@@ -306,8 +327,8 @@ class TestResolveProvider:
 # API Key Provider Status tests
 # =============================================================================
 
-class TestApiKeyProviderStatus:
 
+class TestApiKeyProviderStatus:
     def test_unconfigured_provider(self):
         status = get_api_key_provider_status("zai")
         assert status["configured"] is False
@@ -378,8 +399,8 @@ class TestApiKeyProviderStatus:
 # Credential Resolution tests
 # =============================================================================
 
-class TestResolveApiKeyProviderCredentials:
 
+class TestResolveApiKeyProviderCredentials:
     def test_resolve_nvidia_with_key(self, monkeypatch):
         monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-secret-key")
 
@@ -534,11 +555,12 @@ class TestResolveApiKeyProviderCredentials:
 # Runtime Provider Resolution tests
 # =============================================================================
 
-class TestRuntimeProviderResolution:
 
+class TestRuntimeProviderResolution:
     def test_runtime_zai(self, monkeypatch):
         monkeypatch.setenv("GLM_API_KEY", "glm-key")
         from hermes_cli.runtime_provider import resolve_runtime_provider
+
         result = resolve_runtime_provider(requested="zai")
         assert result["provider"] == "zai"
         assert result["api_mode"] == "chat_completions"
@@ -548,6 +570,7 @@ class TestRuntimeProviderResolution:
     def test_runtime_kimi(self, monkeypatch):
         monkeypatch.setenv("KIMI_API_KEY", "kimi-key")
         from hermes_cli.runtime_provider import resolve_runtime_provider
+
         result = resolve_runtime_provider(requested="kimi-coding")
         assert result["provider"] == "kimi-coding"
         assert result["api_mode"] == "chat_completions"
@@ -556,6 +579,7 @@ class TestRuntimeProviderResolution:
     def test_runtime_minimax(self, monkeypatch):
         monkeypatch.setenv("MINIMAX_API_KEY", "mm-key")
         from hermes_cli.runtime_provider import resolve_runtime_provider
+
         result = resolve_runtime_provider(requested="minimax")
         assert result["provider"] == "minimax"
         assert result["api_key"] == "mm-key"
@@ -563,6 +587,7 @@ class TestRuntimeProviderResolution:
     def test_runtime_ai_gateway(self, monkeypatch):
         monkeypatch.setenv("AI_GATEWAY_API_KEY", "gw-key")
         from hermes_cli.runtime_provider import resolve_runtime_provider
+
         result = resolve_runtime_provider(requested="ai-gateway")
         assert result["provider"] == "ai-gateway"
         assert result["api_mode"] == "chat_completions"
@@ -572,6 +597,7 @@ class TestRuntimeProviderResolution:
     def test_runtime_kilocode(self, monkeypatch):
         monkeypatch.setenv("KILOCODE_API_KEY", "kilo-key")
         from hermes_cli.runtime_provider import resolve_runtime_provider
+
         result = resolve_runtime_provider(requested="kilocode")
         assert result["provider"] == "kilocode"
         assert result["api_mode"] == "chat_completions"
@@ -581,6 +607,7 @@ class TestRuntimeProviderResolution:
     def test_runtime_auto_detects_api_key_provider(self, monkeypatch):
         monkeypatch.setenv("KIMI_API_KEY", "auto-kimi-key")
         from hermes_cli.runtime_provider import resolve_runtime_provider
+
         result = resolve_runtime_provider(requested="auto")
         assert result["provider"] == "kimi-coding"
         assert result["api_key"] == "auto-kimi-key"
@@ -588,6 +615,7 @@ class TestRuntimeProviderResolution:
     def test_runtime_copilot_uses_gh_cli_token(self, monkeypatch):
         monkeypatch.setattr("hermes_cli.copilot_auth._try_gh_cli_token", lambda: "gho_cli_secret")
         from hermes_cli.runtime_provider import resolve_runtime_provider
+
         result = resolve_runtime_provider(requested="copilot")
         assert result["provider"] == "copilot"
         assert result["api_mode"] == "chat_completions"
@@ -637,48 +665,54 @@ class TestRuntimeProviderResolution:
 # _has_any_provider_configured tests
 # =============================================================================
 
-class TestHasAnyProviderConfigured:
 
+class TestHasAnyProviderConfigured:
     def test_glm_key_counts(self, monkeypatch, tmp_path):
         from hermes_cli import config as config_module
+
         monkeypatch.setenv("GLM_API_KEY", "test-key")
         hermes_home = tmp_path / ".hermes"
         hermes_home.mkdir()
         monkeypatch.setattr(config_module, "get_env_path", lambda: hermes_home / ".env")
         monkeypatch.setattr(config_module, "get_hermes_home", lambda: hermes_home)
         from hermes_cli.main import _has_any_provider_configured
+
         assert _has_any_provider_configured() is True
 
     def test_minimax_key_counts(self, monkeypatch, tmp_path):
         from hermes_cli import config as config_module
+
         monkeypatch.setenv("MINIMAX_API_KEY", "test-key")
         hermes_home = tmp_path / ".hermes"
         hermes_home.mkdir()
         monkeypatch.setattr(config_module, "get_env_path", lambda: hermes_home / ".env")
         monkeypatch.setattr(config_module, "get_hermes_home", lambda: hermes_home)
         from hermes_cli.main import _has_any_provider_configured
+
         assert _has_any_provider_configured() is True
 
     def test_gh_cli_token_counts(self, monkeypatch, tmp_path):
         from hermes_cli import config as config_module
+
         monkeypatch.setattr("hermes_cli.copilot_auth._try_gh_cli_token", lambda: "gho_cli_secret")
         hermes_home = tmp_path / ".hermes"
         hermes_home.mkdir()
         monkeypatch.setattr(config_module, "get_env_path", lambda: hermes_home / ".env")
         monkeypatch.setattr(config_module, "get_hermes_home", lambda: hermes_home)
         from hermes_cli.main import _has_any_provider_configured
+
         assert _has_any_provider_configured() is True
 
     def test_claude_code_creds_ignored_on_fresh_install(self, monkeypatch, tmp_path):
         """Claude Code credentials should NOT skip the wizard when Hermes is unconfigured."""
         from hermes_cli import config as config_module
+
         hermes_home = tmp_path / ".hermes"
         hermes_home.mkdir()
         monkeypatch.setattr(config_module, "get_env_path", lambda: hermes_home / ".env")
         monkeypatch.setattr(config_module, "get_hermes_home", lambda: hermes_home)
         # Clear all provider env vars so earlier checks don't short-circuit
-        for var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
-                     "ANTHROPIC_TOKEN", "OPENAI_BASE_URL"):
+        for var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_TOKEN", "OPENAI_BASE_URL"):
             monkeypatch.delenv(var, raising=False)
         # Simulate valid Claude Code credentials
         monkeypatch.setattr(
@@ -690,89 +724,111 @@ class TestHasAnyProviderConfigured:
             lambda creds: True,
         )
         from hermes_cli.main import _has_any_provider_configured
+
         assert _has_any_provider_configured() is False
 
     def test_config_provider_counts(self, monkeypatch, tmp_path):
         """config.yaml with model.provider set should count as configured."""
         import yaml
         from hermes_cli import config as config_module
+
         hermes_home = tmp_path / ".hermes"
         hermes_home.mkdir()
         config_file = hermes_home / "config.yaml"
-        config_file.write_text(yaml.dump({
-            "model": {"default": "anthropic/claude-opus-4.6", "provider": "openrouter"},
-        }))
+        config_file.write_text(
+            yaml.dump(
+                {
+                    "model": {"default": "anthropic/claude-opus-4.6", "provider": "openrouter"},
+                }
+            )
+        )
         monkeypatch.setattr(config_module, "get_env_path", lambda: hermes_home / ".env")
         monkeypatch.setattr(config_module, "get_hermes_home", lambda: hermes_home)
         monkeypatch.setenv("HERMES_HOME", str(hermes_home))
         # Clear all provider env vars
-        for var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
-                     "ANTHROPIC_TOKEN", "OPENAI_BASE_URL"):
+        for var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_TOKEN", "OPENAI_BASE_URL"):
             monkeypatch.delenv(var, raising=False)
         from hermes_cli.main import _has_any_provider_configured
+
         assert _has_any_provider_configured() is True
 
     def test_config_base_url_counts(self, monkeypatch, tmp_path):
         """config.yaml with model.base_url set (custom endpoint) should count."""
         import yaml
         from hermes_cli import config as config_module
+
         hermes_home = tmp_path / ".hermes"
         hermes_home.mkdir()
         config_file = hermes_home / "config.yaml"
-        config_file.write_text(yaml.dump({
-            "model": {"default": "my-model", "base_url": "http://localhost:11434/v1"},
-        }))
+        config_file.write_text(
+            yaml.dump(
+                {
+                    "model": {"default": "my-model", "base_url": "http://localhost:11434/v1"},
+                }
+            )
+        )
         monkeypatch.setattr(config_module, "get_env_path", lambda: hermes_home / ".env")
         monkeypatch.setattr(config_module, "get_hermes_home", lambda: hermes_home)
         monkeypatch.setenv("HERMES_HOME", str(hermes_home))
-        for var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
-                     "ANTHROPIC_TOKEN", "OPENAI_BASE_URL"):
+        for var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_TOKEN", "OPENAI_BASE_URL"):
             monkeypatch.delenv(var, raising=False)
         from hermes_cli.main import _has_any_provider_configured
+
         assert _has_any_provider_configured() is True
 
     def test_config_api_key_counts(self, monkeypatch, tmp_path):
         """config.yaml with model.api_key set should count."""
         import yaml
         from hermes_cli import config as config_module
+
         hermes_home = tmp_path / ".hermes"
         hermes_home.mkdir()
         config_file = hermes_home / "config.yaml"
-        config_file.write_text(yaml.dump({
-            "model": {"default": "my-model", "api_key": "sk-test-key"},
-        }))
+        config_file.write_text(
+            yaml.dump(
+                {
+                    "model": {"default": "my-model", "api_key": "sk-test-key"},
+                }
+            )
+        )
         monkeypatch.setattr(config_module, "get_env_path", lambda: hermes_home / ".env")
         monkeypatch.setattr(config_module, "get_hermes_home", lambda: hermes_home)
         monkeypatch.setenv("HERMES_HOME", str(hermes_home))
-        for var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
-                     "ANTHROPIC_TOKEN", "OPENAI_BASE_URL"):
+        for var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_TOKEN", "OPENAI_BASE_URL"):
             monkeypatch.delenv(var, raising=False)
         from hermes_cli.main import _has_any_provider_configured
+
         assert _has_any_provider_configured() is True
 
     def test_config_dict_no_provider_no_creds_still_false(self, monkeypatch, tmp_path):
         """config.yaml model dict with empty default and no creds stays false."""
         import yaml
         from hermes_cli import config as config_module
+
         hermes_home = tmp_path / ".hermes"
         hermes_home.mkdir()
         config_file = hermes_home / "config.yaml"
-        config_file.write_text(yaml.dump({
-            "model": {"default": ""},
-        }))
+        config_file.write_text(
+            yaml.dump(
+                {
+                    "model": {"default": ""},
+                }
+            )
+        )
         monkeypatch.setattr(config_module, "get_env_path", lambda: hermes_home / ".env")
         monkeypatch.setattr(config_module, "get_hermes_home", lambda: hermes_home)
         monkeypatch.setenv("HERMES_HOME", str(hermes_home))
-        for var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
-                     "ANTHROPIC_TOKEN", "OPENAI_BASE_URL"):
+        for var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_TOKEN", "OPENAI_BASE_URL"):
             monkeypatch.delenv(var, raising=False)
         from hermes_cli.main import _has_any_provider_configured
+
         assert _has_any_provider_configured() is False
 
     def test_claude_code_creds_counted_when_hermes_configured(self, monkeypatch, tmp_path):
         """Claude Code credentials should count when Hermes has been explicitly configured."""
         import yaml
         from hermes_cli import config as config_module
+
         hermes_home = tmp_path / ".hermes"
         hermes_home.mkdir()
         # Write a config with a non-default model to simulate explicit configuration
@@ -782,8 +838,7 @@ class TestHasAnyProviderConfigured:
         monkeypatch.setattr(config_module, "get_hermes_home", lambda: hermes_home)
         monkeypatch.setenv("HERMES_HOME", str(hermes_home))
         # Clear all provider env vars
-        for var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
-                     "ANTHROPIC_TOKEN", "OPENAI_BASE_URL"):
+        for var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_TOKEN", "OPENAI_BASE_URL"):
             monkeypatch.delenv(var, raising=False)
         # Simulate valid Claude Code credentials
         monkeypatch.setattr(
@@ -795,6 +850,7 @@ class TestHasAnyProviderConfigured:
             lambda creds: True,
         )
         from hermes_cli.main import _has_any_provider_configured
+
         assert _has_any_provider_configured() is True
 
 
@@ -933,11 +989,13 @@ class TestZaiEndpointAutoDetect:
 # Kimi / Moonshot model list isolation tests
 # =============================================================================
 
+
 class TestKimiMoonshotModelListIsolation:
     """Moonshot (legacy) users must not see Coding Plan-only models."""
 
     def test_moonshot_list_excludes_coding_plan_only_models(self):
         from hermes_cli.main import _PROVIDER_MODELS
+
         moonshot_models = _PROVIDER_MODELS["moonshot"]
         coding_plan_only = {"kimi-for-coding", "kimi-k2-thinking-turbo"}
         leaked = set(moonshot_models) & coding_plan_only
@@ -945,12 +1003,14 @@ class TestKimiMoonshotModelListIsolation:
 
     def test_moonshot_list_contains_shared_models(self):
         from hermes_cli.main import _PROVIDER_MODELS
+
         moonshot_models = _PROVIDER_MODELS["moonshot"]
         assert "kimi-k2.5" in moonshot_models
         assert "kimi-k2-thinking" in moonshot_models
 
     def test_coding_plan_list_contains_plan_specific_models(self):
         from hermes_cli.main import _PROVIDER_MODELS
+
         coding_models = _PROVIDER_MODELS["kimi-coding"]
         assert "kimi-for-coding" in coding_models
         assert "kimi-k2-thinking-turbo" in coding_models
@@ -960,17 +1020,20 @@ class TestKimiMoonshotModelListIsolation:
 # Hugging Face provider model list tests
 # =============================================================================
 
+
 class TestHuggingFaceModels:
     """Verify Hugging Face model lists are consistent across all locations."""
 
     def test_main_provider_models_has_huggingface(self):
         from hermes_cli.main import _PROVIDER_MODELS
+
         assert "huggingface" in _PROVIDER_MODELS
         models = _PROVIDER_MODELS["huggingface"]
         assert len(models) >= 6, "Expected at least 6 curated HF models"
 
     def test_models_py_has_huggingface(self):
         from hermes_cli.models import _PROVIDER_MODELS
+
         assert "huggingface" in _PROVIDER_MODELS
         models = _PROVIDER_MODELS["huggingface"]
         assert len(models) >= 6
@@ -979,6 +1042,7 @@ class TestHuggingFaceModels:
         """Model lists in main.py and models.py should be identical."""
         from hermes_cli.main import _PROVIDER_MODELS as main_models
         from hermes_cli.models import _PROVIDER_MODELS as models_models
+
         assert main_models["huggingface"] == models_models["huggingface"]
 
     # def test_model_metadata_has_context_lengths(self):
@@ -994,15 +1058,18 @@ class TestHuggingFaceModels:
     def test_models_use_org_name_format(self):
         """HF models should use org/name format (e.g. Qwen/Qwen3-235B)."""
         from hermes_cli.models import _PROVIDER_MODELS
+
         for model in _PROVIDER_MODELS["huggingface"]:
             assert "/" in model, f"HF model {model!r} missing org/ prefix"
 
     def test_provider_aliases_in_models_py(self):
         from hermes_cli.models import _PROVIDER_ALIASES
+
         assert _PROVIDER_ALIASES.get("hf") == "huggingface"
         assert _PROVIDER_ALIASES.get("hugging-face") == "huggingface"
 
     def test_provider_label(self):
         from hermes_cli.models import _PROVIDER_LABELS
+
         assert "huggingface" in _PROVIDER_LABELS
         assert _PROVIDER_LABELS["huggingface"] == "Hugging Face"

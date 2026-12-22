@@ -91,9 +91,7 @@ class TestDMThreadSeeding:
         # Create thread and add a message to it
         thread_source = _dm_source(thread_id="1234567890.000001")
         thread_entry = store.get_or_create_session(thread_source)
-        store.append_to_transcript(thread_entry.session_id, {
-            "role": "user", "content": "thread-only message"
-        })
+        store.append_to_transcript(thread_entry.session_id, {"role": "user", "content": "thread-only message"})
 
         # Parent should still have only its original messages
         parent_transcript = store.load_transcript(parent_entry.session_id)
@@ -110,9 +108,7 @@ class TestDMThreadSeeding:
         # Thread A
         thread_a_source = _dm_source(thread_id="1111.000001")
         thread_a_entry = store.get_or_create_session(thread_a_source)
-        store.append_to_transcript(thread_a_entry.session_id, {
-            "role": "user", "content": "thread A message"
-        })
+        store.append_to_transcript(thread_a_entry.session_id, {"role": "user", "content": "thread A message"})
 
         # Thread B
         thread_b_source = _dm_source(thread_id="2222.000002")
@@ -137,14 +133,10 @@ class TestDMThreadSeeding:
         # Create thread session
         thread_source = _dm_source(thread_id="1234567890.000001")
         thread_entry = store.get_or_create_session(thread_source)
-        store.append_to_transcript(thread_entry.session_id, {
-            "role": "user", "content": "follow-up"
-        })
+        store.append_to_transcript(thread_entry.session_id, {"role": "user", "content": "follow-up"})
 
         # Add more to parent after thread was created
-        store.append_to_transcript(parent_entry.session_id, {
-            "role": "user", "content": "new parent message"
-        })
+        store.append_to_transcript(parent_entry.session_id, {"role": "user", "content": "new parent message"})
 
         # Get the same thread session again (not new — created_at != updated_at)
         thread_entry_again = store.get_or_create_session(thread_source)

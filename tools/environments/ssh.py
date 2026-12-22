@@ -19,9 +19,7 @@ logger = logging.getLogger(__name__)
 def _ensure_ssh_available() -> None:
     """Fail fast with a clear error when the SSH client is unavailable."""
     if not shutil.which("ssh"):
-        raise RuntimeError(
-            "SSH is not installed or not in PATH. Install OpenSSH client: apt install openssh-client"
-        )
+        raise RuntimeError("SSH is not installed or not in PATH. Install OpenSSH client: apt install openssh-client")
 
 
 class SSHEnvironment(PersistentShellMixin, BaseEnvironment):
@@ -41,9 +39,9 @@ class SSHEnvironment(PersistentShellMixin, BaseEnvironment):
     ControlMaster one-shot reads).
     """
 
-    def __init__(self, host: str, user: str, cwd: str = "~",
-                 timeout: int = 60, port: int = 22, key_path: str = "",
-                 persistent: bool = False):
+    def __init__(
+        self, host: str, user: str, cwd: str = "~", timeout: int = 60, port: int = 22, key_path: str = "", persistent: bool = False
+    ):
         super().__init__(cwd=cwd, timeout=timeout)
         self.host = host
         self.user = user
@@ -154,9 +152,7 @@ class SSHEnvironment(PersistentShellMixin, BaseEnvironment):
         except Exception as e:
             logger.debug("SSH: could not sync skills/credentials: %s", e)
 
-    def execute(self, command: str, cwd: str = "", *,
-                timeout: int | None = None,
-                stdin_data: str | None = None) -> dict:
+    def execute(self, command: str, cwd: str = "", *, timeout: int | None = None, stdin_data: str | None = None) -> dict:
         # Incremental sync before each command so mid-session credential
         # refreshes and skill updates are picked up.
         self._sync_skills_and_credentials()
@@ -185,21 +181,25 @@ class SSHEnvironment(PersistentShellMixin, BaseEnvironment):
             cmd.append(f"cat {paths[0]} 2>/dev/null")
             try:
                 result = subprocess.run(
-                    cmd, capture_output=True, text=True, timeout=10,
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                 )
                 return [result.stdout]
             except (subprocess.TimeoutExpired, OSError):
                 return [""]
 
         delim = f"__HERMES_SEP_{self._session_id}__"
-        script = "; ".join(
-            f"cat {p} 2>/dev/null; echo '{delim}'" for p in paths
-        )
+        script = "; ".join(f"cat {p} 2>/dev/null; echo '{delim}'" for p in paths)
         cmd = self._build_ssh_command()
         cmd.append(script)
         try:
             result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=10,
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
             parts = result.stdout.split(delim + "\n")
             return [parts[i] if i < len(parts) else "" for i in range(len(paths))]
@@ -224,18 +224,16 @@ class SSHEnvironment(PersistentShellMixin, BaseEnvironment):
         except (subprocess.TimeoutExpired, OSError):
             pass
 
-    def _execute_oneshot(self, command: str, cwd: str = "", *,
-                         timeout: int | None = None,
-                         stdin_data: str | None = None) -> dict:
+    def _execute_oneshot(self, command: str, cwd: str = "", *, timeout: int | None = None, stdin_data: str | None = None) -> dict:
         work_dir = cwd or self.cwd
         exec_command, sudo_stdin = self._prepare_command(command)
         # Keep ~ unquoted (for shell expansion) and quote only the subpath.
         if work_dir == "~":
-            wrapped = f'cd ~ && {exec_command}'
+            wrapped = f"cd ~ && {exec_command}"
         elif work_dir.startswith("~/"):
-            wrapped = f'cd ~/{shlex.quote(work_dir[2:])} && {exec_command}'
+            wrapped = f"cd ~/{shlex.quote(work_dir[2:])} && {exec_command}"
         else:
-            wrapped = f'cd {shlex.quote(work_dir)} && {exec_command}'
+            wrapped = f"cd {shlex.quote(work_dir)} && {exec_command}"
         effective_timeout = timeout or self.timeout
 
         if sudo_stdin is not None and stdin_data is not None:
@@ -302,8 +300,7 @@ class SSHEnvironment(PersistentShellMixin, BaseEnvironment):
         super().cleanup()
         if self.control_socket.exists():
             try:
-                cmd = ["ssh", "-o", f"ControlPath={self.control_socket}",
-                       "-O", "exit", f"{self.user}@{self.host}"]
+                cmd = ["ssh", "-o", f"ControlPath={self.control_socket}", "-O", "exit", f"{self.user}@{self.host}"]
                 subprocess.run(cmd, capture_output=True, timeout=5)
             except (OSError, subprocess.SubprocessError):
                 pass

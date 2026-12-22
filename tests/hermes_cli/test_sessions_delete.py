@@ -81,7 +81,8 @@ def test_sessions_delete_handles_eoferror_on_confirm(monkeypatch, capsys):
 
     monkeypatch.setattr(hermes_state, "SessionDB", lambda: FakeDB())
     monkeypatch.setattr(
-        sys, "argv",
+        sys,
+        "argv",
         ["hermes", "sessions", "delete", "20260315_092437_c9a6"],
     )
     monkeypatch.setattr("builtins.input", lambda _prompt="": (_ for _ in ()).throw(EOFError))
@@ -106,7 +107,8 @@ def test_sessions_prune_handles_eoferror_on_confirm(monkeypatch, capsys):
 
     monkeypatch.setattr(hermes_state, "SessionDB", lambda: FakeDB())
     monkeypatch.setattr(
-        sys, "argv",
+        sys,
+        "argv",
         ["hermes", "sessions", "prune"],
     )
     monkeypatch.setattr("builtins.input", lambda _prompt="": (_ for _ in ()).throw(EOFError))

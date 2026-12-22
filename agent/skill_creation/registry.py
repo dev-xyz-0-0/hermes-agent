@@ -178,12 +178,8 @@ def assert_drafts_root_disjoint_from_discovery() -> None:
     drafts_root = get_drafts_root()
     resolved_root = drafts_root.resolve() if drafts_root.exists() else drafts_root
     for discovery_dir in get_skill_discovery_dirs(local_skills):
-        resolved_discovery = (
-            discovery_dir.resolve() if discovery_dir.exists() else discovery_dir
-        )
-        if resolved_root == resolved_discovery or str(resolved_root).startswith(
-            str(resolved_discovery) + "/"
-        ):
+        resolved_discovery = discovery_dir.resolve() if discovery_dir.exists() else discovery_dir
+        if resolved_root == resolved_discovery or str(resolved_root).startswith(str(resolved_discovery) + "/"):
             raise AssertionError(
                 f"Drafts root {resolved_root} is nested inside a discoverable "
                 f"skill directory {resolved_discovery} -- drafts would leak "

@@ -79,10 +79,7 @@ def test_context_without_agent_is_explicitly_unavailable():
 
 def test_manual_compress_bypasses_cooldown_once_and_preserves_on_failure():
     cli = _cli()
-    cli.conversation_history = [
-        {"role": "user" if i % 2 == 0 else "assistant", "content": str(i)}
-        for i in range(6)
-    ]
+    cli.conversation_history = [{"role": "user" if i % 2 == 0 else "assistant", "content": str(i)} for i in range(6)]
     original = cli.conversation_history
     cli.agent.compression_enabled = True
     cli.agent._compress_context = MagicMock(return_value=(original, "system"))

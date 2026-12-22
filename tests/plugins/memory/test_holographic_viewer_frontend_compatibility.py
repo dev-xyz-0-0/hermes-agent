@@ -27,6 +27,7 @@ _API_JS = (_JS_DIR / "api.js").read_text(encoding="utf-8")
 _ALL_JS_SOURCE = "\n".join(p.read_text(encoding="utf-8") for p in _JS_DIR.glob("*.js"))
 _HTML_SOURCE = (_ASSETS_DIR / "index.html").read_text(encoding="utf-8")
 
+
 def _extract_js_api_path_prefixes() -> "set[str]":
     prefixes = set()
     for match in re.finditer(r'[`"](/api/[^"`]*)[`"]', _API_JS):
@@ -40,8 +41,12 @@ class TestApiPathsMatchTheRealBackend:
         prefixes = _extract_js_api_path_prefixes()
         assert prefixes, "expected api.js to reference at least one /api/ path"
         known_prefixes = (
-            "/api/namespaces", "/api/overview", "/api/facts", "/api/search",
-            "/api/entities", "/api/timeline",
+            "/api/namespaces",
+            "/api/overview",
+            "/api/facts",
+            "/api/search",
+            "/api/entities",
+            "/api/timeline",
         )
         for prefix in prefixes:
             assert any(prefix == k or prefix.startswith(k) for k in known_prefixes), (
@@ -75,9 +80,15 @@ class TestApiPathsMatchTheRealBackend:
 
 
 class TestDeferredFeaturesHaveNoSurvivingReference:
-    @pytest.mark.parametrize("term", [
-        "Benchmark", "benchmark", "R@5", "r_at_5",
-    ])
+    @pytest.mark.parametrize(
+        "term",
+        [
+            "Benchmark",
+            "benchmark",
+            "R@5",
+            "r_at_5",
+        ],
+    )
     def test_benchmark_feature_is_fully_absent(self, term):
         assert term not in _HTML_SOURCE
         assert term not in _ALL_JS_SOURCE
@@ -101,8 +112,7 @@ class TestNoDuplicateDashboardImplementation:
     def test_the_old_top_level_index_html_no_longer_exists(self):
         stray_path = Path(_viewer.__file__).parent / "index.html"
         assert not stray_path.exists(), (
-            "the pre-Phase-7.2C stray index.html must be migrated, not kept "
-            "alongside the canonical viewer_assets/index.html"
+            "the pre-Phase-7.2C stray index.html must be migrated, not kept alongside the canonical viewer_assets/index.html"
         )
 
     def test_viewer_py_references_exactly_one_dashboard_html_path(self):

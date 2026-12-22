@@ -454,13 +454,15 @@ def health() -> str:
     try:
         store, _ = _ensure_init()
         fact_count = store._conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
-        return json.dumps({
-            "status": "ok",
-            "fact_count": fact_count,
-            "hrr_available": store._hrr_available,
-            "vec_available": store._vec_available,
-            "db_path": str(store.db_path),
-        })
+        return json.dumps(
+            {
+                "status": "ok",
+                "fact_count": fact_count,
+                "hrr_available": store._hrr_available,
+                "vec_available": store._vec_available,
+                "db_path": str(store.db_path),
+            }
+        )
     except Exception as exc:
         logger.error("health check failed: %s", exc)
         return json.dumps({"status": "error", "error": str(exc)})
@@ -487,17 +489,20 @@ def extract_llm(
     try:
         # Load the holographic memory plugin to get the LLM extractor
         from holographic import HolographicMemoryProvider, _load_plugin_config
+
         config = _load_plugin_config()
         provider = HolographicMemoryProvider(config)
         hermes_home = _get_hermes_home()
         provider.initialize("mcp_extract", hermes_home=str(hermes_home))
 
         if not provider._llm_extractor:
-            return json.dumps({
-                "error": "LLM extraction not enabled (set llm_extraction: true in config)",
-                "facts_extracted": 0,
-                "facts_stored": 0,
-            })
+            return json.dumps(
+                {
+                    "error": "LLM extraction not enabled (set llm_extraction: true in config)",
+                    "facts_extracted": 0,
+                    "facts_stored": 0,
+                }
+            )
 
         messages = json.loads(messages_json) if messages_json.strip() else []
         facts = provider._llm_extractor.extract_from_conversation(messages)
@@ -510,17 +515,21 @@ def extract_llm(
                 pass
 
         provider.shutdown()
-        return json.dumps({
-            "facts_extracted": len(facts),
-            "facts_stored": stored,
-        })
+        return json.dumps(
+            {
+                "facts_extracted": len(facts),
+                "facts_stored": stored,
+            }
+        )
     except Exception as exc:
         logger.error("extract_llm failed: %s", exc)
-        return json.dumps({
-            "error": str(exc),
-            "facts_extracted": 0,
-            "facts_stored": 0,
-        })
+        return json.dumps(
+            {
+                "error": str(exc),
+                "facts_extracted": 0,
+                "facts_stored": 0,
+            }
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -552,14 +561,17 @@ def consolidate(
     try:
         store, _ = _ensure_init()
         from holographic.consolidation import MemoryConsolidator
+
         consolidator = MemoryConsolidator(store)
         duplicates = consolidator.find_duplicates(threshold=threshold)
         pruned = consolidator.prune_low_trust(threshold=prune_trust, max_age_days=max_age_days)
-        return json.dumps({
-            "duplicates_found": len(duplicates),
-            "facts_pruned": pruned,
-            "duplicate_pairs": [[int(a), int(b)] for a, b in duplicates],
-        })
+        return json.dumps(
+            {
+                "duplicates_found": len(duplicates),
+                "facts_pruned": pruned,
+                "duplicate_pairs": [[int(a), int(b)] for a, b in duplicates],
+            }
+        )
     except Exception as exc:
         logger.error("consolidate failed: %s", exc)
         return json.dumps({"error": str(exc), "duplicates_found": 0, "facts_pruned": 0})

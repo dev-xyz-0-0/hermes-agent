@@ -85,9 +85,7 @@ def compute_context_breakdown(
     skills_block = _match_text(_SKILLS_RE, prompt) if prompt_available else None
     context_block = _match_text(_CONTEXT_RE, prompt) if prompt_available else None
     static_blocks, static_available, static_state, static_limitation = _static_memory_blocks(agent)
-    dynamic_tokens, dynamic_available, dynamic_state, dynamic_limitation = (
-        _dynamic_holographic_memory(agent, dynamic_memory_context)
-    )
+    dynamic_tokens, dynamic_available, dynamic_state, dynamic_limitation = _dynamic_holographic_memory(agent, dynamic_memory_context)
 
     residual = prompt
     for block in (skills_block, context_block, *static_blocks):
@@ -96,12 +94,8 @@ def compute_context_breakdown(
     residual = _normalize_separators(residual)
 
     if prompt_available and not static_available:
-        limitations.append(
-            "Static memory boundaries were unavailable; any such text remains in base/system."
-        )
-    limitations.append(
-        "Category estimates are heuristic and do not replace authoritative occupancy."
-    )
+        limitations.append("Static memory boundaries were unavailable; any such text remains in base/system.")
+    limitations.append("Category estimates are heuristic and do not replace authoritative occupancy.")
 
     tools = tuple(getattr(agent, "tools", None) or ())
     builtin_tools, mcp_tools, subagent_tools = _partition_tools(tools)
@@ -114,8 +108,7 @@ def compute_context_breakdown(
         "mcp_tools": (_schema_tokens(mcp_tools), True, ""),
         "subagents": (_schema_tokens(subagent_tools), True, ""),
         "static_memory": (
-            sum(estimate_tokens_rough(block) for block in static_blocks)
-            if static_available else None,
+            sum(estimate_tokens_rough(block) for block in static_blocks) if static_available else None,
             static_available,
             static_limitation,
             static_state,
@@ -135,14 +128,12 @@ def compute_context_breakdown(
             0 if prompt_available else None,
             prompt_available,
             "Unrecognized prompt material is conservatively included in base/system."
-            if prompt_available else "Prompt material was unavailable.",
+            if prompt_available
+            else "Prompt material was unavailable.",
         ),
     }
 
-    categories = tuple(
-        ContextCategory(category_id, label, *values[category_id])
-        for category_id, label, _glyph in _CATEGORY_ORDER
-    )
+    categories = tuple(ContextCategory(category_id, label, *values[category_id]) for category_id, label, _glyph in _CATEGORY_ORDER)
     estimated_total = sum(category.tokens or 0 for category in categories if category.available)
     details = _build_details(skills_block or "", tools, toolset_by_name or {})
     return ContextBreakdown(
@@ -167,7 +158,7 @@ def render_context_breakdown(
         lines.extend(_render_grid(breakdown))
         lines.append("")
     lines.append("Estimated prompt material by category")
-    for category in breakdown.categories[:max(0, max_categories)]:
+    for category in breakdown.categories[: max(0, max_categories)]:
         glyph = _GLYPHS.get(category.id, "▪")
         if category.state == "disabled":
             lines.append(f"{glyph} {category.label}: disabled")
@@ -197,8 +188,7 @@ def _render_occupancy_lines(breakdown: ContextBreakdown) -> list[str]:
     lines.append(f"Source: {measurement.provenance}")
     if snapshot.pressure.compaction_percent is not None:
         lines.append(
-            f"Compaction pressure: {snapshot.pressure.compaction_percent:.1f}% "
-            f"({snapshot.pressure.remaining_tokens:,} tokens remaining)"
+            f"Compaction pressure: {snapshot.pressure.compaction_percent:.1f}% ({snapshot.pressure.remaining_tokens:,} tokens remaining)"
         )
     return lines
 
@@ -220,7 +210,7 @@ def render_context_details(
         else:
             lines.append(f"- {category.label}: unavailable")
     lines.extend(["", "Expanded estimates"])
-    rows = breakdown.details[:max(0, max_rows)]
+    rows = breakdown.details[: max(0, max_rows)]
     if not rows:
         lines.append("No per-skill or per-toolset details available.")
     for detail in rows:
@@ -364,7 +354,7 @@ def _render_grid(breakdown: ContextBreakdown) -> list[str]:
                 cells.extend([_GLYPHS.get(category.id, "▪")] * count)
     cells = cells[:100]
     cells.extend(["·"] * (100 - len(cells)))
-    return ["".join(cells[index:index + 20]) for index in range(0, 100, 20)]
+    return ["".join(cells[index : index + 20]) for index in range(0, 100, 20)]
 
 
 def _text_value(text: str, available: bool) -> tuple[Optional[int], bool, str]:

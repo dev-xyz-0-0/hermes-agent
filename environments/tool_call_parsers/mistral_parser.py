@@ -96,9 +96,7 @@ class MistralToolCallParser(ToolCallParser):
                             ChatCompletionMessageToolCall(
                                 id=_generate_mistral_id(),
                                 type="function",
-                                function=Function(
-                                    name=tc["name"], arguments=args
-                                ),
+                                function=Function(name=tc["name"], arguments=args),
                             )
                         )
                 except json.JSONDecodeError:
@@ -116,9 +114,7 @@ class MistralToolCallParser(ToolCallParser):
                                     ChatCompletionMessageToolCall(
                                         id=_generate_mistral_id(),
                                         type="function",
-                                        function=Function(
-                                            name=obj["name"], arguments=args
-                                        ),
+                                        function=Function(name=obj["name"], arguments=args),
                                     )
                                 )
                             idx = end_idx

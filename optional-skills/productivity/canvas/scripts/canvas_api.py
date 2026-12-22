@@ -123,9 +123,7 @@ def list_assignments(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Canvas LMS API CLI for Hermes Agent"
-    )
+    parser = argparse.ArgumentParser(description="Canvas LMS API CLI for Hermes Agent")
     sub = parser.add_subparsers(dest="command", required=True)
 
     # --- list_courses ---

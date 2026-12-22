@@ -1674,8 +1674,7 @@ def resolve_provider_client(
     # ── OpenRouter ───────────────────────────────────────────────────
     if provider == "openrouter":
         if explicit_api_key:
-            client = OpenAI(api_key=explicit_api_key, base_url=explicit_base_url or OPENROUTER_BASE_URL,
-                            default_headers=_OR_HEADERS)
+            client = OpenAI(api_key=explicit_api_key, base_url=explicit_base_url or OPENROUTER_BASE_URL, default_headers=_OR_HEADERS)
             default = _OPENROUTER_MODEL
         else:
             client, default = _try_openrouter()
@@ -1814,11 +1813,15 @@ def resolve_provider_client(
         if provider == "anthropic":
             if explicit_api_key:
                 from agent.anthropic_adapter import build_anthropic_client, _is_oauth_token
+
                 base = explicit_base_url or _ANTHROPIC_DEFAULT_BASE_URL
                 default_model = _API_KEY_PROVIDER_AUX_MODELS["anthropic"]
                 client = AnthropicAuxiliaryClient(
-                    build_anthropic_client(explicit_api_key, base), model or default_model,
-                    explicit_api_key, base, is_oauth=_is_oauth_token(explicit_api_key),
+                    build_anthropic_client(explicit_api_key, base),
+                    model or default_model,
+                    explicit_api_key,
+                    base,
+                    is_oauth=_is_oauth_token(explicit_api_key),
                 )
             else:
                 client, default_model = _try_anthropic()
@@ -1835,8 +1838,7 @@ def resolve_provider_client(
             if not creds.get("api_key"):
                 _, entry = _select_pool_entry(provider)
                 if entry is not None:
-                    creds = {"api_key": _pool_runtime_api_key(entry),
-                             "base_url": _pool_runtime_base_url(entry, pconfig.inference_base_url)}
+                    creds = {"api_key": _pool_runtime_api_key(entry), "base_url": _pool_runtime_base_url(entry, pconfig.inference_base_url)}
         api_key = str(creds.get("api_key", "")).strip()
         if not api_key:
             tried_sources = list(pconfig.api_key_env_vars)
@@ -1890,9 +1892,9 @@ def resolve_checked_client(provider, model, base_url=None, api_key=None, *, raw_
     key = (api_key or "").strip()
     if url:
         from urllib.parse import urlsplit
+
         parsed = urlsplit(url)
-        if (parsed.scheme not in {"http", "https"} or not parsed.hostname
-                or parsed.username is not None or parsed.query or parsed.fragment):
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None or parsed.query or parsed.fragment:
             return None, None
     if provider == "auto" and url:
         provider = "custom"
@@ -1933,6 +1935,7 @@ def resolve_checked_client(provider, model, base_url=None, api_key=None, *, raw_
 @dataclass(frozen=True)
 class SummaryRoute:
     """Attempt-owned client and metadata. Never serialize client credentials."""
+
     provider: str
     model: str
     endpoint: str = route_field(repr=False)
@@ -1965,9 +1968,7 @@ class SummaryRoute:
         elif isinstance(client, AnthropicAuxiliaryClient):
             transport = "anthropic_messages"
         source = "explicit" if explicit_key else "provider_api_key"
-        if provider in {"openai-codex", "nous", "xai-oauth"} or (
-            transport == "anthropic_messages" and client.chat.completions._is_oauth
-        ):
+        if provider in {"openai-codex", "nous", "xai-oauth"} or (transport == "anthropic_messages" and client.chat.completions._is_oauth):
             source = "oauth"
         elif getattr(client, "api_key", None) == "no-key-required":
             source = "local"
@@ -1976,9 +1977,16 @@ class SummaryRoute:
             not modalities or "text" in modalities for modalities in (info.input_modalities, info.output_modalities)
         )
         return cls(
-            provider, model, endpoint, client, source, transport,
+            provider,
+            model,
+            endpoint,
+            client,
+            source,
+            transport,
             (info.context_window if info else None) or DEFAULT_CONTEXT_LENGTHS.get(model),
-            info.max_input if info else None, info.max_output if info else None, supports_text,
+            info.max_input if info else None,
+            info.max_output if info else None,
+            supports_text,
         )
 
 

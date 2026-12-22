@@ -20,7 +20,10 @@ from hermes_constants import get_hermes_home
 
 def _ns(**kwargs):
     defaults = {
-        "json": False, "dry_run": True, "apply": False, "backup_path": None,
+        "json": False,
+        "dry_run": True,
+        "apply": False,
+        "backup_path": None,
     }
     defaults.update(kwargs)
     return Namespace(**defaults)
@@ -222,9 +225,14 @@ class TestMemoryMaintenanceCommandRegistryWiring:
 
         names = {c.name for c in COMMAND_REGISTRY}
         for forbidden in (
-            "rebuild-vectors", "rebuild-banks", "backfill-relationships",
-            "verify", "memory-rebuild-vectors", "memory-rebuild-banks",
-            "memory-backfill-relationships", "memory-verify",
+            "rebuild-vectors",
+            "rebuild-banks",
+            "backfill-relationships",
+            "verify",
+            "memory-rebuild-vectors",
+            "memory-rebuild-banks",
+            "memory-backfill-relationships",
+            "memory-verify",
         ):
             assert forbidden not in names
 

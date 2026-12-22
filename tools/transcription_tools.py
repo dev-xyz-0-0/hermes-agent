@@ -98,6 +98,7 @@ def get_stt_model_from_config() -> Optional[str]:
     """
     try:
         from hermes_cli.config import read_raw_config
+
         return read_raw_config().get("stt", {}).get("model")
     except Exception:
         pass
@@ -108,6 +109,7 @@ def _load_stt_config() -> dict:
     """Load the ``stt`` section from user config, falling back to defaults."""
     try:
         from hermes_cli.config import load_config
+
         return load_config().get("stt", {})
     except Exception:
         return {}
@@ -155,10 +157,7 @@ def _get_local_command_template() -> Optional[str]:
     whisper_binary = _find_whisper_binary()
     if whisper_binary:
         quoted_binary = shlex.quote(whisper_binary)
-        return (
-            f"{quoted_binary} {{input_path}} --model {{model}} --output_format txt "
-            "--output_dir {output_dir} --language {language}"
-        )
+        return f"{quoted_binary} {{input_path}} --model {{model}} --output_format txt --output_dir {{output_dir}} --language {{language}}"
     return None
 
 
@@ -193,10 +192,7 @@ def _get_provider(stt_config: dict) -> str:
                 return "local"
             if _has_local_command():
                 return "local_command"
-            logger.warning(
-                "STT provider 'local' configured but unavailable "
-                "(install faster-whisper or set HERMES_LOCAL_STT_COMMAND)"
-            )
+            logger.warning("STT provider 'local' configured but unavailable (install faster-whisper or set HERMES_LOCAL_STT_COMMAND)")
             return "none"
 
         if provider == "local_command":
@@ -205,25 +201,19 @@ def _get_provider(stt_config: dict) -> str:
             if _HAS_FASTER_WHISPER:
                 logger.info("Local STT command unavailable, using local faster-whisper")
                 return "local"
-            logger.warning(
-                "STT provider 'local_command' configured but unavailable"
-            )
+            logger.warning("STT provider 'local_command' configured but unavailable")
             return "none"
 
         if provider == "groq":
             if _HAS_OPENAI and os.getenv("GROQ_API_KEY"):
                 return "groq"
-            logger.warning(
-                "STT provider 'groq' configured but GROQ_API_KEY not set"
-            )
+            logger.warning("STT provider 'groq' configured but GROQ_API_KEY not set")
             return "none"
 
         if provider == "openai":
             if _HAS_OPENAI and _has_openai_audio_backend():
                 return "openai"
-            logger.warning(
-                "STT provider 'openai' configured but no API key available"
-            )
+            logger.warning("STT provider 'openai' configured but no API key available")
             return "none"
 
         return provider  # Unknown — let it fail downstream
@@ -241,6 +231,7 @@ def _get_provider(stt_config: dict) -> str:
         logger.info("No local STT available, using OpenAI Whisper API")
         return "openai"
     return "none"
+
 
 # ---------------------------------------------------------------------------
 # Shared validation
@@ -267,12 +258,13 @@ def _validate_audio_file(file_path: str) -> Optional[Dict[str, Any]]:
             return {
                 "success": False,
                 "transcript": "",
-                "error": f"File too large: {file_size / (1024*1024):.1f}MB (max {MAX_FILE_SIZE / (1024*1024):.0f}MB)",
+                "error": f"File too large: {file_size / (1024 * 1024):.1f}MB (max {MAX_FILE_SIZE / (1024 * 1024):.0f}MB)",
             }
     except OSError as e:
         return {"success": False, "transcript": "", "error": f"Failed to access file: {e}"}
 
     return None
+
 
 # ---------------------------------------------------------------------------
 # Provider: local (faster-whisper)
@@ -288,6 +280,7 @@ def _transcribe_local(file_path: str, model_name: str) -> Dict[str, Any]:
 
     try:
         from faster_whisper import WhisperModel
+
         # Lazy-load the model (downloads on first use, ~150 MB for 'base')
         if _local_model is None or _local_model_name != model_name:
             logger.info("Loading faster-whisper model '%s' (first load downloads the model)...", model_name)
@@ -295,11 +288,7 @@ def _transcribe_local(file_path: str, model_name: str) -> Dict[str, Any]:
             _local_model_name = model_name
 
         # Language: config.yaml (stt.local.language) > env var > auto-detect.
-        _forced_lang = (
-            _load_stt_config().get("local", {}).get("language")
-            or os.getenv(LOCAL_STT_LANGUAGE_ENV)
-            or None
-        )
+        _forced_lang = _load_stt_config().get("local", {}).get("language") or os.getenv(LOCAL_STT_LANGUAGE_ENV) or None
         transcribe_kwargs = {"beam_size": 5}
         if _forced_lang:
             transcribe_kwargs["language"] = _forced_lang
@@ -309,7 +298,10 @@ def _transcribe_local(file_path: str, model_name: str) -> Dict[str, Any]:
 
         logger.info(
             "Transcribed %s via local whisper (%s, lang=%s, %.1fs audio)",
-            Path(file_path).name, model_name, info.language, info.duration,
+            Path(file_path).name,
+            model_name,
+            info.language,
+            info.duration,
         )
 
         return {"success": True, "transcript": transcript, "provider": "local"}
@@ -348,17 +340,11 @@ def _transcribe_local_command(file_path: str, model_name: str) -> Dict[str, Any]
         return {
             "success": False,
             "transcript": "",
-            "error": (
-                f"{LOCAL_STT_COMMAND_ENV} not configured and no local whisper binary was found"
-            ),
+            "error": (f"{LOCAL_STT_COMMAND_ENV} not configured and no local whisper binary was found"),
         }
 
     # Language: config.yaml (stt.local.language) > env var > "en" default.
-    language = (
-        _load_stt_config().get("local", {}).get("language")
-        or os.getenv(LOCAL_STT_LANGUAGE_ENV)
-        or DEFAULT_LOCAL_STT_LANGUAGE
-    )
+    language = _load_stt_config().get("local", {}).get("language") or os.getenv(LOCAL_STT_LANGUAGE_ENV) or DEFAULT_LOCAL_STT_LANGUAGE
     normalized_model = _normalize_local_command_model(model_name)
 
     try:
@@ -406,6 +392,7 @@ def _transcribe_local_command(file_path: str, model_name: str) -> Dict[str, Any]
         logger.error("Unexpected error during local command transcription: %s", e, exc_info=True)
         return {"success": False, "transcript": "", "error": f"Local transcription failed: {e}"}
 
+
 # ---------------------------------------------------------------------------
 # Provider: groq (Whisper API — free tier)
 # ---------------------------------------------------------------------------
@@ -427,6 +414,7 @@ def _transcribe_groq(file_path: str, model_name: str) -> Dict[str, Any]:
 
     try:
         from openai import OpenAI, APIError, APIConnectionError, APITimeoutError
+
         client = OpenAI(api_key=api_key, base_url=GROQ_BASE_URL, timeout=30, max_retries=0)
         try:
             with open(file_path, "rb") as audio_file:
@@ -437,8 +425,7 @@ def _transcribe_groq(file_path: str, model_name: str) -> Dict[str, Any]:
                 )
 
             transcript_text = str(transcription).strip()
-            logger.info("Transcribed %s via Groq API (%s, %d chars)",
-                         Path(file_path).name, model_name, len(transcript_text))
+            logger.info("Transcribed %s via Groq API (%s, %d chars)", Path(file_path).name, model_name, len(transcript_text))
 
             return {"success": True, "transcript": transcript_text, "provider": "groq"}
         finally:
@@ -457,6 +444,7 @@ def _transcribe_groq(file_path: str, model_name: str) -> Dict[str, Any]:
     except Exception as e:
         logger.error("Groq transcription failed: %s", e, exc_info=True)
         return {"success": False, "transcript": "", "error": f"Transcription failed: {e}"}
+
 
 # ---------------------------------------------------------------------------
 # Provider: openai (Whisper API)
@@ -484,6 +472,7 @@ def _transcribe_openai(file_path: str, model_name: str) -> Dict[str, Any]:
 
     try:
         from openai import OpenAI, APIError, APIConnectionError, APITimeoutError
+
         client = OpenAI(api_key=api_key, base_url=base_url, timeout=30, max_retries=0)
         try:
             with open(file_path, "rb") as audio_file:
@@ -494,8 +483,7 @@ def _transcribe_openai(file_path: str, model_name: str) -> Dict[str, Any]:
                 )
 
             transcript_text = _extract_transcript_text(transcription)
-            logger.info("Transcribed %s via OpenAI API (%s, %d chars)",
-                         Path(file_path).name, model_name, len(transcript_text))
+            logger.info("Transcribed %s via OpenAI API (%s, %d chars)", Path(file_path).name, model_name, len(transcript_text))
 
             return {"success": True, "transcript": transcript_text, "provider": "openai"}
         finally:
@@ -514,6 +502,7 @@ def _transcribe_openai(file_path: str, model_name: str) -> Dict[str, Any]:
     except Exception as e:
         logger.error("OpenAI transcription failed: %s", e, exc_info=True)
         return {"success": False, "transcript": "", "error": f"Transcription failed: {e}"}
+
 
 # ---------------------------------------------------------------------------
 # Public API
@@ -562,9 +551,7 @@ def transcribe_audio(file_path: str, model: Optional[str] = None) -> Dict[str, A
 
     if provider == "local_command":
         local_cfg = stt_config.get("local", {})
-        model_name = _normalize_local_command_model(
-            model or local_cfg.get("model", DEFAULT_LOCAL_MODEL)
-        )
+        model_name = _normalize_local_command_model(model or local_cfg.get("model", DEFAULT_LOCAL_MODEL))
         return _transcribe_local_command(file_path, model_name)
 
     if provider == "groq":
@@ -609,9 +596,7 @@ def _resolve_openai_audio_client_config() -> tuple[str, str]:
             message += ", and the managed OpenAI audio gateway is unavailable"
         raise ValueError(message)
 
-    return managed_gateway.nous_user_token, urljoin(
-        f"{managed_gateway.gateway_origin.rstrip('/')}/", "v1"
-    )
+    return managed_gateway.nous_user_token, urljoin(f"{managed_gateway.gateway_origin.rstrip('/')}/", "v1")
 
 
 def _extract_transcript_text(transcription: Any) -> str:

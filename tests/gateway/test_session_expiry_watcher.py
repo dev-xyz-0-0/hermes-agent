@@ -76,9 +76,7 @@ async def test_watcher_finalizes_expired_session_via_agent_cache(monkeypatch):
     await _run_watcher_once(runner, monkeypatch)
 
     session_store.load_transcript.assert_called_with("sess-expired")
-    agent.shutdown_memory_provider.assert_called_once_with(
-        [{"role": "user", "content": "hello"}]
-    )
+    agent.shutdown_memory_provider.assert_called_once_with([{"role": "user", "content": "hello"}])
     agent.release_memory_provider.assert_not_called()
     with runner._agent_cache_lock:
         assert "key-1" not in runner._agent_cache

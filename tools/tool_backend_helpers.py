@@ -39,10 +39,7 @@ def normalize_modal_mode(value: object | None) -> str:
 
 def has_direct_modal_credentials() -> bool:
     """Return True when direct Modal credentials/config are available."""
-    return bool(
-        (os.getenv("MODAL_TOKEN_ID") and os.getenv("MODAL_TOKEN_SECRET"))
-        or (Path.home() / ".modal.toml").exists()
-    )
+    return bool((os.getenv("MODAL_TOKEN_ID") and os.getenv("MODAL_TOKEN_SECRET")) or (Path.home() / ".modal.toml").exists())
 
 
 def resolve_modal_backend_state(
@@ -60,9 +57,7 @@ def resolve_modal_backend_state(
     """
     requested_mode = coerce_modal_mode(modal_mode)
     normalized_mode = normalize_modal_mode(modal_mode)
-    managed_mode_blocked = (
-        requested_mode == "managed" and not managed_nous_tools_enabled()
-    )
+    managed_mode_blocked = requested_mode == "managed" and not managed_nous_tools_enabled()
 
     if normalized_mode == "managed":
         selected_backend = "managed" if managed_nous_tools_enabled() and managed_ready else None
@@ -83,7 +78,4 @@ def resolve_modal_backend_state(
 
 def resolve_openai_audio_api_key() -> str:
     """Prefer the voice-tools key, but fall back to the normal OpenAI key."""
-    return (
-        os.getenv("VOICE_TOOLS_OPENAI_KEY", "")
-        or os.getenv("OPENAI_API_KEY", "")
-    ).strip()
+    return (os.getenv("VOICE_TOOLS_OPENAI_KEY", "") or os.getenv("OPENAI_API_KEY", "")).strip()

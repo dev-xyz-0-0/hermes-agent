@@ -38,6 +38,7 @@ from gateway.platforms.webhook import (
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_config(
     routes=None,
     secret="",
@@ -90,9 +91,7 @@ def _mock_request(headers=None, body=b"", content_length=None, match_info=None):
 
 def _github_signature(body: bytes, secret: str) -> str:
     """Compute X-Hub-Signature-256 for *body* using *secret*."""
-    return "sha256=" + hmac.new(
-        secret.encode(), body, hashlib.sha256
-    ).hexdigest()
+    return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
 
 def _generic_signature(body: bytes, secret: str) -> str:
@@ -311,7 +310,6 @@ class TestEventFilter:
 
 
 class TestHTTPHandling:
-
     @pytest.mark.asyncio
     async def test_unknown_route_returns_404(self):
         """POST to an unknown route returns 404."""
@@ -356,8 +354,7 @@ class TestHTTPHandling:
         # Use port 0 — the OS picks a free port, but aiohttp requires a real bind.
         # We just test that the method completes and marks connected.
         # Need to mock TCPSite to avoid actual binding.
-        with patch("gateway.platforms.webhook.web.AppRunner") as MockRunner, \
-             patch("gateway.platforms.webhook.web.TCPSite") as MockSite:
+        with patch("gateway.platforms.webhook.web.AppRunner") as MockRunner, patch("gateway.platforms.webhook.web.TCPSite") as MockSite:
             mock_runner_inst = AsyncMock()
             MockRunner.return_value = mock_runner_inst
             mock_site_inst = AsyncMock()
@@ -392,7 +389,6 @@ class TestHTTPHandling:
 
 
 class TestIdempotency:
-
     @pytest.mark.asyncio
     async def test_duplicate_delivery_id_returns_200(self):
         """Second request with same delivery ID returns 200 duplicate."""
@@ -439,7 +435,6 @@ class TestIdempotency:
 
 
 class TestRateLimiting:
-
     @pytest.mark.asyncio
     async def test_rate_limit_rejects_excess(self):
         """Exceeding the rate limit returns 429."""
@@ -499,7 +494,6 @@ class TestRateLimiting:
 
 
 class TestBodySize:
-
     @pytest.mark.asyncio
     async def test_oversized_payload_rejected(self):
         """Content-Length > max_body_bytes returns 413."""
@@ -523,7 +517,6 @@ class TestBodySize:
 
 
 class TestInsecureNoAuth:
-
     @pytest.mark.asyncio
     async def test_insecure_no_auth_skips_validation(self):
         """Setting secret to _INSECURE_NO_AUTH bypasses signature check."""
@@ -544,7 +537,6 @@ class TestInsecureNoAuth:
 
 
 class TestSessionIsolation:
-
     @pytest.mark.asyncio
     async def test_concurrent_webhooks_get_independent_sessions(self):
         """Two events on the same route produce different session keys."""
@@ -588,7 +580,6 @@ class TestSessionIsolation:
 
 
 class TestDeliveryCleanup:
-
     @pytest.mark.asyncio
     async def test_delivery_info_survives_multiple_sends(self):
         """send() must NOT pop delivery_info.
@@ -668,9 +659,7 @@ class TestRawTemplateToken:
         """{__raw__} in a template dumps the entire payload as JSON."""
         adapter = _make_adapter()
         payload = {"action": "opened", "number": 42}
-        result = adapter._render_prompt(
-            "Payload: {__raw__}", payload, "push", "test"
-        )
+        result = adapter._render_prompt("Payload: {__raw__}", payload, "push", "test")
         expected_json = json.dumps(payload, indent=2)
         assert result == f"Payload: {expected_json}"
 
@@ -686,9 +675,7 @@ class TestRawTemplateToken:
         """{__raw__} can be mixed with regular template variables."""
         adapter = _make_adapter()
         payload = {"action": "closed", "number": 7}
-        result = adapter._render_prompt(
-            "Action={action} Raw={__raw__}", payload, "push", "test"
-        )
+        result = adapter._render_prompt("Action={action} Raw={__raw__}", payload, "push", "test")
         assert result.startswith("Action=closed Raw=")
         assert '"action": "closed"' in result
         assert '"number": 7' in result
@@ -726,9 +713,7 @@ class TestDeliverCrossPlatformThreadId:
             }
         }
         await adapter._deliver_cross_platform("telegram", "hello", delivery)
-        mock_target.send.assert_awaited_once_with(
-            "12345", "hello", metadata={"thread_id": "999"}
-        )
+        mock_target.send.assert_awaited_once_with("12345", "hello", metadata={"thread_id": "999"})
 
     @pytest.mark.asyncio
     async def test_message_thread_id_passed_as_thread_id(self):
@@ -741,9 +726,7 @@ class TestDeliverCrossPlatformThreadId:
             }
         }
         await adapter._deliver_cross_platform("telegram", "hello", delivery)
-        mock_target.send.assert_awaited_once_with(
-            "12345", "hello", metadata={"thread_id": "888"}
-        )
+        mock_target.send.assert_awaited_once_with("12345", "hello", metadata={"thread_id": "888"})
 
     @pytest.mark.asyncio
     async def test_no_thread_id_sends_no_metadata(self):
@@ -755,6 +738,4 @@ class TestDeliverCrossPlatformThreadId:
             }
         }
         await adapter._deliver_cross_platform("telegram", "hello", delivery)
-        mock_target.send.assert_awaited_once_with(
-            "12345", "hello", metadata=None
-        )
+        mock_target.send.assert_awaited_once_with("12345", "hello", metadata=None)

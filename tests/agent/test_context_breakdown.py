@@ -29,13 +29,18 @@ def _agent():
         "</available_skills>\nIf none match, proceed normally without loading a skill."
     )
     rules = (
-        "# Project Context\n\nThe following project context files have been loaded and should be followed:\n\n"
-        "## AGENTS.md\n\nUse tests."
+        "# Project Context\n\nThe following project context files have been loaded and should be followed:\n\n## AGENTS.md\n\nUse tests."
     )
-    prompt = "\n\n".join([
-        "You are Hermes.", memory, user, skills, rules,
-        "Conversation started: Monday\nModel: provider/model",
-    ])
+    prompt = "\n\n".join(
+        [
+            "You are Hermes.",
+            memory,
+            user,
+            skills,
+            rules,
+            "Conversation started: Monday\nModel: provider/model",
+        ]
+    )
     compressor = SimpleNamespace(
         context_length=200_000,
         threshold_tokens=100_000,
@@ -50,9 +55,7 @@ def _agent():
         session_id="session-a",
         context_compressor=compressor,
         _cached_system_prompt=prompt,
-        _memory_store=SimpleNamespace(
-            _system_prompt_snapshot={"memory": memory, "user": user}
-        ),
+        _memory_store=SimpleNamespace(_system_prompt_snapshot={"memory": memory, "user": user}),
         tools=[
             _tool("read_file", "built in"),
             _tool("mcp_github_read_file", "mcp"),
@@ -122,8 +125,7 @@ def test_empty_configured_categories_are_zero_not_unavailable():
     agent.tools = []
     breakdown = compute_context_breakdown(agent, messages=[], dynamic_memory_context="")
     categories = _categories(breakdown)
-    for name in ("rules_context", "skills", "builtin_tools", "mcp_tools", "subagents",
-                 "static_memory", "dynamic_memory", "conversation"):
+    for name in ("rules_context", "skills", "builtin_tools", "mcp_tools", "subagents", "static_memory", "dynamic_memory", "conversation"):
         assert categories[name].available is True
         assert categories[name].tokens == 0
 
@@ -170,9 +172,7 @@ def test_unicode_and_long_names_render_safely():
     agent = _agent()
     long_name = "工具" * 50
     agent.tools.append(_tool(long_name))
-    breakdown = compute_context_breakdown(
-        agent, messages=[], toolset_by_name={long_name: long_name}
-    )
+    breakdown = compute_context_breakdown(agent, messages=[], toolset_by_name={long_name: long_name})
     rendered = render_context_details(breakdown, max_chars=1_000)
     assert "工具" in rendered
     assert len(rendered) <= 1_000
@@ -182,17 +182,17 @@ def test_holographic_static_and_materialized_recall_are_attributed_without_doubl
     agent = _agent()
     static_block = "# Holographic Memory\nActive recall policy."
     recall_block = "<memory-context>\nprivate recalled fact\n</memory-context>"
-    agent._cached_system_prompt = agent._cached_system_prompt.replace(
-        "You are Hermes.", f"You are Hermes.\n\n{static_block}"
-    )
+    agent._cached_system_prompt = agent._cached_system_prompt.replace("You are Hermes.", f"You are Hermes.\n\n{static_block}")
     agent._holographic_static_memory_snapshot = static_block
     agent._holographic_static_attribution = {
-        "state": "available", "session_id": "session-a",
+        "state": "available",
+        "session_id": "session-a",
         "tokens": estimate_tokens_rough(static_block),
         "provenance": "frozen_system_prompt_block",
     }
     agent._holographic_recall_attribution = {
-        "state": "available", "session_id": "session-a",
+        "state": "available",
+        "session_id": "session-a",
         "tokens": estimate_tokens_rough(recall_block),
         "provenance": "injected_fenced_block",
     }
@@ -201,9 +201,7 @@ def test_holographic_static_and_materialized_recall_are_attributed_without_doubl
     breakdown = compute_context_breakdown(agent, messages=[])
     categories = _categories(breakdown)
 
-    assert categories["static_memory"].tokens == (
-        _categories(baseline)["static_memory"].tokens + estimate_tokens_rough(static_block)
-    )
+    assert categories["static_memory"].tokens == (_categories(baseline)["static_memory"].tokens + estimate_tokens_rough(static_block))
     assert categories["base_system"].tokens == _categories(baseline)["base_system"].tokens
     assert categories["dynamic_memory"].tokens == estimate_tokens_rough(recall_block)
     rendered = render_context_breakdown(breakdown) + render_context_details(breakdown)
@@ -213,17 +211,23 @@ def test_holographic_static_and_materialized_recall_are_attributed_without_doubl
 def test_holographic_disabled_no_recall_and_stale_session_states_are_explicit():
     agent = _agent()
     agent._holographic_static_attribution = {
-        "state": "disabled", "session_id": "session-a", "tokens": None,
+        "state": "disabled",
+        "session_id": "session-a",
+        "tokens": None,
     }
     agent._holographic_recall_attribution = {
-        "state": "disabled", "session_id": "session-a", "tokens": None,
+        "state": "disabled",
+        "session_id": "session-a",
+        "tokens": None,
     }
     disabled = compute_context_breakdown(agent, messages=[])
     assert _categories(disabled)["dynamic_memory"].state == "disabled"
     assert "Dynamic recall: disabled" in render_context_breakdown(disabled)
 
     agent._holographic_recall_attribution = {
-        "state": "available", "session_id": "session-a", "tokens": 0,
+        "state": "available",
+        "session_id": "session-a",
+        "tokens": 0,
         "provenance": "no_recall",
     }
     no_recall = compute_context_breakdown(agent, messages=[])
@@ -238,10 +242,14 @@ def test_holographic_diagnostics_do_not_call_memory_provider_or_database():
     agent = _agent()
     agent._memory_manager = MagicMock()
     agent._holographic_static_attribution = {
-        "state": "unavailable", "session_id": "session-a", "tokens": None,
+        "state": "unavailable",
+        "session_id": "session-a",
+        "tokens": None,
     }
     agent._holographic_recall_attribution = {
-        "state": "available", "session_id": "session-a", "tokens": 5,
+        "state": "available",
+        "session_id": "session-a",
+        "tokens": 5,
         "provenance": "injected_fenced_block",
     }
 

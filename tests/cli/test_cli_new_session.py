@@ -29,9 +29,7 @@ class _FakeAgent:
         self.model = "anthropic/claude-opus-4.6"
         self._last_flushed_db_idx = 7
         self._todo_store = TodoStore()
-        self._todo_store.write(
-            [{"id": "t1", "content": "unfinished task", "status": "in_progress"}]
-        )
+        self._todo_store.write([{"id": "t1", "content": "unfinished task", "status": "in_progress"}])
         self.flush_memories = MagicMock()
         self._invalidate_system_prompt = MagicMock()
 
@@ -106,15 +104,11 @@ def _make_cli(env_overrides=None, config_overrides=None, **kwargs):
         "prompt_toolkit.formatted_text": MagicMock(),
         "prompt_toolkit.auto_suggest": MagicMock(),
     }
-    with patch.dict(sys.modules, prompt_toolkit_stubs), patch.dict(
-        "os.environ", clean_env, clear=False
-    ):
+    with patch.dict(sys.modules, prompt_toolkit_stubs), patch.dict("os.environ", clean_env, clear=False):
         import cli as _cli_mod
 
         _cli_mod = importlib.reload(_cli_mod)
-        with patch.object(_cli_mod, "get_tool_definitions", return_value=[]), patch.dict(
-            _cli_mod.__dict__, {"CLI_CONFIG": _clean_config}
-        ):
+        with patch.object(_cli_mod, "get_tool_definitions", return_value=[]), patch.dict(_cli_mod.__dict__, {"CLI_CONFIG": _clean_config}):
             return _cli_mod.HermesCLI(**kwargs)
 
 

@@ -9,9 +9,7 @@ from run_agent import AIAgent
 
 def _make_bare_agent(tmp_path=None):
     agent = AIAgent.__new__(AIAgent)
-    agent.tools = [
-        {"type": "function", "function": {"name": "read_file", "description": "Read", "parameters": {"type": "object"}}}
-    ]
+    agent.tools = [{"type": "function", "function": {"name": "read_file", "description": "Read", "parameters": {"type": "object"}}}]
     agent.model = "gpt-4o"
     agent.base_url = "https://api.openai.com/v1"
     agent.platform = "cli"

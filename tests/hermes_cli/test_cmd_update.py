@@ -44,12 +44,8 @@ class TestCmdUpdateBranchFallback:
 
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
-    def test_update_falls_back_to_main_when_branch_not_on_remote(
-        self, mock_run, _mock_which, mock_args, capsys
-    ):
-        mock_run.side_effect = _make_run_side_effect(
-            branch="fix/stoicneko", verify_ok=False, commit_count="3"
-        )
+    def test_update_falls_back_to_main_when_branch_not_on_remote(self, mock_run, _mock_which, mock_args, capsys):
+        mock_run.side_effect = _make_run_side_effect(branch="fix/stoicneko", verify_ok=False, commit_count="3")
 
         cmd_update(mock_args)
 
@@ -68,12 +64,8 @@ class TestCmdUpdateBranchFallback:
 
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
-    def test_update_uses_current_branch_when_on_remote(
-        self, mock_run, _mock_which, mock_args, capsys
-    ):
-        mock_run.side_effect = _make_run_side_effect(
-            branch="main", verify_ok=True, commit_count="2"
-        )
+    def test_update_uses_current_branch_when_on_remote(self, mock_run, _mock_which, mock_args, capsys):
+        mock_run.side_effect = _make_run_side_effect(branch="main", verify_ok=True, commit_count="2")
 
         cmd_update(mock_args)
 
@@ -89,12 +81,8 @@ class TestCmdUpdateBranchFallback:
 
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
-    def test_update_already_up_to_date(
-        self, mock_run, _mock_which, mock_args, capsys
-    ):
-        mock_run.side_effect = _make_run_side_effect(
-            branch="main", verify_ok=True, commit_count="0"
-        )
+    def test_update_already_up_to_date(self, mock_run, _mock_which, mock_args, capsys):
+        mock_run.side_effect = _make_run_side_effect(branch="main", verify_ok=True, commit_count="0")
 
         cmd_update(mock_args)
 
@@ -108,18 +96,18 @@ class TestCmdUpdateBranchFallback:
 
     def test_update_non_interactive_skips_migration_prompt(self, mock_args, capsys):
         """When stdin/stdout aren't TTYs, config migration prompt is skipped."""
-        with patch("shutil.which", return_value=None), patch(
-            "subprocess.run"
-        ) as mock_run, patch("builtins.input") as mock_input, patch(
-            "hermes_cli.config.get_missing_env_vars", return_value=["MISSING_KEY"]
-        ), patch("hermes_cli.config.get_missing_config_fields", return_value=[]), patch(
-            "hermes_cli.config.check_config_version", return_value=(1, 2)
-        ), patch("hermes_cli.main.sys") as mock_sys:
+        with (
+            patch("shutil.which", return_value=None),
+            patch("subprocess.run") as mock_run,
+            patch("builtins.input") as mock_input,
+            patch("hermes_cli.config.get_missing_env_vars", return_value=["MISSING_KEY"]),
+            patch("hermes_cli.config.get_missing_config_fields", return_value=[]),
+            patch("hermes_cli.config.check_config_version", return_value=(1, 2)),
+            patch("hermes_cli.main.sys") as mock_sys,
+        ):
             mock_sys.stdin.isatty.return_value = False
             mock_sys.stdout.isatty.return_value = False
-            mock_run.side_effect = _make_run_side_effect(
-                branch="main", verify_ok=True, commit_count="1"
-            )
+            mock_run.side_effect = _make_run_side_effect(branch="main", verify_ok=True, commit_count="1")
 
             cmd_update(mock_args)
 

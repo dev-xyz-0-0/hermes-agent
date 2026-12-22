@@ -58,7 +58,8 @@ def get_skill_creation_policy() -> str:
     if not isinstance(raw, str) or raw.strip() not in _VALID_CREATION_POLICIES:
         logger.warning(
             "skills.creation_policy must be one of %s; got %r. Using 'legacy'.",
-            sorted(_VALID_CREATION_POLICIES), raw,
+            sorted(_VALID_CREATION_POLICIES),
+            raw,
         )
         return "legacy"
     return raw.strip()
@@ -92,9 +93,7 @@ def get_skill_create_dir(legacy_default: Optional[Path] = None) -> Path:
     expanded = os.path.expanduser(os.path.expandvars(raw))
     candidate = Path(expanded)
     if not candidate.is_absolute():
-        logger.warning(
-            "skills.create_dir must be an absolute path (got %r). Using default.", raw
-        )
+        logger.warning("skills.create_dir must be an absolute path (got %r). Using default.", raw)
         return legacy
 
     try:
@@ -111,9 +110,7 @@ def get_skill_create_dir(legacy_default: Optional[Path] = None) -> Path:
     return resolved
 
 
-def resolve_new_skill_path(
-    name: str, category: Optional[str] = None, legacy_default: Optional[Path] = None
-) -> Path:
+def resolve_new_skill_path(name: str, category: Optional[str] = None, legacy_default: Optional[Path] = None) -> Path:
     """Build the directory path for a new skill under the configured create_dir."""
     base = get_skill_create_dir(legacy_default)
     if category:

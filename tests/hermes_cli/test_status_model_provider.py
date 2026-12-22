@@ -54,7 +54,9 @@ def test_show_status_displays_legacy_string_model_and_custom_endpoint(monkeypatc
     monkeypatch.setattr(status_mod, "load_config", lambda: {"model": "qwen3:latest"}, raising=False)
     monkeypatch.setattr(status_mod, "resolve_requested_provider", lambda requested=None: "auto", raising=False)
     monkeypatch.setattr(status_mod, "resolve_provider", lambda requested=None, **kwargs: "openrouter", raising=False)
-    monkeypatch.setattr(status_mod, "provider_label", lambda provider: "Custom endpoint" if provider == "custom" else provider, raising=False)
+    monkeypatch.setattr(
+        status_mod, "provider_label", lambda provider: "Custom endpoint" if provider == "custom" else provider, raising=False
+    )
 
     status_mod.show_status(SimpleNamespace(all=False, deep=False))
 

@@ -51,9 +51,11 @@ class TestRegisterCredentialFiles:
         (hermes_home / "google_token.json").write_text("{}")
 
         with patch.dict(os.environ, {"HERMES_HOME": str(hermes_home)}):
-            missing = register_credential_files([
-                {"name": "google_token.json", "description": "OAuth token"},
-            ])
+            missing = register_credential_files(
+                [
+                    {"name": "google_token.json", "description": "OAuth token"},
+                ]
+            )
 
         assert missing == []
         mounts = get_credential_file_mounts()
@@ -77,9 +79,11 @@ class TestRegisterCredentialFiles:
         hermes_home.mkdir()
 
         with patch.dict(os.environ, {"HERMES_HOME": str(hermes_home)}):
-            missing = register_credential_files([
-                {"name": "does_not_exist.json"},
-            ])
+            missing = register_credential_files(
+                [
+                    {"name": "does_not_exist.json"},
+                ]
+            )
 
         assert "does_not_exist.json" in missing
         assert get_credential_file_mounts() == []
@@ -91,9 +95,11 @@ class TestRegisterCredentialFiles:
         (hermes_home / "real.json").write_text("{}")
 
         with patch.dict(os.environ, {"HERMES_HOME": str(hermes_home)}):
-            missing = register_credential_files([
-                {"path": "real.json", "name": "wrong.json"},
-            ])
+            missing = register_credential_files(
+                [
+                    {"path": "real.json", "name": "wrong.json"},
+                ]
+            )
 
         assert missing == []
         mounts = get_credential_file_mounts()
@@ -201,6 +207,7 @@ class TestIterSkillsFiles:
 
         with patch.dict(os.environ, {"HERMES_HOME": str(hermes_home)}):
             assert iter_skills_files() == []
+
 
 class TestPathTraversalSecurity:
     """Path traversal and absolute path rejection.
@@ -314,11 +321,13 @@ class TestPathTraversalSecurity:
 # Config-based credential files — same containment checks
 # ---------------------------------------------------------------------------
 
+
 class TestConfigPathTraversal:
     """terminal.credential_files in config.yaml must also reject traversal."""
 
     def _write_config(self, hermes_home: Path, cred_files: list):
         import yaml
+
         config_path = hermes_home / "config.yaml"
         config_path.write_text(yaml.dump({"terminal": {"credential_files": cred_files}}))
 
@@ -367,6 +376,7 @@ class TestConfigPathTraversal:
 # ---------------------------------------------------------------------------
 # Cache directory mounts
 # ---------------------------------------------------------------------------
+
 
 class TestCacheDirectoryMounts:
     """Tests for get_cache_directory_mounts() and iter_cache_files()."""

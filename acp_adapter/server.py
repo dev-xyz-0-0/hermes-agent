@@ -70,13 +70,7 @@ _executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="acp-agent")
 
 
 def _extract_text(
-    prompt: list[
-        TextContentBlock
-        | ImageContentBlock
-        | AudioContentBlock
-        | ResourceContentBlock
-        | EmbeddedResourceContentBlock
-    ],
+    prompt: list[TextContentBlock | ImageContentBlock | AudioContentBlock | ResourceContentBlock | EmbeddedResourceContentBlock],
 ) -> str:
     """Extract plain text from ACP content blocks."""
     parts: list[str] = []
@@ -193,9 +187,7 @@ class HermesACPAgent(acp.Agent):
                 disabled_toolsets=disabled_toolsets,
                 quiet_mode=True,
             )
-            state.agent.valid_tool_names = {
-                tool["function"]["name"] for tool in state.agent.tools or []
-            }
+            state.agent.valid_tool_names = {tool["function"]["name"] for tool in state.agent.tools or []}
             invalidate = getattr(state.agent, "_invalidate_system_prompt", None)
             if callable(invalidate):
                 invalidate()
@@ -220,9 +212,7 @@ class HermesACPAgent(acp.Agent):
         client_info: Implementation | None = None,
         **kwargs: Any,
     ) -> InitializeResponse:
-        resolved_protocol_version = (
-            protocol_version if isinstance(protocol_version, int) else acp.PROTOCOL_VERSION
-        )
+        resolved_protocol_version = protocol_version if isinstance(protocol_version, int) else acp.PROTOCOL_VERSION
         provider = detect_provider()
         auth_methods = None
         if provider:
@@ -338,23 +328,14 @@ class HermesACPAgent(acp.Agent):
         **kwargs: Any,
     ) -> ListSessionsResponse:
         infos = self.session_manager.list_sessions()
-        sessions = [
-            SessionInfo(session_id=s["session_id"], cwd=s["cwd"])
-            for s in infos
-        ]
+        sessions = [SessionInfo(session_id=s["session_id"], cwd=s["cwd"]) for s in infos]
         return ListSessionsResponse(sessions=sessions)
 
     # ---- Prompt (core) ------------------------------------------------------
 
     async def prompt(
         self,
-        prompt: list[
-            TextContentBlock
-            | ImageContentBlock
-            | AudioContentBlock
-            | ResourceContentBlock
-            | EmbeddedResourceContentBlock
-        ],
+        prompt: list[TextContentBlock | ImageContentBlock | AudioContentBlock | ResourceContentBlock | EmbeddedResourceContentBlock],
         session_id: str,
         **kwargs: Any,
     ) -> PromptResponse:
@@ -410,6 +391,7 @@ class HermesACPAgent(acp.Agent):
         if approval_cb:
             try:
                 from tools import terminal_tool as _terminal_tool
+
                 previous_approval_cb = getattr(_terminal_tool, "_approval_callback", None)
                 _terminal_tool.set_approval_callback(approval_cb)
             except Exception:
@@ -430,6 +412,7 @@ class HermesACPAgent(acp.Agent):
                 if approval_cb:
                     try:
                         from tools import terminal_tool as _terminal_tool
+
                         _terminal_tool.set_approval_callback(previous_approval_cb)
                     except Exception:
                         logger.debug("Could not restore approval callback", exc_info=True)
@@ -475,9 +458,7 @@ class HermesACPAgent(acp.Agent):
                 AvailableCommand(
                     name=spec["name"],
                     description=spec["description"],
-                    input=UnstructuredCommandInput(hint=input_hint)
-                    if input_hint
-                    else None,
+                    input=UnstructuredCommandInput(hint=input_hint) if input_hint else None,
                 )
             )
         return commands
@@ -507,9 +488,7 @@ class HermesACPAgent(acp.Agent):
         if not self._conn:
             return
         loop = asyncio.get_running_loop()
-        loop.call_soon(
-            asyncio.create_task, self._send_available_commands_update(session_id)
-        )
+        loop.call_soon(asyncio.create_task, self._send_available_commands_update(session_id))
 
     def _handle_slash_command(self, text: str, state: SessionState) -> str | None:
         """Dispatch a slash command and return the response text.
@@ -561,6 +540,7 @@ class HermesACPAgent(acp.Agent):
         # Auto-detect provider for the requested model
         try:
             from hermes_cli.models import parse_model_input, detect_provider_for_model
+
             target_provider, new_model = parse_model_input(new_model, current_provider)
             if target_provider == current_provider:
                 detected = detect_provider_for_model(new_model, current_provider)
@@ -584,6 +564,7 @@ class HermesACPAgent(acp.Agent):
     def _cmd_tools(self, args: str, state: SessionState) -> str:
         try:
             from model_tools import get_tool_definitions
+
             toolsets = getattr(state.agent, "enabled_toolsets", None) or ["hermes-acp"]
             tools = get_tool_definitions(enabled_toolsets=toolsets, quiet_mode=True)
             if not tools:
@@ -658,10 +639,7 @@ class HermesACPAgent(acp.Agent):
 
             new_count = len(state.history)
             new_tokens = estimate_messages_tokens_rough(state.history)
-            return (
-                f"Context compressed: {original_count} -> {new_count} messages\n"
-                f"~{approx_tokens:,} -> ~{new_tokens:,} tokens"
-            )
+            return f"Context compressed: {original_count} -> {new_count} messages\n~{approx_tokens:,} -> ~{new_tokens:,} tokens"
         except Exception as e:
             return f"Compression failed: {e}"
 
@@ -670,9 +648,7 @@ class HermesACPAgent(acp.Agent):
 
     # ---- Model switching (ACP protocol method) -------------------------------
 
-    async def set_session_model(
-        self, model_id: str, session_id: str, **kwargs: Any
-    ) -> SetSessionModelResponse | None:
+    async def set_session_model(self, model_id: str, session_id: str, **kwargs: Any) -> SetSessionModelResponse | None:
         """Switch the model for a session (called by ACP protocol)."""
         state = self.session_manager.get_session(session_id)
         if state:
@@ -694,9 +670,7 @@ class HermesACPAgent(acp.Agent):
         logger.warning("Session %s: model switch requested for missing session", session_id)
         return None
 
-    async def set_session_mode(
-        self, mode_id: str, session_id: str, **kwargs: Any
-    ) -> SetSessionModeResponse | None:
+    async def set_session_mode(self, mode_id: str, session_id: str, **kwargs: Any) -> SetSessionModeResponse | None:
         """Persist the editor-requested mode so ACP clients do not fail on mode switches."""
         state = self.session_manager.get_session(session_id)
         if state is None:
@@ -707,9 +681,7 @@ class HermesACPAgent(acp.Agent):
         logger.info("Session %s: mode switched to %s", session_id, mode_id)
         return SetSessionModeResponse()
 
-    async def set_config_option(
-        self, config_id: str, session_id: str, value: str, **kwargs: Any
-    ) -> SetSessionConfigOptionResponse | None:
+    async def set_config_option(self, config_id: str, session_id: str, value: str, **kwargs: Any) -> SetSessionConfigOptionResponse | None:
         """Accept ACP config option updates even when Hermes has no typed ACP config surface yet."""
         state = self.session_manager.get_session(session_id)
         if state is None:

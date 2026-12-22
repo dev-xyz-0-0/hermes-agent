@@ -120,7 +120,10 @@ class TestMemoryCommandRouterWiring:
         project_root = Path(__file__).resolve().parents[2]
         result = subprocess.run(
             [sys.executable, "-m", "hermes_cli.main", "memory", "viewer", "--help"],
-            cwd=str(project_root), capture_output=True, text=True, timeout=30,
+            cwd=str(project_root),
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         assert result.returncode == 0, result.stderr
         assert "--port" in result.stdout

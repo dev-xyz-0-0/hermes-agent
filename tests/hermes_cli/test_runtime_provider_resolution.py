@@ -418,11 +418,15 @@ def test_custom_endpoint_prefers_openai_key(monkeypatch):
     OPENAI_BASE_URL env var is no longer consulted.
     """
     monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "openrouter")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {
-        "provider": "custom",
-        "base_url": "https://api.z.ai/api/coding/paas/v4",
-        "api_key": "zai-key",
-    })
+    monkeypatch.setattr(
+        rp,
+        "_get_model_config",
+        lambda: {
+            "provider": "custom",
+            "base_url": "https://api.z.ai/api/coding/paas/v4",
+            "api_key": "zai-key",
+        },
+    )
     monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     monkeypatch.delenv("OPENROUTER_BASE_URL", raising=False)
     monkeypatch.setenv("OPENROUTER_API_KEY", "openrouter-key")
@@ -506,11 +510,15 @@ def test_custom_endpoint_explicit_custom_prefers_config_key(monkeypatch):
     Updated for #4165: config.yaml is the source of truth, not OPENAI_BASE_URL.
     """
     monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "openrouter")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {
-        "provider": "custom",
-        "base_url": "https://my-vllm-server.example.com/v1",
-        "api_key": "sk-vllm-key",
-    })
+    monkeypatch.setattr(
+        rp,
+        "_get_model_config",
+        lambda: {
+            "provider": "custom",
+            "base_url": "https://my-vllm-server.example.com/v1",
+            "api_key": "sk-vllm-key",
+        },
+    )
     monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     monkeypatch.delenv("OPENROUTER_BASE_URL", raising=False)
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-...leak")
@@ -540,11 +548,7 @@ def test_named_custom_provider_uses_saved_credentials(monkeypatch):
     monkeypatch.setattr(
         rp,
         "resolve_provider",
-        lambda *a, **k: (_ for _ in ()).throw(
-            AssertionError(
-                "resolve_provider should not be called for named custom providers"
-            )
-        ),
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("resolve_provider should not be called for named custom providers")),
     )
 
     resolved = rp.resolve_runtime_provider(requested="local")
@@ -575,11 +579,7 @@ def test_named_custom_provider_falls_back_to_openai_api_key(monkeypatch):
     monkeypatch.setattr(
         rp,
         "resolve_provider",
-        lambda *a, **k: (_ for _ in ()).throw(
-            AssertionError(
-                "resolve_provider should not be called for named custom providers"
-            )
-        ),
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("resolve_provider should not be called for named custom providers")),
     )
 
     resolved = rp.resolve_runtime_provider(requested="custom:local-llm")
@@ -691,7 +691,8 @@ def test_model_config_api_mode(monkeypatch):
     """model.api_mode in config.yaml should override the default chat_completions."""
     monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "openrouter")
     monkeypatch.setattr(
-        rp, "_get_model_config",
+        rp,
+        "_get_model_config",
         lambda: {
             "provider": "custom",
             "base_url": "http://127.0.0.1:9208/v1",
@@ -755,7 +756,8 @@ def test_named_custom_provider_api_mode(monkeypatch):
     """custom_providers entries with api_mode should use it."""
     monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "my-server")
     monkeypatch.setattr(
-        rp, "_get_named_custom_provider",
+        rp,
+        "_get_named_custom_provider",
         lambda p: {
             "name": "my-server",
             "base_url": "http://localhost:8000/v1",
@@ -774,7 +776,8 @@ def test_named_custom_provider_without_api_mode_defaults(monkeypatch):
     """custom_providers entries without api_mode should default to chat_completions."""
     monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "my-server")
     monkeypatch.setattr(
-        rp, "_get_named_custom_provider",
+        rp,
+        "_get_named_custom_provider",
         lambda p: {
             "name": "my-server",
             "base_url": "http://localhost:8000/v1",
@@ -877,10 +880,14 @@ def test_minimax_explicit_api_mode_respected(monkeypatch):
 def test_minimax_config_base_url_overrides_hardcoded_default(monkeypatch):
     """model.base_url in config.yaml should override the hardcoded default (#6039)."""
     monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {
-        "provider": "minimax",
-        "base_url": "https://api.minimaxi.com/anthropic",
-    })
+    monkeypatch.setattr(
+        rp,
+        "_get_model_config",
+        lambda: {
+            "provider": "minimax",
+            "base_url": "https://api.minimaxi.com/anthropic",
+        },
+    )
     monkeypatch.setenv("MINIMAX_API_KEY", "test-minimax-key")
     monkeypatch.delenv("MINIMAX_BASE_URL", raising=False)
 
@@ -894,10 +901,14 @@ def test_minimax_config_base_url_overrides_hardcoded_default(monkeypatch):
 def test_minimax_env_base_url_still_wins_over_config(monkeypatch):
     """MINIMAX_BASE_URL env var should take priority over config.yaml model.base_url."""
     monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {
-        "provider": "minimax",
-        "base_url": "https://api.minimaxi.com/anthropic",
-    })
+    monkeypatch.setattr(
+        rp,
+        "_get_model_config",
+        lambda: {
+            "provider": "minimax",
+            "base_url": "https://api.minimaxi.com/anthropic",
+        },
+    )
     monkeypatch.setenv("MINIMAX_API_KEY", "test-minimax-key")
     monkeypatch.setenv("MINIMAX_BASE_URL", "https://custom.example.com/v1")
 
@@ -910,10 +921,14 @@ def test_minimax_env_base_url_still_wins_over_config(monkeypatch):
 def test_minimax_config_base_url_ignored_for_different_provider(monkeypatch):
     """model.base_url should NOT be used when model.provider doesn't match."""
     monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {
-        "provider": "openrouter",
-        "base_url": "https://some-other-endpoint.com/v1",
-    })
+    monkeypatch.setattr(
+        rp,
+        "_get_model_config",
+        lambda: {
+            "provider": "openrouter",
+            "base_url": "https://some-other-endpoint.com/v1",
+        },
+    )
     monkeypatch.setenv("MINIMAX_API_KEY", "test-minimax-key")
     monkeypatch.delenv("MINIMAX_BASE_URL", raising=False)
 
@@ -1030,7 +1045,8 @@ def test_named_custom_provider_anthropic_api_mode(monkeypatch):
     """Custom providers should accept api_mode: anthropic_messages."""
     monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "my-anthropic-proxy")
     monkeypatch.setattr(
-        rp, "_get_named_custom_provider",
+        rp,
+        "_get_named_custom_provider",
         lambda p: {
             "name": "my-anthropic-proxy",
             "base_url": "https://proxy.example.com/anthropic",
@@ -1053,12 +1069,14 @@ def test_named_custom_provider_anthropic_api_mode(monkeypatch):
 def test_resolve_provider_custom_returns_custom():
     """resolve_provider('custom') must return 'custom', not 'openrouter'."""
     from hermes_cli.auth import resolve_provider
+
     assert resolve_provider("custom") == "custom"
 
 
 def test_resolve_provider_openrouter_unchanged():
     """resolve_provider('openrouter') must still return 'openrouter'."""
     from hermes_cli.auth import resolve_provider
+
     assert resolve_provider("openrouter") == "openrouter"
 
 
@@ -1081,9 +1099,7 @@ def test_custom_provider_runtime_preserves_provider_name(monkeypatch):
     )
 
     resolved = rp.resolve_runtime_provider(requested="custom")
-    assert resolved["provider"] == "custom", (
-        f"Expected provider='custom', got provider='{resolved['provider']}'"
-    )
+    assert resolved["provider"] == "custom", f"Expected provider='custom', got provider='{resolved['provider']}'"
     assert resolved["base_url"] == "http://localhost:8080/v1"
     assert resolved["api_key"] == "test-key-123"
 
@@ -1124,15 +1140,23 @@ def test_auto_detected_nous_auth_failure_falls_through_to_openrouter(monkeypatch
     # resolve_provider returns "nous" (stale active_provider in auth.json)
     monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "nous")
     # load_pool returns empty pool so we hit the direct credential resolution
-    monkeypatch.setattr(rp, "load_pool", lambda p: type("P", (), {
-        "has_credentials": lambda self: False,
-    })())
+    monkeypatch.setattr(
+        rp,
+        "load_pool",
+        lambda p: type(
+            "P",
+            (),
+            {
+                "has_credentials": lambda self: False,
+            },
+        )(),
+    )
     # Nous credential resolution fails with revoked token
     monkeypatch.setattr(
-        rp, "resolve_nous_runtime_credentials",
+        rp,
+        "resolve_nous_runtime_credentials",
         lambda **kw: (_ for _ in ()).throw(
-            AuthError("Refresh session has been revoked",
-                      provider="nous", code="invalid_grant", relogin_required=True)
+            AuthError("Refresh session has been revoked", provider="nous", code="invalid_grant", relogin_required=True)
         ),
     )
 
@@ -1153,14 +1177,22 @@ def test_auto_detected_codex_auth_failure_falls_through_to_openrouter(monkeypatc
     monkeypatch.setattr(rp, "load_config", lambda: {})
 
     monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "openai-codex")
-    monkeypatch.setattr(rp, "load_pool", lambda p: type("P", (), {
-        "has_credentials": lambda self: False,
-    })())
     monkeypatch.setattr(
-        rp, "resolve_codex_runtime_credentials",
+        rp,
+        "load_pool",
+        lambda p: type(
+            "P",
+            (),
+            {
+                "has_credentials": lambda self: False,
+            },
+        )(),
+    )
+    monkeypatch.setattr(
+        rp,
+        "resolve_codex_runtime_credentials",
         lambda **kw: (_ for _ in ()).throw(
-            AuthError("Codex token refresh failed: session revoked",
-                      provider="openai-codex", code="invalid_grant", relogin_required=True)
+            AuthError("Codex token refresh failed: session revoked", provider="openai-codex", code="invalid_grant", relogin_required=True)
         ),
     )
 
@@ -1178,14 +1210,22 @@ def test_explicit_nous_auth_failure_still_raises(monkeypatch):
     monkeypatch.setattr(rp, "load_config", lambda: {})
 
     monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "nous")
-    monkeypatch.setattr(rp, "load_pool", lambda p: type("P", (), {
-        "has_credentials": lambda self: False,
-    })())
     monkeypatch.setattr(
-        rp, "resolve_nous_runtime_credentials",
+        rp,
+        "load_pool",
+        lambda p: type(
+            "P",
+            (),
+            {
+                "has_credentials": lambda self: False,
+            },
+        )(),
+    )
+    monkeypatch.setattr(
+        rp,
+        "resolve_nous_runtime_credentials",
         lambda **kw: (_ for _ in ()).throw(
-            AuthError("Refresh session has been revoked",
-                      provider="nous", code="invalid_grant", relogin_required=True)
+            AuthError("Refresh session has been revoked", provider="nous", code="invalid_grant", relogin_required=True)
         ),
     )
 

@@ -102,9 +102,7 @@ class TestTelegramSendImageFile:
         mock_msg.message_id = 42
         adapter._bot.send_photo = AsyncMock(return_value=mock_msg)
 
-        result = _run(
-            adapter.send_image_file(chat_id="12345", image_path=str(img))
-        )
+        result = _run(adapter.send_image_file(chat_id="12345", image_path=str(img)))
         assert result.success
         assert result.message_id == "42"
         adapter._bot.send_photo.assert_awaited_once()
@@ -115,18 +113,14 @@ class TestTelegramSendImageFile:
 
     def test_returns_error_when_file_missing(self, adapter):
         """send_image_file should return error for nonexistent file."""
-        result = _run(
-            adapter.send_image_file(chat_id="12345", image_path="/nonexistent/image.png")
-        )
+        result = _run(adapter.send_image_file(chat_id="12345", image_path="/nonexistent/image.png"))
         assert not result.success
         assert "not found" in result.error
 
     def test_returns_error_when_not_connected(self, adapter):
         """send_image_file should return error when bot is None."""
         adapter._bot = None
-        result = _run(
-            adapter.send_image_file(chat_id="12345", image_path="/tmp/img.png")
-        )
+        result = _run(adapter.send_image_file(chat_id="12345", image_path="/tmp/img.png"))
         assert not result.success
         assert "Not connected" in result.error
 
@@ -140,9 +134,7 @@ class TestTelegramSendImageFile:
         adapter._bot.send_photo = AsyncMock(return_value=mock_msg)
 
         long_caption = "A" * 2000
-        _run(
-            adapter.send_image_file(chat_id="12345", image_path=str(img), caption=long_caption)
-        )
+        _run(adapter.send_image_file(chat_id="12345", image_path=str(img), caption=long_caption))
 
         call_kwargs = adapter._bot.send_photo.call_args.kwargs
         assert len(call_kwargs["caption"]) == 1024
@@ -212,9 +204,7 @@ class TestDiscordSendImageFile:
         mock_channel.send = AsyncMock(return_value=mock_msg)
         adapter._client.get_channel = MagicMock(return_value=mock_channel)
 
-        result = _run(
-            adapter.send_image_file(chat_id="67890", image_path=str(img))
-        )
+        result = _run(adapter.send_image_file(chat_id="67890", image_path=str(img)))
         assert result.success
         assert result.message_id == "99"
         mock_channel.send.assert_awaited_once()
@@ -271,17 +261,13 @@ class TestDiscordSendImageFile:
         assert file_cls.call_args.kwargs["filename"] == "clip.mp4"
 
     def test_returns_error_when_file_missing(self, adapter):
-        result = _run(
-            adapter.send_image_file(chat_id="67890", image_path="/nonexistent.png")
-        )
+        result = _run(adapter.send_image_file(chat_id="67890", image_path="/nonexistent.png"))
         assert not result.success
         assert "not found" in result.error
 
     def test_returns_error_when_not_connected(self, adapter):
         adapter._client = None
-        result = _run(
-            adapter.send_image_file(chat_id="67890", image_path="/tmp/img.png")
-        )
+        result = _run(adapter.send_image_file(chat_id="67890", image_path="/tmp/img.png"))
         assert not result.success
         assert "Not connected" in result.error
 
@@ -289,9 +275,7 @@ class TestDiscordSendImageFile:
         adapter._client.get_channel = MagicMock(return_value=None)
         adapter._client.fetch_channel = AsyncMock(return_value=None)
 
-        result = _run(
-            adapter.send_image_file(chat_id="99999", image_path="/tmp/img.png")
-        )
+        result = _run(adapter.send_image_file(chat_id="99999", image_path="/tmp/img.png"))
         assert not result.success
         assert "not found" in result.error
 
@@ -332,9 +316,7 @@ class TestSlackSendImageFile:
         mock_result = MagicMock()
         adapter._app.client.files_upload_v2 = AsyncMock(return_value=mock_result)
 
-        result = _run(
-            adapter.send_image_file(chat_id="C12345", image_path=str(img))
-        )
+        result = _run(adapter.send_image_file(chat_id="C12345", image_path=str(img)))
         assert result.success
         adapter._app.client.files_upload_v2.assert_awaited_once()
 
@@ -344,17 +326,13 @@ class TestSlackSendImageFile:
         assert call_kwargs["channel"] == "C12345"
 
     def test_returns_error_when_file_missing(self, adapter):
-        result = _run(
-            adapter.send_image_file(chat_id="C12345", image_path="/nonexistent.png")
-        )
+        result = _run(adapter.send_image_file(chat_id="C12345", image_path="/nonexistent.png"))
         assert not result.success
         assert "not found" in result.error
 
     def test_returns_error_when_not_connected(self, adapter):
         adapter._app = None
-        result = _run(
-            adapter.send_image_file(chat_id="C12345", image_path="/tmp/img.png")
-        )
+        result = _run(adapter.send_image_file(chat_id="C12345", image_path="/tmp/img.png"))
         assert not result.success
         assert "Not connected" in result.error
 
@@ -426,6 +404,7 @@ class TestScreenshotCleanup:
     def test_cleanup_handles_empty_dir(self, tmp_path):
         """Cleanup should not fail on empty directory."""
         from tools.browser_tool import _cleanup_old_screenshots, _last_screenshot_cleanup_by_dir
+
         _last_screenshot_cleanup_by_dir.clear()
         _cleanup_old_screenshots(tmp_path, max_age_hours=24)  # Should not raise
 
@@ -433,5 +412,6 @@ class TestScreenshotCleanup:
         """Cleanup should not fail if directory doesn't exist."""
         from pathlib import Path
         from tools.browser_tool import _cleanup_old_screenshots, _last_screenshot_cleanup_by_dir
+
         _last_screenshot_cleanup_by_dir.clear()
         _cleanup_old_screenshots(Path("/nonexistent/dir"), max_age_hours=24)  # Should not raise

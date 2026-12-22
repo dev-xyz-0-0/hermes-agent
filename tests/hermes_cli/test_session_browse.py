@@ -15,21 +15,24 @@ from hermes_cli.main import _session_browse_picker
 
 # ─── Sample session data ──────────────────────────────────────────────────────
 
+
 def _make_sessions(n=5):
     """Generate a list of fake rich-session dicts."""
     now = time.time()
     sessions = []
     for i in range(n):
-        sessions.append({
-            "id": f"20260308_{i:06d}_abcdef",
-            "source": "cli" if i % 2 == 0 else "telegram",
-            "model": "test/model",
-            "title": f"Session {i}" if i % 3 != 0 else None,
-            "preview": f"Hello from session {i}",
-            "last_active": now - i * 3600,
-            "started_at": now - i * 3600 - 60,
-            "message_count": (i + 1) * 5,
-        })
+        sessions.append(
+            {
+                "id": f"20260308_{i:06d}_abcdef",
+                "source": "cli" if i % 2 == 0 else "telegram",
+                "model": "test/model",
+                "title": f"Session {i}" if i % 3 != 0 else None,
+                "preview": f"Hello from session {i}",
+                "last_active": now - i * 3600,
+                "started_at": now - i * 3600 - 60,
+                "message_count": (i + 1) * 5,
+            }
+        )
     return sessions
 
 
@@ -37,6 +40,7 @@ SAMPLE_SESSIONS = _make_sessions(5)
 
 
 # ─── _session_browse_picker ──────────────────────────────────────────────────
+
 
 class TestSessionBrowsePicker:
     """Tests for the _session_browse_picker function."""
@@ -56,6 +60,7 @@ class TestSessionBrowsePicker:
 
         # Mock curses import to fail, forcing fallback
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -74,6 +79,7 @@ class TestSessionBrowsePicker:
         sessions = _make_sessions(3)
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -92,6 +98,7 @@ class TestSessionBrowsePicker:
         sessions = _make_sessions(3)
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -110,6 +117,7 @@ class TestSessionBrowsePicker:
         sessions = _make_sessions(3)
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -128,6 +136,7 @@ class TestSessionBrowsePicker:
         sessions = _make_sessions(3)
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -146,6 +155,7 @@ class TestSessionBrowsePicker:
         sessions = _make_sessions(4)
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -166,15 +176,18 @@ class TestSessionBrowsePicker:
 
     def test_fallback_shows_title_over_preview(self, capsys):
         """When a session has a title, show it instead of the preview."""
-        sessions = [{
-            "id": "test_001",
-            "source": "cli",
-            "title": "My Cool Project",
-            "preview": "some preview text",
-            "last_active": time.time(),
-        }]
+        sessions = [
+            {
+                "id": "test_001",
+                "source": "cli",
+                "title": "My Cool Project",
+                "preview": "some preview text",
+                "last_active": time.time(),
+            }
+        ]
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -191,15 +204,18 @@ class TestSessionBrowsePicker:
 
     def test_fallback_shows_preview_when_no_title(self, capsys):
         """When no title, show preview."""
-        sessions = [{
-            "id": "test_002",
-            "source": "cli",
-            "title": None,
-            "preview": "Hello world test message",
-            "last_active": time.time(),
-        }]
+        sessions = [
+            {
+                "id": "test_002",
+                "source": "cli",
+                "title": None,
+                "preview": "Hello world test message",
+                "last_active": time.time(),
+            }
+        ]
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -216,15 +232,18 @@ class TestSessionBrowsePicker:
 
     def test_fallback_shows_id_when_no_title_or_preview(self, capsys):
         """When neither title nor preview, show session ID."""
-        sessions = [{
-            "id": "test_003_fallback",
-            "source": "cli",
-            "title": None,
-            "preview": "",
-            "last_active": time.time(),
-        }]
+        sessions = [
+            {
+                "id": "test_003_fallback",
+                "source": "cli",
+                "title": None,
+                "preview": "",
+                "last_active": time.time(),
+            }
+        ]
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -241,6 +260,7 @@ class TestSessionBrowsePicker:
 
 
 # ─── Curses-based picker (mocked curses) ────────────────────────────────────
+
 
 class TestCursesBrowse:
     """Tests for the curses-based interactive picker via simulated key sequences."""
@@ -274,18 +294,21 @@ class TestCursesBrowse:
 
     def test_down_then_enter_selects_second(self):
         import curses
+
         sessions = _make_sessions(3)
         result = self._run_with_keys(sessions, [curses.KEY_DOWN, 10])
         assert result == sessions[1]["id"]
 
     def test_down_down_enter_selects_third(self):
         import curses
+
         sessions = _make_sessions(5)
         result = self._run_with_keys(sessions, [curses.KEY_DOWN, curses.KEY_DOWN, 10])
         assert result == sessions[2]["id"]
 
     def test_up_wraps_to_last(self):
         import curses
+
         sessions = _make_sessions(3)
         result = self._run_with_keys(sessions, [curses.KEY_UP, 10])
         assert result == sessions[2]["id"]
@@ -297,7 +320,7 @@ class TestCursesBrowse:
 
     def test_q_cancels(self):
         sessions = _make_sessions(3)
-        result = self._run_with_keys(sessions, [ord('q')])
+        result = self._run_with_keys(sessions, [ord("q")])
         assert result is None
 
     def test_type_to_filter_then_enter(self):
@@ -326,7 +349,7 @@ class TestCursesBrowse:
             {"id": "s2", "source": "cli", "title": "Beta", "preview": "", "last_active": time.time()},
         ]
         # Type "Bet", backspace, backspace, backspace (clears filter), then Enter (selects first)
-        keys = [ord('B'), ord('e'), ord('t'), 127, 127, 127, 10]
+        keys = [ord("B"), ord("e"), ord("t"), 127, 127, 127, 10]
         result = self._run_with_keys(sessions, keys)
         assert result == "s1"
 
@@ -334,7 +357,7 @@ class TestCursesBrowse:
         """First Esc clears the search text, second Esc exits."""
         sessions = _make_sessions(3)
         # Type "ab" then Esc (clears filter) then Enter (selects first)
-        keys = [ord('a'), ord('b'), 27, 10]
+        keys = [ord("a"), ord("b"), 27, 10]
         result = self._run_with_keys(sessions, keys)
         assert result == sessions[0]["id"]
 
@@ -361,7 +384,7 @@ class TestCursesBrowse:
     def test_q_quits_when_no_filter_active(self):
         """When no search text is active, 'q' should quit (not filter)."""
         sessions = _make_sessions(3)
-        result = self._run_with_keys(sessions, [ord('q')])
+        result = self._run_with_keys(sessions, [ord("q")])
         assert result is None
 
     def test_q_types_into_filter_when_filter_active(self):
@@ -373,12 +396,13 @@ class TestCursesBrowse:
         # Type "se" first (activates filter, matches "the sequel")
         # Then type "q" — should add 'q' to filter (filter="seq"), NOT quit
         # "seq" still matches "the sequel" → Enter selects it
-        keys = [ord('s'), ord('e'), ord('q'), 10]
+        keys = [ord("s"), ord("e"), ord("q"), 10]
         result = self._run_with_keys(sessions, keys)
         assert result == "s1"  # "the sequel" matches "seq"
 
 
 # ─── Argument parser registration ──────────────────────────────────────────
+
 
 class TestSessionBrowseArgparse:
     """Verify the 'browse' subcommand is properly registered."""
@@ -391,6 +415,7 @@ class TestSessionBrowseArgparse:
         # Re-create the parser portion
         # Instead, let's just verify the import works and the function exists
         from hermes_cli.main import _session_browse_picker
+
         assert callable(_session_browse_picker)
 
     def test_browse_default_limit_is_50(self):
@@ -404,6 +429,7 @@ class TestSessionBrowseArgparse:
 
 
 # ─── Integration: cmd_sessions browse action ────────────────────────────────
+
 
 class TestCmdSessionsBrowse:
     """Integration tests for the 'browse' action in cmd_sessions."""
@@ -422,6 +448,7 @@ class TestCmdSessionsBrowse:
         ]
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -438,6 +465,7 @@ class TestCmdSessionsBrowse:
 
 # ─── Edge cases ──────────────────────────────────────────────────────────────
 
+
 class TestEdgeCases:
     """Edge case handling for the session browser."""
 
@@ -448,6 +476,7 @@ class TestEdgeCases:
         ]
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -468,6 +497,7 @@ class TestEdgeCases:
         ]
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -483,15 +513,18 @@ class TestEdgeCases:
 
     def test_long_title_truncated_in_fallback(self, capsys):
         """Very long titles should be truncated in fallback mode."""
-        sessions = [{
-            "id": "long_title_001",
-            "source": "cli",
-            "title": "A" * 100,
-            "preview": "",
-            "last_active": time.time(),
-        }]
+        sessions = [
+            {
+                "id": "long_title_001",
+                "source": "cli",
+                "title": "A" * 100,
+                "preview": "",
+                "last_active": time.time(),
+            }
+        ]
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -517,6 +550,7 @@ class TestEdgeCases:
         ]
 
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):

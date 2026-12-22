@@ -13,7 +13,8 @@ def _jwt(exp: int) -> str:
     def enc(obj):
         raw = json.dumps(obj, separators=(",", ":")).encode()
         return base64.urlsafe_b64encode(raw).decode().rstrip("=")
-    return f"{enc({'alg':'none'})}.{enc({'exp':exp})}.sig"
+
+    return f"{enc({'alg': 'none'})}.{enc({'exp': exp})}.sig"
 
 
 @pytest.fixture
@@ -80,14 +81,16 @@ def test_discovery_rejects_non_xai_endpoint(monkeypatch):
 def test_device_code_request():
     class Client:
         def post(self, *a, **k):
-            return FakeResponse(payload={
-                "device_code": "device-1",
-                "user_code": "ABCD-EFGH",
-                "verification_uri": "https://auth.x.ai/activate",
-                "verification_uri_complete": "https://auth.x.ai/activate?code=ABCD-EFGH",
-                "expires_in": 600,
-                "interval": 1,
-            })
+            return FakeResponse(
+                payload={
+                    "device_code": "device-1",
+                    "user_code": "ABCD-EFGH",
+                    "verification_uri": "https://auth.x.ai/activate",
+                    "verification_uri_complete": "https://auth.x.ai/activate?code=ABCD-EFGH",
+                    "expires_in": 600,
+                    "interval": 1,
+                }
+            )
 
     data = auth_xai._xai_oauth_request_device_code(Client())
     assert data["device_code"] == "device-1"
@@ -95,10 +98,12 @@ def test_device_code_request():
 
 
 def test_poll_device_token_pending_then_success(monkeypatch):
-    responses = iter([
-        FakeResponse(status_code=400, payload={"error": "authorization_pending"}),
-        FakeResponse(payload={"access_token": "access-1", "refresh_token": "refresh-1"}),
-    ])
+    responses = iter(
+        [
+            FakeResponse(status_code=400, payload={"error": "authorization_pending"}),
+            FakeResponse(payload={"access_token": "access-1", "refresh_token": "refresh-1"}),
+        ]
+    )
 
     class Client:
         def post(self, *a, **k):
@@ -119,16 +124,21 @@ def test_refresh_rotates_refresh_token(monkeypatch):
     class Client:
         def __init__(self, *a, **k):
             pass
+
         def __enter__(self):
             return self
+
         def __exit__(self, *a):
             return False
+
         def post(self, *a, **k):
-            return FakeResponse(payload={
-                "access_token": "access-2",
-                "refresh_token": "refresh-2",
-                "token_type": "Bearer",
-            })
+            return FakeResponse(
+                payload={
+                    "access_token": "access-2",
+                    "refresh_token": "refresh-2",
+                    "token_type": "Bearer",
+                }
+            )
 
     monkeypatch.setattr(auth_xai.httpx, "Client", Client)
     result = auth_xai.refresh_xai_oauth_pure(

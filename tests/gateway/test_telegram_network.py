@@ -25,6 +25,7 @@ from gateway.platforms import telegram_network as tnet
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 class FakeTransport(httpx.AsyncBaseTransport):
     """Records calls and raises / returns based on a host→action mapping."""
 
@@ -76,6 +77,7 @@ def _telegram_request(path="/botTOKEN/getMe"):
 # IP parsing & validation
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestParseFallbackIpEnv:
     def test_filters_invalid_and_ipv6(self, caplog):
         ips = tnet.parse_fallback_ip_env("149.154.167.220, bad, 2001:67c:4e8:f004::9,149.154.167.220")
@@ -120,6 +122,7 @@ class TestNormalizeFallbackIps:
 # Request rewriting
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestRewriteRequestForIp:
     def test_preserves_host_and_sni(self):
         request = _telegram_request()
@@ -141,6 +144,7 @@ class TestRewriteRequestForIp:
 # ═══════════════════════════════════════════════════════════════════════════
 # Fallback transport – core behavior
 # ═══════════════════════════════════════════════════════════════════════════
+
 
 class TestFallbackTransport:
     """Primary path fails → try fallback IPs → stick to whichever works."""
@@ -302,16 +306,12 @@ class TestFallbackTransportPassthrough:
 
 class TestFallbackTransportInit:
     def test_deduplicates_fallback_ips(self, monkeypatch):
-        monkeypatch.setattr(
-            tnet.httpx, "AsyncHTTPTransport", lambda **kw: FakeTransport([], {})
-        )
+        monkeypatch.setattr(tnet.httpx, "AsyncHTTPTransport", lambda **kw: FakeTransport([], {}))
         transport = tnet.TelegramFallbackTransport(["149.154.167.220", "149.154.167.220"])
         assert transport._fallback_ips == ["149.154.167.220"]
 
     def test_filters_invalid_ips_at_init(self, monkeypatch):
-        monkeypatch.setattr(
-            tnet.httpx, "AsyncHTTPTransport", lambda **kw: FakeTransport([], {})
-        )
+        monkeypatch.setattr(tnet.httpx, "AsyncHTTPTransport", lambda **kw: FakeTransport([], {}))
         transport = tnet.TelegramFallbackTransport(["149.154.167.220", "not-an-ip"])
         assert transport._fallback_ips == ["149.154.167.220"]
 
@@ -352,6 +352,7 @@ class TestFallbackTransportClose:
 # Config layer – TELEGRAM_FALLBACK_IPS env → config.extra
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestConfigFallbackIps:
     def test_env_var_populates_config_extra(self, monkeypatch):
         from gateway.config import GatewayConfig, Platform, PlatformConfig, _apply_env_overrides
@@ -361,7 +362,8 @@ class TestConfigFallbackIps:
         _apply_env_overrides(config)
 
         assert config.platforms[Platform.TELEGRAM].extra["fallback_ips"] == [
-            "149.154.167.220", "149.154.167.221",
+            "149.154.167.220",
+            "149.154.167.221",
         ]
 
     def test_env_var_creates_platform_if_missing(self, monkeypatch):
@@ -382,7 +384,8 @@ class TestConfigFallbackIps:
         _apply_env_overrides(config)
 
         assert config.platforms[Platform.TELEGRAM].extra["fallback_ips"] == [
-            "149.154.167.220", "149.154.167.221",
+            "149.154.167.220",
+            "149.154.167.221",
         ]
 
     def test_empty_env_var_does_not_populate(self, monkeypatch):
@@ -398,6 +401,7 @@ class TestConfigFallbackIps:
 # ═══════════════════════════════════════════════════════════════════════════
 # Adapter layer – _fallback_ips() reads config correctly
 # ═══════════════════════════════════════════════════════════════════════════
+
 
 class TestAdapterFallbackIps:
     def _make_adapter(self, extra=None):
@@ -450,6 +454,7 @@ class TestAdapterFallbackIps:
 # DoH auto-discovery
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 def _doh_answer(*ips: str) -> dict:
     """Build a minimal DoH JSON response with A records."""
     return {"Answer": [{"type": 1, "data": ip} for ip in ips]}
@@ -498,17 +503,23 @@ class TestDiscoverFallbackIps:
             addrs = [(None, None, None, None, (ip, 443)) for ip in system_dns_ips]
             monkeypatch.setattr(tnet.socket, "getaddrinfo", lambda *a, **kw: addrs)
         else:
+
             def _fail(*a, **kw):
                 raise OSError("dns failed")
+
             monkeypatch.setattr(tnet.socket, "getaddrinfo", _fail)
         return client
 
     @pytest.mark.asyncio
     async def test_google_and_cloudflare_ips_collected(self, monkeypatch):
-        self._patch_doh(monkeypatch, {
-            "https://dns.google": (200, _doh_answer("149.154.167.220")),
-            "https://cloudflare-dns.com": (200, _doh_answer("149.154.167.221")),
-        }, system_dns_ips=["149.154.166.110"])
+        self._patch_doh(
+            monkeypatch,
+            {
+                "https://dns.google": (200, _doh_answer("149.154.167.220")),
+                "https://cloudflare-dns.com": (200, _doh_answer("149.154.167.221")),
+            },
+            system_dns_ips=["149.154.166.110"],
+        )
 
         ips = await tnet.discover_fallback_ips()
         assert "149.154.167.220" in ips
@@ -517,60 +528,84 @@ class TestDiscoverFallbackIps:
     @pytest.mark.asyncio
     async def test_system_dns_ip_excluded(self, monkeypatch):
         """The IP from system DNS is the one that doesn't work — exclude it."""
-        self._patch_doh(monkeypatch, {
-            "https://dns.google": (200, _doh_answer("149.154.166.110", "149.154.167.220")),
-            "https://cloudflare-dns.com": (200, _doh_answer("149.154.166.110")),
-        }, system_dns_ips=["149.154.166.110"])
+        self._patch_doh(
+            monkeypatch,
+            {
+                "https://dns.google": (200, _doh_answer("149.154.166.110", "149.154.167.220")),
+                "https://cloudflare-dns.com": (200, _doh_answer("149.154.166.110")),
+            },
+            system_dns_ips=["149.154.166.110"],
+        )
 
         ips = await tnet.discover_fallback_ips()
         assert ips == ["149.154.167.220"]
 
     @pytest.mark.asyncio
     async def test_doh_results_deduplicated(self, monkeypatch):
-        self._patch_doh(monkeypatch, {
-            "https://dns.google": (200, _doh_answer("149.154.167.220")),
-            "https://cloudflare-dns.com": (200, _doh_answer("149.154.167.220")),
-        }, system_dns_ips=["149.154.166.110"])
+        self._patch_doh(
+            monkeypatch,
+            {
+                "https://dns.google": (200, _doh_answer("149.154.167.220")),
+                "https://cloudflare-dns.com": (200, _doh_answer("149.154.167.220")),
+            },
+            system_dns_ips=["149.154.166.110"],
+        )
 
         ips = await tnet.discover_fallback_ips()
         assert ips == ["149.154.167.220"]
 
     @pytest.mark.asyncio
     async def test_doh_timeout_falls_back_to_seed(self, monkeypatch):
-        self._patch_doh(monkeypatch, {
-            "https://dns.google": httpx.TimeoutException("timeout"),
-            "https://cloudflare-dns.com": httpx.TimeoutException("timeout"),
-        }, system_dns_ips=["149.154.166.110"])
+        self._patch_doh(
+            monkeypatch,
+            {
+                "https://dns.google": httpx.TimeoutException("timeout"),
+                "https://cloudflare-dns.com": httpx.TimeoutException("timeout"),
+            },
+            system_dns_ips=["149.154.166.110"],
+        )
 
         ips = await tnet.discover_fallback_ips()
         assert ips == tnet._SEED_FALLBACK_IPS
 
     @pytest.mark.asyncio
     async def test_doh_connect_error_falls_back_to_seed(self, monkeypatch):
-        self._patch_doh(monkeypatch, {
-            "https://dns.google": httpx.ConnectError("refused"),
-            "https://cloudflare-dns.com": httpx.ConnectError("refused"),
-        }, system_dns_ips=["149.154.166.110"])
+        self._patch_doh(
+            monkeypatch,
+            {
+                "https://dns.google": httpx.ConnectError("refused"),
+                "https://cloudflare-dns.com": httpx.ConnectError("refused"),
+            },
+            system_dns_ips=["149.154.166.110"],
+        )
 
         ips = await tnet.discover_fallback_ips()
         assert ips == tnet._SEED_FALLBACK_IPS
 
     @pytest.mark.asyncio
     async def test_doh_malformed_json_falls_back_to_seed(self, monkeypatch):
-        self._patch_doh(monkeypatch, {
-            "https://dns.google": (200, {"Status": 0}),  # no Answer key
-            "https://cloudflare-dns.com": (200, {"garbage": True}),
-        }, system_dns_ips=["149.154.166.110"])
+        self._patch_doh(
+            monkeypatch,
+            {
+                "https://dns.google": (200, {"Status": 0}),  # no Answer key
+                "https://cloudflare-dns.com": (200, {"garbage": True}),
+            },
+            system_dns_ips=["149.154.166.110"],
+        )
 
         ips = await tnet.discover_fallback_ips()
         assert ips == tnet._SEED_FALLBACK_IPS
 
     @pytest.mark.asyncio
     async def test_one_provider_fails_other_succeeds(self, monkeypatch):
-        self._patch_doh(monkeypatch, {
-            "https://dns.google": httpx.TimeoutException("timeout"),
-            "https://cloudflare-dns.com": (200, _doh_answer("149.154.167.220")),
-        }, system_dns_ips=["149.154.166.110"])
+        self._patch_doh(
+            monkeypatch,
+            {
+                "https://dns.google": httpx.TimeoutException("timeout"),
+                "https://cloudflare-dns.com": (200, _doh_answer("149.154.167.220")),
+            },
+            system_dns_ips=["149.154.166.110"],
+        )
 
         ips = await tnet.discover_fallback_ips()
         assert ips == ["149.154.167.220"]
@@ -578,10 +613,14 @@ class TestDiscoverFallbackIps:
     @pytest.mark.asyncio
     async def test_system_dns_failure_keeps_all_doh_ips(self, monkeypatch):
         """If system DNS fails, nothing gets excluded — all DoH IPs kept."""
-        self._patch_doh(monkeypatch, {
-            "https://dns.google": (200, _doh_answer("149.154.166.110", "149.154.167.220")),
-            "https://cloudflare-dns.com": (200, _doh_answer()),
-        }, system_dns_ips=None)  # triggers OSError
+        self._patch_doh(
+            monkeypatch,
+            {
+                "https://dns.google": (200, _doh_answer("149.154.166.110", "149.154.167.220")),
+                "https://cloudflare-dns.com": (200, _doh_answer()),
+            },
+            system_dns_ips=None,
+        )  # triggers OSError
 
         ips = await tnet.discover_fallback_ips()
         assert "149.154.166.110" in ips
@@ -590,20 +629,28 @@ class TestDiscoverFallbackIps:
     @pytest.mark.asyncio
     async def test_all_doh_ips_same_as_system_dns_uses_seed(self, monkeypatch):
         """DoH returns only the same blocked IP — seed list is the fallback."""
-        self._patch_doh(monkeypatch, {
-            "https://dns.google": (200, _doh_answer("149.154.166.110")),
-            "https://cloudflare-dns.com": (200, _doh_answer("149.154.166.110")),
-        }, system_dns_ips=["149.154.166.110"])
+        self._patch_doh(
+            monkeypatch,
+            {
+                "https://dns.google": (200, _doh_answer("149.154.166.110")),
+                "https://cloudflare-dns.com": (200, _doh_answer("149.154.166.110")),
+            },
+            system_dns_ips=["149.154.166.110"],
+        )
 
         ips = await tnet.discover_fallback_ips()
         assert ips == tnet._SEED_FALLBACK_IPS
 
     @pytest.mark.asyncio
     async def test_cloudflare_gets_accept_header(self, monkeypatch):
-        client = self._patch_doh(monkeypatch, {
-            "https://dns.google": (200, _doh_answer("149.154.167.220")),
-            "https://cloudflare-dns.com": (200, _doh_answer("149.154.167.221")),
-        }, system_dns_ips=["149.154.166.110"])
+        client = self._patch_doh(
+            monkeypatch,
+            {
+                "https://dns.google": (200, _doh_answer("149.154.167.220")),
+                "https://cloudflare-dns.com": (200, _doh_answer("149.154.167.221")),
+            },
+            system_dns_ips=["149.154.166.110"],
+        )
 
         await tnet.discover_fallback_ips()
 
@@ -621,24 +668,34 @@ class TestDiscoverFallbackIps:
                 {"type": 1, "data": "149.154.167.220"},  # A ✓
             ]
         }
-        self._patch_doh(monkeypatch, {
-            "https://dns.google": (200, answer),
-            "https://cloudflare-dns.com": (200, _doh_answer()),
-        }, system_dns_ips=["149.154.166.110"])
+        self._patch_doh(
+            monkeypatch,
+            {
+                "https://dns.google": (200, answer),
+                "https://cloudflare-dns.com": (200, _doh_answer()),
+            },
+            system_dns_ips=["149.154.166.110"],
+        )
 
         ips = await tnet.discover_fallback_ips()
         assert ips == ["149.154.167.220"]
 
     @pytest.mark.asyncio
     async def test_invalid_ip_in_doh_response_skipped(self, monkeypatch):
-        answer = {"Answer": [
-            {"type": 1, "data": "not-an-ip"},
-            {"type": 1, "data": "149.154.167.220"},
-        ]}
-        self._patch_doh(monkeypatch, {
-            "https://dns.google": (200, answer),
-            "https://cloudflare-dns.com": (200, _doh_answer()),
-        }, system_dns_ips=["149.154.166.110"])
+        answer = {
+            "Answer": [
+                {"type": 1, "data": "not-an-ip"},
+                {"type": 1, "data": "149.154.167.220"},
+            ]
+        }
+        self._patch_doh(
+            monkeypatch,
+            {
+                "https://dns.google": (200, answer),
+                "https://cloudflare-dns.com": (200, _doh_answer()),
+            },
+            system_dns_ips=["149.154.166.110"],
+        )
 
         ips = await tnet.discover_fallback_ips()
         assert ips == ["149.154.167.220"]

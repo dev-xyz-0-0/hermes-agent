@@ -33,8 +33,13 @@ from .test_holographic_viewer import _RunningServer, _start_server, seeded_db  #
 # including omitting Host entirely or sending a malformed one.
 # ---------------------------------------------------------------------------
 
+
 def _raw_request(
-    host: str, port: int, method: str, target: str, *,
+    host: str,
+    port: int,
+    method: str,
+    target: str,
+    *,
     headers: "dict[str, str] | None" = None,
     omit_host: bool = False,
     timeout: float = 5.0,
@@ -99,6 +104,7 @@ def running(seeded_db):
 # A1 — Host header validation
 # ---------------------------------------------------------------------------
 
+
 class TestHostHeaderValidation:
     def test_valid_loopback_host_accepted_for_every_route(self, running):
         digest_a = _namespace_digest(running.ns_a)
@@ -108,21 +114,30 @@ class TestHostHeaderValidation:
 
     def test_localhost_hostname_with_correct_port_accepted(self, running):
         status, _, _ = _raw_request(
-            "127.0.0.1", running.port, "GET", "/",
+            "127.0.0.1",
+            running.port,
+            "GET",
+            "/",
             headers={"Host": f"localhost:{running.port}"},
         )
         assert status == 200
 
     def test_unknown_host_rejected(self, running):
         status, _, _ = _raw_request(
-            running.host, running.port, "GET", "/",
+            running.host,
+            running.port,
+            "GET",
+            "/",
             headers={"Host": "evil.example.com"},
         )
         assert status == 400
 
     def test_correct_hostname_wrong_port_rejected(self, running):
         status, _, _ = _raw_request(
-            running.host, running.port, "GET", "/",
+            running.host,
+            running.port,
+            "GET",
+            "/",
             headers={"Host": f"127.0.0.1:{running.port + 1}"},
         )
         assert status == 400
@@ -131,17 +146,24 @@ class TestHostHeaderValidation:
         status, _, _ = _raw_request(running.host, running.port, "GET", "/", omit_host=True)
         assert status == 400
 
-    @pytest.mark.parametrize("bad_host", [
-        "127.0.0.1:not-a-port",
-        "user@127.0.0.1:{port}",
-        "",
-        "::1",  # unbracketed IPv6 is ambiguous/malformed in a Host header
-    ])
+    @pytest.mark.parametrize(
+        "bad_host",
+        [
+            "127.0.0.1:not-a-port",
+            "user@127.0.0.1:{port}",
+            "",
+            "::1",  # unbracketed IPv6 is ambiguous/malformed in a Host header
+        ],
+    )
     def test_malformed_host_header_rejected(self, running, bad_host):
         value = bad_host.format(port=running.port) if "{port}" in bad_host else bad_host
         status, _, _ = _raw_request(
-            running.host, running.port, "GET", "/",
-            headers={"Host": value} if value else {}, omit_host=not value,
+            running.host,
+            running.port,
+            "GET",
+            "/",
+            headers={"Host": value} if value else {},
+            omit_host=not value,
         )
         assert status == 400
 
@@ -162,6 +184,7 @@ class TestHostHeaderValidation:
 # A2 — Origin header validation
 # ---------------------------------------------------------------------------
 
+
 class TestOriginHeaderValidation:
     def test_absent_origin_is_accepted(self, running):
         resp = running.get("/")
@@ -169,28 +192,40 @@ class TestOriginHeaderValidation:
 
     def test_same_origin_accepted(self, running):
         status, _, _ = _raw_request(
-            running.host, running.port, "GET", "/",
+            running.host,
+            running.port,
+            "GET",
+            "/",
             headers={"Origin": f"http://127.0.0.1:{running.port}"},
         )
         assert status == 200
 
     def test_external_origin_rejected(self, running):
         status, _, _ = _raw_request(
-            running.host, running.port, "GET", "/",
+            running.host,
+            running.port,
+            "GET",
+            "/",
             headers={"Origin": "https://evil.example.com"},
         )
         assert status == 403
 
     def test_null_origin_rejected(self, running):
         status, _, _ = _raw_request(
-            running.host, running.port, "GET", "/",
+            running.host,
+            running.port,
+            "GET",
+            "/",
             headers={"Origin": "null"},
         )
         assert status == 403
 
     def test_loopback_origin_wrong_port_rejected(self, running):
         status, _, _ = _raw_request(
-            running.host, running.port, "GET", "/",
+            running.host,
+            running.port,
+            "GET",
+            "/",
             headers={"Origin": f"http://127.0.0.1:{running.port + 1}"},
         )
         assert status == 403
@@ -199,7 +234,10 @@ class TestOriginHeaderValidation:
         """The viewer only ever serves plain http — an https Origin can
         never be a legitimate same-origin request."""
         status, _, _ = _raw_request(
-            running.host, running.port, "GET", "/",
+            running.host,
+            running.port,
+            "GET",
+            "/",
             headers={"Origin": f"https://127.0.0.1:{running.port}"},
         )
         assert status == 403
@@ -208,6 +246,7 @@ class TestOriginHeaderValidation:
 # ---------------------------------------------------------------------------
 # A3 — security headers present on every response
 # ---------------------------------------------------------------------------
+
 
 class TestSecurityHeaders:
     _REQUIRED = {
@@ -230,14 +269,22 @@ class TestSecurityHeaders:
 
     def test_headers_present_on_400(self, running):
         status, headers, _ = _raw_request(
-            running.host, running.port, "GET", "/", headers={"Host": "evil.com"},
+            running.host,
+            running.port,
+            "GET",
+            "/",
+            headers={"Host": "evil.com"},
         )
         assert status == 400
         self._assert_headers(headers)
 
     def test_headers_present_on_403(self, running):
         status, headers, _ = _raw_request(
-            running.host, running.port, "GET", "/", headers={"Origin": "https://evil.example.com"},
+            running.host,
+            running.port,
+            "GET",
+            "/",
+            headers={"Origin": "https://evil.example.com"},
         )
         assert status == 403
         self._assert_headers(headers)
@@ -283,6 +330,7 @@ class TestSecurityHeaders:
 # ---------------------------------------------------------------------------
 # A4 — request limits
 # ---------------------------------------------------------------------------
+
 
 class TestRequestLimits:
     def test_oversized_request_target_rejected(self, running):
@@ -343,6 +391,7 @@ class TestRequestLimits:
 # A5 — method policy, including HEAD/OPTIONS/TRACE/CONNECT
 # ---------------------------------------------------------------------------
 
+
 class TestMethodPolicy:
     @pytest.mark.parametrize("method", ["OPTIONS", "TRACE", "CONNECT", "POST", "PUT", "DELETE", "PATCH"])
     @pytest.mark.parametrize("path", ["/", "/namespace", "/fact", "/entity", "/does-not-exist"])
@@ -366,7 +415,11 @@ class TestMethodPolicy:
 
     def test_head_with_bad_host_still_rejected_with_no_body(self, running):
         status, headers, body = _raw_request(
-            running.host, running.port, "HEAD", "/", headers={"Host": "evil.com"},
+            running.host,
+            running.port,
+            "HEAD",
+            "/",
+            headers={"Host": "evil.com"},
         )
         assert status == 400
         assert body == b""
@@ -375,6 +428,7 @@ class TestMethodPolicy:
 # ---------------------------------------------------------------------------
 # A6 — secure error handling: no sensitive detail ever leaks
 # ---------------------------------------------------------------------------
+
 
 class TestSecureErrorHandling:
     def test_no_response_leaks_db_path_or_traceback(self, running, tmp_path):

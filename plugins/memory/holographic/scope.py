@@ -32,9 +32,16 @@ _NAMESPACE_SANITIZE_RE = re.compile(r"[^A-Za-z0-9_.:-]")
 
 # Platforms where one gateway process serves multiple independent chats and
 # therefore MUST have a resolvable chat identity (fail closed otherwise).
-_MULTI_TENANT_PLATFORMS: frozenset[str] = frozenset({
-    "telegram", "discord", "slack", "whatsapp", "homeassistant", "signal",
-})
+_MULTI_TENANT_PLATFORMS: frozenset[str] = frozenset(
+    {
+        "telegram",
+        "discord",
+        "slack",
+        "whatsapp",
+        "homeassistant",
+        "signal",
+    }
+)
 
 # The shared-memory namespace. Reserved — never assignable to an ordinary chat.
 _DEFAULT_SHARED_NAMESPACE: str = "__shared__"
@@ -76,10 +83,7 @@ class RetrievalScope:
         object.__setattr__(self, "namespace", self.namespace or "")
         # Guard against reserved-namespace collisions for ordinary scopes.
         if self.namespace in _RESERVED_NAMESPACES:
-            raise ValueError(
-                f"Reserved namespace {self.namespace!r} cannot be used as an "
-                f"ordinary RetrievalScope namespace"
-            )
+            raise ValueError(f"Reserved namespace {self.namespace!r} cannot be used as an ordinary RetrievalScope namespace")
 
     @property
     def is_cross_namespace(self) -> bool:
@@ -92,7 +96,9 @@ class RetrievalScope:
         return False
 
     def with_shared_memory(
-        self, categories: frozenset[str], relationship_types: frozenset[str] | None = None,
+        self,
+        categories: frozenset[str],
+        relationship_types: frozenset[str] | None = None,
     ) -> "RetrievalScope":
         """Return a copy with shared-memory permissions enabled.
 
@@ -203,10 +209,7 @@ def resolve_scope(
 
     # Guard against reserved namespace collisions.
     if namespace in _RESERVED_NAMESPACES:
-        raise RuntimeError(
-            "holographic: resolved namespace %r collides with a reserved "
-            "namespace — refusing to initialize." % (namespace,)
-        )
+        raise RuntimeError("holographic: resolved namespace %r collides with a reserved namespace — refusing to initialize." % (namespace,))
 
     base_kwargs = dict(
         namespace=namespace,
@@ -220,12 +223,10 @@ def resolve_scope(
     return RetrievalScope(source="provider", **base_kwargs)
 
 
-
 __all__ = [
     "RetrievalScope",
     "MaintenanceScope",
     "resolve_scope",
-
     "_sanitize_namespace",
     "_DEFAULT_SHARED_NAMESPACE",
     "_RESERVED_NAMESPACES",

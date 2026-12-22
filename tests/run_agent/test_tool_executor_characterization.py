@@ -72,26 +72,51 @@ class TestSafetyAndSchedulingCharacterization:
     def test_should_parallelize_tool_batch(self, tmp_path):
         assert _should_parallelize_tool_batch([]) is False
         assert _should_parallelize_tool_batch([_tc("read_file", {"path": str(tmp_path / "a")})]) is False
-        assert _should_parallelize_tool_batch([
-            _tc("read_file", {"path": str(tmp_path / "a")}),
-            _tc("read_file", {"path": str(tmp_path / "b")}),
-        ]) is True
-        assert _should_parallelize_tool_batch([
-            _tc("read_file", {"path": str(tmp_path / "a")}),
-            _tc("write_file", {"path": str(tmp_path / "a")}),
-        ]) is False
-        assert _should_parallelize_tool_batch([
-            _tc("read_file", {"path": str(tmp_path / "a")}),
-            _tc("clarify", {"question": "q"}),
-        ]) is False
-        assert _should_parallelize_tool_batch([
-            _tc("web_search", {"query": "x"}),
-            _tc("unknown_tool", {}),
-        ]) is False
-        assert _should_parallelize_tool_batch([
-            _tc("web_search", "{bad json"),
-            _tc("web_search", {"query": "y"}),
-        ]) is False
+        assert (
+            _should_parallelize_tool_batch(
+                [
+                    _tc("read_file", {"path": str(tmp_path / "a")}),
+                    _tc("read_file", {"path": str(tmp_path / "b")}),
+                ]
+            )
+            is True
+        )
+        assert (
+            _should_parallelize_tool_batch(
+                [
+                    _tc("read_file", {"path": str(tmp_path / "a")}),
+                    _tc("write_file", {"path": str(tmp_path / "a")}),
+                ]
+            )
+            is False
+        )
+        assert (
+            _should_parallelize_tool_batch(
+                [
+                    _tc("read_file", {"path": str(tmp_path / "a")}),
+                    _tc("clarify", {"question": "q"}),
+                ]
+            )
+            is False
+        )
+        assert (
+            _should_parallelize_tool_batch(
+                [
+                    _tc("web_search", {"query": "x"}),
+                    _tc("unknown_tool", {}),
+                ]
+            )
+            is False
+        )
+        assert (
+            _should_parallelize_tool_batch(
+                [
+                    _tc("web_search", "{bad json"),
+                    _tc("web_search", {"query": "y"}),
+                ]
+            )
+            is False
+        )
 
 
 class TestInvokeToolAndMemoryNotificationCharacterization:
@@ -148,10 +173,12 @@ class TestBatchExecutionCharacterization:
             return json.dumps({"tool": name})
 
         monkeypatch.setattr(run_agent, "handle_function_call", fake_handle)
-        msg = SimpleNamespace(tool_calls=[
-            _tc("first", {}, "c1"),
-            _tc("second", {}, "c2"),
-        ])
+        msg = SimpleNamespace(
+            tool_calls=[
+                _tc("first", {}, "c1"),
+                _tc("second", {}, "c2"),
+            ]
+        )
         messages = []
         agent._execute_tool_calls_sequential(msg, messages, "task_1")
         assert seen == ["first"]
@@ -178,10 +205,12 @@ class TestBatchExecutionCharacterization:
             return json.dumps({"id": "c2"})
 
         monkeypatch.setattr(agent, "_invoke_tool", fake_invoke)
-        msg = SimpleNamespace(tool_calls=[
-            _tc("read_file", {"path": "/tmp/a"}, "c1"),
-            _tc("read_file", {"path": "/tmp/b"}, "c2"),
-        ])
+        msg = SimpleNamespace(
+            tool_calls=[
+                _tc("read_file", {"path": "/tmp/a"}, "c1"),
+                _tc("read_file", {"path": "/tmp/b"}, "c2"),
+            ]
+        )
         messages = []
         agent._execute_tool_calls_concurrent(msg, messages, "task_1")
         assert [m["tool_call_id"] for m in messages] == ["c1", "c2"]
@@ -194,7 +223,9 @@ class TestBatchExecutionCharacterization:
         monkeypatch.setattr(agent, "_execute_tool_calls_concurrent", lambda *a: routes.append(("conc", agent._executing_tools)))
 
         agent._execute_tool_calls(SimpleNamespace(tool_calls=[_tc("web_search", {"q": "1"}, "c1")]), [], "t1")
-        agent._execute_tool_calls(SimpleNamespace(tool_calls=[_tc("web_search", {"q": "1"}, "c1"), _tc("web_search", {"q": "2"}, "c2")]), [], "t1")
+        agent._execute_tool_calls(
+            SimpleNamespace(tool_calls=[_tc("web_search", {"q": "1"}, "c1"), _tc("web_search", {"q": "2"}, "c2")]), [], "t1"
+        )
 
         assert routes == [("seq", True), ("conc", True)]
         assert agent._executing_tools is False
@@ -289,7 +320,11 @@ def test_tool_execution_runtime_sequential_and_concurrent_doubles():
     msg = SimpleNamespace(tool_calls=tcs)
     messages = []
     execute_tool_calls_concurrent(
-        rt, msg, messages, "task1", 1,
+        rt,
+        msg,
+        messages,
+        "task1",
+        1,
         build_tool_preview_fn=lambda n, a: n,
         detect_tool_failure_fn=lambda n, r: (False, None),
         get_cute_tool_message_fn=lambda n, a, d, result=None: n,
@@ -304,7 +339,11 @@ def test_tool_execution_runtime_sequential_and_concurrent_doubles():
     rt._interrupt_requested = True
     seq_messages = []
     execute_tool_calls_sequential(
-        rt, msg, seq_messages, "task1", 1,
+        rt,
+        msg,
+        seq_messages,
+        "task1",
+        1,
         build_tool_preview_fn=lambda n, a: n,
         detect_tool_failure_fn=lambda n, r: (False, None),
         get_cute_tool_message_fn=lambda n, a, d, result=None: n,

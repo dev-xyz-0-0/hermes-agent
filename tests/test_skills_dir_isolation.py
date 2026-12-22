@@ -95,4 +95,5 @@ class TestWriteThroughSkillManagerToolNeverReachesRealHome:
         )
 
         import tools.skill_manager_tool as m
+
         assert (m.SKILLS_DIR / marker_name / "SKILL.md").exists()

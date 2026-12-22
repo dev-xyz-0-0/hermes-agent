@@ -137,15 +137,24 @@ def find_docker() -> Optional[str]:
 # Block privilege escalation and limit PIDs.
 # /tmp is size-limited and nosuid but allows exec (needed by pip/npm builds).
 _SECURITY_ARGS = [
-    "--cap-drop", "ALL",
-    "--cap-add", "DAC_OVERRIDE",
-    "--cap-add", "CHOWN",
-    "--cap-add", "FOWNER",
-    "--security-opt", "no-new-privileges",
-    "--pids-limit", "256",
-    "--tmpfs", "/tmp:rw,nosuid,size=512m",
-    "--tmpfs", "/var/tmp:rw,noexec,nosuid,size=256m",
-    "--tmpfs", "/run:rw,noexec,nosuid,size=64m",
+    "--cap-drop",
+    "ALL",
+    "--cap-add",
+    "DAC_OVERRIDE",
+    "--cap-add",
+    "CHOWN",
+    "--cap-add",
+    "FOWNER",
+    "--security-opt",
+    "no-new-privileges",
+    "--pids-limit",
+    "256",
+    "--tmpfs",
+    "/tmp:rw,nosuid,size=512m",
+    "--tmpfs",
+    "/var/tmp:rw,noexec,nosuid,size=256m",
+    "--tmpfs",
+    "/run:rw,noexec,nosuid,size=64m",
 ]
 
 
@@ -166,8 +175,7 @@ def _ensure_docker_available() -> None:
             "CLI is available."
         )
         raise RuntimeError(
-            "Docker executable not found in PATH or known install locations. "
-            "Install Docker and ensure the 'docker' command is available."
+            "Docker executable not found in PATH or known install locations. Install Docker and ensure the 'docker' command is available."
         )
 
     try:
@@ -179,24 +187,18 @@ def _ensure_docker_available() -> None:
         )
     except FileNotFoundError:
         logger.error(
-            "Docker backend selected but the resolved docker executable '%s' could "
-            "not be executed.",
+            "Docker backend selected but the resolved docker executable '%s' could not be executed.",
             docker_exe,
             exc_info=True,
         )
-        raise RuntimeError(
-            "Docker executable could not be executed. Check your Docker installation."
-        )
+        raise RuntimeError("Docker executable could not be executed. Check your Docker installation.")
     except subprocess.TimeoutExpired:
         logger.error(
-            "Docker backend selected but '%s version' timed out. "
-            "The Docker daemon may not be running.",
+            "Docker backend selected but '%s version' timed out. The Docker daemon may not be running.",
             docker_exe,
             exc_info=True,
         )
-        raise RuntimeError(
-            "Docker daemon is not responding. Ensure Docker is running and try again."
-        )
+        raise RuntimeError("Docker daemon is not responding. Ensure Docker is running and try again.")
     except Exception:
         logger.error(
             "Unexpected error while checking Docker availability.",
@@ -206,16 +208,12 @@ def _ensure_docker_available() -> None:
     else:
         if result.returncode != 0:
             logger.error(
-                "Docker backend selected but '%s version' failed "
-                "(exit code %d, stderr=%s)",
+                "Docker backend selected but '%s version' failed (exit code %d, stderr=%s)",
                 docker_exe,
                 result.returncode,
                 result.stderr.strip(),
             )
-            raise RuntimeError(
-                "Docker command is available but 'docker version' failed. "
-                "Check your Docker installation."
-            )
+            raise RuntimeError("Docker command is available but 'docker version' failed. Check your Docker installation.")
 
 
 class DockerEnvironment(BaseEnvironment):
@@ -290,7 +288,7 @@ class DockerEnvironment(BaseEnvironment):
         # User-configured volume mounts (from config.yaml docker_volumes)
         volume_args = []
         workspace_explicitly_mounted = False
-        for vol in (volumes or []):
+        for vol in volumes or []:
             if not isinstance(vol, str):
                 logger.warning(f"Docker volume entry is not a string: {vol!r}")
                 continue
@@ -305,12 +303,7 @@ class DockerEnvironment(BaseEnvironment):
                 logger.warning(f"Docker volume '{vol}' missing colon, skipping")
 
         host_cwd_abs = os.path.abspath(os.path.expanduser(host_cwd)) if host_cwd else ""
-        bind_host_cwd = (
-            auto_mount_cwd
-            and bool(host_cwd_abs)
-            and os.path.isdir(host_cwd_abs)
-            and not workspace_explicitly_mounted
-        )
+        bind_host_cwd = auto_mount_cwd and bool(host_cwd_abs) and os.path.isdir(host_cwd_abs) and not workspace_explicitly_mounted
         if auto_mount_cwd and host_cwd and not os.path.isdir(host_cwd_abs):
             logger.debug(f"Skipping docker cwd mount: host_cwd is not a valid directory: {host_cwd}")
 
@@ -321,24 +314,37 @@ class DockerEnvironment(BaseEnvironment):
             sandbox = get_sandbox_dir() / "docker" / task_id
             self._home_dir = str(sandbox / "home")
             os.makedirs(self._home_dir, exist_ok=True)
-            writable_args.extend([
-                "-v", f"{self._home_dir}:/root",
-            ])
+            writable_args.extend(
+                [
+                    "-v",
+                    f"{self._home_dir}:/root",
+                ]
+            )
             if not bind_host_cwd and not workspace_explicitly_mounted:
                 self._workspace_dir = str(sandbox / "workspace")
                 os.makedirs(self._workspace_dir, exist_ok=True)
-                writable_args.extend([
-                    "-v", f"{self._workspace_dir}:/workspace",
-                ])
+                writable_args.extend(
+                    [
+                        "-v",
+                        f"{self._workspace_dir}:/workspace",
+                    ]
+                )
         else:
             if not bind_host_cwd and not workspace_explicitly_mounted:
-                writable_args.extend([
-                    "--tmpfs", "/workspace:rw,exec,size=10g",
-                ])
-            writable_args.extend([
-                "--tmpfs", "/home:rw,exec,size=1g",
-                "--tmpfs", "/root:rw,exec,size=1g",
-            ])
+                writable_args.extend(
+                    [
+                        "--tmpfs",
+                        "/workspace:rw,exec,size=10g",
+                    ]
+                )
+            writable_args.extend(
+                [
+                    "--tmpfs",
+                    "/home:rw,exec,size=1g",
+                    "--tmpfs",
+                    "/root:rw,exec,size=1g",
+                ]
+            )
 
         if bind_host_cwd:
             logger.info(f"Mounting configured host cwd to /workspace: {host_cwd_abs}")
@@ -356,10 +362,12 @@ class DockerEnvironment(BaseEnvironment):
             )
 
             for mount_entry in get_credential_file_mounts():
-                volume_args.extend([
-                    "-v",
-                    f"{mount_entry['host_path']}:{mount_entry['container_path']}:ro",
-                ])
+                volume_args.extend(
+                    [
+                        "-v",
+                        f"{mount_entry['host_path']}:{mount_entry['container_path']}:ro",
+                    ]
+                )
                 logger.info(
                     "Docker: mounting credential %s -> %s",
                     mount_entry["host_path"],
@@ -369,10 +377,12 @@ class DockerEnvironment(BaseEnvironment):
             # Mount skill directories (local + external) so skill
             # scripts/templates are available inside the container.
             for skills_mount in get_skills_directory_mount():
-                volume_args.extend([
-                    "-v",
-                    f"{skills_mount['host_path']}:{skills_mount['container_path']}:ro",
-                ])
+                volume_args.extend(
+                    [
+                        "-v",
+                        f"{skills_mount['host_path']}:{skills_mount['container_path']}:ro",
+                    ]
+                )
                 logger.info(
                     "Docker: mounting skills dir %s -> %s",
                     skills_mount["host_path"],
@@ -384,10 +394,12 @@ class DockerEnvironment(BaseEnvironment):
             # cached media from inside the container.  Read-only — the
             # container reads these but the host gateway manages writes.
             for cache_mount in get_cache_directory_mounts():
-                volume_args.extend([
-                    "-v",
-                    f"{cache_mount['host_path']}:{cache_mount['container_path']}:ro",
-                ])
+                volume_args.extend(
+                    [
+                        "-v",
+                        f"{cache_mount['host_path']}:{cache_mount['container_path']}:ro",
+                    ]
+                )
                 logger.info(
                     "Docker: mounting cache dir %s -> %s",
                     cache_mount["host_path"],
@@ -413,12 +425,17 @@ class DockerEnvironment(BaseEnvironment):
         # Start the container directly via `docker run -d`.
         container_name = f"hermes-{uuid.uuid4().hex[:8]}"
         run_cmd = [
-            self._docker_exe, "run", "-d",
-            "--name", container_name,
-            "-w", cwd,
+            self._docker_exe,
+            "run",
+            "-d",
+            "--name",
+            container_name,
+            "-w",
+            cwd,
             *all_run_args,
             image,
-            "sleep", "2h",
+            "sleep",
+            "2h",
         ]
         logger.debug(f"Starting container: {' '.join(run_cmd)}")
         result = subprocess.run(
@@ -434,7 +451,7 @@ class DockerEnvironment(BaseEnvironment):
     @staticmethod
     def _storage_opt_supported() -> bool:
         """Check if Docker's storage driver supports --storage-opt size=.
-        
+
         Only overlay2 on XFS with pquota supports per-container disk quotas.
         Ubuntu (and most distros) default to ext4, where this flag errors out.
         """
@@ -445,7 +462,9 @@ class DockerEnvironment(BaseEnvironment):
             docker = find_docker() or "docker"
             result = subprocess.run(
                 [docker, "info", "--format", "{{.Driver}}"],
-                capture_output=True, text=True, timeout=10,
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
             driver = result.stdout.strip().lower()
             if driver != "overlay2":
@@ -455,14 +474,15 @@ class DockerEnvironment(BaseEnvironment):
             # Probe by attempting a dry-ish run — the fastest reliable check.
             probe = subprocess.run(
                 [docker, "create", "--storage-opt", "size=1m", "hello-world"],
-                capture_output=True, text=True, timeout=15,
+                capture_output=True,
+                text=True,
+                timeout=15,
             )
             if probe.returncode == 0:
                 # Clean up the created container
                 container_id = probe.stdout.strip()
                 if container_id:
-                    subprocess.run([docker, "rm", container_id],
-                                   capture_output=True, timeout=5)
+                    subprocess.run([docker, "rm", container_id], capture_output=True, timeout=5)
                 _storage_opt_ok = True
             else:
                 _storage_opt_ok = False
@@ -471,9 +491,7 @@ class DockerEnvironment(BaseEnvironment):
         logger.debug("Docker --storage-opt support: %s", _storage_opt_ok)
         return _storage_opt_ok
 
-    def execute(self, command: str, cwd: str = "", *,
-                timeout: int | None = None,
-                stdin_data: str | None = None) -> dict:
+    def execute(self, command: str, cwd: str = "", *, timeout: int | None = None, stdin_data: str | None = None) -> dict:
         exec_command, sudo_stdin = self._prepare_command(command)
         work_dir = cwd or self.cwd
         effective_timeout = timeout or self.timeout
@@ -508,6 +526,7 @@ class DockerEnvironment(BaseEnvironment):
         forward_keys = set(self._forward_env)
         try:
             from tools.env_passthrough import get_all_passthrough
+
             forward_keys |= get_all_passthrough()
         except Exception:
             pass
@@ -529,7 +548,8 @@ class DockerEnvironment(BaseEnvironment):
             _output_chunks = []
             proc = subprocess.Popen(
                 cmd,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
                 stdin=subprocess.PIPE if effective_stdin else subprocess.DEVNULL,
                 text=True,
             )

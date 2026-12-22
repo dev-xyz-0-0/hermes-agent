@@ -46,24 +46,24 @@ ADAPTIVE_EFFORT_MAP = {
 # starves thinking-enabled models (thinking tokens count toward the limit).
 _ANTHROPIC_OUTPUT_LIMITS = {
     # Claude 4.6
-    "claude-opus-4-6":   128_000,
-    "claude-sonnet-4-6":  64_000,
+    "claude-opus-4-6": 128_000,
+    "claude-sonnet-4-6": 64_000,
     # Claude 4.5
-    "claude-opus-4-5":    64_000,
-    "claude-sonnet-4-5":  64_000,
-    "claude-haiku-4-5":   64_000,
+    "claude-opus-4-5": 64_000,
+    "claude-sonnet-4-5": 64_000,
+    "claude-haiku-4-5": 64_000,
     # Claude 4
-    "claude-opus-4":      32_000,
-    "claude-sonnet-4":    64_000,
+    "claude-opus-4": 32_000,
+    "claude-sonnet-4": 64_000,
     # Claude 3.7
     "claude-3-7-sonnet": 128_000,
     # Claude 3.5
-    "claude-3-5-sonnet":   8_192,
-    "claude-3-5-haiku":    8_192,
+    "claude-3-5-sonnet": 8_192,
+    "claude-3-5-haiku": 8_192,
     # Claude 3
-    "claude-3-opus":       4_096,
-    "claude-3-sonnet":     4_096,
-    "claude-3-haiku":      4_096,
+    "claude-3-opus": 4_096,
+    "claude-3-sonnet": 4_096,
+    "claude-3-haiku": 4_096,
 }
 
 # For any model not in the table, assume the highest current limit.
@@ -128,7 +128,9 @@ def _detect_claude_code_version() -> str:
         try:
             result = _sp.run(
                 [cmd, "--version"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             if result.returncode == 0 and result.stdout.strip():
                 # Output is like "2.1.74 (Claude Code)" or just "2.1.74"
@@ -202,8 +204,7 @@ def build_anthropic_client(api_key: str, base_url: str = None):
     """
     if _anthropic_sdk is None:
         raise ImportError(
-            "The 'anthropic' package is required for the Anthropic provider. "
-            "Install it with: pip install 'anthropic>=0.39.0'"
+            "The 'anthropic' package is required for the Anthropic provider. Install it with: pip install 'anthropic>=0.39.0'"
         )
     from httpx import Timeout
 
@@ -321,18 +322,22 @@ def refresh_anthropic_oauth_pure(refresh_token: str, *, use_json: bool = False) 
 
     client_id = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
     if use_json:
-        data = json.dumps({
-            "grant_type": "refresh_token",
-            "refresh_token": refresh_token,
-            "client_id": client_id,
-        }).encode()
+        data = json.dumps(
+            {
+                "grant_type": "refresh_token",
+                "refresh_token": refresh_token,
+                "client_id": client_id,
+            }
+        ).encode()
         content_type = "application/json"
     else:
-        data = urllib.parse.urlencode({
-            "grant_type": "refresh_token",
-            "refresh_token": refresh_token,
-            "client_id": client_id,
-        }).encode()
+        data = urllib.parse.urlencode(
+            {
+                "grant_type": "refresh_token",
+                "refresh_token": refresh_token,
+                "client_id": client_id,
+            }
+        ).encode()
         content_type = "application/x-www-form-urlencoded"
 
     token_endpoints = [
@@ -468,9 +473,7 @@ def _prefer_refreshable_claude_code_token(env_token: str, creds: Optional[Dict[s
 
     resolved = _resolve_claude_code_token_from_credentials(creds)
     if resolved and resolved != env_token:
-        logger.debug(
-            "Preferring Claude Code credential file over static env OAuth token so refresh can proceed"
-        )
+        logger.debug("Preferring Claude Code credential file over static env OAuth token so refresh can proceed")
         return resolved
     return None
 
@@ -563,10 +566,7 @@ def run_oauth_setup_token() -> Optional[str]:
 
     claude_path = shutil.which("claude")
     if not claude_path:
-        raise FileNotFoundError(
-            "The 'claude' CLI is not installed. "
-            "Install it with: npm install -g @anthropic-ai/claude-code"
-        )
+        raise FileNotFoundError("The 'claude' CLI is not installed. Install it with: npm install -g @anthropic-ai/claude-code")
 
     # Run interactively — stdin/stdout/stderr inherited so user can interact
     try:
@@ -606,9 +606,7 @@ def _generate_pkce() -> tuple:
     import secrets
 
     verifier = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
-    challenge = base64.urlsafe_b64encode(
-        hashlib.sha256(verifier.encode()).digest()
-    ).rstrip(b"=").decode()
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     return verifier, challenge
 
 
@@ -669,14 +667,16 @@ def run_hermes_oauth_login_pure() -> Optional[Dict[str, Any]]:
     try:
         import urllib.request
 
-        exchange_data = json.dumps({
-            "grant_type": "authorization_code",
-            "client_id": _OAUTH_CLIENT_ID,
-            "code": code,
-            "state": state,
-            "redirect_uri": _OAUTH_REDIRECT_URI,
-            "code_verifier": verifier,
-        }).encode()
+        exchange_data = json.dumps(
+            {
+                "grant_type": "authorization_code",
+                "client_id": _OAUTH_CLIENT_ID,
+                "code": code,
+                "state": state,
+                "redirect_uri": _OAUTH_REDIRECT_URI,
+                "code_verifier": verifier,
+            }
+        ).encode()
 
         req = urllib.request.Request(
             _OAUTH_TOKEN_URL,
@@ -752,7 +752,7 @@ def normalize_model_name(model: str, preserve_dots: bool = False) -> str:
     """
     lower = model.lower()
     if lower.startswith("anthropic/"):
-        model = model[len("anthropic/"):]
+        model = model[len("anthropic/") :]
     if not preserve_dots:
         # OpenRouter uses dots for version separators (claude-opus-4.6),
         # Anthropic uses hyphens (claude-opus-4-6). Convert dots to hyphens.
@@ -767,6 +767,7 @@ def _sanitize_tool_id(tool_id: str) -> str:
     characters with underscores and ensure non-empty.
     """
     import re
+
     if not tool_id:
         return "tool_0"
     sanitized = re.sub(r"[^a-zA-Z0-9_-]", "_", tool_id)
@@ -813,11 +814,13 @@ def convert_tools_to_anthropic(tools: List[Dict]) -> List[Dict]:
     result = []
     for t in tools:
         fn = t.get("function", {})
-        result.append({
-            "name": fn.get("name", ""),
-            "description": fn.get("description", ""),
-            "input_schema": fn.get("parameters", {"type": "object", "properties": {}}),
-        })
+        result.append(
+            {
+                "name": fn.get("name", ""),
+                "description": fn.get("description", ""),
+                "input_schema": fn.get("parameters", {"type": "object", "properties": {}}),
+            }
+        )
     return result
 
 
@@ -831,7 +834,7 @@ def _image_source_from_openai_url(url: str) -> Dict[str, str]:
         header, _, data = url.partition(",")
         media_type = "image/jpeg"
         if header.startswith("data:"):
-            mime_part = header[len("data:"):].split(";", 1)[0].strip()
+            mime_part = header[len("data:") :].split(";", 1)[0].strip()
             if mime_part.startswith("image/"):
                 media_type = mime_part
         return {
@@ -904,11 +907,7 @@ def _to_plain_data(value: Any, *, _depth: int = 0, _path: Optional[set] = None) 
         return result
     if hasattr(value, "__dict__"):
         _path.add(obj_id)
-        result = {
-            k: _to_plain_data(v, _depth=_depth + 1, _path=_path)
-            for k, v in vars(value).items()
-            if not k.startswith("_")
-        }
+        result = {k: _to_plain_data(v, _depth=_depth + 1, _path=_path) for k, v in vars(value).items() if not k.startswith("_")}
         _path.discard(obj_id)
         return result
     return value
@@ -963,15 +962,11 @@ def convert_messages_to_anthropic(
         if role == "system":
             if isinstance(content, list):
                 # Preserve cache_control markers on content blocks
-                has_cache = any(
-                    p.get("cache_control") for p in content if isinstance(p, dict)
-                )
+                has_cache = any(p.get("cache_control") for p in content if isinstance(p, dict))
                 if has_cache:
                     system = [p for p in content if isinstance(p, dict)]
                 else:
-                    system = "\n".join(
-                        p["text"] for p in content if p.get("type") == "text"
-                    )
+                    system = "\n".join(p["text"] for p in content if p.get("type") == "text")
             else:
                 system = content
             continue
@@ -994,12 +989,14 @@ def convert_messages_to_anthropic(
                     parsed_args = json.loads(args) if isinstance(args, str) else args
                 except (json.JSONDecodeError, ValueError):
                     parsed_args = {}
-                blocks.append({
-                    "type": "tool_use",
-                    "id": _sanitize_tool_id(tc.get("id", "")),
-                    "name": fn.get("name", ""),
-                    "input": parsed_args,
-                })
+                blocks.append(
+                    {
+                        "type": "tool_use",
+                        "id": _sanitize_tool_id(tc.get("id", "")),
+                        "name": fn.get("name", ""),
+                        "input": parsed_args,
+                    }
+                )
             # Anthropic rejects empty assistant content
             effective = blocks or content
             if not effective or effective == "":
@@ -1037,9 +1034,7 @@ def convert_messages_to_anthropic(
             converted_blocks = _convert_content_to_anthropic(content)
             # Check if all text blocks are empty
             if not converted_blocks or all(
-                b.get("text", "").strip() == ""
-                for b in converted_blocks
-                if isinstance(b, dict) and b.get("type") == "text"
+                b.get("text", "").strip() == "" for b in converted_blocks if isinstance(b, dict) and b.get("type") == "text"
             ):
                 converted_blocks = [{"type": "text", "text": "(empty message)"}]
             result.append({"role": "user", "content": converted_blocks})
@@ -1058,11 +1053,7 @@ def convert_messages_to_anthropic(
                     tool_result_ids.add(block.get("tool_use_id"))
     for m in result:
         if m["role"] == "assistant" and isinstance(m["content"], list):
-            m["content"] = [
-                b
-                for b in m["content"]
-                if b.get("type") != "tool_use" or b.get("id") in tool_result_ids
-            ]
+            m["content"] = [b for b in m["content"] if b.get("type") != "tool_use" or b.get("id") in tool_result_ids]
             if not m["content"]:
                 m["content"] = [{"type": "text", "text": "(tool call removed)"}]
 
@@ -1078,11 +1069,7 @@ def convert_messages_to_anthropic(
                     tool_use_ids.add(block.get("id"))
     for m in result:
         if m["role"] == "user" and isinstance(m["content"], list):
-            m["content"] = [
-                b
-                for b in m["content"]
-                if b.get("type") != "tool_result" or b.get("tool_use_id") in tool_use_ids
-            ]
+            m["content"] = [b for b in m["content"] if b.get("type") != "tool_result" or b.get("tool_use_id") in tool_use_ids]
             if not m["content"]:
                 m["content"] = [{"type": "text", "text": "(tool result removed)"}]
 
@@ -1112,8 +1099,7 @@ def convert_messages_to_anthropic(
                 # and becomes invalid once merged.
                 if isinstance(m["content"], list):
                     m["content"] = [
-                        b for b in m["content"]
-                        if not (isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking"))
+                        b for b in m["content"] if not (isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking"))
                     ]
                 prev_blocks = fixed[-1]["content"]
                 curr_blocks = m["content"]
@@ -1160,10 +1146,7 @@ def convert_messages_to_anthropic(
 
         if idx != last_assistant_idx:
             # Strip ALL thinking blocks from non-latest assistant messages
-            stripped = [
-                b for b in m["content"]
-                if not (isinstance(b, dict) and b.get("type") in _THINKING_TYPES)
-            ]
+            stripped = [b for b in m["content"] if not (isinstance(b, dict) and b.get("type") in _THINKING_TYPES)]
             m["content"] = stripped or [{"type": "text", "text": "(thinking elided)"}]
         else:
             # Latest assistant: keep signed thinking blocks for reasoning
@@ -1305,9 +1288,7 @@ def build_anthropic_kwargs(
             budget = THINKING_BUDGET.get(effort, 8000)
             if _supports_adaptive_thinking(model):
                 kwargs["thinking"] = {"type": "adaptive"}
-                kwargs["output_config"] = {
-                    "effort": ADAPTIVE_EFFORT_MAP.get(effort, "medium")
-                }
+                kwargs["output_config"] = {"effort": ADAPTIVE_EFFORT_MAP.get(effort, "medium")}
             else:
                 kwargs["thinking"] = {"type": "enabled", "budget_tokens": budget}
                 # Anthropic requires temperature=1 when thinking is enabled on older models
@@ -1345,7 +1326,7 @@ def normalize_anthropic_response(
         elif block.type == "tool_use":
             name = block.name
             if strip_tool_prefix and name.startswith(_MCP_TOOL_PREFIX):
-                name = name[len(_MCP_TOOL_PREFIX):]
+                name = name[len(_MCP_TOOL_PREFIX) :]
             tool_calls.append(
                 SimpleNamespace(
                     id=block.id,
@@ -1393,7 +1374,7 @@ def materialize_data_url_for_vision(image_url: str) -> tuple[str, Optional[Path]
     header, _, data = str(image_url or "").partition(",")
     mime = "image/jpeg"
     if header.startswith("data:"):
-        mime_part = header[len("data:"):].split(";", 1)[0].strip()
+        mime_part = header[len("data:") :].split(";", 1)[0].strip()
         if mime_part.startswith("image/"):
             mime = mime_part
     suffix = {
@@ -1444,9 +1425,7 @@ def describe_image_for_anthropic_fallback(
     try:
         from tools.vision_tools import vision_analyze_tool
 
-        result_json = asyncio.run(
-            vision_analyze_tool(image_url=vision_source, user_prompt=analysis_prompt)
-        )
+        result_json = asyncio.run(vision_analyze_tool(image_url=vision_source, user_prompt=analysis_prompt))
         result = json.loads(result_json) if isinstance(result_json, str) else {}
         description = (result.get("analysis") or "").strip()
     except Exception as e:
@@ -1463,9 +1442,7 @@ def describe_image_for_anthropic_fallback(
 
     note = f"[The {role_label} attached an image. Here's what it contains:\n{description}]"
     if vision_source and not str(image_url or "").startswith("data:"):
-        note += (
-            f"\n[If you need a closer look, use vision_analyze with image_url: {vision_source}]"
-        )
+        note += f"\n[If you need a closer look, use vision_analyze with image_url: {vision_source}]"
 
     if cache is not None:
         cache[cache_key] = note
@@ -1534,10 +1511,7 @@ def prepare_anthropic_messages_for_api(
 ) -> list:
     """Preprocess multimodal messages for Anthropic compatibility without mutating input."""
     _has_images = has_image_parts_fn or content_has_image_parts
-    if not any(
-        isinstance(msg, dict) and _has_images(msg.get("content"))
-        for msg in api_messages
-    ):
+    if not any(isinstance(msg, dict) and _has_images(msg.get("content")) for msg in api_messages):
         return api_messages
 
     _preprocess = preprocess_content_fn or preprocess_anthropic_content

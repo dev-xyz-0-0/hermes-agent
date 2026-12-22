@@ -159,6 +159,7 @@ class TestSyncSkills:
     def _patches(self, bundled, skills_dir, manifest_file):
         """Return context manager stack for patching sync globals."""
         from contextlib import ExitStack
+
         stack = ExitStack()
         stack.enter_context(patch("tools.skills_sync._get_bundled_dir", return_value=bundled))
         stack.enter_context(patch("tools.skills_sync.SKILLS_DIR", skills_dir))
@@ -371,8 +372,12 @@ class TestSyncSkills:
         with patch("tools.skills_sync._get_bundled_dir", return_value=tmp_path / "nope"):
             result = sync_skills(quiet=True)
         assert result == {
-            "copied": [], "updated": [], "skipped": 0,
-            "user_modified": [], "cleaned": [], "total_bundled": 0,
+            "copied": [],
+            "updated": [],
+            "skipped": 0,
+            "user_modified": [],
+            "cleaned": [],
+            "total_bundled": 0,
         }
 
     def test_failed_copy_does_not_poison_manifest(self, tmp_path):
@@ -402,8 +407,7 @@ class TestSyncSkills:
             # Critical: new-skill must NOT be in the manifest
             manifest = _read_manifest()
             assert "new-skill" not in manifest, (
-                "Failed copy was recorded in manifest — next sync will "
-                "treat it as 'user deleted' and never retry"
+                "Failed copy was recorded in manifest — next sync will treat it as 'user deleted' and never retry"
             )
 
             # Now run sync again (copytree works this time) — it should retry
@@ -441,9 +445,7 @@ class TestSyncSkills:
 
             # The skill directory should still exist (rmtree destroyed it
             # but copytree failed to replace it — this is data loss)
-            assert user_skill.exists(), (
-                "Update failure destroyed user's skill copy without replacing it"
-            )
+            assert user_skill.exists(), "Update failure destroyed user's skill copy without replacing it"
 
     def test_update_records_new_origin_hash(self, tmp_path):
         """After updating a skill, the manifest should record the new bundled hash."""

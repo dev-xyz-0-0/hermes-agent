@@ -52,11 +52,7 @@ class HonchoSession:
 
     def get_history(self, max_messages: int = 50) -> list[dict[str, Any]]:
         """Get message history for LLM context."""
-        recent = (
-            self.messages[-max_messages:]
-            if len(self.messages) > max_messages
-            else self.messages
-        )
+        recent = self.messages[-max_messages:] if len(self.messages) > max_messages else self.messages
         return [{"role": m["role"], "content": m["content"]} for m in recent]
 
     def clear(self) -> None:
@@ -96,7 +92,7 @@ class HonchoSessionManager:
         self._sessions_cache: dict[str, Any] = {}
 
         # Write frequency state
-        write_frequency = (config.write_frequency if config else "async")
+        write_frequency = config.write_frequency if config else "async"
         self._write_frequency = write_frequency
         self._turn_counter: int = 0
 
@@ -104,29 +100,17 @@ class HonchoSessionManager:
         self._context_cache: dict[str, dict] = {}
         self._dialectic_cache: dict[str, str] = {}
         self._prefetch_cache_lock = threading.Lock()
-        self._dialectic_reasoning_level: str = (
-            config.dialectic_reasoning_level if config else "low"
-        )
-        self._dialectic_dynamic: bool = (
-            config.dialectic_dynamic if config else True
-        )
-        self._dialectic_max_chars: int = (
-            config.dialectic_max_chars if config else 600
-        )
-        self._observation_mode: str = (
-            config.observation_mode if config else "directional"
-        )
+        self._dialectic_reasoning_level: str = config.dialectic_reasoning_level if config else "low"
+        self._dialectic_dynamic: bool = config.dialectic_dynamic if config else True
+        self._dialectic_max_chars: int = config.dialectic_max_chars if config else 600
+        self._observation_mode: str = config.observation_mode if config else "directional"
         # Per-peer observation booleans (granular, from config)
         self._user_observe_me: bool = config.user_observe_me if config else True
         self._user_observe_others: bool = config.user_observe_others if config else True
         self._ai_observe_me: bool = config.ai_observe_me if config else True
         self._ai_observe_others: bool = config.ai_observe_others if config else True
-        self._message_max_chars: int = (
-            config.message_max_chars if config else 25000
-        )
-        self._dialectic_max_input_chars: int = (
-            config.dialectic_max_input_chars if config else 10000
-        )
+        self._message_max_chars: int = config.message_max_chars if config else 25000
+        self._dialectic_max_input_chars: int = config.dialectic_max_input_chars if config else 10000
 
         # Async write queue — started lazily on first enqueue
         self._async_queue: queue.Queue | None = None
@@ -161,9 +145,7 @@ class HonchoSessionManager:
         self._peers_cache[peer_id] = peer
         return peer
 
-    def _get_or_create_honcho_session(
-        self, session_id: str, user_peer: Any, assistant_peer: Any
-    ) -> tuple[Any, list]:
+    def _get_or_create_honcho_session(self, session_id: str, user_peer: Any, assistant_peer: Any) -> tuple[Any, list]:
         """
         Get or create a Honcho session with peers configured.
 
@@ -180,6 +162,7 @@ class HonchoSessionManager:
         # These map 1:1 to Honcho's SessionPeerConfig toggles.
         try:
             from honcho.session import SessionPeerConfig
+
             user_config = SessionPeerConfig(
                 observe_me=self._user_observe_me,
                 observe_others=self._user_observe_others,
@@ -208,15 +191,18 @@ class HonchoSessionManager:
                     self._ai_observe_others = server_ai.observe_others
                 logger.debug(
                     "Honcho observation synced from server: user(me=%s,others=%s) ai(me=%s,others=%s)",
-                    self._user_observe_me, self._user_observe_others,
-                    self._ai_observe_me, self._ai_observe_others,
+                    self._user_observe_me,
+                    self._user_observe_others,
+                    self._ai_observe_me,
+                    self._ai_observe_others,
                 )
             except Exception as e:
                 logger.debug("Honcho get_peer_configuration failed (using local config): %s", e)
         except Exception as e:
             logger.warning(
                 "Honcho session '%s' add_peers failed (non-fatal): %s",
-                session_id, e,
+                session_id,
+                e,
             )
 
         # Load existing messages via context() - single call for messages + metadata
@@ -241,14 +227,16 @@ class HonchoSessionManager:
             if existing_messages:
                 logger.info(
                     "Honcho session '%s' retrieved (%d existing messages)",
-                    session_id, len(existing_messages),
+                    session_id,
+                    len(existing_messages),
                 )
             else:
                 logger.info("Honcho session '%s' created (new)", session_id)
         except Exception as e:
             logger.warning(
                 "Honcho session '%s' loaded (failed to fetch context: %s)",
-                session_id, e,
+                session_id,
+                e,
             )
 
         self._sessions_cache[session_id] = session
@@ -256,7 +244,7 @@ class HonchoSessionManager:
 
     def _sanitize_id(self, id_str: str) -> str:
         """Sanitize an ID to match Honcho's pattern: ^[a-zA-Z0-9_-]+"""
-        return re.sub(r'[^a-zA-Z0-9_-]', '-', id_str)
+        return re.sub(r"[^a-zA-Z0-9_-]", "-", id_str)
 
     def get_or_create(self, key: str) -> HonchoSession:
         """
@@ -282,9 +270,7 @@ class HonchoSessionManager:
             chat_id = parts[1] if len(parts) > 1 else key
             user_peer_id = self._sanitize_id(f"user-{channel}-{chat_id}")
 
-        assistant_peer_id = self._sanitize_id(
-            self._config.ai_peer if self._config else "hermes-assistant"
-        )
+        assistant_peer_id = self._sanitize_id(self._config.ai_peer if self._config else "hermes-assistant")
 
         # Sanitize session ID for Honcho
         honcho_session_id = self._sanitize_id(key)
@@ -294,20 +280,20 @@ class HonchoSessionManager:
         assistant_peer = self._get_or_create_peer(assistant_peer_id)
 
         # Get or create Honcho session
-        honcho_session, existing_messages = self._get_or_create_honcho_session(
-            honcho_session_id, user_peer, assistant_peer
-        )
+        honcho_session, existing_messages = self._get_or_create_honcho_session(honcho_session_id, user_peer, assistant_peer)
 
         # Convert Honcho messages to local format
         local_messages = []
         for msg in existing_messages:
             role = "assistant" if msg.peer_id == assistant_peer_id else "user"
-            local_messages.append({
-                "role": role,
-                "content": msg.content,
-                "timestamp": msg.created_at.isoformat() if msg.created_at else "",
-                "_synced": True,  # Already in Honcho
-            })
+            local_messages.append(
+                {
+                    "role": role,
+                    "content": msg.content,
+                    "timestamp": msg.created_at.isoformat() if msg.created_at else "",
+                    "_synced": True,  # Already in Honcho
+                }
+            )
 
         # Create local session wrapper with existing messages
         session = HonchoSession(
@@ -331,9 +317,7 @@ class HonchoSessionManager:
         honcho_session = self._sessions_cache.get(session.honcho_session_id)
 
         if not honcho_session:
-            honcho_session, _ = self._get_or_create_honcho_session(
-                session.honcho_session_id, user_peer, assistant_peer
-            )
+            honcho_session, _ = self._get_or_create_honcho_session(session.honcho_session_id, user_peer, assistant_peer)
 
         new_messages = [m for m in session.messages if not m.get("_synced")]
         if not new_messages:
@@ -382,6 +366,7 @@ class HonchoSessionManager:
                     logger.warning("Honcho async write failed, retrying once")
 
                 import time as _time
+
                 _time.sleep(2)
 
                 try:
@@ -518,7 +503,9 @@ class HonchoSessionManager:
         return levels[idx]
 
     def dialectic_query(
-        self, session_key: str, query: str,
+        self,
+        session_key: str,
+        query: str,
         reasoning_level: str | None = None,
         peer: str = "user",
     ) -> str:
@@ -545,7 +532,7 @@ class HonchoSessionManager:
 
         # Guard: truncate query to Honcho's dialectic input limit
         if len(query) > self._dialectic_max_input_chars:
-            query = query[:self._dialectic_max_input_chars].rsplit(" ", 1)[0]
+            query = query[: self._dialectic_max_input_chars].rsplit(" ", 1)[0]
 
         level = reasoning_level or self._dynamic_reasoning_level(query)
 
@@ -557,11 +544,14 @@ class HonchoSessionManager:
                     result = ai_peer_obj.chat(query, reasoning_level=level) or ""
                 else:
                     ai_peer_obj = self._get_or_create_peer(session.assistant_peer_id)
-                    result = ai_peer_obj.chat(
-                        query,
-                        target=session.user_peer_id,
-                        reasoning_level=level,
-                    ) or ""
+                    result = (
+                        ai_peer_obj.chat(
+                            query,
+                            target=session.user_peer_id,
+                            reasoning_level=level,
+                        )
+                        or ""
+                    )
             else:
                 # AI can't observe others — each peer queries self
                 peer_id = session.assistant_peer_id if peer == "ai" else session.user_peer_id
@@ -570,7 +560,7 @@ class HonchoSessionManager:
 
             # Apply Hermes-side char cap before caching
             if result and self._dialectic_max_chars and len(result) > self._dialectic_max_chars:
-                result = result[:self._dialectic_max_chars].rsplit(" ", 1)[0] + " …"
+                result = result[: self._dialectic_max_chars].rsplit(" ", 1)[0] + " …"
             return result
         except Exception as e:
             logger.warning("Honcho dialectic query failed: %s", e)
@@ -588,6 +578,7 @@ class HonchoSessionManager:
             session_key: The session key to query against.
             query: The user's current message, used as the query.
         """
+
         def _run():
             result = self.dialectic_query(session_key, query)
             if result:
@@ -619,6 +610,7 @@ class HonchoSessionManager:
         Non-blocking. Consumed next turn via pop_context_result(). This avoids
         a synchronous HTTP round-trip blocking every response.
         """
+
         def _run():
             result = self.get_prefetch_context(session_key, user_message)
             if result:
@@ -769,6 +761,7 @@ class HonchoSessionManager:
             True if at least one file was uploaded, False otherwise.
         """
         from pathlib import Path
+
         memory_path = Path(memory_dir)
 
         if not memory_path.exists():
@@ -888,11 +881,7 @@ class HonchoSessionManager:
 
         try:
             ctx = peer.context(search_query=search_query) if search_query else peer.context()
-            representation = (
-                getattr(ctx, "representation", None)
-                or getattr(ctx, "peer_representation", None)
-                or ""
-            )
+            representation = getattr(ctx, "representation", None) or getattr(ctx, "peer_representation", None) or ""
             card = self._normalize_card(getattr(ctx, "peer_card", None))
         except Exception as e:
             logger.debug("Direct peer.context() failed for '%s': %s", peer_id, e)
@@ -994,10 +983,14 @@ class HonchoSessionManager:
                 user_peer = self._get_or_create_peer(session.user_peer_id)
                 conclusions_scope = user_peer.conclusions_of(session.user_peer_id)
 
-            conclusions_scope.create([{
-                "content": content.strip(),
-                "session_id": session.honcho_session_id,
-            }])
+            conclusions_scope.create(
+                [
+                    {
+                        "content": content.strip(),
+                        "session_id": session.honcho_session_id,
+                    }
+                ]
+            )
             logger.info("Created conclusion for %s: %s", session_key, content[:80])
             return True
         except Exception as e:
@@ -1035,13 +1028,7 @@ class HonchoSessionManager:
             return False
 
         try:
-            wrapped = (
-                f"<ai_identity_seed>\n"
-                f"<source>{source}</source>\n"
-                f"\n"
-                f"{content.strip()}\n"
-                f"</ai_identity_seed>"
-            )
+            wrapped = f"<ai_identity_seed>\n<source>{source}</source>\n\n{content.strip()}\n</ai_identity_seed>"
             honcho_session.add_messages([assistant_peer.message(wrapped)])
             logger.info("Seeded AI identity from '%s' into %s", source, session_key)
             return True

@@ -20,6 +20,7 @@ from hermes_cli.main import cmd_update
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_run_side_effect(
     branch="main",
     verify_ok=True,
@@ -51,13 +52,15 @@ def _make_run_side_effect(
         if "systemctl" in joined and "list-units" in joined:
             if "--user" in joined and systemd_active:
                 return subprocess.CompletedProcess(
-                    cmd, 0,
+                    cmd,
+                    0,
                     stdout="hermes-gateway.service loaded active running Hermes Gateway\n",
                     stderr="",
                 )
             elif "--user" not in joined and system_service_active:
                 return subprocess.CompletedProcess(
-                    cmd, 0,
+                    cmd,
+                    0,
                     stdout="hermes-gateway.service loaded active running Hermes Gateway\n",
                     stderr="",
                 )
@@ -117,9 +120,7 @@ class TestLaunchdPlistReplace:
         lines = [line.strip() for line in plist.splitlines()]
         # Find 'run' and '--replace' in the string entries
         string_values = [
-            line.replace("<string>", "").replace("</string>", "")
-            for line in lines
-            if "<string>" in line and "</string>" in line
+            line.replace("<string>", "").replace("</string>", "") for line in lines if "<string>" in line and "</string>" in line
         ]
         assert "run" in string_values
         assert "--replace" in string_values
@@ -207,6 +208,7 @@ class TestLaunchdPlistRefresh:
         monkeypatch.setattr(gateway_cli, "get_launchd_plist_path", lambda: plist_path)
 
         calls = []
+
         def fake_run(cmd, check=False, **kwargs):
             calls.append(cmd)
             return SimpleNamespace(returncode=0, stdout="", stderr="")
@@ -231,7 +233,8 @@ class TestLaunchdPlistRefresh:
 
         calls = []
         monkeypatch.setattr(
-            gateway_cli.subprocess, "run",
+            gateway_cli.subprocess,
+            "run",
             lambda cmd, **kw: calls.append(cmd) or SimpleNamespace(returncode=0),
         )
 
@@ -254,6 +257,7 @@ class TestLaunchdPlistRefresh:
         monkeypatch.setattr(gateway_cli, "get_launchd_plist_path", lambda: plist_path)
 
         calls = []
+
         def fake_run(cmd, check=False, **kwargs):
             calls.append(cmd)
             return SimpleNamespace(returncode=0, stdout="", stderr="")
@@ -275,6 +279,7 @@ class TestLaunchdPlistRefresh:
         monkeypatch.setattr(gateway_cli, "get_launchd_plist_path", lambda: plist_path)
 
         calls = []
+
         def fake_run(cmd, check=False, **kwargs):
             calls.append(cmd)
             return SimpleNamespace(returncode=0, stdout="", stderr="")
@@ -301,7 +306,13 @@ class TestCmdUpdateLaunchdRestart:
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
     def test_update_detects_launchd_and_skips_manual_restart_message(
-        self, mock_run, _mock_which, mock_args, capsys, tmp_path, monkeypatch,
+        self,
+        mock_run,
+        _mock_which,
+        mock_args,
+        capsys,
+        tmp_path,
+        monkeypatch,
     ):
         """When launchd is running the gateway, update should print
         'auto-restart via launchd' instead of 'Restart it with: hermes gateway run'."""
@@ -310,10 +321,14 @@ class TestCmdUpdateLaunchdRestart:
         plist_path.write_text("<plist/>")
 
         monkeypatch.setattr(
-            gateway_cli, "is_macos", lambda: True,
+            gateway_cli,
+            "is_macos",
+            lambda: True,
         )
         monkeypatch.setattr(
-            gateway_cli, "get_launchd_plist_path", lambda: plist_path,
+            gateway_cli,
+            "get_launchd_plist_path",
+            lambda: plist_path,
         )
 
         mock_run.side_effect = _make_run_side_effect(
@@ -322,8 +337,10 @@ class TestCmdUpdateLaunchdRestart:
         )
 
         # Mock launchd_restart + find_gateway_pids (new code discovers all gateways)
-        with patch.object(gateway_cli, "launchd_restart") as mock_launchd_restart, \
-             patch.object(gateway_cli, "find_gateway_pids", return_value=[]):
+        with (
+            patch.object(gateway_cli, "launchd_restart") as mock_launchd_restart,
+            patch.object(gateway_cli, "find_gateway_pids", return_value=[]),
+        ):
             cmd_update(mock_args)
 
         captured = capsys.readouterr().out
@@ -334,16 +351,26 @@ class TestCmdUpdateLaunchdRestart:
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
     def test_update_without_launchd_shows_manual_restart(
-        self, mock_run, _mock_which, mock_args, capsys, tmp_path, monkeypatch,
+        self,
+        mock_run,
+        _mock_which,
+        mock_args,
+        capsys,
+        tmp_path,
+        monkeypatch,
     ):
         """When no service manager is running but manual gateway is found, show manual restart hint."""
         monkeypatch.setattr(
-            gateway_cli, "is_macos", lambda: True,
+            gateway_cli,
+            "is_macos",
+            lambda: True,
         )
         plist_path = tmp_path / "ai.hermes.gateway.plist"
         # plist does NOT exist — no launchd service
         monkeypatch.setattr(
-            gateway_cli, "get_launchd_plist_path", lambda: plist_path,
+            gateway_cli,
+            "get_launchd_plist_path",
+            lambda: plist_path,
         )
 
         mock_run.side_effect = _make_run_side_effect(
@@ -352,8 +379,7 @@ class TestCmdUpdateLaunchdRestart:
         )
 
         # Simulate a manual gateway process found by find_gateway_pids
-        with patch.object(gateway_cli, "find_gateway_pids", return_value=[12345]), \
-             patch("os.kill"):
+        with patch.object(gateway_cli, "find_gateway_pids", return_value=[12345]), patch("os.kill"):
             cmd_update(mock_args)
 
         captured = capsys.readouterr().out
@@ -362,11 +388,18 @@ class TestCmdUpdateLaunchdRestart:
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
     def test_update_with_systemd_still_restarts_via_systemd(
-        self, mock_run, _mock_which, mock_args, capsys, monkeypatch,
+        self,
+        mock_run,
+        _mock_which,
+        mock_args,
+        capsys,
+        monkeypatch,
     ):
         """On Linux with systemd active, update should restart via systemctl."""
         monkeypatch.setattr(
-            gateway_cli, "is_macos", lambda: False,
+            gateway_cli,
+            "is_macos",
+            lambda: False,
         )
 
         mock_run.side_effect = _make_run_side_effect(
@@ -381,20 +414,27 @@ class TestCmdUpdateLaunchdRestart:
         assert "Restarted hermes-gateway" in captured
         # Verify systemctl restart was called
         restart_calls = [
-            c for c in mock_run.call_args_list
-            if "restart" in " ".join(str(a) for a in c.args[0])
-            and "systemctl" in " ".join(str(a) for a in c.args[0])
+            c
+            for c in mock_run.call_args_list
+            if "restart" in " ".join(str(a) for a in c.args[0]) and "systemctl" in " ".join(str(a) for a in c.args[0])
         ]
         assert len(restart_calls) == 1
 
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
     def test_update_no_gateway_running_skips_restart(
-        self, mock_run, _mock_which, mock_args, capsys, monkeypatch,
+        self,
+        mock_run,
+        _mock_which,
+        mock_args,
+        capsys,
+        monkeypatch,
     ):
         """When no gateway is running, update should skip the restart section entirely."""
         monkeypatch.setattr(
-            gateway_cli, "is_macos", lambda: False,
+            gateway_cli,
+            "is_macos",
+            lambda: False,
         )
 
         mock_run.side_effect = _make_run_side_effect(
@@ -422,7 +462,12 @@ class TestCmdUpdateSystemService:
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
     def test_update_detects_system_service_and_restarts(
-        self, mock_run, _mock_which, mock_args, capsys, monkeypatch,
+        self,
+        mock_run,
+        _mock_which,
+        mock_args,
+        capsys,
+        monkeypatch,
     ):
         """When user systemd is inactive but a system service exists, restart via system scope."""
         monkeypatch.setattr(gateway_cli, "is_macos", lambda: False)
@@ -441,7 +486,8 @@ class TestCmdUpdateSystemService:
         assert "Restarted hermes-gateway" in captured
         # Verify systemctl restart (no --user) was called
         restart_calls = [
-            c for c in mock_run.call_args_list
+            c
+            for c in mock_run.call_args_list
             if "restart" in " ".join(str(a) for a in c.args[0])
             and "systemctl" in " ".join(str(a) for a in c.args[0])
             and "--user" not in " ".join(str(a) for a in c.args[0])
@@ -451,7 +497,12 @@ class TestCmdUpdateSystemService:
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
     def test_update_system_service_restart_failure_shows_error(
-        self, mock_run, _mock_which, mock_args, capsys, monkeypatch,
+        self,
+        mock_run,
+        _mock_which,
+        mock_args,
+        capsys,
+        monkeypatch,
     ):
         """When system service restart fails, show the failure message."""
         monkeypatch.setattr(gateway_cli, "is_macos", lambda: False)
@@ -473,7 +524,12 @@ class TestCmdUpdateSystemService:
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
     def test_user_service_takes_priority_over_system(
-        self, mock_run, _mock_which, mock_args, capsys, monkeypatch,
+        self,
+        mock_run,
+        _mock_which,
+        mock_args,
+        capsys,
+        monkeypatch,
     ):
         """When both user and system services are active, both are restarted."""
         monkeypatch.setattr(gateway_cli, "is_macos", lambda: False)
@@ -507,7 +563,13 @@ class TestServicePidExclusion:
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
     def test_update_launchd_does_not_kill_service_pid(
-        self, mock_run, _mock_which, mock_args, capsys, monkeypatch, tmp_path,
+        self,
+        mock_run,
+        _mock_which,
+        mock_args,
+        capsys,
+        monkeypatch,
+        tmp_path,
     ):
         """After launchd restart, the sweep must exclude the service PID."""
         plist_path = tmp_path / "ai.hermes.gateway.plist"
@@ -527,25 +589,24 @@ class TestServicePidExclusion:
 
         # Simulate find_gateway_pids returning the service PID (the bug scenario)
         # and _get_service_pids returning the same PID to exclude it
-        with patch.object(
-            gateway_cli, "_get_service_pids", return_value={SERVICE_PID}
-        ), patch.object(
-            gateway_cli, "find_gateway_pids",
-            side_effect=lambda exclude_pids=None: (
-                [SERVICE_PID] if not exclude_pids else
-                [p for p in [SERVICE_PID] if p not in exclude_pids]
+        with (
+            patch.object(gateway_cli, "_get_service_pids", return_value={SERVICE_PID}),
+            patch.object(
+                gateway_cli,
+                "find_gateway_pids",
+                side_effect=lambda exclude_pids=None: (
+                    [SERVICE_PID] if not exclude_pids else [p for p in [SERVICE_PID] if p not in exclude_pids]
+                ),
             ),
-        ), patch("os.kill") as mock_kill:
+            patch("os.kill") as mock_kill,
+        ):
             cmd_update(mock_args)
 
         captured = capsys.readouterr().out
         # Service was restarted
         assert "Restarted" in captured
         # The service PID should NOT have been killed by the manual sweep
-        kill_calls = [
-            c for c in mock_kill.call_args_list
-            if c.args[0] == SERVICE_PID
-        ]
+        kill_calls = [c for c in mock_kill.call_args_list if c.args[0] == SERVICE_PID]
         assert len(kill_calls) == 0, (
             f"Service PID {SERVICE_PID} was killed by the manual sweep — "
             f"this is the bug where update restarts then immediately kills the gateway"
@@ -556,7 +617,12 @@ class TestServicePidExclusion:
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
     def test_update_systemd_does_not_kill_service_pid(
-        self, mock_run, _mock_which, mock_args, capsys, monkeypatch,
+        self,
+        mock_run,
+        _mock_which,
+        mock_args,
+        capsys,
+        monkeypatch,
     ):
         """After systemd restart, the sweep must exclude the service PID."""
         monkeypatch.setattr(gateway_cli, "is_macos", lambda: False)
@@ -569,31 +635,36 @@ class TestServicePidExclusion:
             systemd_active=True,
         )
 
-        with patch.object(
-            gateway_cli, "_get_service_pids", return_value={SERVICE_PID}
-        ), patch.object(
-            gateway_cli, "find_gateway_pids",
-            side_effect=lambda exclude_pids=None: (
-                [SERVICE_PID] if not exclude_pids else
-                [p for p in [SERVICE_PID] if p not in exclude_pids]
+        with (
+            patch.object(gateway_cli, "_get_service_pids", return_value={SERVICE_PID}),
+            patch.object(
+                gateway_cli,
+                "find_gateway_pids",
+                side_effect=lambda exclude_pids=None: (
+                    [SERVICE_PID] if not exclude_pids else [p for p in [SERVICE_PID] if p not in exclude_pids]
+                ),
             ),
-        ), patch("os.kill") as mock_kill:
+            patch("os.kill") as mock_kill,
+        ):
             cmd_update(mock_args)
 
         captured = capsys.readouterr().out
         assert "Restarted hermes-gateway" in captured
         # Service PID must not be killed
-        kill_calls = [
-            c for c in mock_kill.call_args_list
-            if c.args[0] == SERVICE_PID
-        ]
+        kill_calls = [c for c in mock_kill.call_args_list if c.args[0] == SERVICE_PID]
         assert len(kill_calls) == 0
         assert "Restart manually" not in captured
 
     @patch("shutil.which", return_value=None)
     @patch("subprocess.run")
     def test_update_kills_manual_pid_but_not_service_pid(
-        self, mock_run, _mock_which, mock_args, capsys, monkeypatch, tmp_path,
+        self,
+        mock_run,
+        _mock_which,
+        mock_args,
+        capsys,
+        monkeypatch,
+        tmp_path,
     ):
         """When both a service PID and a manual PID exist, only the manual one
         is killed."""
@@ -616,11 +687,15 @@ class TestServicePidExclusion:
             _exclude = exclude_pids or set()
             return [p for p in [SERVICE_PID, MANUAL_PID] if p not in _exclude]
 
-        with patch.object(
-            gateway_cli, "_get_service_pids", return_value={SERVICE_PID}
-        ), patch.object(
-            gateway_cli, "find_gateway_pids", side_effect=fake_find,
-        ), patch("os.kill") as mock_kill:
+        with (
+            patch.object(gateway_cli, "_get_service_pids", return_value={SERVICE_PID}),
+            patch.object(
+                gateway_cli,
+                "find_gateway_pids",
+                side_effect=fake_find,
+            ),
+            patch("os.kill") as mock_kill,
+        ):
             cmd_update(mock_args)
 
         captured = capsys.readouterr().out
@@ -646,7 +721,8 @@ class TestGetServicePids:
             joined = " ".join(str(c) for c in cmd)
             if "list-units" in joined:
                 return subprocess.CompletedProcess(
-                    cmd, 0,
+                    cmd,
+                    0,
                     stdout="hermes-gateway.service loaded active running Hermes Gateway\n",
                     stderr="",
                 )
@@ -668,7 +744,8 @@ class TestGetServicePids:
             joined = " ".join(str(c) for c in cmd)
             if "launchctl" in joined and "list" in joined:
                 return subprocess.CompletedProcess(
-                    cmd, 0,
+                    cmd,
+                    0,
                     stdout="PID\tStatus\tLabel\n67890\t0\tai.hermes.gateway\n",
                     stderr="",
                 )
@@ -695,7 +772,8 @@ class TestGetServicePids:
             joined = " ".join(str(c) for c in cmd)
             if "list-units" in joined:
                 return subprocess.CompletedProcess(
-                    cmd, 0,
+                    cmd,
+                    0,
                     stdout="hermes-gateway.service loaded inactive dead Hermes Gateway\n",
                     stderr="",
                 )
@@ -718,7 +796,8 @@ class TestFindGatewayPidsExclude:
 
         def fake_run(cmd, **kwargs):
             return subprocess.CompletedProcess(
-                cmd, 0,
+                cmd,
+                0,
                 stdout=(
                     "user  100  0.0  0.0  0  0  ?  S  00:00  0:00  python gateway/run.py\n"
                     "user  200  0.0  0.0  0  0  ?  S  00:00  0:00  python gateway/run.py\n"
@@ -738,7 +817,8 @@ class TestFindGatewayPidsExclude:
 
         def fake_run(cmd, **kwargs):
             return subprocess.CompletedProcess(
-                cmd, 0,
+                cmd,
+                0,
                 stdout=(
                     "user  100  0.0  0.0  0  0  ?  S  00:00  0:00  python gateway/run.py\n"
                     "user  200  0.0  0.0  0  0  ?  S  00:00  0:00  python gateway/run.py\n"

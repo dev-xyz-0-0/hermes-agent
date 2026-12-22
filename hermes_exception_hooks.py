@@ -19,9 +19,7 @@ logger = logging.getLogger(__name__)
 _hook_lock = threading.RLock()
 _previous_thread_hook: Optional[Callable] = None
 _hermes_thread_hook: Optional[Callable] = None
-_loop_handlers: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, Optional[Callable]]" = (
-    weakref.WeakKeyDictionary()
-)
+_loop_handlers: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, Optional[Callable]]" = weakref.WeakKeyDictionary()
 
 
 def install_thread_exception_hook() -> bool:

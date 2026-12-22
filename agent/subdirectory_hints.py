@@ -27,8 +27,10 @@ logger = logging.getLogger(__name__)
 # Same filenames as prompt_builder.py but we load ALL found (not first-wins)
 # since different subdirectories may use different conventions.
 _HINT_FILENAMES = [
-    "AGENTS.md", "agents.md",
-    "CLAUDE.md", "claude.md",
+    "AGENTS.md",
+    "agents.md",
+    "CLAUDE.md",
+    "claude.md",
     ".cursorrules",
 ]
 
@@ -44,6 +46,7 @@ _COMMAND_TOOLS = {"terminal"}
 # How many parent directories to walk up when looking for hints.
 # Prevents scanning all the way to / for deeply nested paths.
 _MAX_ANCESTOR_WALK = 5
+
 
 class SubdirectoryHintTracker:
     """Track which directories the agent visits and load hints on first access.
@@ -88,9 +91,7 @@ class SubdirectoryHintTracker:
 
         return "\n\n" + "\n\n".join(all_hints)
 
-    def _extract_directories(
-        self, tool_name: str, args: Dict[str, Any]
-    ) -> list:
+    def _extract_directories(self, tool_name: str, args: Dict[str, Any]) -> list:
         """Extract directory paths from tool call arguments."""
         candidates: Set[Path] = set()
 
@@ -181,10 +182,7 @@ class SubdirectoryHintTracker:
                 # Same security scan as startup context loading
                 content = _scan_context_content(content, filename)
                 if len(content) > _MAX_HINT_CHARS:
-                    content = (
-                        content[:_MAX_HINT_CHARS]
-                        + f"\n\n[...truncated {filename}: {len(content):,} chars total]"
-                    )
+                    content = content[:_MAX_HINT_CHARS] + f"\n\n[...truncated {filename}: {len(content):,} chars total]"
                 # Best-effort relative path for display
                 rel_path = str(hint_path)
                 try:
@@ -206,9 +204,7 @@ class SubdirectoryHintTracker:
 
         sections = []
         for rel_path, content in found_hints:
-            sections.append(
-                f"[Subdirectory context discovered: {rel_path}]\n{content}"
-            )
+            sections.append(f"[Subdirectory context discovered: {rel_path}]\n{content}")
 
         logger.debug(
             "Loaded subdirectory hints from %s: %s",

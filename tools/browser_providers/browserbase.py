@@ -44,10 +44,7 @@ class BrowserbaseProvider(CloudBrowserProvider):
     def _get_config(self) -> Dict[str, Any]:
         config = self._get_config_or_none()
         if config is None:
-            raise ValueError(
-                "Browserbase requires BROWSERBASE_API_KEY and BROWSERBASE_PROJECT_ID "
-                "environment variables."
-            )
+            raise ValueError("Browserbase requires BROWSERBASE_API_KEY and BROWSERBASE_PROJECT_ID environment variables.")
         return config
 
     def create_session(self, task_id: str) -> Dict[str, object]:
@@ -106,10 +103,7 @@ class BrowserbaseProvider(CloudBrowserProvider):
         if response.status_code == 402:
             if enable_keep_alive:
                 keepalive_fallback = True
-                logger.warning(
-                    "keepAlive may require paid plan (402), retrying without it. "
-                    "Sessions may timeout during long operations."
-                )
+                logger.warning("keepAlive may require paid plan (402), retrying without it. Sessions may timeout during long operations.")
                 session_config.pop("keepAlive", None)
                 response = requests.post(
                     f"{config['base_url']}/v1/sessions",
@@ -120,10 +114,7 @@ class BrowserbaseProvider(CloudBrowserProvider):
 
             if response.status_code == 402 and enable_proxies:
                 proxies_fallback = True
-                logger.warning(
-                    "Proxies unavailable (402), retrying without proxies. "
-                    "Bot detection may be less effective."
-                )
+                logger.warning("Proxies unavailable (402), retrying without proxies. Bot detection may be less effective.")
                 session_config.pop("proxies", None)
                 response = requests.post(
                     f"{config['base_url']}/v1/sessions",
@@ -133,10 +124,7 @@ class BrowserbaseProvider(CloudBrowserProvider):
                 )
 
         if not response.ok:
-            raise RuntimeError(
-                f"Failed to create Browserbase session: "
-                f"{response.status_code} {response.text}"
-            )
+            raise RuntimeError(f"Failed to create Browserbase session: {response.status_code} {response.text}")
 
         session_data = response.json()
         session_name = f"hermes_{task_id}_{uuid.uuid4().hex[:8]}"

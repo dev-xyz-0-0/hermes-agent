@@ -263,6 +263,7 @@ def test_check_website_access_uses_dynamic_hermes_home(monkeypatch, tmp_path):
     # A prior test may have cached a default policy (enabled=False) under the
     # old HERMES_HOME set by the autouse _isolate_hermes_home fixture.
     from tools.website_policy import invalidate_cache
+
     invalidate_cache()
 
     blocked = check_website_access("https://dynamic.example/path")
@@ -387,6 +388,7 @@ def test_check_website_access_fails_open_on_malformed_config(tmp_path, monkeypat
     # Simulate default path by pointing HERMES_HOME to tmp_path
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     from tools import website_policy
+
     website_policy.invalidate_cache()
 
     # With default path, errors are caught and fail open

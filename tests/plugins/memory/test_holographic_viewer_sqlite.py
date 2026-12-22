@@ -27,6 +27,7 @@ from .test_holographic_viewer import _RunningServer, _start_server  # noqa: F401
 # C1/C4 — schema validation at `create_server` time
 # ---------------------------------------------------------------------------
 
+
 class TestSchemaValidation:
     def test_non_sqlite_file_raises_unsupported_schema_error(self, tmp_path):
         db_path = tmp_path / "not_a_db.db"
@@ -92,6 +93,7 @@ class TestSchemaValidation:
 # C1 — read-only connection hardening
 # ---------------------------------------------------------------------------
 
+
 class TestReadOnlyConnectionHardening:
     def test_query_only_pragma_is_enabled(self, tmp_path):
         db_path = tmp_path / "memory_store.db"
@@ -122,6 +124,7 @@ class TestReadOnlyConnectionHardening:
 # ---------------------------------------------------------------------------
 # C2 — connection lifecycle: every opened connection is actually closed
 # ---------------------------------------------------------------------------
+
 
 def _is_closed(conn: sqlite3.Connection) -> bool:
     try:
@@ -192,6 +195,7 @@ class TestConnectionLifecycle:
 # ---------------------------------------------------------------------------
 # C3/C5 — WAL concurrency with a real writer
 # ---------------------------------------------------------------------------
+
 
 class TestWalConcurrency:
     def test_viewer_coexists_with_a_concurrent_writer(self, tmp_path):

@@ -69,10 +69,7 @@ def test_openai_compatible_providers_are_unchanged(provider):
 
 
 def test_string_only_http_400_is_non_retryable():
-    error = RuntimeError(
-        "HTTP 400: Function tools with reasoning_effort are not supported "
-        "for gpt-5.6-sol in /v1/chat/completions"
-    )
+    error = RuntimeError("HTTP 400: Function tools with reasoning_effort are not supported for gpt-5.6-sol in /v1/chat/completions")
 
     assert extract_status_code(error) == 400
     classified = classify_api_error(error, provider="openai-api", model="gpt-5.6-sol")
@@ -84,10 +81,7 @@ def test_compatibility_400_fails_after_one_api_call_even_for_large_context():
     agent = _agent()
     agent.compression_enabled = False
     client = MagicMock()
-    error = RuntimeError(
-        "HTTP 400: Function tools with reasoning_effort are not supported "
-        "for gpt-5.6-sol in /v1/chat/completions"
-    )
+    error = RuntimeError("HTTP 400: Function tools with reasoning_effort are not supported for gpt-5.6-sol in /v1/chat/completions")
     client.chat.completions.create.side_effect = error
     agent._create_request_openai_client = MagicMock(return_value=client)
     agent._close_request_openai_client = MagicMock()

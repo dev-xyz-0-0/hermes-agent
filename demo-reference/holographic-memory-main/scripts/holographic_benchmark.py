@@ -193,11 +193,7 @@ def balanced_sample(facts: list[dict[str, Any]], target: int) -> list[dict[str, 
 def build_query(fact: dict[str, Any], case_index: int) -> tuple[str, str, tuple[str, ...]]:
     content = str(fact.get("content") or "")
     tags = str(fact.get("tags") or "")
-    entities = tuple(
-        entity.strip()
-        for entity in str(fact.get("entity_names") or "").split("||")
-        if entity.strip()
-    )
+    entities = tuple(entity.strip() for entity in str(fact.get("entity_names") or "").split("||") if entity.strip())
     terms = extract_terms(content, tags)
     fallback = content_window(content, 48)
 
@@ -239,11 +235,7 @@ def generate_test_cases(conn: sqlite3.Connection, target: int = TARGET_CASES) ->
             if int(candidate["fact_id"]) in selected_ids:
                 continue
             replace_index = next(
-                (
-                    index
-                    for index in range(len(sample) - 1, -1, -1)
-                    if not str(sample[index].get("entity_names") or "").strip()
-                ),
+                (index for index in range(len(sample) - 1, -1, -1) if not str(sample[index].get("entity_names") or "").strip()),
                 None,
             )
             if replace_index is None:
@@ -342,10 +334,7 @@ def effective_weights(retriever: FactRetriever) -> dict[str, float]:
 
 def snapshot_mutable_columns(conn: sqlite3.Connection) -> dict[int, tuple[int, str | None]]:
     rows = conn.execute("SELECT fact_id, retrieval_count, updated_at FROM facts").fetchall()
-    return {
-        int(row["fact_id"]): (int(row["retrieval_count"] or 0), row["updated_at"])
-        for row in rows
-    }
+    return {int(row["fact_id"]): (int(row["retrieval_count"] or 0), row["updated_at"]) for row in rows}
 
 
 def restore_mutable_columns(conn: sqlite3.Connection, snapshot: dict[int, tuple[int, str | None]]) -> None:

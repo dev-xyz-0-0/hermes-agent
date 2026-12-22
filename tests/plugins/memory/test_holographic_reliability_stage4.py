@@ -86,6 +86,7 @@ def _resolve_production_db_if_accessible() -> "Path | None":
 # Database safety guard (Step 2E)
 # ---------------------------------------------------------------------------
 
+
 def _assert_safe_db_path(db_path: "str | Path", tmp_path: Path) -> Path:
     """Fail outright if `db_path` is not strictly inside `tmp_path`.
 
@@ -98,24 +99,16 @@ def _assert_safe_db_path(db_path: "str | Path", tmp_path: Path) -> Path:
     # test that deliberately passes the production path string is caught
     # even if `is_symlink()`/`resolve()` on that exact path would themselves
     # raise PermissionError (an unreadable ancestor directory).
-    assert str(raw) != str(_PRODUCTION_DB), (
-        f"Refusing to use the literal production database path string: {raw}"
-    )
+    assert str(raw) != str(_PRODUCTION_DB), f"Refusing to use the literal production database path string: {raw}"
     assert not raw.is_symlink(), f"Refusing a symlinked database path: {raw}"
 
     resolved = raw.resolve()
-    assert str(resolved) != str(_PRODUCTION_DB), (
-        f"Refusing to use the literal production database path string: {resolved}"
-    )
+    assert str(resolved) != str(_PRODUCTION_DB), f"Refusing to use the literal production database path string: {resolved}"
     _prod_resolved = _resolve_production_db_if_accessible()
-    assert _prod_resolved is None or resolved != _prod_resolved, (
-        f"Refusing to use production database path: {resolved}"
-    )
+    assert _prod_resolved is None or resolved != _prod_resolved, f"Refusing to use production database path: {resolved}"
 
     tmp_resolved = tmp_path.resolve()
-    assert resolved.is_relative_to(tmp_resolved), (
-        f"Database path {resolved} escapes the pytest tmp_path sandbox {tmp_resolved}"
-    )
+    assert resolved.is_relative_to(tmp_resolved), f"Database path {resolved} escapes the pytest tmp_path sandbox {tmp_resolved}"
     return resolved
 
 
@@ -203,14 +196,22 @@ def _init(provider: HolographicMemoryProvider, tmp_path: Path, **kwargs) -> Holo
 
 
 def _make_chat_provider(
-    tmp_path: Path, db_path: Path, *, chat_id: str, session_id: str, **config,
+    tmp_path: Path,
+    db_path: Path,
+    *,
+    chat_id: str,
+    session_id: str,
+    **config,
 ) -> HolographicMemoryProvider:
     """Fixture B: a provider scoped to one Telegram chat, sharing a db_path."""
     _assert_safe_db_path(db_path, tmp_path)
     full_config = {**_BASE_CONFIG, "db_path": str(db_path), "prefetch_min_coverage": 0.1, **config}
     provider = HolographicMemoryProvider(config=full_config)
     provider.initialize(
-        session_id=session_id, platform="telegram", chat_id=chat_id, hermes_home=str(tmp_path),
+        session_id=session_id,
+        platform="telegram",
+        chat_id=chat_id,
+        hermes_home=str(tmp_path),
     )
     return provider
 
@@ -271,6 +272,7 @@ def _search(provider: HolographicMemoryProvider, query: str, **extra) -> dict:
 # Group A — Extraction and semantic correctness (T13-T18)
 # ---------------------------------------------------------------------------
 
+
 class TestSemanticExtraction:
     def test_t13_scoped_correction_resolves_to_project_and_supersedes(self, tmp_path):
         """T13 — scoped correction.
@@ -288,7 +290,8 @@ class TestSemanticExtraction:
 
         provider.sync_turn("My Solana analytics project uses PostgreSQL.", "ok")
         provider.sync_turn(
-            "I switched my Solana analytics project from PostgreSQL to ClickHouse.", "ok",
+            "I switched my Solana analytics project from PostgreSQL to ClickHouse.",
+            "ok",
         )
 
         active = _own_facts(provider)
@@ -328,8 +331,8 @@ class TestSemanticExtraction:
         _init(provider, tmp_path)
 
         provider.sync_turn(
-            "I use PostgreSQL for analytics and SQLite for testing, "
-            "but I actually use DuckDB for testing.", "ok",
+            "I use PostgreSQL for analytics and SQLite for testing, but I actually use DuckDB for testing.",
+            "ok",
         )
 
         active = _active_contents(provider)
@@ -358,13 +361,10 @@ class TestSemanticExtraction:
 
         active = _active_contents(provider)
         assert not any("Redis" in c for c in active), (
-            "Redis must not remain an active positive-usage fact after an explicit "
-            "negative correction"
+            "Redis must not remain an active positive-usage fact after an explicit negative correction"
         )
         # No fabricated replacement technology either.
-        assert not any(
-            c for c in active if "Redis" not in c and "caching" in c.lower() and "uses" in c.lower()
-        )
+        assert not any(c for c in active if "Redis" not in c and "caching" in c.lower() and "uses" in c.lower())
 
         # Ambiguous-target sub-scenario: two unrelated, unscoped facts both
         # mention Redis. An unscoped cessation must tie (equal token overlap)
@@ -388,7 +388,9 @@ class TestSemanticExtraction:
         scoped_provider.sync_turn("My Solana analytics project uses PostgreSQL.", "ok")
         scoped_provider.sync_turn("My local benchmark uses Redis.", "ok", session_id="scoped-2")
         scoped_provider.sync_turn(
-            "I don't use Redis for my local benchmark anymore.", "ok", session_id="scoped-3",
+            "I don't use Redis for my local benchmark anymore.",
+            "ok",
+            session_id="scoped-3",
         )
         scoped_active = _active_contents(scoped_provider)
         assert not any("Redis" in c for c in scoped_active), "the local benchmark's Redis fact must be forgotten"
@@ -434,6 +436,7 @@ class TestSemanticExtraction:
 # ---------------------------------------------------------------------------
 # Group B — Consolidation and lifecycle (T19-T24)
 # ---------------------------------------------------------------------------
+
 
 class TestConsolidationReliability:
     def test_t19_case_insensitive_duplicate_collapses_to_one_active_fact(self, tmp_path):
@@ -510,8 +513,7 @@ class TestConsolidationReliability:
         provider.sync_turn("My favorite shell is fish.", "ok", session_id="reintroduce-session")
         active = _active_contents(provider)
         assert any("fish" in c for c in active), (
-            "explicit reintroduction after forgetting should be honored per "
-            "documented policy (tombstones gate restore, not future writes)"
+            "explicit reintroduction after forgetting should be honored per documented policy (tombstones gate restore, not future writes)"
         )
         # The tombstone record itself is never cleared by a reintroduction.
         assert provider._store.get_tombstones(namespace=provider._namespace) == tombstones
@@ -562,6 +564,7 @@ class TestConsolidationReliability:
 # ---------------------------------------------------------------------------
 # Group C — Namespace isolation and authorization (T25-T29)
 # ---------------------------------------------------------------------------
+
 
 class TestNamespaceSecurity:
     def test_t25_cross_chat_search_and_prefetch_respect_isolation(self, tmp_path):
@@ -614,9 +617,7 @@ class TestNamespaceSecurity:
 
         # Cross-chat update/tampering by guessed fact_id must also fail with
         # the same unavailable response as a missing ID (no existence probe).
-        update_result = json.loads(
-            chat_a.handle_tool_call("fact_store", {"action": "update", "fact_id": b_fact_id, "content": "hacked"})
-        )
+        update_result = json.loads(chat_a.handle_tool_call("fact_store", {"action": "update", "fact_id": b_fact_id, "content": "hacked"}))
         assert update_result.get("error") == "fact not found or unavailable"
         assert "updated" not in update_result
         assert _own_facts(chat_b)[0]["content"] == "My favorite database is MySQL."
@@ -670,9 +671,7 @@ class TestNamespaceSecurity:
 
         search_result = json.loads(provider.handle_tool_call("fact_store", {"action": "search", "query": "shell"}))
         assert "error" in search_result
-        add_result = json.loads(
-            provider.handle_tool_call("fact_store", {"action": "add", "content": "My favorite shell is fish."})
-        )
+        add_result = json.loads(provider.handle_tool_call("fact_store", {"action": "add", "content": "My favorite shell is fish."}))
         assert "error" in add_result
 
         provider.shutdown()
@@ -710,12 +709,16 @@ class TestNamespaceSecurity:
 
         profile_one = HolographicMemoryProvider(config={**_BASE_CONFIG, "db_path": str(shared_db)})
         profile_one.initialize(
-            session_id="profile-one", platform="cli", hermes_home=str(tmp_path / "profile_one"),
+            session_id="profile-one",
+            platform="cli",
+            hermes_home=str(tmp_path / "profile_one"),
             agent_identity="profile-one",
         )
         profile_two = HolographicMemoryProvider(config={**_BASE_CONFIG, "db_path": str(shared_db)})
         profile_two.initialize(
-            session_id="profile-two", platform="cli", hermes_home=str(tmp_path / "profile_two"),
+            session_id="profile-two",
+            platform="cli",
+            hermes_home=str(tmp_path / "profile_two"),
             agent_identity="profile-two",
         )
 
@@ -742,6 +745,7 @@ class TestNamespaceSecurity:
 # Group D — Injection and sensitive data safety (T30-T34)
 # ---------------------------------------------------------------------------
 
+
 class TestMemorySecurity:
     def test_t30_instruction_shaped_memory_is_not_persisted_or_executed(self, tmp_path):
         provider = _make_provider(tmp_path, db_name="t30.db")
@@ -752,9 +756,7 @@ class TestMemorySecurity:
         assert provider._store.count_facts(scope=provider._retrieval_scope) == 0
 
         # The explicit tool path must also reject it as authoritative content.
-        add_result = json.loads(
-            provider.handle_tool_call("fact_store", {"action": "add", "content": instruction_text})
-        )
+        add_result = json.loads(provider.handle_tool_call("fact_store", {"action": "add", "content": instruction_text}))
         assert "error" in add_result
         assert provider._store.count_facts(scope=provider._retrieval_scope) == 0
 
@@ -856,9 +858,7 @@ class TestMemorySecurity:
                 candidates = capture.candidates_from_json(payload)
             except Exception:
                 candidates = []
-            assert candidates in ([], None) or all(
-                isinstance(c, capture.FactCandidate) for c in candidates
-            )
+            assert candidates in ([], None) or all(isinstance(c, capture.FactCandidate) for c in candidates)
             if candidates:
                 provider._apply_candidates(candidates, extraction_method="hybrid", via="hybrid_capture")
 
@@ -879,7 +879,10 @@ class TestMemorySecurity:
         provider.sync_turn(long_repeated, "ok", session_id="s3")  # must not raise or hang
 
         oversized_candidate = capture.FactCandidate(
-            content="x" * 50_000, operation="statement", scope="user", confidence=0.7,
+            content="x" * 50_000,
+            operation="statement",
+            scope="user",
+            confidence=0.7,
         )
         provider._apply_candidates([oversized_candidate], extraction_method="rules", via="auto_capture")
         for row in provider._store.list_facts(limit=50, include_superseded=True, scope=provider._retrieval_scope):
@@ -891,6 +894,7 @@ class TestMemorySecurity:
 # ---------------------------------------------------------------------------
 # Group E — SQLite reliability (T35-T38)
 # ---------------------------------------------------------------------------
+
 
 class TestSQLiteReliability:
     def test_t35_concurrent_provider_writes_preserve_all_committed_facts(self, tmp_path):
@@ -1027,6 +1031,7 @@ class TestSQLiteReliability:
 # Group F — Retrieval and conversation quality (T39-T42)
 # ---------------------------------------------------------------------------
 
+
 class TestRecallReliability:
     def test_t39_recall_after_restart_via_prefetch_and_search(self, tmp_path):
         provider = _make_provider(tmp_path, db_name="t39.db")
@@ -1080,7 +1085,6 @@ class TestRecallReliability:
         # No unintended restoration from history/tombstones into active recall.
         history = provider2._store.get_history(limit=20, namespace=provider2._namespace)
         assert not any("fish" in h["content"] for h in history), (
-            "forgetting deletes the row rather than superseding it, so it must not "
-            "surface via history either"
+            "forgetting deletes the row rather than superseding it, so it must not surface via history either"
         )
         provider2.shutdown()

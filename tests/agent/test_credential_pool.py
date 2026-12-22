@@ -6,7 +6,6 @@ import json
 import time
 
 
-
 def _write_auth_store(tmp_path, payload: dict) -> None:
     hermes_home = tmp_path / "hermes"
     hermes_home.mkdir(parents=True, exist_ok=True)
@@ -175,7 +174,6 @@ def test_random_strategy_uses_random_choice(tmp_path, monkeypatch):
     selected = pool.select()
     assert selected is not None
     assert selected.id == "cred-2"
-
 
 
 def test_exhausted_entry_resets_after_ttl(tmp_path, monkeypatch):
@@ -474,8 +472,7 @@ def test_dead_credential_never_re_enters_rotation_after_ttl(tmp_path, monkeypatc
 
     # The DEAD entry is still marked dead on disk — not cleared by TTL.
     auth_payload = json.loads((tmp_path / "hermes" / "auth.json").read_text())
-    dead_entry = next(e for e in auth_payload["credential_pool"]["openai-codex"]
-                       if e["id"] == "cred-dead")
+    dead_entry = next(e for e in auth_payload["credential_pool"]["openai-codex"] if e["id"] == "cred-dead")
     assert dead_entry["last_status"] == STATUS_DEAD
 
 
@@ -733,7 +730,7 @@ def test_dead_singleton_seeded_entry_not_pruned(tmp_path, monkeypatch):
                         "label": "seeded-dead",
                         "auth_type": "oauth",
                         "priority": 0,
-                        "source": "device_code",   # singleton-seeded, NOT manual
+                        "source": "device_code",  # singleton-seeded, NOT manual
                         "access_token": "revoked-at",
                         "refresh_token": "revoked-rt",
                         "last_status": "dead",
@@ -758,6 +755,7 @@ def test_dead_singleton_seeded_entry_not_pruned(tmp_path, monkeypatch):
     assert len(persisted) == 1
     assert persisted[0]["id"] == "cred-seeded-dead"
     assert persisted[0]["last_status"] == STATUS_DEAD
+
 
 def test_load_pool_seeds_env_api_key(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes"))
@@ -1243,15 +1241,20 @@ def test_custom_endpoint_pool_seeds_from_config(tmp_path, monkeypatch):
     # Write config.yaml with a custom_providers entry
     config_path = tmp_path / "hermes" / "config.yaml"
     import yaml
-    config_path.write_text(yaml.dump({
-        "custom_providers": [
+
+    config_path.write_text(
+        yaml.dump(
             {
-                "name": "Together.ai",
-                "base_url": "https://api.together.ai/v1",
-                "api_key": "sk-config-seeded",
+                "custom_providers": [
+                    {
+                        "name": "Together.ai",
+                        "base_url": "https://api.together.ai/v1",
+                        "api_key": "sk-config-seeded",
+                    }
+                ]
             }
-        ]
-    }))
+        )
+    )
 
     from agent.credential_pool import load_pool
 
@@ -1269,20 +1272,25 @@ def test_custom_endpoint_pool_seeds_from_model_config(tmp_path, monkeypatch):
     _write_auth_store(tmp_path, {"version": 1})
 
     import yaml
+
     config_path = tmp_path / "hermes" / "config.yaml"
-    config_path.write_text(yaml.dump({
-        "custom_providers": [
+    config_path.write_text(
+        yaml.dump(
             {
-                "name": "Together.ai",
-                "base_url": "https://api.together.ai/v1",
+                "custom_providers": [
+                    {
+                        "name": "Together.ai",
+                        "base_url": "https://api.together.ai/v1",
+                    }
+                ],
+                "model": {
+                    "provider": "custom",
+                    "base_url": "https://api.together.ai/v1",
+                    "api_key": "sk-model-key",
+                },
             }
-        ],
-        "model": {
-            "provider": "custom",
-            "base_url": "https://api.together.ai/v1",
-            "api_key": "sk-model-key",
-        },
-    }))
+        )
+    )
 
     from agent.credential_pool import load_pool
 
@@ -1315,20 +1323,25 @@ def test_get_custom_provider_pool_key(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes"))
     (tmp_path / "hermes").mkdir(parents=True, exist_ok=True)
     import yaml
+
     config_path = tmp_path / "hermes" / "config.yaml"
-    config_path.write_text(yaml.dump({
-        "custom_providers": [
+    config_path.write_text(
+        yaml.dump(
             {
-                "name": "Together.ai",
-                "base_url": "https://api.together.ai/v1",
-                "api_key": "sk-xxx",
-            },
-            {
-                "name": "My Local Server",
-                "base_url": "http://localhost:8080/v1",
-            },
-        ]
-    }))
+                "custom_providers": [
+                    {
+                        "name": "Together.ai",
+                        "base_url": "https://api.together.ai/v1",
+                        "api_key": "sk-xxx",
+                    },
+                    {
+                        "name": "My Local Server",
+                        "base_url": "http://localhost:8080/v1",
+                    },
+                ]
+            }
+        )
+    )
 
     from agent.credential_pool import get_custom_provider_pool_key
 
@@ -1389,7 +1402,6 @@ def test_list_custom_pool_providers(tmp_path, monkeypatch):
     # "custom:empty" not included because it's empty
 
 
-
 def test_acquire_lease_prefers_unleased_entry(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes"))
     _write_auth_store(
@@ -1429,7 +1441,6 @@ def test_acquire_lease_prefers_unleased_entry(tmp_path, monkeypatch):
     assert second == "cred-2"
     assert pool.active_lease_count("cred-1") == 1
     assert pool.active_lease_count("cred-2") == 1
-
 
 
 def test_release_lease_decrements_counter(tmp_path, monkeypatch):
@@ -1473,10 +1484,12 @@ class TestLeastUsedStrategy:
         from agent.credential_pool import CredentialPool, PooledCredential, STRATEGY_LEAST_USED
 
         entries = [
-            PooledCredential(provider="test", id="a", label="a", auth_type="api_key",
-                             source="a", access_token="tok-a", priority=0, request_count=0),
-            PooledCredential(provider="test", id="b", label="b", auth_type="api_key",
-                             source="b", access_token="tok-b", priority=1, request_count=0),
+            PooledCredential(
+                provider="test", id="a", label="a", auth_type="api_key", source="a", access_token="tok-a", priority=0, request_count=0
+            ),
+            PooledCredential(
+                provider="test", id="b", label="b", auth_type="api_key", source="b", access_token="tok-b", priority=1, request_count=0
+            ),
         ]
         with _patch("agent.credential_pool.get_pool_strategy", return_value=STRATEGY_LEAST_USED):
             pool = CredentialPool("test", entries)
@@ -1490,11 +1503,11 @@ class TestLeastUsedStrategy:
         # Second select should pick the OTHER entry (now has lower count)
         e2 = pool.select()
         assert e2 is not None
-        assert e2.id != e1.id or e2.request_count == 2, (
-            "least_used should alternate or increment"
-        )
+        assert e2.id != e1.id or e2.request_count == 2, "least_used should alternate or increment"
+
 
 # ── OpenAI Codex OAuth cross-process sync tests ────────────────────────────
+
 
 def _codex_auth_store(access: str, refresh: str) -> dict:
     return {
@@ -1681,9 +1694,7 @@ def test_is_terminal_codex_oauth_refresh_error():
     assert not _is_terminal_codex_oauth_refresh_error(ValueError("oops"))
 
 
-def test_codex_oauth_terminal_refresh_clears_auth_json_and_removes_pool_entries(
-    tmp_path, monkeypatch
-):
+def test_codex_oauth_terminal_refresh_clears_auth_json_and_removes_pool_entries(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes"))
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("CODEX_OAUTH_ACCESS_TOKEN", raising=False)
@@ -1700,12 +1711,17 @@ def test_codex_oauth_terminal_refresh_clears_auth_json_and_removes_pool_entries(
     assert selected.source == "device_code"
 
     # Add a manual API-key entry that must survive the quarantine.
-    pool.add_entry(PooledCredential.from_dict("openai-codex", {
-        "id": "manual-key",
-        "source": "manual",
-        "auth_type": "api_key",
-        "access_token": "manual-codex-key",
-    }))
+    pool.add_entry(
+        PooledCredential.from_dict(
+            "openai-codex",
+            {
+                "id": "manual-key",
+                "source": "manual",
+                "auth_type": "api_key",
+                "access_token": "manual-codex-key",
+            },
+        )
+    )
 
     refresh_calls = {"count": 0}
 

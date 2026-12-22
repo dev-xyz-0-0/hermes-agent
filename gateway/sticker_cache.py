@@ -19,8 +19,7 @@ CACHE_PATH = get_hermes_home() / "sticker_cache.json"
 
 # Vision prompt for describing stickers -- kept concise to save tokens
 STICKER_VISION_PROMPT = (
-    "Describe this sticker in 1-2 sentences. Focus on what it depicts -- "
-    "character, action, emotion. Be concise and objective."
+    "Describe this sticker in 1-2 sentences. Focus on what it depicts -- character, action, emotion. Be concise and objective."
 )
 
 
@@ -92,11 +91,11 @@ def build_sticker_injection(
     """
     context = ""
     if set_name and emoji:
-        context = f" {emoji} from \"{set_name}\""
+        context = f' {emoji} from "{set_name}"'
     elif emoji:
         context = f" {emoji}"
 
-    return f"[The user sent a sticker{context}~ It shows: \"{description}\" (=^.w.^=)]"
+    return f'[The user sent a sticker{context}~ It shows: "{description}" (=^.w.^=)]'
 
 
 def build_animated_sticker_injection(emoji: str = "") -> str:
@@ -104,8 +103,5 @@ def build_animated_sticker_injection(emoji: str = "") -> str:
     Build injection text for animated/video stickers we can't analyze.
     """
     if emoji:
-        return (
-            f"[The user sent an animated sticker {emoji}~ "
-            f"I can't see animated ones yet, but the emoji suggests: {emoji}]"
-        )
+        return f"[The user sent an animated sticker {emoji}~ I can't see animated ones yet, but the emoji suggests: {emoji}]"
     return "[The user sent an animated sticker~ I can't see animated ones yet]"

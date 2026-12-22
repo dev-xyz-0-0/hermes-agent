@@ -110,10 +110,7 @@ class TestBuildStickerInjection:
 class TestBuildAnimatedStickerInjection:
     def test_exact_format_with_emoji(self):
         result = build_animated_sticker_injection(emoji="🎉")
-        assert result == (
-            "[The user sent an animated sticker 🎉~ "
-            "I can't see animated ones yet, but the emoji suggests: 🎉]"
-        )
+        assert result == ("[The user sent an animated sticker 🎉~ I can't see animated ones yet, but the emoji suggests: 🎉]")
 
     def test_exact_format_without_emoji(self):
         result = build_animated_sticker_injection()

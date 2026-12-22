@@ -91,9 +91,7 @@ class WebhookAdapter(BasePlatformAdapter):
         self._port: int = _config_int(config.extra.get("port", DEFAULT_PORT), DEFAULT_PORT)
         self._global_secret: str = config.extra.get("secret", "")
         raw_routes = config.extra.get("routes", {})
-        self._static_routes: Dict[str, dict] = (
-            raw_routes if isinstance(raw_routes, dict) else {"<invalid>": raw_routes}
-        )
+        self._static_routes: Dict[str, dict] = raw_routes if isinstance(raw_routes, dict) else {"<invalid>": raw_routes}
         self._dynamic_routes: Dict[str, dict] = {}
         self._dynamic_routes_mtime: float = 0.0
         self._routes: Dict[str, dict] = dict(self._static_routes)
@@ -124,9 +122,7 @@ class WebhookAdapter(BasePlatformAdapter):
         self._rate_limit: int = _config_int(config.extra.get("rate_limit", 30), 30, minimum=1)
 
         # Body size limit (auth-before-body pattern)
-        self._max_body_bytes = _config_int(
-            config.extra.get("max_body_bytes", 1_048_576), 1_048_576, minimum=1
-        )
+        self._max_body_bytes = _config_int(config.extra.get("max_body_bytes", 1_048_576), 1_048_576, minimum=1)
         self._body_timeout = _config_float(config.extra.get("body_timeout", 10.0), 10.0, minimum=0.1)
         self._max_concurrency = _config_int(config.extra.get("max_concurrency", 4), 4, minimum=1)
         self._max_queue = _config_int(config.extra.get("max_queue", 32), 32)
@@ -136,9 +132,7 @@ class WebhookAdapter(BasePlatformAdapter):
             self._max_concurrency + self._max_queue,
             _config_int(config.extra.get("max_cache_entries", 4096), 4096, minimum=1),
         )
-        self._timestamp_tolerance = _config_int(
-            config.extra.get("timestamp_tolerance", 300), 300
-        )
+        self._timestamp_tolerance = _config_int(config.extra.get("timestamp_tolerance", 300), 300)
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -161,11 +155,12 @@ class WebhookAdapter(BasePlatformAdapter):
 
         # Port conflict detection — fail fast if port is already in use
         import socket as _socket
+
         try:
             with _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM) as _s:
                 _s.settimeout(1)
-                _s.connect(('127.0.0.1', self._port))
-            logger.error('[webhook] Port %d already in use. Set a different port in config.yaml: platforms.webhook.port', self._port)
+                _s.connect(("127.0.0.1", self._port))
+            logger.error("[webhook] Port %d already in use. Set a different port in config.yaml: platforms.webhook.port", self._port)
             self._set_fatal_error(
                 "webhook_port_in_use",
                 f"Webhook port {self._port} is already in use",
@@ -261,14 +256,10 @@ class WebhookAdapter(BasePlatformAdapter):
             "signal",
             "sms",
         ):
-            return await self._deliver_cross_platform(
-                deliver_type, content, delivery
-            )
+            return await self._deliver_cross_platform(deliver_type, content, delivery)
 
         logger.warning("[webhook] Unknown deliver type: %s", deliver_type)
-        return SendResult(
-            success=False, error=f"Unknown deliver type: {deliver_type}"
-        )
+        return SendResult(success=False, error=f"Unknown deliver type: {deliver_type}")
 
     def _prune_delivery_info(self, now: float) -> None:
         """Drop delivery_info entries older than the idempotency TTL.
@@ -278,11 +269,7 @@ class WebhookAdapter(BasePlatformAdapter):
         even if many webhooks fire and never receive a final response.
         """
         cutoff = now - self._idempotency_ttl
-        stale = [
-            k
-            for k, t in self._delivery_info_created.items()
-            if t < cutoff
-        ]
+        stale = [k for k, t in self._delivery_info_created.items() if t < cutoff]
         for k in stale:
             self._delivery_info.pop(k, None)
             self._delivery_info_created.pop(k, None)
@@ -296,16 +283,19 @@ class WebhookAdapter(BasePlatformAdapter):
 
     async def _handle_health(self, request: "web.Request") -> "web.Response":
         """GET /health — simple health check."""
-        return web.json_response({
-            "status": "ok",
-            "platform": "webhook",
-            "admitted": len(self._admitted_tasks),
-            "capacity": self._max_concurrency + self._max_queue,
-        })
+        return web.json_response(
+            {
+                "status": "ok",
+                "platform": "webhook",
+                "admitted": len(self._admitted_tasks),
+                "capacity": self._max_concurrency + self._max_queue,
+            }
+        )
 
     def _reload_dynamic_routes(self) -> None:
         """Reload agent-created subscriptions from disk if the file changed."""
         from hermes_constants import get_hermes_home
+
         hermes_home = get_hermes_home()
         subs_path = hermes_home / _DYNAMIC_ROUTES_FILENAME
         if not subs_path.exists():
@@ -322,10 +312,7 @@ class WebhookAdapter(BasePlatformAdapter):
             if not isinstance(data, dict):
                 return
             # Merge: static routes take precedence over dynamic ones
-            candidate_dynamic = {
-                k: v for k, v in data.items()
-                if k not in self._static_routes
-            }
+            candidate_dynamic = {k: v for k, v in data.items() if k not in self._static_routes}
             candidate_routes = {**candidate_dynamic, **self._static_routes}
             self._validate_routes(candidate_routes)
             self._dynamic_routes = candidate_dynamic
@@ -348,26 +335,20 @@ class WebhookAdapter(BasePlatformAdapter):
         route_config = self._routes.get(route_name)
 
         if not route_config:
-            return web.json_response(
-                {"error": f"Unknown route: {route_name}"}, status=404
-            )
+            return web.json_response({"error": f"Unknown route: {route_name}"}, status=404)
 
         # ── Auth-before-body ─────────────────────────────────────
         # Check Content-Length before reading the full payload.
         content_length = request.content_length or 0
         if content_length > self._max_body_bytes:
-            return web.json_response(
-                {"error": "Payload too large"}, status=413
-            )
+            return web.json_response({"error": "Payload too large"}, status=413)
 
         # ── Rate limiting ────────────────────────────────────────
         now = time.time()
         window = self._rate_counts.setdefault(route_name, [])
         window[:] = [t for t in window if now - t < 60]
         if len(window) >= self._rate_limit:
-            return web.json_response(
-                {"error": "Rate limit exceeded"}, status=429
-            )
+            return web.json_response({"error": "Rate limit exceeded"}, status=429)
         window.append(now)
 
         # Read body
@@ -385,12 +366,8 @@ class WebhookAdapter(BasePlatformAdapter):
         secret = route_config.get("secret", self._global_secret)
         if secret and secret != _INSECURE_NO_AUTH:
             if not self._validate_signature(request, raw_body, secret):
-                logger.warning(
-                    "[webhook] Invalid signature for route %s", route_name
-                )
-                return web.json_response(
-                    {"error": "Invalid signature"}, status=401
-                )
+                logger.warning("[webhook] Invalid signature for route %s", route_name)
+                return web.json_response({"error": "Invalid signature"}, status=401)
             signed_timestamp = request.headers.get("X-Webhook-Timestamp", "")
             if signed_timestamp and self._timestamp_tolerance:
                 try:
@@ -408,17 +385,11 @@ class WebhookAdapter(BasePlatformAdapter):
             try:
                 import urllib.parse
 
-                payload = dict(
-                    urllib.parse.parse_qsl(raw_body.decode("utf-8"))
-                )
+                payload = dict(urllib.parse.parse_qsl(raw_body.decode("utf-8")))
             except Exception:
-                return web.json_response(
-                    {"error": "Cannot parse body"}, status=400
-                )
+                return web.json_response({"error": "Cannot parse body"}, status=400)
         if not isinstance(payload, dict):
-            return web.json_response(
-                {"error": "Payload must be a JSON object"}, status=400
-            )
+            return web.json_response({"error": "Payload must be a JSON object"}, status=400)
 
         # Check event type filter
         event_type = (
@@ -435,15 +406,11 @@ class WebhookAdapter(BasePlatformAdapter):
                 route_name,
                 allowed_events,
             )
-            return web.json_response(
-                {"status": "ignored", "event": event_type}
-            )
+            return web.json_response({"status": "ignored", "event": event_type})
 
         # Format prompt from template
         prompt_template = route_config.get("prompt", "")
-        prompt = self._render_prompt(
-            prompt_template, payload, event_type, route_name
-        )
+        prompt = self._render_prompt(prompt_template, payload, event_type, route_name)
 
         # Inject skill content if configured.
         # We call build_skill_invocation_message() directly rather than
@@ -461,16 +428,12 @@ class WebhookAdapter(BasePlatformAdapter):
                 for skill_name in skills:
                     cmd_key = f"/{skill_name}"
                     if cmd_key in skill_cmds:
-                        skill_content = build_skill_invocation_message(
-                            cmd_key, user_instruction=prompt
-                        )
+                        skill_content = build_skill_invocation_message(cmd_key, user_instruction=prompt)
                         if skill_content:
                             prompt = skill_content
                             break  # Load the first matching skill
                     else:
-                        logger.warning(
-                            "[webhook] Skill '%s' not found", skill_name
-                        )
+                        logger.warning("[webhook] Skill '%s' not found", skill_name)
             except Exception as e:
                 logger.warning("[webhook] Skill loading failed: %s", e)
 
@@ -488,11 +451,7 @@ class WebhookAdapter(BasePlatformAdapter):
         now = time.time()
         legacy_seen_at = self._seen_deliveries.get(delivery_id)
         # Prune expired entries
-        self._seen_deliveries = {
-            k: v
-            for k, v in self._seen_deliveries.items()
-            if now - v < self._idempotency_ttl
-        }
+        self._seen_deliveries = {k: v for k, v in self._seen_deliveries.items() if now - v < self._idempotency_ttl}
         delivery_key = f"{route_name}\0{delivery_id}"
         # Accept legacy unscoped in-memory entries during rolling upgrades and
         # normalize them to the new route-scoped key.
@@ -502,9 +461,7 @@ class WebhookAdapter(BasePlatformAdapter):
             else:
                 self._seen_deliveries.pop(delivery_key, None)
         if delivery_key in self._seen_deliveries:
-            logger.info(
-                "[webhook] Skipping duplicate delivery %s", delivery_id
-            )
+            logger.info("[webhook] Skipping duplicate delivery %s", delivery_id)
             return web.json_response(
                 {"status": "duplicate", "delivery_id": delivery_id},
                 status=200,
@@ -524,9 +481,7 @@ class WebhookAdapter(BasePlatformAdapter):
         # so we do NOT pop on send.  TTL-based cleanup keeps the dict bounded.
         deliver_config = {
             "deliver": route_config.get("deliver", "log"),
-            "deliver_extra": self._render_delivery_extra(
-                route_config.get("deliver_extra", {}), payload
-            ),
+            "deliver_extra": self._render_delivery_extra(route_config.get("deliver_extra", {}), payload),
         }
         self._delivery_info[session_chat_id] = deliver_config
         self._delivery_info_created[session_chat_id] = now
@@ -554,12 +509,8 @@ class WebhookAdapter(BasePlatformAdapter):
         )
         processing_session_key = build_session_key(
             source,
-            group_sessions_per_user=self.config.extra.get(
-                "group_sessions_per_user", True
-            ),
-            thread_sessions_per_user=self.config.extra.get(
-                "thread_sessions_per_user", False
-            ),
+            group_sessions_per_user=self.config.extra.get("group_sessions_per_user", True),
+            thread_sessions_per_user=self.config.extra.get("thread_sessions_per_user", False),
         )
 
         logger.info(
@@ -612,16 +563,12 @@ class WebhookAdapter(BasePlatformAdapter):
     # Signature validation
     # ------------------------------------------------------------------
 
-    def _validate_signature(
-        self, request: "web.Request", body: bytes, secret: str
-    ) -> bool:
+    def _validate_signature(self, request: "web.Request", body: bytes, secret: str) -> bool:
         """Validate webhook signature (GitHub, GitLab, generic HMAC-SHA256)."""
         # GitHub: X-Hub-Signature-256 = sha256=<hex>
         gh_sig = request.headers.get("X-Hub-Signature-256", "")
         if gh_sig:
-            expected = "sha256=" + hmac.new(
-                secret.encode(), body, hashlib.sha256
-            ).hexdigest()
+            expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
             return hmac.compare_digest(gh_sig, expected)
 
         # GitLab: X-Gitlab-Token = <plain secret>
@@ -632,15 +579,11 @@ class WebhookAdapter(BasePlatformAdapter):
         # Generic: X-Webhook-Signature = <hex HMAC-SHA256>
         generic_sig = request.headers.get("X-Webhook-Signature", "")
         if generic_sig:
-            expected = hmac.new(
-                secret.encode(), body, hashlib.sha256
-            ).hexdigest()
+            expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
             return hmac.compare_digest(generic_sig, expected)
 
         # No recognised signature header but secret is configured → reject
-        logger.debug(
-            "[webhook] Secret configured but no signature header found"
-        )
+        logger.debug("[webhook] Secret configured but no signature header found")
         return False
 
     # ------------------------------------------------------------------
@@ -665,10 +608,7 @@ class WebhookAdapter(BasePlatformAdapter):
         """
         if not template:
             truncated = json.dumps(payload, indent=2)[:4000]
-            return (
-                f"Webhook event '{event_type}' on route "
-                f"'{route_name}':\n\n```json\n{truncated}\n```"
-            )
+            return f"Webhook event '{event_type}' on route '{route_name}':\n\n```json\n{truncated}\n```"
 
         def _resolve(match: re.Match) -> str:
             key = match.group(1)
@@ -687,9 +627,7 @@ class WebhookAdapter(BasePlatformAdapter):
 
         return re.sub(r"\{([a-zA-Z0-9_.]+)\}", _resolve, template)
 
-    def _render_delivery_extra(
-        self, extra: dict, payload: dict
-    ) -> dict:
+    def _render_delivery_extra(self, extra: dict, payload: dict) -> dict:
         """Render delivery_extra template values with payload data."""
         rendered: Dict[str, Any] = {}
         for key, value in extra.items():
@@ -703,21 +641,15 @@ class WebhookAdapter(BasePlatformAdapter):
     # Response delivery
     # ------------------------------------------------------------------
 
-    async def _deliver_github_comment(
-        self, content: str, delivery: dict
-    ) -> SendResult:
+    async def _deliver_github_comment(self, content: str, delivery: dict) -> SendResult:
         """Post agent response as a GitHub PR/issue comment via ``gh`` CLI."""
         extra = delivery.get("deliver_extra", {})
         repo = extra.get("repo", "")
         pr_number = extra.get("pr_number", "")
 
         if not repo or not pr_number:
-            logger.error(
-                "[webhook] github_comment delivery missing repo or pr_number"
-            )
-            return SendResult(
-                success=False, error="Missing repo or pr_number"
-            )
+            logger.error("[webhook] github_comment delivery missing repo or pr_number")
+            return SendResult(success=False, error="Missing repo or pr_number")
 
         try:
             result = await asyncio.to_thread(
@@ -737,33 +669,22 @@ class WebhookAdapter(BasePlatformAdapter):
                 timeout=30,
             )
             if result.returncode == 0:
-                logger.info(
-                    "[webhook] Posted comment on %s#%s", repo, pr_number
-                )
+                logger.info("[webhook] Posted comment on %s#%s", repo, pr_number)
                 return SendResult(success=True)
             else:
                 from agent.redact import redact_sensitive_text
 
                 safe_stderr = redact_sensitive_text(result.stderr or "")[:1000]
-                logger.error(
-                    "[webhook] gh pr comment failed: %s", safe_stderr
-                )
+                logger.error("[webhook] gh pr comment failed: %s", safe_stderr)
                 return SendResult(success=False, error=safe_stderr)
         except FileNotFoundError:
-            logger.error(
-                "[webhook] 'gh' CLI not found — install GitHub CLI for "
-                "github_comment delivery"
-            )
-            return SendResult(
-                success=False, error="gh CLI not installed"
-            )
+            logger.error("[webhook] 'gh' CLI not found — install GitHub CLI for github_comment delivery")
+            return SendResult(success=False, error="gh CLI not installed")
         except Exception as e:
             logger.error("[webhook] github_comment delivery error: %s", e)
             return SendResult(success=False, error=str(e))
 
-    async def _deliver_cross_platform(
-        self, platform_name: str, content: str, delivery: dict
-    ) -> SendResult:
+    async def _deliver_cross_platform(self, platform_name: str, content: str, delivery: dict) -> SendResult:
         """Route response to another platform (telegram, discord, etc.)."""
         if not self.gateway_runner:
             return SendResult(
@@ -774,9 +695,7 @@ class WebhookAdapter(BasePlatformAdapter):
         try:
             target_platform = Platform(platform_name)
         except ValueError:
-            return SendResult(
-                success=False, error=f"Unknown platform: {platform_name}"
-            )
+            return SendResult(success=False, error=f"Unknown platform: {platform_name}")
 
         adapter = self.gateway_runner.adapters.get(target_platform)
         if not adapter:

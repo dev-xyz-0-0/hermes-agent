@@ -10,6 +10,7 @@ Covers:
 - _is_backend_available("xai") integration with tools.web_tools
 - _get_backend() accepts "xai" as a configured backend
 """
+
 from __future__ import annotations
 
 import json
@@ -54,15 +55,18 @@ def _responses_payload(text: str, annotations=None, citations=None) -> dict:
 class TestXAIProviderIdentity:
     def test_provider_name(self):
         from plugins.web.xai.provider import XAIWebSearchProvider
+
         assert XAIWebSearchProvider().name == "xai"
 
     def test_implements_web_search_provider(self):
         from agent.web_search_provider import WebSearchProvider
         from plugins.web.xai.provider import XAIWebSearchProvider
+
         assert issubclass(XAIWebSearchProvider, WebSearchProvider)
 
     def test_supports_search_only(self):
         from plugins.web.xai.provider import XAIWebSearchProvider
+
         p = XAIWebSearchProvider()
         assert p.supports_search() is True
         assert p.supports_extract() is False
@@ -70,6 +74,7 @@ class TestXAIProviderIdentity:
 
     def test_display_name(self):
         from plugins.web.xai.provider import XAIWebSearchProvider
+
         assert "Grok" in XAIWebSearchProvider().display_name
 
 
@@ -83,6 +88,7 @@ class TestXAIProviderIsAvailable:
     def test_available_via_env_var(self, monkeypatch):
         monkeypatch.setenv("XAI_API_KEY", "sk-xai-test")
         from plugins.web.xai.provider import XAIWebSearchProvider
+
         assert XAIWebSearchProvider().is_available() is True
 
     def test_available_via_auth_store(self, monkeypatch, tmp_path):
@@ -91,14 +97,19 @@ class TestXAIProviderIsAvailable:
         monkeypatch.delenv("XAI_API_KEY", raising=False)
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         auth_path = tmp_path / "auth.json"
-        auth_path.write_text(json.dumps({
-            "version": 1,
-            "providers": {
-                "xai-oauth": {"tokens": {"access_token": "ya29.fake-access-token"}},
-            },
-        }))
+        auth_path.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "providers": {
+                        "xai-oauth": {"tokens": {"access_token": "ya29.fake-access-token"}},
+                    },
+                }
+            )
+        )
 
         from plugins.web.xai.provider import XAIWebSearchProvider
+
         assert XAIWebSearchProvider().is_available() is True
 
     def test_unavailable_when_no_env_and_no_auth_store(self, monkeypatch, tmp_path):
@@ -106,18 +117,24 @@ class TestXAIProviderIsAvailable:
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         # No auth.json written.
         from plugins.web.xai.provider import XAIWebSearchProvider
+
         assert XAIWebSearchProvider().is_available() is False
 
     def test_unavailable_when_auth_store_has_empty_token(self, monkeypatch, tmp_path):
         monkeypatch.delenv("XAI_API_KEY", raising=False)
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         auth_path = tmp_path / "auth.json"
-        auth_path.write_text(json.dumps({
-            "version": 1,
-            "providers": {"xai-oauth": {"tokens": {"access_token": ""}}},
-        }))
+        auth_path.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "providers": {"xai-oauth": {"tokens": {"access_token": ""}}},
+                }
+            )
+        )
 
         from plugins.web.xai.provider import XAIWebSearchProvider
+
         assert XAIWebSearchProvider().is_available() is False
 
     def test_unavailable_when_auth_store_corrupted(self, monkeypatch, tmp_path):
@@ -127,6 +144,7 @@ class TestXAIProviderIsAvailable:
         (tmp_path / "auth.json").write_text("not json at all }{")
 
         from plugins.web.xai.provider import XAIWebSearchProvider
+
         assert XAIWebSearchProvider().is_available() is False
 
     def test_is_available_does_not_call_resolver(self, monkeypatch):
@@ -136,7 +154,8 @@ class TestXAIProviderIsAvailable:
         from plugins.web.xai import provider as xai_provider
 
         with patch.object(
-            xai_provider, "resolve_xai_http_credentials",
+            xai_provider,
+            "resolve_xai_http_credentials",
             side_effect=AssertionError("is_available must not call the resolver"),
         ):
             assert xai_provider.XAIWebSearchProvider().is_available() is True
@@ -148,20 +167,24 @@ class TestXAIProviderIsAvailable:
 
 
 class TestXAIProviderSearchJSONPath:
-    _GROK_JSON = json.dumps({
-        "results": [
-            {"title": "xAI", "url": "https://x.ai", "description": "The company."},
-            {"title": "Grok docs", "url": "https://docs.x.ai", "description": "API reference."},
-            {"title": "Grokipedia", "url": "https://grokipedia.com", "description": "Wiki."},
-        ]
-    })
+    _GROK_JSON = json.dumps(
+        {
+            "results": [
+                {"title": "xAI", "url": "https://x.ai", "description": "The company."},
+                {"title": "Grok docs", "url": "https://docs.x.ai", "description": "API reference."},
+                {"title": "Grokipedia", "url": "https://grokipedia.com", "description": "Wiki."},
+            ]
+        }
+    )
 
     def test_happy_path_normalizes_results(self):
         from plugins.web.xai import provider as xai_provider
 
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", return_value=_mock_resp(_responses_payload(self._GROK_JSON))):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", return_value=_mock_resp(_responses_payload(self._GROK_JSON))),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("what is xai", limit=5)
 
         assert result["success"] is True
@@ -178,9 +201,11 @@ class TestXAIProviderSearchJSONPath:
     def test_limit_truncates_json_results(self):
         from plugins.web.xai import provider as xai_provider
 
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", return_value=_mock_resp(_responses_payload(self._GROK_JSON))):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", return_value=_mock_resp(_responses_payload(self._GROK_JSON))),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("x", limit=2)
 
         assert result["success"] is True
@@ -191,9 +216,11 @@ class TestXAIProviderSearchJSONPath:
         from plugins.web.xai import provider as xai_provider
 
         text = "Here are the results:\n" + self._GROK_JSON
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", return_value=_mock_resp(_responses_payload(text))):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", return_value=_mock_resp(_responses_payload(text))),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is True
@@ -202,15 +229,19 @@ class TestXAIProviderSearchJSONPath:
     def test_drops_rows_without_url(self):
         from plugins.web.xai import provider as xai_provider
 
-        bad_json = json.dumps({
-            "results": [
-                {"title": "no url", "description": "skip me"},
-                {"title": "good", "url": "https://ok.com", "description": "keep"},
-            ]
-        })
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", return_value=_mock_resp(_responses_payload(bad_json))):
+        bad_json = json.dumps(
+            {
+                "results": [
+                    {"title": "no url", "description": "skip me"},
+                    {"title": "good", "url": "https://ok.com", "description": "keep"},
+                ]
+            }
+        )
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", return_value=_mock_resp(_responses_payload(bad_json))),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is True
@@ -242,9 +273,11 @@ class TestXAIProviderSearchFallbacks:
                 "end_index": 52,
             },
         ]
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", return_value=_mock_resp(_responses_payload(body, annotations=annotations))):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", return_value=_mock_resp(_responses_payload(body, annotations=annotations))),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("xai", limit=5)
 
         assert result["success"] is True
@@ -258,9 +291,11 @@ class TestXAIProviderSearchFallbacks:
         from plugins.web.xai import provider as xai_provider
 
         payload = _responses_payload("free-form narration", citations=["https://a.com", "https://b.com"])
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", return_value=_mock_resp(payload)):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", return_value=_mock_resp(payload)),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is True
@@ -286,9 +321,11 @@ class TestXAIProviderSearchFallbacks:
             annotations=annotations,
             citations=["https://real-fallback.com"],
         )
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", return_value=_mock_resp(payload)):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", return_value=_mock_resp(payload)),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is True
@@ -299,9 +336,11 @@ class TestXAIProviderSearchFallbacks:
         from plugins.web.xai import provider as xai_provider
 
         payload = _responses_payload("", citations=[])
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", return_value=_mock_resp(payload)):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", return_value=_mock_resp(payload)),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is True
@@ -325,9 +364,11 @@ class TestXAIProviderRequestShape:
             captured["json"] = kwargs.get("json", {})
             return _mock_resp(_responses_payload(json.dumps({"results": []})))
 
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds("secret-key")), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", side_effect=fake_post):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds("secret-key")),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", side_effect=fake_post),
+        ):
             xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert captured["url"] == "https://api.x.ai/v1/responses"
@@ -351,9 +392,11 @@ class TestXAIProviderRequestShape:
             captured["json"] = kwargs.get("json", {})
             return _mock_resp(_responses_payload(json.dumps({"results": []})))
 
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={"model": "grok-4.3-fast"}), \
-             patch("httpx.post", side_effect=fake_post):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={"model": "grok-4.3-fast"}),
+            patch("httpx.post", side_effect=fake_post),
+        ):
             xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert captured["json"]["model"] == "grok-4.3-fast"
@@ -368,16 +411,20 @@ class TestXAIProviderRequestShape:
             return _mock_resp(_responses_payload(json.dumps({"results": []})))
 
         cfg = {"allowed_domains": ["x.ai", "grokipedia.com"]}
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value=cfg), \
-             patch("httpx.post", side_effect=fake_post):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value=cfg),
+            patch("httpx.post", side_effect=fake_post),
+        ):
             xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         tools = captured["json"]["tools"]
-        assert tools == [{
-            "type": "web_search",
-            "filters": {"allowed_domains": ["x.ai", "grokipedia.com"]},
-        }]
+        assert tools == [
+            {
+                "type": "web_search",
+                "filters": {"allowed_domains": ["x.ai", "grokipedia.com"]},
+            }
+        ]
 
     def test_excluded_domains_passes_through_as_filters(self):
         from plugins.web.xai import provider as xai_provider
@@ -389,16 +436,20 @@ class TestXAIProviderRequestShape:
             return _mock_resp(_responses_payload(json.dumps({"results": []})))
 
         cfg = {"excluded_domains": ["spam.com"]}
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value=cfg), \
-             patch("httpx.post", side_effect=fake_post):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value=cfg),
+            patch("httpx.post", side_effect=fake_post),
+        ):
             xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         tools = captured["json"]["tools"]
-        assert tools == [{
-            "type": "web_search",
-            "filters": {"excluded_domains": ["spam.com"]},
-        }]
+        assert tools == [
+            {
+                "type": "web_search",
+                "filters": {"excluded_domains": ["spam.com"]},
+            }
+        ]
 
     def test_allowed_domains_capped_at_five(self):
         """xAI caps domain filters at 5; we trim silently to avoid 400s."""
@@ -411,9 +462,11 @@ class TestXAIProviderRequestShape:
             return _mock_resp(_responses_payload(json.dumps({"results": []})))
 
         cfg = {"allowed_domains": [f"d{i}.com" for i in range(10)]}
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value=cfg), \
-             patch("httpx.post", side_effect=fake_post):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value=cfg),
+            patch("httpx.post", side_effect=fake_post),
+        ):
             xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         domains = captured["json"]["tools"][0]["filters"]["allowed_domains"]
@@ -439,9 +492,11 @@ class TestXAIProviderSearchErrors:
         from plugins.web.xai import provider as xai_provider
 
         cfg = {"allowed_domains": ["a.com"], "excluded_domains": ["b.com"]}
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value=cfg), \
-             patch("httpx.post") as posted:
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value=cfg),
+            patch("httpx.post") as posted,
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is False
@@ -457,9 +512,11 @@ class TestXAIProviderSearchErrors:
         bad.text = "rate limited"
         err = httpx.HTTPStatusError("429", request=MagicMock(), response=bad)
 
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", side_effect=err):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", side_effect=err),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is False
@@ -469,9 +526,11 @@ class TestXAIProviderSearchErrors:
         import httpx
         from plugins.web.xai import provider as xai_provider
 
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", side_effect=httpx.RequestError("boom")):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", side_effect=httpx.RequestError("boom")),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is False
@@ -485,9 +544,11 @@ class TestXAIProviderSearchErrors:
         bad.raise_for_status = MagicMock()
         bad.json.side_effect = ValueError("not json")
 
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", return_value=bad):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", return_value=bad),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is False
@@ -530,9 +591,11 @@ class TestXAIProviderSearchErrors:
                 "base_url": "https://api.x.ai/v1",
             }
 
-        with patch.object(xai_provider, "resolve_xai_http_credentials", side_effect=fake_resolve), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", side_effect=fake_post):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", side_effect=fake_resolve),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", side_effect=fake_post),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is True
@@ -561,9 +624,11 @@ class TestXAIProviderSearchErrors:
             # provider=="xai" signals env-var path; retry must be skipped.
             return {"provider": "xai", "api_key": "sk-env-var-key", "base_url": "https://api.x.ai/v1"}
 
-        with patch.object(xai_provider, "resolve_xai_http_credentials", side_effect=fake_resolve), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", side_effect=fake_post):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", side_effect=fake_resolve),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", side_effect=fake_post),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is False
@@ -597,9 +662,11 @@ class TestXAIProviderSearchErrors:
                 "base_url": "https://api.x.ai/v1",
             }
 
-        with patch.object(xai_provider, "resolve_xai_http_credentials", side_effect=fake_resolve), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", side_effect=fake_post):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", side_effect=fake_resolve),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", side_effect=fake_post),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is False
@@ -630,9 +697,11 @@ class TestXAIProviderSearchErrors:
                 calls["refreshed"] = True
             return {"provider": "xai-oauth", "api_key": "tok", "base_url": "https://api.x.ai/v1"}
 
-        with patch.object(xai_provider, "resolve_xai_http_credentials", side_effect=fake_resolve), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", side_effect=fake_post):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", side_effect=fake_resolve),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", side_effect=fake_post),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is False
@@ -648,9 +717,11 @@ class TestXAIProviderSearchErrors:
         from plugins.web.xai import provider as xai_provider
 
         payload = {"error": {"message": "model overloaded", "type": "server_error"}}
-        with patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()), \
-             patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", return_value=_mock_resp(payload)):
+        with (
+            patch.object(xai_provider, "resolve_xai_http_credentials", return_value=_creds()),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", return_value=_mock_resp(payload)),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=5)
 
         assert result["success"] is False
@@ -691,6 +762,7 @@ class TestXAIBackendWiring:
 
     def test_configured_backend_xai_accepted(self, monkeypatch):
         from tools import web_tools
+
         monkeypatch.setattr(web_tools, "_load_web_config", lambda: {"backend": "xai"})
         assert web_tools._get_backend() == "xai"
 
@@ -711,8 +783,13 @@ class TestXAIBackendWiring:
 
         monkeypatch.setattr(web_tools, "_load_web_config", lambda: {})
         for key in (
-            "FIRECRAWL_API_KEY", "FIRECRAWL_API_URL", "PARALLEL_API_KEY",
-            "TAVILY_API_KEY", "EXA_API_KEY", "SEARXNG_URL", "BRAVE_SEARCH_API_KEY",
+            "FIRECRAWL_API_KEY",
+            "FIRECRAWL_API_URL",
+            "PARALLEL_API_KEY",
+            "TAVILY_API_KEY",
+            "EXA_API_KEY",
+            "SEARXNG_URL",
+            "BRAVE_SEARCH_API_KEY",
         ):
             monkeypatch.delenv(key, raising=False)
         monkeypatch.setenv("XAI_API_KEY", "xai-test-key")
@@ -755,11 +832,14 @@ class TestXAIProviderOAuthPath:
             captured["headers"] = kwargs.get("headers", {})
             return _mock_resp(_responses_payload(json.dumps({"results": []})))
 
-        with patch(
-            "hermes_cli.runtime_provider.resolve_runtime_provider",
-            return_value=oauth_runtime,
-        ), patch.object(xai_provider, "_load_xai_web_config", return_value={}), \
-             patch("httpx.post", side_effect=fake_post):
+        with (
+            patch(
+                "hermes_cli.runtime_provider.resolve_runtime_provider",
+                return_value=oauth_runtime,
+            ),
+            patch.object(xai_provider, "_load_xai_web_config", return_value={}),
+            patch("httpx.post", side_effect=fake_post),
+        ):
             result = xai_provider.XAIWebSearchProvider().search("q", limit=3)
 
         assert result["success"] is True

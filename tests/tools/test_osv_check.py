@@ -40,9 +40,7 @@ class TestParseNpmPackage:
         assert _parse_npm_package("react@18.3.1") == ("react", "18.3.1")
 
     def test_scoped(self):
-        assert _parse_npm_package("@modelcontextprotocol/server-filesystem") == (
-            "@modelcontextprotocol/server-filesystem", None
-        )
+        assert _parse_npm_package("@modelcontextprotocol/server-filesystem") == ("@modelcontextprotocol/server-filesystem", None)
 
     def test_scoped_with_version(self):
         assert _parse_npm_package("@scope/pkg@1.2.3") == ("@scope/pkg", "1.2.3")
@@ -99,12 +97,14 @@ class TestCheckPackageForMalware:
     def test_malware_blocked(self):
         """Known malware package returns error string."""
         mock_response = MagicMock()
-        mock_response.read.return_value = json.dumps({
-            "vulns": [
-                {"id": "MAL-2023-7938", "summary": "Malicious code in evil-pkg"},
-                {"id": "CVE-2023-1234", "summary": "Regular vulnerability"},  # should be filtered
-            ]
-        }).encode()
+        mock_response.read.return_value = json.dumps(
+            {
+                "vulns": [
+                    {"id": "MAL-2023-7938", "summary": "Malicious code in evil-pkg"},
+                    {"id": "CVE-2023-1234", "summary": "Regular vulnerability"},  # should be filtered
+                ]
+            }
+        ).encode()
         mock_response.__enter__ = lambda s: s
         mock_response.__exit__ = MagicMock(return_value=False)
 

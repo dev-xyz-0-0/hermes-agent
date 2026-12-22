@@ -52,6 +52,7 @@ def _auto_detect_local_model(base_url: str) -> str:
         return ""
     try:
         import requests
+
         url = base_url.rstrip("/")
         if not url.endswith("/v1"):
             url += "/v1"
@@ -188,6 +189,7 @@ def _resolve_runtime_from_pool_entry(
             api_mode = configured_mode
         elif provider in ("opencode-zen", "opencode-go"):
             from hermes_cli.models import opencode_model_api_mode
+
             api_mode = opencode_model_api_mode(provider, model_cfg.get("default", ""))
         elif base_url.rstrip("/").endswith("/anthropic"):
             api_mode = "anthropic_messages"
@@ -323,10 +325,7 @@ def _resolve_named_custom_runtime(
     if not custom_provider:
         return None
 
-    base_url = (
-        (explicit_base_url or "").strip()
-        or custom_provider.get("base_url", "")
-    ).rstrip("/")
+    base_url = ((explicit_base_url or "").strip() or custom_provider.get("base_url", "")).rstrip("/")
     if not base_url:
         return None
 
@@ -345,9 +344,7 @@ def _resolve_named_custom_runtime(
 
     return {
         "provider": "custom",
-        "api_mode": custom_provider.get("api_mode")
-        or _detect_api_mode_for_url(base_url)
-        or "chat_completions",
+        "api_mode": custom_provider.get("api_mode") or _detect_api_mode_for_url(base_url) or "chat_completions",
         "base_url": base_url,
         "api_key": api_key or "no-key-required",
         "source": f"custom_provider:{custom_provider.get('name', requested_provider)}",
@@ -432,7 +429,9 @@ def _resolve_openrouter_runtime(
     # For custom endpoints, check if a credential pool exists
     if effective_provider == "custom" and base_url:
         pool_result = _try_resolve_from_custom_pool(
-            base_url, effective_provider, _parse_api_mode(model_cfg.get("api_mode")),
+            base_url,
+            effective_provider,
+            _parse_api_mode(model_cfg.get("api_mode")),
         )
         if pool_result:
             return pool_result
@@ -442,9 +441,7 @@ def _resolve_openrouter_runtime(
 
     return {
         "provider": effective_provider,
-        "api_mode": _parse_api_mode(model_cfg.get("api_mode"))
-        or _detect_api_mode_for_url(base_url)
-        or "chat_completions",
+        "api_mode": _parse_api_mode(model_cfg.get("api_mode")) or _detect_api_mode_for_url(base_url) or "chat_completions",
         "base_url": base_url,
         "api_key": api_key,
         "source": source,
@@ -531,10 +528,7 @@ def _resolve_explicit_runtime(
 
     if provider == "nous":
         state = auth_mod.get_provider_auth_state("nous") or {}
-        base_url = (
-            explicit_base_url
-            or str(state.get("inference_base_url") or auth_mod.DEFAULT_NOUS_INFERENCE_URL).strip().rstrip("/")
-        )
+        base_url = explicit_base_url or str(state.get("inference_base_url") or auth_mod.DEFAULT_NOUS_INFERENCE_URL).strip().rstrip("/")
         # Only use agent_key for inference — access_token is an OAuth token for the
         # portal API (minting keys, refreshing tokens), not for the inference API.
         # Falling back to access_token sends an OAuth bearer token to the inference
@@ -645,19 +639,11 @@ def resolve_runtime_provider(
         cfg_base_url = str(model_cfg.get("base_url") or "").strip()
         env_openai_base_url = os.getenv("OPENAI_BASE_URL", "").strip()
         env_openrouter_base_url = os.getenv("OPENROUTER_BASE_URL", "").strip()
-        has_custom_endpoint = bool(
-            explicit_base_url
-            or env_openai_base_url
-            or env_openrouter_base_url
-        )
+        has_custom_endpoint = bool(explicit_base_url or env_openai_base_url or env_openrouter_base_url)
         if cfg_base_url and cfg_provider in {"auto", "custom"}:
             has_custom_endpoint = True
         has_runtime_override = bool(explicit_api_key or explicit_base_url)
-        should_use_pool = (
-            requested_provider in {"openrouter", "auto"}
-            and not has_custom_endpoint
-            and not has_runtime_override
-        )
+        should_use_pool = requested_provider in {"openrouter", "auto"} and not has_custom_endpoint and not has_runtime_override
 
     try:
         pool = load_pool(provider) if should_use_pool else None
@@ -667,10 +653,7 @@ def resolve_runtime_provider(
         entry = pool.select()
         pool_api_key = ""
         if entry is not None:
-            pool_api_key = (
-                getattr(entry, "runtime_api_key", None)
-                or getattr(entry, "access_token", "")
-            )
+            pool_api_key = getattr(entry, "runtime_api_key", None) or getattr(entry, "access_token", "")
         if entry is not None and pool_api_key:
             return _resolve_runtime_from_pool_entry(
                 provider=provider,
@@ -700,8 +683,7 @@ def resolve_runtime_provider(
                 raise
             # Auto-detected Nous but credentials are stale/revoked —
             # fall through to env-var providers (e.g. OpenRouter).
-            logger.info("Auto-detected Nous provider but credentials failed; "
-                        "falling through to next provider.")
+            logger.info("Auto-detected Nous provider but credentials failed; falling through to next provider.")
 
     if provider == "openai-codex":
         try:
@@ -720,8 +702,7 @@ def resolve_runtime_provider(
                 raise
             # Auto-detected Codex but credentials are stale/revoked —
             # fall through to env-var providers (e.g. OpenRouter).
-            logger.info("Auto-detected Codex provider but credentials failed; "
-                        "falling through to next provider.")
+            logger.info("Auto-detected Codex provider but credentials failed; falling through to next provider.")
 
     if provider == "xai-oauth":
         try:
@@ -738,8 +719,7 @@ def resolve_runtime_provider(
         except AuthError:
             if requested_provider != "auto":
                 raise
-            logger.info("Auto-detected xAI OAuth provider but credentials failed; "
-                        "falling through to next provider.")
+            logger.info("Auto-detected xAI OAuth provider but credentials failed; falling through to next provider.")
 
     if provider == "copilot-acp":
         creds = resolve_external_process_provider_credentials(provider)
@@ -757,6 +737,7 @@ def resolve_runtime_provider(
     # Anthropic (native Messages API)
     if provider == "anthropic":
         from agent.anthropic_adapter import resolve_anthropic_token
+
         token = resolve_anthropic_token()
         if not token:
             raise AuthError(
@@ -806,6 +787,7 @@ def resolve_runtime_provider(
                 api_mode = configured_mode
             elif provider in ("opencode-zen", "opencode-go"):
                 from hermes_cli.models import opencode_model_api_mode
+
                 api_mode = opencode_model_api_mode(provider, model_cfg.get("default", ""))
             # Auto-detect Anthropic-compatible endpoints by URL convention
             # (e.g. https://api.minimax.io/anthropic, https://dashscope.../anthropic)

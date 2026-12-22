@@ -22,12 +22,11 @@ import httpx
 # Helpers for building httpx exceptions
 # ---------------------------------------------------------------------------
 
+
 def _make_http_status_error(status_code: int) -> httpx.HTTPStatusError:
     request = httpx.Request("GET", "http://example.com/img.jpg")
     response = httpx.Response(status_code=status_code, request=request)
-    return httpx.HTTPStatusError(
-        f"HTTP {status_code}", request=request, response=response
-    )
+    return httpx.HTTPStatusError(f"HTTP {status_code}", request=request, response=response)
 
 
 def _make_timeout_error() -> httpx.TimeoutException:
@@ -37,6 +36,7 @@ def _make_timeout_error() -> httpx.TimeoutException:
 # ---------------------------------------------------------------------------
 # cache_image_from_url (base.py)
 # ---------------------------------------------------------------------------
+
 
 class TestCacheImageFromUrl:
     """Tests for gateway.platforms.base.cache_image_from_url"""
@@ -57,9 +57,8 @@ class TestCacheImageFromUrl:
         async def run():
             with patch("httpx.AsyncClient", return_value=mock_client):
                 from gateway.platforms.base import cache_image_from_url
-                return await cache_image_from_url(
-                    "http://example.com/img.jpg", ext=".jpg"
-                )
+
+                return await cache_image_from_url("http://example.com/img.jpg", ext=".jpg")
 
         path = asyncio.run(run())
         assert path.endswith(".jpg")
@@ -74,21 +73,17 @@ class TestCacheImageFromUrl:
         fake_response.raise_for_status = MagicMock()
 
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(
-            side_effect=[_make_timeout_error(), fake_response]
-        )
+        mock_client.get = AsyncMock(side_effect=[_make_timeout_error(), fake_response])
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         mock_sleep = AsyncMock()
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", mock_sleep):
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", mock_sleep):
                 from gateway.platforms.base import cache_image_from_url
-                return await cache_image_from_url(
-                    "http://example.com/img.jpg", ext=".jpg", retries=2
-                )
+
+                return await cache_image_from_url("http://example.com/img.jpg", ext=".jpg", retries=2)
 
         path = asyncio.run(run())
         assert path.endswith(".jpg")
@@ -104,19 +99,15 @@ class TestCacheImageFromUrl:
         ok_response.raise_for_status = MagicMock()
 
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(
-            side_effect=[_make_http_status_error(429), ok_response]
-        )
+        mock_client.get = AsyncMock(side_effect=[_make_http_status_error(429), ok_response])
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", new_callable=AsyncMock):
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", new_callable=AsyncMock):
                 from gateway.platforms.base import cache_image_from_url
-                return await cache_image_from_url(
-                    "http://example.com/img.jpg", ext=".jpg", retries=2
-                )
+
+                return await cache_image_from_url("http://example.com/img.jpg", ext=".jpg", retries=2)
 
         path = asyncio.run(run())
         assert path.endswith(".jpg")
@@ -132,12 +123,10 @@ class TestCacheImageFromUrl:
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", new_callable=AsyncMock):
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", new_callable=AsyncMock):
                 from gateway.platforms.base import cache_image_from_url
-                await cache_image_from_url(
-                    "http://example.com/img.jpg", ext=".jpg", retries=2
-                )
+
+                await cache_image_from_url("http://example.com/img.jpg", ext=".jpg", retries=2)
 
         with pytest.raises(httpx.TimeoutException):
             asyncio.run(run())
@@ -156,12 +145,10 @@ class TestCacheImageFromUrl:
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", mock_sleep):
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", mock_sleep):
                 from gateway.platforms.base import cache_image_from_url
-                await cache_image_from_url(
-                    "http://example.com/img.jpg", ext=".jpg", retries=2
-                )
+
+                await cache_image_from_url("http://example.com/img.jpg", ext=".jpg", retries=2)
 
         with pytest.raises(httpx.HTTPStatusError):
             asyncio.run(run())
@@ -174,6 +161,7 @@ class TestCacheImageFromUrl:
 # ---------------------------------------------------------------------------
 # cache_audio_from_url (base.py)
 # ---------------------------------------------------------------------------
+
 
 class TestCacheAudioFromUrl:
     """Tests for gateway.platforms.base.cache_audio_from_url"""
@@ -194,9 +182,8 @@ class TestCacheAudioFromUrl:
         async def run():
             with patch("httpx.AsyncClient", return_value=mock_client):
                 from gateway.platforms.base import cache_audio_from_url
-                return await cache_audio_from_url(
-                    "http://example.com/voice.ogg", ext=".ogg"
-                )
+
+                return await cache_audio_from_url("http://example.com/voice.ogg", ext=".ogg")
 
         path = asyncio.run(run())
         assert path.endswith(".ogg")
@@ -211,21 +198,17 @@ class TestCacheAudioFromUrl:
         fake_response.raise_for_status = MagicMock()
 
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(
-            side_effect=[_make_timeout_error(), fake_response]
-        )
+        mock_client.get = AsyncMock(side_effect=[_make_timeout_error(), fake_response])
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         mock_sleep = AsyncMock()
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", mock_sleep):
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", mock_sleep):
                 from gateway.platforms.base import cache_audio_from_url
-                return await cache_audio_from_url(
-                    "http://example.com/voice.ogg", ext=".ogg", retries=2
-                )
+
+                return await cache_audio_from_url("http://example.com/voice.ogg", ext=".ogg", retries=2)
 
         path = asyncio.run(run())
         assert path.endswith(".ogg")
@@ -241,19 +224,15 @@ class TestCacheAudioFromUrl:
         ok_response.raise_for_status = MagicMock()
 
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(
-            side_effect=[_make_http_status_error(429), ok_response]
-        )
+        mock_client.get = AsyncMock(side_effect=[_make_http_status_error(429), ok_response])
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", new_callable=AsyncMock):
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", new_callable=AsyncMock):
                 from gateway.platforms.base import cache_audio_from_url
-                return await cache_audio_from_url(
-                    "http://example.com/voice.ogg", ext=".ogg", retries=2
-                )
+
+                return await cache_audio_from_url("http://example.com/voice.ogg", ext=".ogg", retries=2)
 
         path = asyncio.run(run())
         assert path.endswith(".ogg")
@@ -268,19 +247,15 @@ class TestCacheAudioFromUrl:
         ok_response.raise_for_status = MagicMock()
 
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(
-            side_effect=[_make_http_status_error(500), ok_response]
-        )
+        mock_client.get = AsyncMock(side_effect=[_make_http_status_error(500), ok_response])
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", new_callable=AsyncMock):
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", new_callable=AsyncMock):
                 from gateway.platforms.base import cache_audio_from_url
-                return await cache_audio_from_url(
-                    "http://example.com/voice.ogg", ext=".ogg", retries=2
-                )
+
+                return await cache_audio_from_url("http://example.com/voice.ogg", ext=".ogg", retries=2)
 
         path = asyncio.run(run())
         assert path.endswith(".ogg")
@@ -296,12 +271,10 @@ class TestCacheAudioFromUrl:
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", new_callable=AsyncMock):
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", new_callable=AsyncMock):
                 from gateway.platforms.base import cache_audio_from_url
-                await cache_audio_from_url(
-                    "http://example.com/voice.ogg", ext=".ogg", retries=2
-                )
+
+                await cache_audio_from_url("http://example.com/voice.ogg", ext=".ogg", retries=2)
 
         with pytest.raises(httpx.TimeoutException):
             asyncio.run(run())
@@ -320,12 +293,10 @@ class TestCacheAudioFromUrl:
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", mock_sleep):
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", mock_sleep):
                 from gateway.platforms.base import cache_audio_from_url
-                await cache_audio_from_url(
-                    "http://example.com/voice.ogg", ext=".ogg", retries=2
-                )
+
+                await cache_audio_from_url("http://example.com/voice.ogg", ext=".ogg", retries=2)
 
         with pytest.raises(httpx.HTTPStatusError):
             asyncio.run(run())
@@ -338,6 +309,7 @@ class TestCacheAudioFromUrl:
 # ---------------------------------------------------------------------------
 # Slack mock setup (mirrors existing test_slack.py approach)
 # ---------------------------------------------------------------------------
+
 
 def _ensure_slack_mock():
     if "slack_bolt" in sys.modules and hasattr(sys.modules["slack_bolt"], "__file__"):
@@ -352,8 +324,7 @@ def _ensure_slack_mock():
         ("slack_bolt.async_app", slack_bolt.async_app),
         ("slack_bolt.adapter", slack_bolt.adapter),
         ("slack_bolt.adapter.socket_mode", slack_bolt.adapter.socket_mode),
-        ("slack_bolt.adapter.socket_mode.async_handler",
-         slack_bolt.adapter.socket_mode.async_handler),
+        ("slack_bolt.adapter.socket_mode.async_handler", slack_bolt.adapter.socket_mode.async_handler),
         ("slack_sdk", slack_sdk),
         ("slack_sdk.web", slack_sdk.web),
         ("slack_sdk.web.async_client", slack_sdk.web.async_client),
@@ -364,6 +335,7 @@ def _ensure_slack_mock():
 _ensure_slack_mock()
 
 import gateway.platforms.slack as _slack_mod  # noqa: E402
+
 _slack_mod.SLACK_AVAILABLE = True
 
 from gateway.platforms.slack import SlackAdapter  # noqa: E402
@@ -384,6 +356,7 @@ def _make_slack_adapter():
 # SlackAdapter._download_slack_file
 # ---------------------------------------------------------------------------
 
+
 class TestSlackDownloadSlackFile:
     """Tests for SlackAdapter._download_slack_file"""
 
@@ -403,9 +376,7 @@ class TestSlackDownloadSlackFile:
 
         async def run():
             with patch("httpx.AsyncClient", return_value=mock_client):
-                return await adapter._download_slack_file(
-                    "https://files.slack.com/img.jpg", ext=".jpg"
-                )
+                return await adapter._download_slack_file("https://files.slack.com/img.jpg", ext=".jpg")
 
         path = asyncio.run(run())
         assert path.endswith(".jpg")
@@ -421,20 +392,15 @@ class TestSlackDownloadSlackFile:
         fake_response.raise_for_status = MagicMock()
 
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(
-            side_effect=[_make_timeout_error(), fake_response]
-        )
+        mock_client.get = AsyncMock(side_effect=[_make_timeout_error(), fake_response])
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         mock_sleep = AsyncMock()
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", mock_sleep):
-                return await adapter._download_slack_file(
-                    "https://files.slack.com/img.jpg", ext=".jpg"
-                )
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", mock_sleep):
+                return await adapter._download_slack_file("https://files.slack.com/img.jpg", ext=".jpg")
 
         path = asyncio.run(run())
         assert path.endswith(".jpg")
@@ -452,11 +418,8 @@ class TestSlackDownloadSlackFile:
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", new_callable=AsyncMock):
-                await adapter._download_slack_file(
-                    "https://files.slack.com/img.jpg", ext=".jpg"
-                )
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", new_callable=AsyncMock):
+                await adapter._download_slack_file("https://files.slack.com/img.jpg", ext=".jpg")
 
         with pytest.raises(httpx.TimeoutException):
             asyncio.run(run())
@@ -475,11 +438,8 @@ class TestSlackDownloadSlackFile:
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", mock_sleep):
-                await adapter._download_slack_file(
-                    "https://files.slack.com/img.jpg", ext=".jpg"
-                )
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", mock_sleep):
+                await adapter._download_slack_file("https://files.slack.com/img.jpg", ext=".jpg")
 
         with pytest.raises(httpx.HTTPStatusError):
             asyncio.run(run())
@@ -491,6 +451,7 @@ class TestSlackDownloadSlackFile:
 # ---------------------------------------------------------------------------
 # SlackAdapter._download_slack_file_bytes
 # ---------------------------------------------------------------------------
+
 
 class TestSlackDownloadSlackFileBytes:
     """Tests for SlackAdapter._download_slack_file_bytes"""
@@ -510,9 +471,7 @@ class TestSlackDownloadSlackFileBytes:
 
         async def run():
             with patch("httpx.AsyncClient", return_value=mock_client):
-                return await adapter._download_slack_file_bytes(
-                    "https://files.slack.com/file.bin"
-                )
+                return await adapter._download_slack_file_bytes("https://files.slack.com/file.bin")
 
         result = asyncio.run(run())
         assert result == b"raw bytes here"
@@ -526,18 +485,13 @@ class TestSlackDownloadSlackFileBytes:
         ok_response.raise_for_status = MagicMock()
 
         mock_client = AsyncMock()
-        mock_client.get = AsyncMock(
-            side_effect=[_make_http_status_error(429), ok_response]
-        )
+        mock_client.get = AsyncMock(side_effect=[_make_http_status_error(429), ok_response])
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", new_callable=AsyncMock):
-                return await adapter._download_slack_file_bytes(
-                    "https://files.slack.com/file.bin"
-                )
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", new_callable=AsyncMock):
+                return await adapter._download_slack_file_bytes("https://files.slack.com/file.bin")
 
         result = asyncio.run(run())
         assert result == b"final bytes"
@@ -553,11 +507,8 @@ class TestSlackDownloadSlackFileBytes:
         mock_client.__aexit__ = AsyncMock(return_value=False)
 
         async def run():
-            with patch("httpx.AsyncClient", return_value=mock_client), \
-                 patch("asyncio.sleep", new_callable=AsyncMock):
-                await adapter._download_slack_file_bytes(
-                    "https://files.slack.com/file.bin"
-                )
+            with patch("httpx.AsyncClient", return_value=mock_client), patch("asyncio.sleep", new_callable=AsyncMock):
+                await adapter._download_slack_file_bytes("https://files.slack.com/file.bin")
 
         with pytest.raises(httpx.TimeoutException):
             asyncio.run(run())
@@ -569,11 +520,14 @@ class TestSlackDownloadSlackFileBytes:
 # MattermostAdapter._send_url_as_file
 # ---------------------------------------------------------------------------
 
+
 def _make_mm_adapter():
     """Build a minimal MattermostAdapter with mocked internals."""
     from gateway.platforms.mattermost import MattermostAdapter
+
     config = PlatformConfig(
-        enabled=True, token="mm-token-fake",
+        enabled=True,
+        token="mm-token-fake",
         extra={"url": "https://mm.example.com"},
     )
     adapter = MattermostAdapter(config)
@@ -584,8 +538,7 @@ def _make_mm_adapter():
     return adapter
 
 
-def _make_aiohttp_resp(status: int, content: bytes = b"file bytes",
-                       content_type: str = "image/jpeg"):
+def _make_aiohttp_resp(status: int, content: bytes = b"file bytes", content_type: str = "image/jpeg"):
     """Build a context-manager mock for an aiohttp response."""
     resp = MagicMock()
     resp.status = status
@@ -608,9 +561,7 @@ class TestMattermostSendUrlAsFile:
 
         async def run():
             with patch("asyncio.sleep", new_callable=AsyncMock):
-                return await adapter._send_url_as_file(
-                    "C123", "http://cdn.example.com/img.png", "caption", None
-                )
+                return await adapter._send_url_as_file("C123", "http://cdn.example.com/img.png", "caption", None)
 
         result = asyncio.run(run())
         assert result.success
@@ -629,9 +580,7 @@ class TestMattermostSendUrlAsFile:
 
         async def run():
             with patch("asyncio.sleep", mock_sleep):
-                return await adapter._send_url_as_file(
-                    "C123", "http://cdn.example.com/img.png", None, None
-                )
+                return await adapter._send_url_as_file("C123", "http://cdn.example.com/img.png", None, None)
 
         result = asyncio.run(run())
         assert result.success
@@ -648,9 +597,7 @@ class TestMattermostSendUrlAsFile:
 
         async def run():
             with patch("asyncio.sleep", new_callable=AsyncMock):
-                return await adapter._send_url_as_file(
-                    "C123", "http://cdn.example.com/img.png", None, None
-                )
+                return await adapter._send_url_as_file("C123", "http://cdn.example.com/img.png", None, None)
 
         result = asyncio.run(run())
         assert result.success
@@ -665,9 +612,7 @@ class TestMattermostSendUrlAsFile:
 
         async def run():
             with patch("asyncio.sleep", new_callable=AsyncMock):
-                return await adapter._send_url_as_file(
-                    "C123", "http://cdn.example.com/img.png", "my caption", None
-                )
+                return await adapter._send_url_as_file("C123", "http://cdn.example.com/img.png", "my caption", None)
 
         asyncio.run(run())
 
@@ -682,17 +627,13 @@ class TestMattermostSendUrlAsFile:
         adapter = _make_mm_adapter()
 
         error_resp = MagicMock()
-        error_resp.__aenter__ = AsyncMock(
-            side_effect=aiohttp.ClientConnectionError("connection refused")
-        )
+        error_resp.__aenter__ = AsyncMock(side_effect=aiohttp.ClientConnectionError("connection refused"))
         error_resp.__aexit__ = AsyncMock(return_value=False)
         adapter._session.get = MagicMock(return_value=error_resp)
 
         async def run():
             with patch("asyncio.sleep", new_callable=AsyncMock):
-                return await adapter._send_url_as_file(
-                    "C123", "http://cdn.example.com/img.png", None, None
-                )
+                return await adapter._send_url_as_file("C123", "http://cdn.example.com/img.png", None, None)
 
         asyncio.run(run())
 
@@ -711,9 +652,7 @@ class TestMattermostSendUrlAsFile:
 
         async def run():
             with patch("asyncio.sleep", mock_sleep):
-                return await adapter._send_url_as_file(
-                    "C123", "http://cdn.example.com/img.png", None, None
-                )
+                return await adapter._send_url_as_file("C123", "http://cdn.example.com/img.png", None, None)
 
         asyncio.run(run())
 

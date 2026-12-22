@@ -34,9 +34,7 @@ def test_get_nous_subscription_features_prefers_managed_modal_in_auto_mode(monke
     monkeypatch.setattr(ns, "has_direct_modal_credentials", lambda: True)
     monkeypatch.setattr(ns, "is_managed_tool_gateway_ready", lambda vendor: vendor == "modal")
 
-    features = ns.get_nous_subscription_features(
-        {"terminal": {"backend": "modal", "modal_mode": "auto"}}
-    )
+    features = ns.get_nous_subscription_features({"terminal": {"backend": "modal", "modal_mode": "auto"}})
 
     assert features.modal.available is True
     assert features.modal.active is True
@@ -58,9 +56,7 @@ def test_get_nous_subscription_features_marks_browser_use_as_managed_when_gatewa
         lambda vendor: vendor == "browser-use",
     )
 
-    features = ns.get_nous_subscription_features(
-        {"browser": {"cloud_provider": "browser-use"}}
-    )
+    features = ns.get_nous_subscription_features({"browser": {"cloud_provider": "browser-use"}})
 
     assert features.browser.available is True
     assert features.browser.active is True
@@ -115,9 +111,7 @@ def test_get_nous_subscription_features_prefers_camofox_over_managed_browser_use
         lambda vendor: vendor == "browser-use",
     )
 
-    features = ns.get_nous_subscription_features(
-        {"browser": {"cloud_provider": "browser-use"}}
-    )
+    features = ns.get_nous_subscription_features({"browser": {"cloud_provider": "browser-use"}})
 
     assert features.browser.available is True
     assert features.browser.active is True
@@ -141,9 +135,7 @@ def test_get_nous_subscription_features_requires_agent_browser_for_browserbase(m
     monkeypatch.setattr(ns, "has_direct_modal_credentials", lambda: False)
     monkeypatch.setattr(ns, "is_managed_tool_gateway_ready", lambda vendor: False)
 
-    features = ns.get_nous_subscription_features(
-        {"browser": {"cloud_provider": "browserbase"}}
-    )
+    features = ns.get_nous_subscription_features({"browser": {"cloud_provider": "browserbase"}})
 
     assert features.browser.available is False
     assert features.browser.active is False

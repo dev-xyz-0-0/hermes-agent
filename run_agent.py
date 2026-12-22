@@ -2720,9 +2720,7 @@ class AIAgent:
     def _preflight_codex_input_items(self, raw_items: Any) -> List[Dict[str, Any]]:
         from agent.codex_adapter import preflight_codex_input_items
 
-        return preflight_codex_input_items(
-            raw_items, multimodal=getattr(self, "provider", None) in (XAI_PROVIDERS | OPENAI_PROVIDERS)
-        )
+        return preflight_codex_input_items(raw_items, multimodal=getattr(self, "provider", None) in (XAI_PROVIDERS | OPENAI_PROVIDERS))
 
     def _preflight_codex_api_kwargs(
         self,
@@ -3767,9 +3765,7 @@ class AIAgent:
                 kwargs["include"] = []
 
             if self.max_tokens is not None:
-                kwargs["max_output_tokens"] = (
-                    min(self.max_tokens, openai_spec["limit"]["output"]) if openai_spec else self.max_tokens
-                )
+                kwargs["max_output_tokens"] = min(self.max_tokens, openai_spec["limit"]["output"]) if openai_spec else self.max_tokens
 
             return kwargs
 
@@ -4029,9 +4025,7 @@ class AIAgent:
             # (gateway, batch, quiet) still get reasoning.
             # Any reasoning that wasn't shown during streaming is caught by the
             # CLI post-response display fallback (cli.py _reasoning_shown_this_turn).
-            if not self.stream_delta_callback and not (
-                getattr(self, "provider", None) in XAI_PROVIDERS and self._reasoning_deltas_fired
-            ):
+            if not self.stream_delta_callback and not (getattr(self, "provider", None) in XAI_PROVIDERS and self._reasoning_deltas_fired):
                 try:
                     self.reasoning_callback(reasoning_text)
                 except Exception:
@@ -5151,8 +5145,11 @@ class AIAgent:
             if not grok_preflight and preflight_tokens >= self.context_compressor.threshold_tokens:
                 previous_messages = messages
                 messages, active_system_prompt = self._compress_context(
-                    messages, system_message, approx_tokens=preflight_tokens,
-                    task_id=effective_task_id, **compression_context,
+                    messages,
+                    system_message,
+                    approx_tokens=preflight_tokens,
+                    task_id=effective_task_id,
+                    **compression_context,
                 )
                 if messages is not previous_messages:
                     conversation_history = None
@@ -5551,8 +5548,10 @@ class AIAgent:
                             recovered, reason = self._normalize_codex_response(response)
                             response_invalid = reason != "stop" or not recovered.content
                         logger.info(
-                            "model_recovery provider=%s outcome=%s session=%s", self.provider,
-                            "invalid" if response_invalid else "completed", self.session_id,
+                            "model_recovery provider=%s outcome=%s session=%s",
+                            self.provider,
+                            "invalid" if response_invalid else "completed",
+                            self.session_id,
                         )
                     if response_invalid and stream_timeout_retried:
                         response = None
@@ -6017,15 +6016,19 @@ class AIAgent:
                         self.thinking_callback("")
                     retry = (
                         (retry_after_tools or (xai_responses and tool_batch_recorded is not False))
-                        and not error.partial and not error.text
+                        and not error.partial
+                        and not error.text
                         and not stream_timeout_retried
                         and not self._interrupt_requested
                         and time.monotonic() < stream_recovery_deadline
                     )
                     logger.info(
                         "model_recovery provider=%s retry=%s partial=%s outcome=%s session=%s",
-                        self.provider, retry, error.partial or bool(error.text),
-                        "retrying" if retry else "stopped", self.session_id,
+                        self.provider,
+                        retry,
+                        error.partial or bool(error.text),
+                        "retrying" if retry else "stopped",
+                        self.session_id,
                     )
                     if retry:
                         # ── Capture recovery checkpoint before retrying ──

@@ -30,6 +30,7 @@ try:
     import discord
     from discord import Message as DiscordMessage, Intents
     from discord.ext import commands
+
     DISCORD_AVAILABLE = True
 except ImportError:
     DISCORD_AVAILABLE = False
@@ -40,6 +41,7 @@ except ImportError:
 
 import sys
 from pathlib import Path as _Path
+
 sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 
 from gateway.config import Platform, PlatformConfig
@@ -89,10 +91,10 @@ class VoiceReceiver:
     completed utterances via a callback.
     """
 
-    SILENCE_THRESHOLD = 1.5    # seconds of silence → end of utterance
+    SILENCE_THRESHOLD = 1.5  # seconds of silence → end of utterance
     MIN_SPEECH_DURATION = 0.5  # minimum seconds to process (skip noise)
-    SAMPLE_RATE = 48000        # Discord native rate
-    CHANNELS = 2               # Discord sends stereo
+    SAMPLE_RATE = 48000  # Discord native rate
+    CHANNELS = 2  # Discord sends stereo
 
     def __init__(self, voice_client, allowed_user_ids: set = None):
         self._vc = voice_client
@@ -192,7 +194,8 @@ class VoiceReceiver:
         # Set on the current live websocket (for immediate effect)
         try:
             from discord.utils import MISSING
-            if hasattr(conn, 'ws') and conn.ws is not MISSING:
+
+            if hasattr(conn, "ws") and conn.ws is not MISSING:
                 conn.ws._hook = wrapped_hook
                 logger.info("Speaking hook installed on live websocket")
         except Exception as e:
@@ -211,7 +214,8 @@ class VoiceReceiver:
         if self._packet_debug_count <= 5:
             logger.debug(
                 "Raw UDP packet: len=%d, first_bytes=%s",
-                len(data), data[:4].hex() if len(data) >= 4 else "short",
+                len(data),
+                data[:4].hex() if len(data) >= 4 else "short",
             )
 
         if len(data) < 16:
@@ -252,7 +256,11 @@ class VoiceReceiver:
                 known_user = self._ssrc_to_user.get(ssrc, "unknown")
             logger.debug(
                 "RTP packet: ssrc=%d, seq=%d, user=%s, hdr=%d, ext_data=%d",
-                ssrc, seq, known_user, header_size, ext_data_len,
+                ssrc,
+                seq,
+                known_user,
+                header_size,
+                ext_data_len,
             )
 
         header = bytes(data[:header_size])
@@ -267,6 +275,7 @@ class VoiceReceiver:
 
         try:
             import nacl.secret  # noqa: delayed import – only in voice path
+
             box = nacl.secret.Aead(self._secret_key)
             decrypted = box.decrypt(encrypted, header, bytes(nonce))
         except Exception as e:
@@ -285,9 +294,8 @@ class VoiceReceiver:
             if user_id:
                 try:
                     import davey
-                    decrypted = self._dave_session.decrypt(
-                        user_id, davey.MediaType.audio, decrypted
-                    )
+
+                    decrypted = self._dave_session.decrypt(user_id, davey.MediaType.audio, decrypted)
                 except Exception as e:
                     # Unencrypted passthrough — use NaCl-decrypted data as-is
                     if "Unencrypted" not in str(e):
@@ -327,10 +335,7 @@ class VoiceReceiver:
                 return 0
             bot_id = self._vc.user.id if self._vc.user else 0
             allowed = self._allowed_user_ids
-            candidates = [
-                m.id for m in channel.members
-                if m.id != bot_id and (not allowed or str(m.id) in allowed)
-            ]
+            candidates = [m.id for m in channel.members if m.id != bot_id and (not allowed or str(m.id) in allowed)]
             if len(candidates) == 1:
                 uid = candidates[0]
                 self._ssrc_to_user[ssrc] = uid
@@ -378,8 +383,7 @@ class VoiceReceiver:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def pcm_to_wav(pcm_data: bytes, output_path: str,
-                   src_rate: int = 48000, src_channels: int = 2):
+    def pcm_to_wav(pcm_data: bytes, output_path: str, src_rate: int = 48000, src_channels: int = 2):
         """Convert raw PCM to 16kHz mono WAV via ffmpeg."""
         with tempfile.NamedTemporaryFile(suffix=".pcm", delete=False) as f:
             f.write(pcm_data)
@@ -387,13 +391,22 @@ class VoiceReceiver:
         try:
             subprocess.run(
                 [
-                    "ffmpeg", "-y", "-loglevel", "error",
-                    "-f", "s16le",
-                    "-ar", str(src_rate),
-                    "-ac", str(src_channels),
-                    "-i", pcm_path,
-                    "-ar", "16000",
-                    "-ac", "1",
+                    "ffmpeg",
+                    "-y",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "s16le",
+                    "-ar",
+                    str(src_rate),
+                    "-ac",
+                    str(src_channels),
+                    "-i",
+                    pcm_path,
+                    "-ar",
+                    "16000",
+                    "-ac",
+                    "1",
                     output_path,
                 ],
                 check=True,
@@ -453,7 +466,7 @@ class DiscordAdapter(BasePlatformAdapter):
         # Dedup cache: message_id → timestamp.  Prevents duplicate bot
         # responses when Discord RESUME replays events after reconnects.
         self._seen_messages: Dict[str, float] = {}
-        self._SEEN_TTL = 300   # 5 minutes
+        self._SEEN_TTL = 300  # 5 minutes
         self._SEEN_MAX = 2000  # prune threshold
 
     async def connect(self) -> bool:
@@ -465,14 +478,16 @@ class DiscordAdapter(BasePlatformAdapter):
         # Load opus codec for voice channel support
         if not discord.opus.is_loaded():
             import ctypes.util
+
             opus_path = ctypes.util.find_library("opus")
             # ctypes.util.find_library fails on macOS with Homebrew-installed libs,
             # so fall back to known Homebrew paths if needed.
             if not opus_path:
                 import sys
+
                 _homebrew_paths = (
                     "/opt/homebrew/lib/libopus.dylib",  # Apple Silicon
-                    "/usr/local/lib/libopus.dylib",     # Intel Mac
+                    "/usr/local/lib/libopus.dylib",  # Intel Mac
                 )
                 if sys.platform == "darwin":
                     for _hp in _homebrew_paths:
@@ -494,23 +509,22 @@ class DiscordAdapter(BasePlatformAdapter):
         try:
             # Acquire scoped lock to prevent duplicate bot token usage
             from gateway.status import acquire_scoped_lock
-            self._token_lock_identity = self.config.token
-            acquired, existing = acquire_scoped_lock('discord-bot-token', self._token_lock_identity, metadata={'platform': 'discord'})
-            if not acquired:
-                owner_pid = existing.get('pid') if isinstance(existing, dict) else None
-                message = 'Discord bot token already in use' + (f' (PID {owner_pid})' if owner_pid else '') + '. Stop the other gateway first.'
-                logger.error('[%s] %s', self.name, message)
-                self._set_fatal_error('discord_token_lock', message, retryable=False)
-                return False
 
+            self._token_lock_identity = self.config.token
+            acquired, existing = acquire_scoped_lock("discord-bot-token", self._token_lock_identity, metadata={"platform": "discord"})
+            if not acquired:
+                owner_pid = existing.get("pid") if isinstance(existing, dict) else None
+                message = (
+                    "Discord bot token already in use" + (f" (PID {owner_pid})" if owner_pid else "") + ". Stop the other gateway first."
+                )
+                logger.error("[%s] %s", self.name, message)
+                self._set_fatal_error("discord_token_lock", message, retryable=False)
+                return False
 
             # Parse allowed user entries (may contain usernames or IDs)
             allowed_env = os.getenv("DISCORD_ALLOWED_USERS", "")
             if allowed_env:
-                self._allowed_user_ids = {
-                    _clean_discord_id(uid) for uid in allowed_env.split(",")
-                    if uid.strip()
-                }
+                self._allowed_user_ids = {_clean_discord_id(uid) for uid in allowed_env.split(",") if uid.strip()}
 
             # Set up intents.
             # Message Content is required for normal text replies.
@@ -559,10 +573,7 @@ class DiscordAdapter(BasePlatformAdapter):
                 adapter_self._seen_messages[msg_id] = now
                 if len(adapter_self._seen_messages) > adapter_self._SEEN_MAX:
                     cutoff = now - adapter_self._SEEN_TTL
-                    adapter_self._seen_messages = {
-                        k: v for k, v in adapter_self._seen_messages.items()
-                        if v > cutoff
-                    }
+                    adapter_self._seen_messages = {k: v for k, v in adapter_self._seen_messages.items() if v > cutoff}
 
                 # Always ignore our own messages
                 if message.author == self._client.user:
@@ -595,14 +606,9 @@ class DiscordAdapter(BasePlatformAdapter):
                 # applies in server channels; in DMs the user is always
                 # talking to the bot (mentions are just references).
                 # Controlled by DISCORD_IGNORE_NO_MENTION (default: true).
-                _ignore_no_mention = os.getenv(
-                    "DISCORD_IGNORE_NO_MENTION", "true"
-                ).lower() in ("true", "1", "yes")
+                _ignore_no_mention = os.getenv("DISCORD_IGNORE_NO_MENTION", "true").lower() in ("true", "1", "yes")
                 if _ignore_no_mention and message.mentions and not isinstance(message.channel, discord.DMChannel):
-                    _bot_mentioned = (
-                        self._client.user is not None
-                        and self._client.user in message.mentions
-                    )
+                    _bot_mentioned = self._client.user is not None and self._client.user in message.mentions
                     if not _bot_mentioned:
                         return  # Talking to someone else, don't interrupt
 
@@ -624,19 +630,17 @@ class DiscordAdapter(BasePlatformAdapter):
 
                 joined = before.channel is None and after.channel is not None
                 left = before.channel is not None and after.channel is None
-                switched = (
-                    before.channel is not None
-                    and after.channel is not None
-                    and before.channel != after.channel
-                )
+                switched = before.channel is not None and after.channel is not None and before.channel != after.channel
 
                 if joined or left or switched:
                     logger.info(
                         "Voice state: %s (%d) %s (guild %d)",
                         member.display_name,
                         member.id,
-                        "joined " + after.channel.name if joined
-                        else "left " + before.channel.name if left
+                        "joined " + after.channel.name
+                        if joined
+                        else "left " + before.channel.name
+                        if left
                         else f"moved {before.channel.name} -> {after.channel.name}",
                         guild_id,
                     )
@@ -657,8 +661,9 @@ class DiscordAdapter(BasePlatformAdapter):
             logger.error("[%s] Timeout waiting for connection to Discord", self.name, exc_info=True)
             try:
                 from gateway.status import release_scoped_lock
-                if getattr(self, '_token_lock_identity', None):
-                    release_scoped_lock('discord-bot-token', self._token_lock_identity)
+
+                if getattr(self, "_token_lock_identity", None):
+                    release_scoped_lock("discord-bot-token", self._token_lock_identity)
                     self._token_lock_identity = None
             except Exception:
                 pass
@@ -667,8 +672,9 @@ class DiscordAdapter(BasePlatformAdapter):
             logger.error("[%s] Failed to connect to Discord: %s", self.name, e, exc_info=True)
             try:
                 from gateway.status import release_scoped_lock
-                if getattr(self, '_token_lock_identity', None):
-                    release_scoped_lock('discord-bot-token', self._token_lock_identity)
+
+                if getattr(self, "_token_lock_identity", None):
+                    release_scoped_lock("discord-bot-token", self._token_lock_identity)
                     self._token_lock_identity = None
             except Exception:
                 pass
@@ -696,8 +702,9 @@ class DiscordAdapter(BasePlatformAdapter):
         # Release the token lock
         try:
             from gateway.status import release_scoped_lock
-            if getattr(self, '_token_lock_identity', None):
-                release_scoped_lock('discord-bot-token', self._token_lock_identity)
+
+            if getattr(self, "_token_lock_identity", None):
+                release_scoped_lock("discord-bot-token", self._token_lock_identity)
                 self._token_lock_identity = None
         except Exception:
             pass
@@ -748,11 +755,7 @@ class DiscordAdapter(BasePlatformAdapter):
             await self._add_reaction(message, "✅" if success else "❌")
 
     async def send(
-        self,
-        chat_id: str,
-        content: str,
-        reply_to: Optional[str] = None,
-        metadata: Optional[Dict[str, Any]] = None
+        self, chat_id: str, content: str, reply_to: Optional[str] = None, metadata: Optional[Dict[str, Any]] = None
     ) -> SendResult:
         """Send a message to a Discord channel."""
         if not self._client:
@@ -790,11 +793,7 @@ class DiscordAdapter(BasePlatformAdapter):
                     )
                 except Exception as e:
                     err_text = str(e)
-                    if (
-                        chunk_reference is not None
-                        and "error code: 50035" in err_text
-                        and "Cannot reply to a system message" in err_text
-                    ):
+                    if chunk_reference is not None and "error code: 50035" in err_text and "Cannot reply to a system message" in err_text:
                         logger.warning(
                             "[%s] Reply target %s is a Discord system message; retrying send without reply reference",
                             self.name,
@@ -808,11 +807,7 @@ class DiscordAdapter(BasePlatformAdapter):
                         raise
                 message_ids.append(str(msg.id))
 
-            return SendResult(
-                success=True,
-                message_id=message_ids[0] if message_ids else None,
-                raw_response={"message_ids": message_ids}
-            )
+            return SendResult(success=True, message_id=message_ids[0] if message_ids else None, raw_response={"message_ids": message_ids})
 
         except Exception as e:  # pragma: no cover - defensive logging
             logger.error("[%s] Failed to send Discord message: %s", self.name, e, exc_info=True)
@@ -834,7 +829,7 @@ class DiscordAdapter(BasePlatformAdapter):
             msg = await channel.fetch_message(int(message_id))
             formatted = self.format_message(content)
             if len(formatted) > self.MAX_MESSAGE_LENGTH:
-                formatted = formatted[:self.MAX_MESSAGE_LENGTH - 3] + "..."
+                formatted = formatted[: self.MAX_MESSAGE_LENGTH - 3] + "..."
             await msg.edit(content=formatted)
             return SendResult(success=True, message_id=message_id)
         except Exception as e:  # pragma: no cover - defensive logging
@@ -916,6 +911,7 @@ class DiscordAdapter(BasePlatformAdapter):
                 duration_secs = 5.0
                 try:
                     from mutagen.oggopus import OggOpus
+
                     info = OggOpus(audio_path)
                     duration_secs = info.info.length
                 except Exception:
@@ -925,15 +921,20 @@ class DiscordAdapter(BasePlatformAdapter):
                 waveform_b64 = base64.b64encode(waveform_bytes).decode()
 
                 import json as _json
-                payload = _json.dumps({
-                    "flags": 8192,
-                    "attachments": [{
-                        "id": "0",
-                        "filename": "voice-message.ogg",
-                        "duration_secs": round(duration_secs, 2),
-                        "waveform": waveform_b64,
-                    }],
-                })
+
+                payload = _json.dumps(
+                    {
+                        "flags": 8192,
+                        "attachments": [
+                            {
+                                "id": "0",
+                                "filename": "voice-message.ogg",
+                                "duration_secs": round(duration_secs, 2),
+                                "waveform": waveform_b64,
+                            }
+                        ],
+                    }
+                )
                 form = [
                     {"name": "payload_json", "value": payload},
                     {
@@ -986,9 +987,7 @@ class DiscordAdapter(BasePlatformAdapter):
             receiver = VoiceReceiver(vc, allowed_user_ids=self._allowed_user_ids)
             receiver.start()
             self._voice_receivers[guild_id] = receiver
-            self._voice_listen_tasks[guild_id] = asyncio.ensure_future(
-                self._voice_listen_loop(guild_id)
-            )
+            self._voice_listen_tasks[guild_id] = asyncio.ensure_future(self._voice_listen_loop(guild_id))
         except Exception as e:
             logger.warning("Voice receiver failed to start: %s", e)
 
@@ -1075,9 +1074,7 @@ class DiscordAdapter(BasePlatformAdapter):
         task = self._voice_timeout_tasks.pop(guild_id, None)
         if task:
             task.cancel()
-        self._voice_timeout_tasks[guild_id] = asyncio.ensure_future(
-            self._voice_timeout_handler(guild_id)
-        )
+        self._voice_timeout_tasks[guild_id] = asyncio.ensure_future(self._voice_timeout_handler(guild_id))
 
     async def _voice_timeout_handler(self, guild_id: int) -> None:
         """Auto-disconnect after VOICE_TIMEOUT seconds of inactivity."""
@@ -1127,17 +1124,20 @@ class DiscordAdapter(BasePlatformAdapter):
         for m in channel.members:
             if bot_user and m.id == bot_user.id:
                 continue  # skip the bot itself
-            members_info.append({
-                "user_id": m.id,
-                "display_name": m.display_name,
-                "is_bot": m.bot,
-            })
+            members_info.append(
+                {
+                    "user_id": m.id,
+                    "display_name": m.display_name,
+                    "is_bot": m.bot,
+                }
+            )
 
         # Currently speaking users (from SSRC mapping + active buffers)
         speaking_user_ids: set = set()
         receiver = self._voice_receivers.get(guild_id)
         if receiver:
             import time as _time
+
             now = _time.monotonic()
             with receiver._lock:
                 for ssrc, last_t in receiver._last_packet_time.items():
@@ -1201,7 +1201,7 @@ class DiscordAdapter(BasePlatformAdapter):
                     try:
                         vc = self._voice_clients.get(guild_id)
                         if vc and vc.is_connected():
-                            vc._connection.send_packet(b'\xf8\xff\xfe')
+                            vc._connection.send_packet(b"\xf8\xff\xfe")
                     except Exception:
                         pass
 
@@ -1226,6 +1226,7 @@ class DiscordAdapter(BasePlatformAdapter):
             await asyncio.to_thread(VoiceReceiver.pcm_to_wav, pcm_data, wav_path)
 
             from tools.transcription_tools import transcribe_audio, get_stt_model_from_config
+
             stt_model = get_stt_model_from_config()
             result = await asyncio.to_thread(transcribe_audio, wav_path, model=stt_model)
 
@@ -1319,6 +1320,7 @@ class DiscordAdapter(BasePlatformAdapter):
                         ext = "webp"
 
                     import io
+
                     file = discord.File(io.BytesIO(image_data), filename=f"image.{ext}")
 
                     msg = await channel.send(
@@ -1397,7 +1399,8 @@ class DiscordAdapter(BasePlatformAdapter):
                 while True:
                     try:
                         route = discord.http.Route(
-                            "POST", "/channels/{channel_id}/typing",
+                            "POST",
+                            "/channels/{channel_id}/typing",
                             channel_id=chat_id,
                         )
                         await self._client.http.request(route)
@@ -1507,8 +1510,8 @@ class DiscordAdapter(BasePlatformAdapter):
                     uid = str(member.id)
                     numeric_ids.add(uid)
                     resolved_count += 1
-                    matched_name = name_lower if name_lower in to_resolve else (
-                        display_lower if display_lower in to_resolve else global_lower
+                    matched_name = (
+                        name_lower if name_lower in to_resolve else (display_lower if display_lower in to_resolve else global_lower)
                     )
                     to_resolve.discard(matched_name)
                     print(f"[{self.name}] Resolved '{matched_name}' -> {uid} ({member.name}#{member.discriminator})")
@@ -1645,14 +1648,16 @@ class DiscordAdapter(BasePlatformAdapter):
 
         @tree.command(name="voice", description="Toggle voice reply mode")
         @discord.app_commands.describe(mode="Voice mode: on, off, tts, channel, leave, or status")
-        @discord.app_commands.choices(mode=[
-            discord.app_commands.Choice(name="channel — join your voice channel", value="channel"),
-            discord.app_commands.Choice(name="leave — leave voice channel", value="leave"),
-            discord.app_commands.Choice(name="on — voice reply to voice messages", value="on"),
-            discord.app_commands.Choice(name="tts — voice reply to all messages", value="tts"),
-            discord.app_commands.Choice(name="off — text only", value="off"),
-            discord.app_commands.Choice(name="status — show current mode", value="status"),
-        ])
+        @discord.app_commands.choices(
+            mode=[
+                discord.app_commands.Choice(name="channel — join your voice channel", value="channel"),
+                discord.app_commands.Choice(name="leave — leave voice channel", value="leave"),
+                discord.app_commands.Choice(name="on — voice reply to voice messages", value="on"),
+                discord.app_commands.Choice(name="tts — voice reply to all messages", value="tts"),
+                discord.app_commands.Choice(name="off — text only", value="off"),
+                discord.app_commands.Choice(name="status — show current mode", value="status"),
+            ]
+        )
         async def slash_voice(interaction: discord.Interaction, mode: str = ""):
             await self._run_simple_slash(interaction, f"/voice {mode}".strip())
 
@@ -1720,6 +1725,7 @@ class DiscordAdapter(BasePlatformAdapter):
                 def _make_skill_handler(_key: str):
                     async def _skill_slash(interaction: discord.Interaction, args: str = ""):
                         await self._run_simple_slash(interaction, f"{_key} {args}".strip())
+
                     return _skill_slash
 
                 handler = _make_skill_handler(cmd_key)
@@ -1736,7 +1742,9 @@ class DiscordAdapter(BasePlatformAdapter):
             if skipped:
                 logger.warning(
                     "[%s] Discord slash command limit reached (%d): %d skill(s) not registered",
-                    self.name, _DISCORD_CMD_LIMIT, skipped,
+                    self.name,
+                    _DISCORD_CMD_LIMIT,
+                    skipped,
                 )
         except Exception as exc:
             logger.warning("[%s] Failed to register skill slash commands: %s", self.name, exc)
@@ -1950,7 +1958,7 @@ class DiscordAdapter(BasePlatformAdapter):
     # Auto-thread helpers
     # ------------------------------------------------------------------
 
-    async def _auto_create_thread(self, message: 'DiscordMessage') -> Optional[Any]:
+    async def _auto_create_thread(self, message: "DiscordMessage") -> Optional[Any]:
         """Create a thread from a user message for auto-threading.
 
         Returns the created thread object, or ``None`` on failure.
@@ -1969,7 +1977,10 @@ class DiscordAdapter(BasePlatformAdapter):
             return None
 
     async def send_exec_approval(
-        self, chat_id: str, command: str, session_key: str,
+        self,
+        chat_id: str,
+        command: str,
+        session_key: str,
         description: str = "dangerous command",
         metadata: Optional[dict] = None,
     ) -> SendResult:
@@ -2014,7 +2025,10 @@ class DiscordAdapter(BasePlatformAdapter):
             return SendResult(success=False, error=str(e))
 
     async def send_update_prompt(
-        self, chat_id: str, prompt: str, default: str = "",
+        self,
+        chat_id: str,
+        prompt: str,
+        default: str = "",
         session_key: str = "",
     ) -> SendResult:
         """Send an interactive button-based update prompt (Yes / No).
@@ -2074,17 +2088,14 @@ class DiscordAdapter(BasePlatformAdapter):
 
             try:
                 from hermes_cli.providers import get_label
+
                 provider_label = get_label(current_provider)
             except Exception:
                 provider_label = current_provider
 
             embed = discord.Embed(
                 title="⚙ Model Configuration",
-                description=(
-                    f"Current model: `{current_model or 'unknown'}`\n"
-                    f"Provider: {provider_label}\n\n"
-                    f"Select a provider:"
-                ),
+                description=(f"Current model: `{current_model or 'unknown'}`\nProvider: {provider_label}\n\nSelect a provider:"),
                 color=discord.Color.blue(),
             )
 
@@ -2152,6 +2163,7 @@ class DiscordAdapter(BasePlatformAdapter):
     def _thread_state_path() -> Path:
         """Path to the persisted thread participation set."""
         from hermes_cli.config import get_hermes_home
+
         return get_hermes_home() / "discord_threads.json"
 
     @classmethod
@@ -2174,7 +2186,7 @@ class DiscordAdapter(BasePlatformAdapter):
             # Trim to most recent entries if over cap
             thread_list = list(self._bot_participated_threads)
             if len(thread_list) > self._MAX_TRACKED_THREADS:
-                thread_list = thread_list[-self._MAX_TRACKED_THREADS:]
+                thread_list = thread_list[-self._MAX_TRACKED_THREADS :]
                 self._bot_participated_threads = set(thread_list)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(thread_list), encoding="utf-8")
@@ -2356,18 +2368,21 @@ class DiscordAdapter(BasePlatformAdapter):
                 if ext not in SUPPORTED_DOCUMENT_TYPES:
                     logger.warning(
                         "[Discord] Unsupported document type '%s' (%s), skipping",
-                        ext or "unknown", content_type,
+                        ext or "unknown",
+                        content_type,
                     )
                 else:
                     MAX_DOC_BYTES = 20 * 1024 * 1024
                     if att.size and att.size > MAX_DOC_BYTES:
                         logger.warning(
                             "[Discord] Document too large (%s bytes), skipping: %s",
-                            att.size, att.filename,
+                            att.size,
+                            att.filename,
                         )
                     else:
                         try:
                             import aiohttp
+
                             async with aiohttp.ClientSession() as session:
                                 async with session.get(
                                     att.url,
@@ -2376,9 +2391,7 @@ class DiscordAdapter(BasePlatformAdapter):
                                     if resp.status != 200:
                                         raise Exception(f"HTTP {resp.status}")
                                     raw_bytes = await resp.read()
-                            cached_path = cache_document_from_bytes(
-                                raw_bytes, att.filename or f"document{ext}"
-                            )
+                            cached_path = cache_document_from_bytes(raw_bytes, att.filename or f"document{ext}")
                             doc_mime = SUPPORTED_DOCUMENT_TYPES[ext]
                             media_urls.append(cached_path)
                             media_types.append(doc_mime)
@@ -2389,7 +2402,7 @@ class DiscordAdapter(BasePlatformAdapter):
                                 try:
                                     text_content = raw_bytes.decode("utf-8")
                                     display_name = att.filename or f"document{ext}"
-                                    display_name = re.sub(r'[^\w.\- ]', '_', display_name)
+                                    display_name = re.sub(r"[^\w.\- ]", "_", display_name)
                                     injection = f"[Content of {display_name}]:\n{text_content}"
                                     if pending_text_injection:
                                         pending_text_injection = f"{pending_text_injection}\n\n{injection}"
@@ -2400,7 +2413,9 @@ class DiscordAdapter(BasePlatformAdapter):
                         except Exception as e:
                             logger.warning(
                                 "[Discord] Failed to cache document %s: %s",
-                                att.filename, e, exc_info=True,
+                                att.filename,
+                                e,
+                                exc_info=True,
                             )
 
         event_text = message.content
@@ -2461,20 +2476,19 @@ if DISCORD_AVAILABLE:
             return str(interaction.user.id) in self.allowed_user_ids
 
         async def _resolve(
-            self, interaction: discord.Interaction, choice: str,
-            color: discord.Color, label: str,
+            self,
+            interaction: discord.Interaction,
+            choice: str,
+            color: discord.Color,
+            label: str,
         ):
             """Resolve the approval via the gateway approval queue and update the embed."""
             if self.resolved:
-                await interaction.response.send_message(
-                    "This approval has already been resolved~", ephemeral=True
-                )
+                await interaction.response.send_message("This approval has already been resolved~", ephemeral=True)
                 return
 
             if not self._check_auth(interaction):
-                await interaction.response.send_message(
-                    "You're not authorized to approve commands~", ephemeral=True
-                )
+                await interaction.response.send_message("You're not authorized to approve commands~", ephemeral=True)
                 return
 
             self.resolved = True
@@ -2494,36 +2508,32 @@ if DISCORD_AVAILABLE:
             # Unblock the waiting agent thread via the gateway approval queue
             try:
                 from tools.approval import resolve_gateway_approval
+
                 count = resolve_gateway_approval(self.session_key, choice)
                 logger.info(
                     "Discord button resolved %d approval(s) for session %s (choice=%s, user=%s)",
-                    count, self.session_key, choice, interaction.user.display_name,
+                    count,
+                    self.session_key,
+                    choice,
+                    interaction.user.display_name,
                 )
             except Exception as exc:
                 logger.error("Failed to resolve gateway approval from button: %s", exc)
 
         @discord.ui.button(label="Allow Once", style=discord.ButtonStyle.green)
-        async def allow_once(
-            self, interaction: discord.Interaction, button: discord.ui.Button
-        ):
+        async def allow_once(self, interaction: discord.Interaction, button: discord.ui.Button):
             await self._resolve(interaction, "once", discord.Color.green(), "Approved once")
 
         @discord.ui.button(label="Allow Session", style=discord.ButtonStyle.grey)
-        async def allow_session(
-            self, interaction: discord.Interaction, button: discord.ui.Button
-        ):
+        async def allow_session(self, interaction: discord.Interaction, button: discord.ui.Button):
             await self._resolve(interaction, "session", discord.Color.blue(), "Approved for session")
 
         @discord.ui.button(label="Always Allow", style=discord.ButtonStyle.blurple)
-        async def allow_always(
-            self, interaction: discord.Interaction, button: discord.ui.Button
-        ):
+        async def allow_always(self, interaction: discord.Interaction, button: discord.ui.Button):
             await self._resolve(interaction, "always", discord.Color.purple(), "Approved permanently")
 
         @discord.ui.button(label="Deny", style=discord.ButtonStyle.red)
-        async def deny(
-            self, interaction: discord.Interaction, button: discord.ui.Button
-        ):
+        async def deny(self, interaction: discord.Interaction, button: discord.ui.Button):
             await self._resolve(interaction, "deny", discord.Color.red(), "Denied")
 
         async def on_timeout(self):
@@ -2553,18 +2563,17 @@ if DISCORD_AVAILABLE:
             return str(interaction.user.id) in self.allowed_user_ids
 
         async def _respond(
-            self, interaction: discord.Interaction, answer: str,
-            color: discord.Color, label: str,
+            self,
+            interaction: discord.Interaction,
+            answer: str,
+            color: discord.Color,
+            label: str,
         ):
             if self.resolved:
-                await interaction.response.send_message(
-                    "Already answered~", ephemeral=True
-                )
+                await interaction.response.send_message("Already answered~", ephemeral=True)
                 return
             if not self._check_auth(interaction):
-                await interaction.response.send_message(
-                    "You're not authorized~", ephemeral=True
-                )
+                await interaction.response.send_message("You're not authorized~", ephemeral=True)
                 return
 
             self.resolved = True
@@ -2582,6 +2591,7 @@ if DISCORD_AVAILABLE:
             # Write response file
             try:
                 from hermes_constants import get_hermes_home
+
                 home = get_hermes_home()
                 response_path = home / ".update_response"
                 tmp = response_path.with_suffix(".tmp")
@@ -2589,21 +2599,18 @@ if DISCORD_AVAILABLE:
                 tmp.replace(response_path)
                 logger.info(
                     "Discord update prompt answered '%s' by %s",
-                    answer, interaction.user.display_name,
+                    answer,
+                    interaction.user.display_name,
                 )
             except Exception as exc:
                 logger.error("Failed to write update response: %s", exc)
 
         @discord.ui.button(label="Yes", style=discord.ButtonStyle.green, emoji="✓")
-        async def yes_btn(
-            self, interaction: discord.Interaction, button: discord.ui.Button
-        ):
+        async def yes_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
             await self._respond(interaction, "y", discord.Color.green(), "Yes")
 
         @discord.ui.button(label="No", style=discord.ButtonStyle.red, emoji="✗")
-        async def no_btn(
-            self, interaction: discord.Interaction, button: discord.ui.Button
-        ):
+        async def no_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
             await self._respond(interaction, "n", discord.Color.red(), "No")
 
         async def on_timeout(self):
@@ -2671,18 +2678,14 @@ if DISCORD_AVAILABLE:
             select.callback = self._on_provider_selected
             self.add_item(select)
 
-            cancel_btn = discord.ui.Button(
-                label="Cancel", style=discord.ButtonStyle.red, custom_id="model_cancel"
-            )
+            cancel_btn = discord.ui.Button(label="Cancel", style=discord.ButtonStyle.red, custom_id="model_cancel")
             cancel_btn.callback = self._on_cancel
             self.add_item(cancel_btn)
 
         def _build_model_select(self, provider_slug: str):
             """Build the model dropdown for a specific provider."""
             self.clear_items()
-            provider = next(
-                (p for p in self.providers if p["slug"] == provider_slug), None
-            )
+            provider = next((p for p in self.providers if p["slug"] == provider_slug), None)
             if not provider:
                 return
 
@@ -2707,30 +2710,22 @@ if DISCORD_AVAILABLE:
             select.callback = self._on_model_selected
             self.add_item(select)
 
-            back_btn = discord.ui.Button(
-                label="◀ Back", style=discord.ButtonStyle.grey, custom_id="model_back"
-            )
+            back_btn = discord.ui.Button(label="◀ Back", style=discord.ButtonStyle.grey, custom_id="model_back")
             back_btn.callback = self._on_back
             self.add_item(back_btn)
 
-            cancel_btn = discord.ui.Button(
-                label="Cancel", style=discord.ButtonStyle.red, custom_id="model_cancel2"
-            )
+            cancel_btn = discord.ui.Button(label="Cancel", style=discord.ButtonStyle.red, custom_id="model_cancel2")
             cancel_btn.callback = self._on_cancel
             self.add_item(cancel_btn)
 
         async def _on_provider_selected(self, interaction: discord.Interaction):
             if not self._check_auth(interaction):
-                await interaction.response.send_message(
-                    "You're not authorized~", ephemeral=True
-                )
+                await interaction.response.send_message("You're not authorized~", ephemeral=True)
                 return
 
             provider_slug = interaction.data["values"][0]
             self._selected_provider = provider_slug
-            provider = next(
-                (p for p in self.providers if p["slug"] == provider_slug), None
-            )
+            provider = next((p for p in self.providers if p["slug"] == provider_slug), None)
             pname = provider.get("name", provider_slug) if provider else provider_slug
 
             self._build_model_select(provider_slug)
@@ -2750,14 +2745,10 @@ if DISCORD_AVAILABLE:
 
         async def _on_model_selected(self, interaction: discord.Interaction):
             if self.resolved:
-                await interaction.response.send_message(
-                    "Already resolved~", ephemeral=True
-                )
+                await interaction.response.send_message("Already resolved~", ephemeral=True)
                 return
             if not self._check_auth(interaction):
-                await interaction.response.send_message(
-                    "You're not authorized~", ephemeral=True
-                )
+                await interaction.response.send_message("You're not authorized~", ephemeral=True)
                 return
 
             self.resolved = True
@@ -2784,15 +2775,14 @@ if DISCORD_AVAILABLE:
 
         async def _on_back(self, interaction: discord.Interaction):
             if not self._check_auth(interaction):
-                await interaction.response.send_message(
-                    "You're not authorized~", ephemeral=True
-                )
+                await interaction.response.send_message("You're not authorized~", ephemeral=True)
                 return
 
             self._build_provider_select()
 
             try:
                 from hermes_cli.providers import get_label
+
                 provider_label = get_label(self.current_provider)
             except Exception:
                 provider_label = self.current_provider
@@ -2800,11 +2790,7 @@ if DISCORD_AVAILABLE:
             await interaction.response.edit_message(
                 embed=discord.Embed(
                     title="⚙ Model Configuration",
-                    description=(
-                        f"Current model: `{self.current_model or 'unknown'}`\n"
-                        f"Provider: {provider_label}\n\n"
-                        f"Select a provider:"
-                    ),
+                    description=(f"Current model: `{self.current_model or 'unknown'}`\nProvider: {provider_label}\n\nSelect a provider:"),
                     color=discord.Color.blue(),
                 ),
                 view=self,

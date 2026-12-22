@@ -39,6 +39,7 @@ class TestModuleExportsAndIdentity:
             _SafeWriter as current_SafeWriter,
             _RecoveryCheckpoint as current_RecoveryCheckpoint,
         )
+
         assert current_AIAgent is live.AIAgent
         assert current_IterationBudget is live.IterationBudget
         assert current_ModelStreamTimeout is live.ModelStreamTimeout
@@ -55,6 +56,7 @@ class TestModuleExportsAndIdentity:
             _extract_parallel_scope_path as current_extract_parallel_scope_path,
             _paths_overlap as current_paths_overlap,
         )
+
         assert current_sanitize_surrogates is live._sanitize_surrogates
         assert current_strip_budget_warnings_from_history is live._strip_budget_warnings_from_history
         assert current_should_parallelize_tool_batch is live._should_parallelize_tool_batch
@@ -210,9 +212,7 @@ class TestRuntimeMonkeypatchInterception:
 
     def test_init_uses_patched_openai_and_tool_discovery(self, monkeypatch):
         mock_openai = MagicMock()
-        mock_get_tools = MagicMock(
-            return_value=[{"type": "function", "function": {"name": "web_search"}}]
-        )
+        mock_get_tools = MagicMock(return_value=[{"type": "function", "function": {"name": "web_search"}}])
         mock_check_reqs = MagicMock(return_value={})
 
         monkeypatch.setattr(run_agent, "OpenAI", mock_openai)

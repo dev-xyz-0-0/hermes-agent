@@ -220,10 +220,7 @@ class CDPTab:
         method = msg.get("method")
         if method == "Runtime.consoleAPICalled":
             params = msg["params"]
-            text = " ".join(
-                str(a.get("value", a.get("description", a.get("type"))))
-                for a in params.get("args", [])
-            )
+            text = " ".join(str(a.get("value", a.get("description", a.get("type")))) for a in params.get("args", []))
             self.console_messages.append({"level": params.get("type"), "text": text})
         elif method == "Runtime.exceptionThrown":
             self.exceptions.append(msg["params"])

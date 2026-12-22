@@ -61,6 +61,7 @@ def _make_adapter():
 # send_exec_approval — Block Kit buttons
 # ===========================================================================
 
+
 class TestSlackExecApproval:
     """Test the send_exec_approval method sends Block Kit buttons."""
 
@@ -121,9 +122,7 @@ class TestSlackExecApproval:
     async def test_not_connected(self):
         adapter = _make_adapter()
         adapter._app = None
-        result = await adapter.send_exec_approval(
-            chat_id="C1", command="ls", session_key="s"
-        )
+        result = await adapter.send_exec_approval(chat_id="C1", command="ls", session_key="s")
         assert result.success is False
 
     @pytest.mark.asyncio
@@ -133,9 +132,7 @@ class TestSlackExecApproval:
         mock_client.chat_postMessage = AsyncMock(return_value={"ts": "1.2"})
 
         long_cmd = "x" * 5000
-        await adapter.send_exec_approval(
-            chat_id="C1", command=long_cmd, session_key="s"
-        )
+        await adapter.send_exec_approval(chat_id="C1", command=long_cmd, session_key="s")
 
         kwargs = mock_client.chat_postMessage.call_args[1]
         section_text = kwargs["blocks"][0]["text"]["text"]
@@ -146,6 +143,7 @@ class TestSlackExecApproval:
 # ===========================================================================
 # _handle_approval_action — button click handler
 # ===========================================================================
+
 
 class TestSlackApprovalAction:
     """Test the approval button click handler."""
@@ -216,9 +214,12 @@ class TestSlackApprovalAction:
 
         ack = AsyncMock()
         body = {
-            "message": {"ts": "1.2", "blocks": [
-                {"type": "section", "text": {"type": "mrkdwn", "text": "cmd"}},
-            ]},
+            "message": {
+                "ts": "1.2",
+                "blocks": [
+                    {"type": "section", "text": {"type": "mrkdwn", "text": "cmd"}},
+                ],
+            },
             "channel": {"id": "C1"},
             "user": {"name": "alice"},
         }
@@ -239,6 +240,7 @@ class TestSlackApprovalAction:
 # _fetch_thread_context
 # ===========================================================================
 
+
 class TestSlackThreadContext:
     """Test thread context fetching."""
 
@@ -246,13 +248,15 @@ class TestSlackThreadContext:
     async def test_fetches_and_formats_context(self):
         adapter = _make_adapter()
         mock_client = adapter._team_clients["T1"]
-        mock_client.conversations_replies = AsyncMock(return_value={
-            "messages": [
-                {"ts": "1000.0", "user": "U1", "text": "This is the parent message"},
-                {"ts": "1000.1", "user": "U2", "text": "I think we should refactor"},
-                {"ts": "1000.2", "user": "U1", "text": "Good idea, <@U_BOT> what do you think?"},
-            ]
-        })
+        mock_client.conversations_replies = AsyncMock(
+            return_value={
+                "messages": [
+                    {"ts": "1000.0", "user": "U1", "text": "This is the parent message"},
+                    {"ts": "1000.1", "user": "U2", "text": "I think we should refactor"},
+                    {"ts": "1000.2", "user": "U1", "text": "Good idea, <@U_BOT> what do you think?"},
+                ]
+            }
+        )
 
         # Mock user name resolution
         adapter._user_name_cache = {"U1": "Alice", "U2": "Bob"}
@@ -276,18 +280,18 @@ class TestSlackThreadContext:
     async def test_skips_bot_messages(self):
         adapter = _make_adapter()
         mock_client = adapter._team_clients["T1"]
-        mock_client.conversations_replies = AsyncMock(return_value={
-            "messages": [
-                {"ts": "1000.0", "user": "U1", "text": "Parent"},
-                {"ts": "1000.1", "bot_id": "B1", "text": "Bot reply (should be skipped)"},
-                {"ts": "1000.2", "user": "U1", "text": "Current"},
-            ]
-        })
+        mock_client.conversations_replies = AsyncMock(
+            return_value={
+                "messages": [
+                    {"ts": "1000.0", "user": "U1", "text": "Parent"},
+                    {"ts": "1000.1", "bot_id": "B1", "text": "Bot reply (should be skipped)"},
+                    {"ts": "1000.2", "user": "U1", "text": "Current"},
+                ]
+            }
+        )
         adapter._user_name_cache = {"U1": "Alice"}
 
-        context = await adapter._fetch_thread_context(
-            channel_id="C1", thread_ts="1000.0", current_ts="1000.2", team_id="T1"
-        )
+        context = await adapter._fetch_thread_context(channel_id="C1", thread_ts="1000.0", current_ts="1000.2", team_id="T1")
 
         assert "Bot reply" not in context
         assert "Alice: Parent" in context
@@ -298,9 +302,7 @@ class TestSlackThreadContext:
         mock_client = adapter._team_clients["T1"]
         mock_client.conversations_replies = AsyncMock(return_value={"messages": []})
 
-        context = await adapter._fetch_thread_context(
-            channel_id="C1", thread_ts="1000.0", current_ts="1000.1", team_id="T1"
-        )
+        context = await adapter._fetch_thread_context(channel_id="C1", thread_ts="1000.0", current_ts="1000.1", team_id="T1")
         assert context == ""
 
     @pytest.mark.asyncio
@@ -309,15 +311,14 @@ class TestSlackThreadContext:
         mock_client = adapter._team_clients["T1"]
         mock_client.conversations_replies = AsyncMock(side_effect=Exception("API error"))
 
-        context = await adapter._fetch_thread_context(
-            channel_id="C1", thread_ts="1000.0", current_ts="1000.1", team_id="T1"
-        )
+        context = await adapter._fetch_thread_context(channel_id="C1", thread_ts="1000.0", current_ts="1000.1", team_id="T1")
         assert context == ""
 
 
 # ===========================================================================
 # _has_active_session_for_thread — session key fix (#5833)
 # ===========================================================================
+
 
 class TestSessionKeyFix:
     """Test that _has_active_session_for_thread uses build_session_key."""
@@ -328,9 +329,7 @@ class TestSessionKeyFix:
 
         # Mock session store with a known entry
         mock_store = MagicMock()
-        mock_store._entries = {
-            "agent:main:slack:group:C1:1000.0": MagicMock()
-        }
+        mock_store._entries = {"agent:main:slack:group:C1:1000.0": MagicMock()}
         mock_store._ensure_loaded = MagicMock()
         mock_store.config = MagicMock()
         mock_store.config.group_sessions_per_user = False  # threads don't include user_id
@@ -339,9 +338,7 @@ class TestSessionKeyFix:
 
         # With the fix, build_session_key should be called which respects
         # group_sessions_per_user=False (no user_id appended)
-        result = adapter._has_active_session_for_thread(
-            channel_id="C1", thread_ts="1000.0", user_id="U123"
-        )
+        result = adapter._has_active_session_for_thread(channel_id="C1", thread_ts="1000.0", user_id="U123")
 
         # Should find the session because build_session_key with
         # group_sessions_per_user=False doesn't append user_id
@@ -357,23 +354,20 @@ class TestSessionKeyFix:
         mock_store.config.thread_sessions_per_user = False
         adapter._session_store = mock_store
 
-        result = adapter._has_active_session_for_thread(
-            channel_id="C1", thread_ts="1000.0", user_id="U123"
-        )
+        result = adapter._has_active_session_for_thread(channel_id="C1", thread_ts="1000.0", user_id="U123")
         assert result is False
 
     def test_no_session_store(self):
         adapter = _make_adapter()
         # No _session_store attribute
-        result = adapter._has_active_session_for_thread(
-            channel_id="C1", thread_ts="1000.0", user_id="U123"
-        )
+        result = adapter._has_active_session_for_thread(channel_id="C1", thread_ts="1000.0", user_id="U123")
         assert result is False
 
 
 # ===========================================================================
 # Thread engagement — bot-started threads & mentioned threads
 # ===========================================================================
+
 
 class TestThreadEngagement:
     """Test _bot_message_ts and _mentioned_threads tracking."""
@@ -418,7 +412,7 @@ class TestThreadEngagement:
         for i in range(15):
             adapter._mentioned_threads.add(f"{i}.0")
             if len(adapter._mentioned_threads) > adapter._MENTIONED_THREADS_MAX:
-                to_remove = list(adapter._mentioned_threads)[:adapter._MENTIONED_THREADS_MAX // 2]
+                to_remove = list(adapter._mentioned_threads)[: adapter._MENTIONED_THREADS_MAX // 2]
                 for t in to_remove:
                     adapter._mentioned_threads.discard(t)
         assert len(adapter._mentioned_threads) <= 10

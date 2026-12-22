@@ -43,12 +43,12 @@ logger = logging.getLogger(__name__)
 # Context fencing helpers
 # ---------------------------------------------------------------------------
 
-_FENCE_TAG_RE = re.compile(r'</?\s*memory-context\s*>', re.IGNORECASE)
+_FENCE_TAG_RE = re.compile(r"</?\s*memory-context\s*>", re.IGNORECASE)
 
 
 def sanitize_context(text: str) -> str:
     """Strip fence-escape sequences from provider output."""
-    return _FENCE_TAG_RE.sub('', text)
+    return _FENCE_TAG_RE.sub("", text)
 
 
 def build_memory_context_block(raw_context: str) -> str:
@@ -94,15 +94,14 @@ class MemoryManager:
 
         if not is_builtin:
             if self._has_external:
-                existing = next(
-                    (p.name for p in self._providers if p.name != "builtin"), "unknown"
-                )
+                existing = next((p.name for p in self._providers if p.name != "builtin"), "unknown")
                 logger.warning(
                     "Rejected memory provider '%s' — external provider '%s' is "
                     "already registered. Only one external memory provider is "
                     "allowed at a time. Configure which one via memory.provider "
                     "in config.yaml.",
-                    provider.name, existing,
+                    provider.name,
+                    existing,
                 )
                 return
             self._has_external = True
@@ -116,8 +115,7 @@ class MemoryManager:
                 self._tool_to_provider[tool_name] = provider
             elif tool_name in self._tool_to_provider:
                 logger.warning(
-                    "Memory tool name conflict: '%s' already registered by %s, "
-                    "ignoring from %s",
+                    "Memory tool name conflict: '%s' already registered by %s, ignoring from %s",
                     tool_name,
                     self._tool_to_provider[tool_name].name,
                     provider.name,
@@ -163,7 +161,8 @@ class MemoryManager:
             except Exception as e:
                 logger.warning(
                     "Memory provider '%s' system_prompt_block() failed: %s",
-                    provider.name, e,
+                    provider.name,
+                    e,
                 )
         return "\n\n".join(blocks)
 
@@ -184,7 +183,8 @@ class MemoryManager:
             except Exception as e:
                 logger.debug(
                     "Memory provider '%s' prefetch failed (non-fatal): %s",
-                    provider.name, e,
+                    provider.name,
+                    e,
                 )
         return "\n\n".join(parts)
 
@@ -196,7 +196,8 @@ class MemoryManager:
             except Exception as e:
                 logger.debug(
                     "Memory provider '%s' queue_prefetch failed (non-fatal): %s",
-                    provider.name, e,
+                    provider.name,
+                    e,
                 )
 
     # -- Sync ----------------------------------------------------------------
@@ -209,7 +210,8 @@ class MemoryManager:
             except Exception as e:
                 logger.warning(
                     "Memory provider '%s' sync_turn failed: %s",
-                    provider.name, e,
+                    provider.name,
+                    e,
                 )
 
     # -- Tools ---------------------------------------------------------------
@@ -228,7 +230,8 @@ class MemoryManager:
             except Exception as e:
                 logger.warning(
                     "Memory provider '%s' get_tool_schemas() failed: %s",
-                    provider.name, e,
+                    provider.name,
+                    e,
                 )
         return schemas
 
@@ -240,9 +243,7 @@ class MemoryManager:
         """Check if any provider handles this tool."""
         return tool_name in self._tool_to_provider
 
-    def handle_tool_call(
-        self, tool_name: str, args: Dict[str, Any], **kwargs
-    ) -> str:
+    def handle_tool_call(self, tool_name: str, args: Dict[str, Any], **kwargs) -> str:
         """Route a tool call to the correct provider.
 
         Returns JSON string result. Raises ValueError if no provider
@@ -256,7 +257,9 @@ class MemoryManager:
         except Exception as e:
             logger.error(
                 "Memory provider '%s' handle_tool_call(%s) failed: %s",
-                provider.name, tool_name, e,
+                provider.name,
+                tool_name,
+                e,
             )
             return tool_error(f"Memory tool '{tool_name}' failed: {e}")
 
@@ -273,7 +276,8 @@ class MemoryManager:
             except Exception as e:
                 logger.debug(
                     "Memory provider '%s' on_turn_start failed: %s",
-                    provider.name, e,
+                    provider.name,
+                    e,
                 )
 
     def on_session_end(self, messages: List[Dict[str, Any]]) -> None:
@@ -284,7 +288,8 @@ class MemoryManager:
             except Exception as e:
                 logger.debug(
                     "Memory provider '%s' on_session_end failed: %s",
-                    provider.name, e,
+                    provider.name,
+                    e,
                 )
 
     def on_pre_compress(self, messages: List[Dict[str, Any]]) -> str:
@@ -302,7 +307,8 @@ class MemoryManager:
             except Exception as e:
                 logger.debug(
                     "Memory provider '%s' on_pre_compress failed: %s",
-                    provider.name, e,
+                    provider.name,
+                    e,
                 )
         return "\n\n".join(parts)
 
@@ -325,35 +331,31 @@ class MemoryManager:
                 try:
                     parameters = inspect.signature(provider.on_memory_write).parameters
                     supports_metadata = "metadata" in parameters or any(
-                        parameter.kind == inspect.Parameter.VAR_KEYWORD
-                        for parameter in parameters.values()
+                        parameter.kind == inspect.Parameter.VAR_KEYWORD for parameter in parameters.values()
                     )
                 except (TypeError, ValueError):
                     supports_metadata = False
                 if supports_metadata:
-                    provider.on_memory_write(
-                        action, target, content, metadata=metadata or {}
-                    )
+                    provider.on_memory_write(action, target, content, metadata=metadata or {})
                 else:
                     provider.on_memory_write(action, target, content)
             except Exception as e:
                 logger.debug(
                     "Memory provider '%s' on_memory_write failed: %s",
-                    provider.name, e,
+                    provider.name,
+                    e,
                 )
 
-    def on_delegation(self, task: str, result: str, *,
-                      child_session_id: str = "", **kwargs) -> None:
+    def on_delegation(self, task: str, result: str, *, child_session_id: str = "", **kwargs) -> None:
         """Notify all providers that a subagent completed."""
         for provider in self._providers:
             try:
-                provider.on_delegation(
-                    task, result, child_session_id=child_session_id, **kwargs
-                )
+                provider.on_delegation(task, result, child_session_id=child_session_id, **kwargs)
             except Exception as e:
                 logger.debug(
                     "Memory provider '%s' on_delegation failed: %s",
-                    provider.name, e,
+                    provider.name,
+                    e,
                 )
 
     def shutdown_all(self) -> None:
@@ -364,7 +366,8 @@ class MemoryManager:
             except Exception as e:
                 logger.warning(
                     "Memory provider '%s' shutdown failed: %s",
-                    provider.name, e,
+                    provider.name,
+                    e,
                 )
 
     def initialize_all(self, session_id: str, **kwargs) -> None:
@@ -376,6 +379,7 @@ class MemoryManager:
         """
         if "hermes_home" not in kwargs:
             from hermes_constants import get_hermes_home
+
             kwargs["hermes_home"] = str(get_hermes_home())
         for provider in self._providers:
             try:
@@ -383,5 +387,6 @@ class MemoryManager:
             except Exception as e:
                 logger.warning(
                     "Memory provider '%s' initialize failed: %s",
-                    provider.name, e,
+                    provider.name,
+                    e,
                 )

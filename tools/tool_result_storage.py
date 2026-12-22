@@ -46,7 +46,7 @@ def generate_preview(content: str, max_chars: int = DEFAULT_PREVIEW_SIZE_CHARS) 
     truncated = content[:max_chars]
     last_nl = truncated.rfind("\n")
     if last_nl > max_chars // 2:
-        truncated = truncated[:last_nl + 1]
+        truncated = truncated[: last_nl + 1]
     return truncated, True
 
 
@@ -61,11 +61,7 @@ def _write_to_sandbox(content: str, remote_path: str, env) -> bool:
     """Write content into the sandbox via env.execute(). Returns True on success."""
     marker = _heredoc_marker(content)
     storage_dir = os.path.dirname(remote_path)
-    cmd = (
-        f"mkdir -p {shlex.quote(storage_dir)} && cat > {shlex.quote(remote_path)} << '{marker}'\n"
-        f"{content}\n"
-        f"{marker}"
-    )
+    cmd = f"mkdir -p {shlex.quote(storage_dir)} && cat > {shlex.quote(remote_path)} << '{marker}'\n{content}\n{marker}"
     result = env.execute(cmd, timeout=30)
     return result.get("returncode", 1) == 0
 
@@ -136,7 +132,10 @@ def maybe_persist_tool_result(
             if _write_to_sandbox(content, remote_path, env):
                 logger.info(
                     "Persisted large tool result: %s (%s, %d chars -> %s)",
-                    tool_name, tool_use_id, len(content), remote_path,
+                    tool_name,
+                    tool_use_id,
+                    len(content),
+                    remote_path,
                 )
                 return _build_persisted_message(preview, has_more, len(content), remote_path)
         except Exception as exc:
@@ -144,13 +143,10 @@ def maybe_persist_tool_result(
 
     logger.info(
         "Inline-truncating large tool result: %s (%d chars, no sandbox write)",
-        tool_name, len(content),
+        tool_name,
+        len(content),
     )
-    return (
-        f"{preview}\n\n"
-        f"[Truncated: tool response was {len(content):,} chars. "
-        f"Full output could not be saved to sandbox.]"
-    )
+    return f"{preview}\n\n[Truncated: tool response was {len(content):,} chars. Full output could not be saved to sandbox.]"
 
 
 def enforce_turn_budget(
@@ -201,7 +197,8 @@ def enforce_turn_budget(
             tool_messages[idx]["content"] = replacement
             logger.info(
                 "Budget enforcement: persisted tool result %s (%d chars)",
-                tool_use_id, size,
+                tool_use_id,
+                size,
             )
 
     return tool_messages

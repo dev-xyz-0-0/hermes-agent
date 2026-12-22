@@ -27,6 +27,7 @@ from plugins.memory.holographic.store import MemoryStore
 # Provider-level isolation fixtures
 # ---------------------------------------------------------------------------
 
+
 def _make_provider(tmp_path, *, platform: str, chat_id: str = "", thread_id: str = "", **config) -> HolographicMemoryProvider:
     provider = HolographicMemoryProvider(
         config={
@@ -75,8 +76,11 @@ def threaded_chat_namespace(tmp_path):
 def shared_memory_namespace(tmp_path):
     """Phase 0 fixture: a provider with shared memory enabled and a category allowlist."""
     provider = _make_provider(
-        tmp_path, platform="slack", chat_id="chat_S",
-        shared_memory_enabled="true", shared_memory_categories="project",
+        tmp_path,
+        platform="slack",
+        chat_id="chat_S",
+        shared_memory_enabled="true",
+        shared_memory_categories="project",
     )
     yield provider
     provider.shutdown()
@@ -85,6 +89,7 @@ def shared_memory_namespace(tmp_path):
 # ---------------------------------------------------------------------------
 # NumPy availability fixtures
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def numpy_enabled(monkeypatch):
@@ -202,8 +207,7 @@ def _seed_pre_pr3_db(db_path) -> None:
         ):
             conn.execute(ddl)
         conn.execute(
-            "INSERT INTO facts (content, category, tags, trust_score, status, confidence) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO facts (content, category, tags, trust_score, status, confidence) VALUES (?, ?, ?, ?, ?, ?)",
             ("Legacy fact from before PR 3 (global unique content)", "general", "", 0.5, "active", 1.0),
         )
         conn.commit()
@@ -223,6 +227,7 @@ def pre_pr3_db(tmp_path):
 # ---------------------------------------------------------------------------
 # Current-schema fixture with active/superseded/forgotten facts
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def current_schema_mixed_status_db(tmp_path):

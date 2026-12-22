@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 # Pure scroll-offset logic extracted from _curses_menu for unit testing
 # ---------------------------------------------------------------------------
 
+
 def _compute_scroll_offset(cursor: int, scroll_offset: int, visible: int, n_choices: int) -> int:
     """Mirror of the scroll adjustment block inside _curses_menu."""
     if cursor < scroll_offset:
@@ -41,6 +42,7 @@ def _visible_indices(cursor: int, scroll_offset: int, visible: int, n_choices: i
 # ---------------------------------------------------------------------------
 # Tests: scroll offset calculation
 # ---------------------------------------------------------------------------
+
 
 class TestScrollOffsetLogic:
     N = 13  # typical extended-providers list length

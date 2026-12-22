@@ -207,6 +207,7 @@ class TestWaitForGatewayExit:
 
         # Simulate monotonic time advancing past force_after
         call_num = 0
+
         def fake_monotonic():
             nonlocal call_num
             call_num += 1
@@ -215,6 +216,7 @@ class TestWaitForGatewayExit:
             return call_num * 2.0  # 2, 4, 6, 8, ...
 
         kills = []
+
         def mock_kill(pid, sig):
             kills.append((pid, sig))
 
@@ -234,6 +236,7 @@ class TestWaitForGatewayExit:
         """ProcessLookupError during SIGKILL is not fatal."""
 
         call_num = 0
+
         def fake_monotonic():
             nonlocal call_num
             call_num += 1

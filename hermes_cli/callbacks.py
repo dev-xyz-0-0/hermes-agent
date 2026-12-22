@@ -57,10 +57,7 @@ def clarify_callback(cli, question, choices):
     if hasattr(cli, "_app") and cli._app:
         cli._app.invalidate()
     cprint(f"\n{_DIM}(clarify timed out after {timeout}s — agent will decide){_RST}")
-    return (
-        "The user did not provide a response within the time limit. "
-        "Use your best judgement to make the choice and proceed."
-    )
+    return "The user did not provide a response within the time limit. Use your best judgement to make the choice and proceed."
 
 
 def prompt_for_secret(cli, var_name: str, prompt: str, metadata=None) -> dict:
@@ -196,11 +193,13 @@ def approval_callback(cli, command: str, description: str) -> str:
     lock = getattr(cli, "_approval_lock", None)
     if lock is None:
         import threading
+
         cli._approval_lock = threading.Lock()
         lock = cli._approval_lock
 
     with lock:
         from cli import CLI_CONFIG
+
         timeout = CLI_CONFIG.get("approvals", {}).get("timeout", 60)
         response_queue = queue.Queue()
         choices = ["once", "session", "always", "deny"]

@@ -46,9 +46,11 @@ class TestNumpyWarning:
     def test_init_warns_without_numpy(self, caplog):
         """initialize() should log a warning when numpy is missing."""
         with tempfile.TemporaryDirectory() as tmp:
-            provider = HolographicMemoryProvider(config={
-                "db_path": os.path.join(tmp, "test.db"),
-            })
+            provider = HolographicMemoryProvider(
+                config={
+                    "db_path": os.path.join(tmp, "test.db"),
+                }
+            )
             with patch("plugins.memory.holographic.holographic._HAS_NUMPY", False):
                 with caplog.at_level(logging.WARNING, logger="plugins.memory.holographic"):
                     provider.initialize("test-session")

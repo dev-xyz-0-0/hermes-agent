@@ -134,11 +134,7 @@ def test_save_platform_tools_preserves_mcp_server_names():
 
     Regression test for https://github.com/NousResearch/hermes-agent/issues/1247
     """
-    config = {
-        "platform_toolsets": {
-            "cli": ["web", "terminal", "time", "github", "custom-mcp-server"]
-        }
-    }
+    config = {"platform_toolsets": {"cli": ["web", "terminal", "time", "github", "custom-mcp-server"]}}
 
     new_selection = {"web", "browser"}
 
@@ -169,11 +165,7 @@ def test_save_platform_tools_handles_empty_existing_config():
 
 def test_save_platform_tools_handles_invalid_existing_config():
     """Saving platform tools works when existing config is not a list."""
-    config = {
-        "platform_toolsets": {
-            "cli": "invalid-string-value"
-        }
-    }
+    config = {"platform_toolsets": {"cli": "invalid-string-value"}}
 
     with patch("hermes_cli.tools_config.save_config"):
         _save_platform_tools(config, "cli", {"web"})
@@ -199,19 +191,41 @@ def test_save_platform_tools_does_not_preserve_platform_default_toolsets():
     config = {
         "platform_toolsets": {
             "cli": [
-                "browser", "clarify", "code_execution", "cronjob",
-                "delegation", "file", "hermes-cli",  # <-- the culprit
-                "memory", "session_search", "skills", "terminal",
-                "todo", "tts", "vision", "web",
+                "browser",
+                "clarify",
+                "code_execution",
+                "cronjob",
+                "delegation",
+                "file",
+                "hermes-cli",  # <-- the culprit
+                "memory",
+                "session_search",
+                "skills",
+                "terminal",
+                "todo",
+                "tts",
+                "vision",
+                "web",
             ]
         }
     }
 
     # User unchecks image_gen, homeassistant, moa — keeps the rest
     new_selection = {
-        "browser", "clarify", "code_execution", "cronjob",
-        "delegation", "file", "memory", "session_search",
-        "skills", "terminal", "todo", "tts", "vision", "web",
+        "browser",
+        "clarify",
+        "code_execution",
+        "cronjob",
+        "delegation",
+        "file",
+        "memory",
+        "session_search",
+        "skills",
+        "terminal",
+        "todo",
+        "tts",
+        "vision",
+        "web",
     }
 
     with patch("hermes_cli.tools_config.save_config"):
@@ -238,7 +252,11 @@ def test_save_platform_tools_does_not_preserve_hermes_telegram():
     config = {
         "platform_toolsets": {
             "telegram": [
-                "browser", "file", "hermes-telegram", "terminal", "web",
+                "browser",
+                "file",
+                "hermes-telegram",
+                "terminal",
+                "web",
             ]
         }
     }
@@ -259,7 +277,11 @@ def test_save_platform_tools_still_preserves_mcp_with_platform_default_present()
     config = {
         "platform_toolsets": {
             "cli": [
-                "web", "terminal", "hermes-cli", "my-mcp-server", "github-tools",
+                "web",
+                "terminal",
+                "hermes-cli",
+                "my-mcp-server",
+                "github-tools",
             ]
         }
     }
@@ -316,11 +338,7 @@ def test_visible_providers_hide_nous_subscription_when_feature_flag_is_off(monke
 
 def test_local_browser_provider_is_saved_explicitly(monkeypatch):
     config = {}
-    local_provider = next(
-        provider
-        for provider in TOOL_CATEGORIES["browser"]["providers"]
-        if provider.get("browser_provider") == "local"
-    )
+    local_provider = next(provider for provider in TOOL_CATEGORIES["browser"]["providers"] if provider.get("browser_provider") == "local")
     monkeypatch.setattr("hermes_cli.tools_config._run_post_setup", lambda key: None)
 
     _configure_provider(local_provider, config)
@@ -372,6 +390,7 @@ def test_first_install_nous_auto_configures_managed_defaults(monkeypatch):
     assert config["browser"]["cloud_provider"] == "browser-use"
     assert configured == []
 
+
 # ── Platform / toolset consistency ────────────────────────────────────────────
 
 
@@ -385,10 +404,7 @@ class TestPlatformToolsetConsistency:
 
         for platform, meta in PLATFORMS.items():
             ts_name = meta["default_toolset"]
-            assert ts_name in TOOLSETS, (
-                f"Platform {platform!r} references toolset {ts_name!r} "
-                f"which is not defined in toolsets.py"
-            )
+            assert ts_name in TOOLSETS, f"Platform {platform!r} references toolset {ts_name!r} which is not defined in toolsets.py"
 
     def test_gateway_toolset_includes_all_messaging_platforms(self):
         """hermes-gateway includes list should cover all messaging platforms."""
@@ -402,10 +418,7 @@ class TestPlatformToolsetConsistency:
             if platform in non_messaging:
                 continue
             ts_name = meta["default_toolset"]
-            assert ts_name in gateway_includes, (
-                f"Platform {platform!r} toolset {ts_name!r} missing from "
-                f"hermes-gateway includes"
-            )
+            assert ts_name in gateway_includes, f"Platform {platform!r} toolset {ts_name!r} missing from hermes-gateway includes"
 
     def test_skills_config_covers_tools_config_platforms(self):
         """skills_config.PLATFORMS should have entries for all gateway platforms."""
@@ -416,7 +429,4 @@ class TestPlatformToolsetConsistency:
         for platform in TOOLS_PLATFORMS:
             if platform in non_messaging:
                 continue
-            assert platform in SKILLS_PLATFORMS, (
-                f"Platform {platform!r} in tools_config but missing from "
-                f"skills_config PLATFORMS"
-            )
+            assert platform in SKILLS_PLATFORMS, f"Platform {platform!r} in tools_config but missing from skills_config PLATFORMS"

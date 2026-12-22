@@ -36,6 +36,7 @@ def _now_iso() -> str:
 # Structure
 # ---------------------------------------------------------------------------
 
+
 def _check_structure(skill_dir: Path, name: str, category, content: str) -> Dict[str, Any]:
     from tools.skill_manager_tool import (
         _validate_name,
@@ -62,6 +63,7 @@ def _check_structure(skill_dir: Path, name: str, category, content: str) -> Dict
 # ---------------------------------------------------------------------------
 # Destination
 # ---------------------------------------------------------------------------
+
 
 def _check_destination(name: str, category) -> Dict[str, Any]:
     from agent.skill_paths import get_skill_create_dir, resolve_new_skill_path, validate_skill_destination
@@ -93,6 +95,7 @@ def _check_destination(name: str, category) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Security
 # ---------------------------------------------------------------------------
+
 
 def _check_security(skill_dir: Path) -> Dict[str, Any]:
     try:
@@ -145,6 +148,7 @@ def _check_security(skill_dir: Path) -> Dict[str, Any]:
 # Dependencies -- report only, never installs or executes anything
 # ---------------------------------------------------------------------------
 
+
 def _check_dependencies(frontmatter: Dict[str, Any]) -> Dict[str, Any]:
     from tools.skills_tool import _collect_prerequisite_values
 
@@ -187,6 +191,7 @@ def _check_dependencies(frontmatter: Dict[str, Any]) -> Dict[str, Any]:
 # Duplicates
 # ---------------------------------------------------------------------------
 
+
 def _check_duplicates(name: str, draft_id: str, content_hash: str) -> Dict[str, Any]:
     from tools.skill_manager_tool import _find_skill
 
@@ -211,6 +216,7 @@ def _check_duplicates(name: str, draft_id: str, content_hash: str) -> Dict[str, 
 # ---------------------------------------------------------------------------
 # Orchestration
 # ---------------------------------------------------------------------------
+
 
 def validate_draft(draft_id: str) -> Tuple[bool, Any]:
     """Run the full validation pipeline for a draft.

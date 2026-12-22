@@ -128,10 +128,15 @@ def upsert_relationship(
     """Add or update one namespace-scoped relationship edge. See
     `MemoryStore.upsert_relationship` for the exact upsert semantics."""
     return store.upsert_relationship(
-        source_entity_id, target_entity_id, relationship_type,
-        namespace=namespace, strength=strength, confidence=confidence,
+        source_entity_id,
+        target_entity_id,
+        relationship_type,
+        namespace=namespace,
+        strength=strength,
+        confidence=confidence,
         extraction_method=extraction_method,
-        source_fact_id=source_fact_id, target_fact_id=target_fact_id,
+        source_fact_id=source_fact_id,
+        target_fact_id=target_fact_id,
     )
 
 
@@ -202,21 +207,25 @@ def list_relationships(
         raise ValueError(f"direction must be one of {sorted(_VALID_DIRECTIONS)}, got {direction!r}")
 
     rows = store.list_relationships_for_entity(
-        entity_id, namespace=namespace, direction=direction,
-        relationship_type=relationship_type, status="active", limit=limit,
+        entity_id,
+        namespace=namespace,
+        direction=direction,
+        relationship_type=relationship_type,
+        status="active",
+        limit=limit,
     )
     edges = [_row_to_edge(r, shared=False) for r in rows]
 
     if include_shared and shared_relationship_types:
         shared_rows = store.list_relationships_for_entity(
-            entity_id, namespace=SHARED_NAMESPACE, direction=direction,
-            relationship_type=relationship_type, status="active", limit=limit,
+            entity_id,
+            namespace=SHARED_NAMESPACE,
+            direction=direction,
+            relationship_type=relationship_type,
+            status="active",
+            limit=limit,
         )
-        edges.extend(
-            _row_to_edge(r, shared=True)
-            for r in shared_rows
-            if r["relationship_type"] in shared_relationship_types
-        )
+        edges.extend(_row_to_edge(r, shared=True) for r in shared_rows if r["relationship_type"] in shared_relationship_types)
     return edges
 
 
@@ -306,6 +315,9 @@ def traverse(
             truncated, reason = True, "max_depth"
 
     return TraversalResult(
-        start_entity_id=start_entity_id, nodes=visited, edges=edges,
-        truncated=truncated, truncated_reason=reason,
+        start_entity_id=start_entity_id,
+        nodes=visited,
+        edges=edges,
+        truncated=truncated,
+        truncated_reason=reason,
     )

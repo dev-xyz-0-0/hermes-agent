@@ -127,7 +127,7 @@ def _load_dotenv_values(path: Path | None = None) -> dict[str, str]:
         key = key.strip()
         value = value.strip()
         if value.startswith('"') and value.endswith('"') and len(value) >= 2:
-            value = value[1:-1].replace('\\"', '"').replace('\\\\', '\\')
+            value = value[1:-1].replace('\\"', '"').replace("\\\\", "\\")
         values[key] = value
     return values
 
@@ -208,9 +208,7 @@ def _normalize_phone(number: str) -> str:
         raise TelephonyError("Phone number is required")
     trimmed = number.strip()
     if not trimmed.startswith("+"):
-        raise TelephonyError(
-            f"Phone number must be E.164 format (for example +15551234567), got: {number}"
-        )
+        raise TelephonyError(f"Phone number must be E.164 format (for example +15551234567), got: {number}")
     digits = "+" + re.sub(r"\D", "", trimmed)
     if len(digits) < 8:
         raise TelephonyError(f"Phone number looks too short: {number}")
@@ -285,8 +283,7 @@ def _twilio_creds() -> tuple[str, str]:
     )
     if not sid or not token:
         raise TelephonyError(
-            "Twilio credentials are not configured. Use 'save-twilio' or set "
-            "TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN in ~/.hermes/.env."
+            "Twilio credentials are not configured. Use 'save-twilio' or set TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN in ~/.hermes/.env."
         )
     return sid, token
 
@@ -452,12 +449,16 @@ def _bland_api_key() -> str:
 
 
 def _ai_provider(default: str = DEFAULT_AI_PROVIDER) -> str:
-    return _env_or_config(
-        "PHONE_PROVIDER",
-        ("telephony", "provider"),
-        ("phone", "provider"),
-        default=default,
-    ).lower().strip()
+    return (
+        _env_or_config(
+            "PHONE_PROVIDER",
+            ("telephony", "provider"),
+            ("phone", "provider"),
+            default=default,
+        )
+        .lower()
+        .strip()
+    )
 
 
 def _twilio_search_numbers(
@@ -577,7 +578,7 @@ def _twilio_set_default(identifier: str, *, save_env: bool = False) -> dict[str,
 
 
 def _twiml_say(message: str, voice: str) -> str:
-    return f"<Response><Say voice=\"{xml_escape(voice)}\">{xml_escape(message)}</Say></Response>"
+    return f'<Response><Say voice="{xml_escape(voice)}">{xml_escape(message)}</Say></Response>'
 
 
 def _twiml_play(audio_url: str) -> str:
@@ -755,9 +756,7 @@ def _vapi_import_twilio_number(
 ) -> dict[str, Any]:
     api_key = _vapi_api_key()
     if not api_key:
-        raise TelephonyError(
-            "Vapi is not configured. Use 'save-vapi' or set VAPI_API_KEY in ~/.hermes/.env first."
-        )
+        raise TelephonyError("Vapi is not configured. Use 'save-vapi' or set VAPI_API_KEY in ~/.hermes/.env first.")
     owned = _resolve_twilio_number(phone_identifier)
     sid, token = _twilio_creds()
     payload = _json_request(
@@ -802,9 +801,7 @@ def _bland_call(
 ) -> dict[str, Any]:
     api_key = _bland_api_key()
     if not api_key:
-        raise TelephonyError(
-            "Bland.ai is not configured. Use 'save-bland' or set BLAND_API_KEY in ~/.hermes/.env."
-        )
+        raise TelephonyError("Bland.ai is not configured. Use 'save-bland' or set BLAND_API_KEY in ~/.hermes/.env.")
     normalized = _normalize_phone(phone_number)
     if voice is None:
         voice = _env_or_config(
@@ -880,9 +877,7 @@ def _vapi_call(
 ) -> dict[str, Any]:
     api_key = _vapi_api_key()
     if not api_key:
-        raise TelephonyError(
-            "Vapi is not configured. Use 'save-vapi' or set VAPI_API_KEY in ~/.hermes/.env."
-        )
+        raise TelephonyError("Vapi is not configured. Use 'save-vapi' or set VAPI_API_KEY in ~/.hermes/.env.")
     phone_number_id = _vapi_phone_number_id()
     if not phone_number_id:
         raise TelephonyError(
@@ -1311,8 +1306,7 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
                 max_duration=args.max_duration,
             )
         raise TelephonyError(
-            f"Unsupported AI call provider '{provider}'. Use --provider bland or --provider vapi, "
-            "or set PHONE_PROVIDER in ~/.hermes/.env."
+            f"Unsupported AI call provider '{provider}'. Use --provider bland or --provider vapi, or set PHONE_PROVIDER in ~/.hermes/.env."
         )
     if cmd == "ai-status":
         provider = (args.provider or _ai_provider()).lower().strip()
@@ -1321,8 +1315,7 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
         if provider == "bland":
             return _bland_status(args.call_id, analyze=args.analyze or None)
         raise TelephonyError(
-            f"Unsupported AI call provider '{provider}'. Use --provider bland or --provider vapi, "
-            "or set PHONE_PROVIDER in ~/.hermes/.env."
+            f"Unsupported AI call provider '{provider}'. Use --provider bland or --provider vapi, or set PHONE_PROVIDER in ~/.hermes/.env."
         )
     raise TelephonyError(f"Unknown command: {cmd}")
 

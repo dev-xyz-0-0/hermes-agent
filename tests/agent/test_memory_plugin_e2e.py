@@ -51,21 +51,14 @@ class SQLiteMemoryProvider(MemoryProvider):
         count = self._conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
         if count == 0:
             return ""
-        return (
-            f"# SQLite Memory Plugin\n"
-            f"Active. {count} memories stored.\n"
-            f"Use sqlite_recall to search, sqlite_retain to store."
-        )
+        return f"# SQLite Memory Plugin\nActive. {count} memories stored.\nUse sqlite_recall to search, sqlite_retain to store."
 
     def prefetch(self, query: str, *, session_id: str = "") -> str:
         if not self._conn or not query:
             return ""
         # FTS5 search
         try:
-            rows = self._conn.execute(
-                "SELECT content FROM memories WHERE memories MATCH ? LIMIT 5",
-                (query,)
-            ).fetchall()
+            rows = self._conn.execute("SELECT content FROM memories WHERE memories MATCH ? LIMIT 5", (query,)).fetchall()
             if not rows:
                 return ""
             results = [row[0] for row in rows]
@@ -128,10 +121,7 @@ class SQLiteMemoryProvider(MemoryProvider):
             if not query:
                 return json.dumps({"error": "query is required"})
             try:
-                rows = self._conn.execute(
-                    "SELECT content, context FROM memories WHERE memories MATCH ? LIMIT 10",
-                    (query,)
-                ).fetchall()
+                rows = self._conn.execute("SELECT content, context FROM memories WHERE memories MATCH ? LIMIT 10", (query,)).fetchall()
                 results = [{"content": r[0], "context": r[1]} for r in rows]
                 return json.dumps({"results": results})
             except sqlite3.OperationalError:
@@ -180,9 +170,7 @@ class TestSQLiteMemoryPlugin:
         assert "SQLite Memory Plugin" not in prompt
 
         # Store via tool call
-        result = json.loads(mgr.handle_tool_call(
-            "sqlite_retain", {"content": "User prefers dark mode", "context": "preference"}
-        ))
+        result = json.loads(mgr.handle_tool_call("sqlite_retain", {"content": "User prefers dark mode", "context": "preference"}))
         assert result["result"] == "Stored."
 
         # System prompt now shows count
@@ -190,9 +178,7 @@ class TestSQLiteMemoryPlugin:
         assert "1 memories stored" in prompt
 
         # Recall via tool call
-        result = json.loads(mgr.handle_tool_call(
-            "sqlite_recall", {"query": "dark mode"}
-        ))
+        result = json.loads(mgr.handle_tool_call("sqlite_recall", {"query": "dark mode"}))
         assert len(result["results"]) == 1
         assert "dark mode" in result["results"][0]["content"]
 
@@ -243,7 +229,7 @@ class TestSQLiteMemoryPlugin:
         # Hack name for p2
         p2._name_override = "sqlite_memory_2"
         original_name = p2.__class__.name
-        type(p2).name = property(lambda self: getattr(self, '_name_override', 'sqlite_memory'))
+        type(p2).name = property(lambda self: getattr(self, "_name_override", "sqlite_memory"))
 
         mgr.add_provider(p1)
         mgr.add_provider(p2)  # should be rejected

@@ -61,6 +61,7 @@ def _anthropic_response(text: str):
 
 class _RateLimitError(Exception):
     """Simulates Anthropic 429 rate limit error."""
+
     def __init__(self):
         super().__init__("Error code: 429 - Rate limit exceeded. Please retry after 30s.")
         self.status_code = 429
@@ -68,6 +69,7 @@ class _RateLimitError(Exception):
 
 class _OverloadedError(Exception):
     """Simulates Anthropic 529 overloaded error."""
+
     def __init__(self):
         super().__init__("Error code: 529 - API is temporarily overloaded.")
         self.status_code = 529
@@ -75,6 +77,7 @@ class _OverloadedError(Exception):
 
 class _BadRequestError(Exception):
     """Simulates Anthropic 400 bad request error (non-retryable)."""
+
     def __init__(self):
         super().__init__("Error code: 400 - Invalid model specified.")
         self.status_code = 400
@@ -82,6 +85,7 @@ class _BadRequestError(Exception):
 
 class _UnauthorizedError(Exception):
     """Simulates Anthropic 401 unauthorized error."""
+
     def __init__(self):
         super().__init__("Error code: 401 - Unauthorized. Invalid API key.")
         self.status_code = 401
@@ -89,6 +93,7 @@ class _UnauthorizedError(Exception):
 
 class _ServerError(Exception):
     """Simulates Anthropic 500 internal server error."""
+
     def __init__(self):
         super().__init__("Error code: 500 - Internal server error.")
         self.status_code = 500
@@ -96,6 +101,7 @@ class _ServerError(Exception):
 
 class _PromptTooLongError(Exception):
     """Simulates Anthropic prompt-too-long error (triggers context compression)."""
+
     def __init__(self):
         super().__init__("prompt is too long: 250000 tokens > 200000 maximum")
         self.status_code = 400
@@ -137,9 +143,7 @@ def _make_agent_cls(error_cls, recover_after=None):
                 raise error_cls()
 
             self._interruptible_api_call = _fake_api_call
-            return super().run_conversation(
-                user_message, conversation_history=conversation_history, task_id=task_id
-            )
+            return super().run_conversation(user_message, conversation_history=conversation_history, task_id=task_id)
 
     return _Agent
 
@@ -147,9 +151,7 @@ def _make_agent_cls(error_cls, recover_after=None):
 def _run_with_agent(monkeypatch, agent_cls):
     """Run _run_agent through the gateway with the given agent class."""
     _patch_agent_bootstrap(monkeypatch)
-    monkeypatch.setattr(
-        "agent.anthropic_adapter.build_anthropic_client", _fake_build_anthropic_client
-    )
+    monkeypatch.setattr("agent.anthropic_adapter.build_anthropic_client", _fake_build_anthropic_client)
     monkeypatch.setattr(run_agent, "AIAgent", agent_cls)
     monkeypatch.setattr(
         gateway_run,
@@ -248,9 +250,7 @@ def test_500_server_error_is_retried_and_recovers(monkeypatch):
 def test_401_credential_refresh_recovers(monkeypatch):
     """401 should trigger credential refresh and retry once."""
     _patch_agent_bootstrap(monkeypatch)
-    monkeypatch.setattr(
-        "agent.anthropic_adapter.build_anthropic_client", _fake_build_anthropic_client
-    )
+    monkeypatch.setattr("agent.anthropic_adapter.build_anthropic_client", _fake_build_anthropic_client)
     monkeypatch.setenv("HERMES_TOOL_PROGRESS", "false")
 
     refresh_count = {"n": 0}
@@ -283,9 +283,7 @@ def test_401_credential_refresh_recovers(monkeypatch):
             # Also patch streaming path — run_conversation now prefers
             # streaming for health checking even without stream consumers.
             self._interruptible_streaming_api_call = lambda api_kwargs, **kw: _fake_api_call(api_kwargs)
-            return super().run_conversation(
-                user_message, conversation_history=conversation_history, task_id=task_id
-            )
+            return super().run_conversation(user_message, conversation_history=conversation_history, task_id=task_id)
 
     monkeypatch.setattr(run_agent, "AIAgent", _Auth401ThenSuccessAgent)
     monkeypatch.setattr(
@@ -314,14 +312,20 @@ def test_401_credential_refresh_recovers(monkeypatch):
     runner._session_db = None
 
     source = SessionSource(
-        platform=Platform.LOCAL, chat_id="cli", chat_name="CLI",
-        chat_type="dm", user_id="test-user-1",
+        platform=Platform.LOCAL,
+        chat_id="cli",
+        chat_name="CLI",
+        chat_type="dm",
+        user_id="test-user-1",
     )
 
     result = asyncio.run(
         runner._run_agent(
-            message="hello", context_prompt="", history=[],
-            source=source, session_id="session-401",
+            message="hello",
+            context_prompt="",
+            history=[],
+            source=source,
+            session_id="session-401",
             session_key="agent:main:local:dm",
         )
     )
@@ -333,9 +337,7 @@ def test_401_credential_refresh_recovers(monkeypatch):
 def test_401_refresh_fails_is_non_retryable(monkeypatch):
     """401 with failed credential refresh should be treated as non-retryable."""
     _patch_agent_bootstrap(monkeypatch)
-    monkeypatch.setattr(
-        "agent.anthropic_adapter.build_anthropic_client", _fake_build_anthropic_client
-    )
+    monkeypatch.setattr("agent.anthropic_adapter.build_anthropic_client", _fake_build_anthropic_client)
     monkeypatch.setenv("HERMES_TOOL_PROGRESS", "false")
 
     class _Auth401AlwaysFailAgent(run_agent.AIAgent):
@@ -357,9 +359,7 @@ def test_401_refresh_fails_is_non_retryable(monkeypatch):
                 raise _UnauthorizedError()
 
             self._interruptible_api_call = _fake_api_call
-            return super().run_conversation(
-                user_message, conversation_history=conversation_history, task_id=task_id
-            )
+            return super().run_conversation(user_message, conversation_history=conversation_history, task_id=task_id)
 
     monkeypatch.setattr(run_agent, "AIAgent", _Auth401AlwaysFailAgent)
     monkeypatch.setattr(
@@ -388,14 +388,20 @@ def test_401_refresh_fails_is_non_retryable(monkeypatch):
     runner._session_db = None
 
     source = SessionSource(
-        platform=Platform.LOCAL, chat_id="cli", chat_name="CLI",
-        chat_type="dm", user_id="test-user-1",
+        platform=Platform.LOCAL,
+        chat_id="cli",
+        chat_name="CLI",
+        chat_type="dm",
+        user_id="test-user-1",
     )
 
     result = asyncio.run(
         runner._run_agent(
-            message="hello", context_prompt="", history=[],
-            source=source, session_id="session-401-fail",
+            message="hello",
+            context_prompt="",
+            history=[],
+            source=source,
+            session_id="session-401-fail",
             session_key="agent:main:local:dm",
         )
     )
@@ -408,9 +414,7 @@ def test_401_refresh_fails_is_non_retryable(monkeypatch):
 def test_prompt_too_long_triggers_compression(monkeypatch):
     """Anthropic 'prompt is too long' error should trigger context compression, not immediate fail."""
     _patch_agent_bootstrap(monkeypatch)
-    monkeypatch.setattr(
-        "agent.anthropic_adapter.build_anthropic_client", _fake_build_anthropic_client
-    )
+    monkeypatch.setattr("agent.anthropic_adapter.build_anthropic_client", _fake_build_anthropic_client)
     monkeypatch.setenv("HERMES_TOOL_PROGRESS", "false")
 
     class _PromptTooLongThenSuccessAgent(run_agent.AIAgent):
@@ -445,9 +449,7 @@ def test_prompt_too_long_triggers_compression(monkeypatch):
                 return _anthropic_response("Compressed and recovered")
 
             self._interruptible_api_call = _fake_api_call
-            return super().run_conversation(
-                user_message, conversation_history=conversation_history, task_id=task_id
-            )
+            return super().run_conversation(user_message, conversation_history=conversation_history, task_id=task_id)
 
     _PromptTooLongThenSuccessAgent.compress_called = 0
     monkeypatch.setattr(run_agent, "AIAgent", _PromptTooLongThenSuccessAgent)
@@ -477,14 +479,20 @@ def test_prompt_too_long_triggers_compression(monkeypatch):
     runner._session_db = None
 
     source = SessionSource(
-        platform=Platform.LOCAL, chat_id="cli", chat_name="CLI",
-        chat_type="dm", user_id="test-user-1",
+        platform=Platform.LOCAL,
+        chat_id="cli",
+        chat_name="CLI",
+        chat_type="dm",
+        user_id="test-user-1",
     )
 
     result = asyncio.run(
         runner._run_agent(
-            message="hello", context_prompt="", history=[],
-            source=source, session_id="session-prompt-long",
+            message="hello",
+            context_prompt="",
+            history=[],
+            source=source,
+            session_id="session-prompt-long",
             session_key="agent:main:local:dm",
         )
     )

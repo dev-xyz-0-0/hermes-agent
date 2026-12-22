@@ -107,10 +107,7 @@ class TodoStore:
 
         # Only inject pending/in_progress items — completed/cancelled ones
         # cause the model to re-do finished work after compression.
-        active_items = [
-            item for item in self._items
-            if item["status"] in ("pending", "in_progress")
-        ]
+        active_items = [item for item in self._items if item["status"] in ("pending", "in_progress")]
         if not active_items:
             return None
 
@@ -174,16 +171,19 @@ def todo_tool(
     completed = sum(1 for i in items if i["status"] == "completed")
     cancelled = sum(1 for i in items if i["status"] == "cancelled")
 
-    return json.dumps({
-        "todos": items,
-        "summary": {
-            "total": len(items),
-            "pending": pending,
-            "in_progress": in_progress,
-            "completed": completed,
-            "cancelled": cancelled,
+    return json.dumps(
+        {
+            "todos": items,
+            "summary": {
+                "total": len(items),
+                "pending": pending,
+                "in_progress": in_progress,
+                "completed": completed,
+                "cancelled": cancelled,
+            },
         },
-    }, ensure_ascii=False)
+        ensure_ascii=False,
+    )
 
 
 def check_todo_requirements() -> bool:
@@ -223,34 +223,25 @@ TODO_SCHEMA = {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "id": {
-                            "type": "string",
-                            "description": "Unique item identifier"
-                        },
-                        "content": {
-                            "type": "string",
-                            "description": "Task description"
-                        },
+                        "id": {"type": "string", "description": "Unique item identifier"},
+                        "content": {"type": "string", "description": "Task description"},
                         "status": {
                             "type": "string",
                             "enum": ["pending", "in_progress", "completed", "cancelled"],
-                            "description": "Current status"
-                        }
+                            "description": "Current status",
+                        },
                     },
-                    "required": ["id", "content", "status"]
-                }
+                    "required": ["id", "content", "status"],
+                },
             },
             "merge": {
                 "type": "boolean",
-                "description": (
-                    "true: update existing items by id, add new ones. "
-                    "false (default): replace the entire list."
-                ),
-                "default": False
-            }
+                "description": ("true: update existing items by id, add new ones. false (default): replace the entire list."),
+                "default": False,
+            },
         },
-        "required": []
-    }
+        "required": [],
+    },
 }
 
 
@@ -261,8 +252,7 @@ registry.register(
     name="todo",
     toolset="todo",
     schema=TODO_SCHEMA,
-    handler=lambda args, **kw: todo_tool(
-        todos=args.get("todos"), merge=args.get("merge", False), store=kw.get("store")),
+    handler=lambda args, **kw: todo_tool(todos=args.get("todos"), merge=args.get("merge", False), store=kw.get("store")),
     check_fn=check_todo_requirements,
     emoji="📋",
 )

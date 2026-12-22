@@ -34,7 +34,7 @@ def _make_mock_parent(depth=0):
     """Create a mock parent agent with the fields delegate_task expects."""
     parent = MagicMock()
     parent.base_url = "https://openrouter.ai/api/v1"
-    parent.api_key="***"
+    parent.api_key = "***"
     parent.provider = "openrouter"
     parent.api_mode = "chat_completions"
     parent.model = "anthropic/claude-sonnet-4"
@@ -129,10 +129,7 @@ class TestDelegateTask(unittest.TestCase):
 
     @patch("tools.delegate_tool._run_single_child")
     def test_single_task_mode(self, mock_run):
-        mock_run.return_value = {
-            "task_index": 0, "status": "completed",
-            "summary": "Done!", "api_calls": 3, "duration_seconds": 5.0
-        }
+        mock_run.return_value = {"task_index": 0, "status": "completed", "summary": "Done!", "api_calls": 3, "duration_seconds": 5.0}
         parent = _make_mock_parent()
         result = json.loads(delegate_task(goal="Fix tests", context="error log...", parent_agent=parent))
         self.assertIn("results", result)
@@ -161,10 +158,7 @@ class TestDelegateTask(unittest.TestCase):
 
     @patch("tools.delegate_tool._run_single_child")
     def test_batch_capped_at_3(self, mock_run):
-        mock_run.return_value = {
-            "task_index": 0, "status": "completed",
-            "summary": "Done", "api_calls": 1, "duration_seconds": 1.0
-        }
+        mock_run.return_value = {"task_index": 0, "status": "completed", "summary": "Done", "api_calls": 1, "duration_seconds": 1.0}
         parent = _make_mock_parent()
         tasks = [{"goal": f"Task {i}"} for i in range(5)]
         result = json.loads(delegate_task(tasks=tasks, parent_agent=parent))
@@ -174,26 +168,30 @@ class TestDelegateTask(unittest.TestCase):
     @patch("tools.delegate_tool._run_single_child")
     def test_batch_ignores_toplevel_goal(self, mock_run):
         """When tasks array is provided, top-level goal/context/toolsets are ignored."""
-        mock_run.return_value = {
-            "task_index": 0, "status": "completed",
-            "summary": "Done", "api_calls": 1, "duration_seconds": 1.0
-        }
+        mock_run.return_value = {"task_index": 0, "status": "completed", "summary": "Done", "api_calls": 1, "duration_seconds": 1.0}
         parent = _make_mock_parent()
-        result = json.loads(delegate_task(
-            goal="This should be ignored",
-            tasks=[{"goal": "Actual task"}],
-            parent_agent=parent,
-        ))
+        result = json.loads(
+            delegate_task(
+                goal="This should be ignored",
+                tasks=[{"goal": "Actual task"}],
+                parent_agent=parent,
+            )
+        )
         # The mock was called with the tasks array item, not the top-level goal
         call_args = mock_run.call_args
-        self.assertEqual(call_args.kwargs.get("goal") or call_args[1].get("goal", call_args[0][1] if len(call_args[0]) > 1 else None), "Actual task")
+        self.assertEqual(
+            call_args.kwargs.get("goal") or call_args[1].get("goal", call_args[0][1] if len(call_args[0]) > 1 else None), "Actual task"
+        )
 
     @patch("tools.delegate_tool._run_single_child")
     def test_failed_child_included_in_results(self, mock_run):
         mock_run.return_value = {
-            "task_index": 0, "status": "error",
-            "summary": None, "error": "Something broke",
-            "api_calls": 0, "duration_seconds": 0.5
+            "task_index": 0,
+            "status": "error",
+            "summary": None,
+            "error": "Something broke",
+            "api_calls": 0,
+            "duration_seconds": 0.5,
         }
         parent = _make_mock_parent()
         result = json.loads(delegate_task(goal="Break things", parent_agent=parent))
@@ -206,9 +204,7 @@ class TestDelegateTask(unittest.TestCase):
 
         with patch("run_agent.AIAgent") as MockAgent:
             mock_child = MagicMock()
-            mock_child.run_conversation.return_value = {
-                "final_response": "done", "completed": True, "api_calls": 1
-            }
+            mock_child.run_conversation.return_value = {"final_response": "done", "completed": True, "api_calls": 1}
             MockAgent.return_value = mock_child
 
             delegate_task(goal="Test depth", parent_agent=parent)
@@ -220,9 +216,7 @@ class TestDelegateTask(unittest.TestCase):
 
         with patch("run_agent.AIAgent") as MockAgent:
             mock_child = MagicMock()
-            mock_child.run_conversation.return_value = {
-                "final_response": "done", "completed": True, "api_calls": 1
-            }
+            mock_child.run_conversation.return_value = {"final_response": "done", "completed": True, "api_calls": 1}
             MockAgent.return_value = mock_child
 
             delegate_task(goal="Test tracking", parent_agent=parent)
@@ -231,7 +225,7 @@ class TestDelegateTask(unittest.TestCase):
     def test_child_inherits_runtime_credentials(self):
         parent = _make_mock_parent(depth=0)
         parent.base_url = "https://chatgpt.com/backend-api/codex"
-        parent.api_key="***"
+        parent.api_key = "***"
         parent.provider = "openai-codex"
         parent.api_mode = "codex_responses"
 
@@ -312,7 +306,9 @@ class TestToolNamePreservation(unittest.TestCase):
         with patch("run_agent.AIAgent") as MockAgent:
             mock_child = MagicMock()
             mock_child.run_conversation.return_value = {
-                "final_response": "done", "completed": True, "api_calls": 1,
+                "final_response": "done",
+                "completed": True,
+                "api_calls": 1,
             }
             MockAgent.return_value = mock_child
 
@@ -360,10 +356,7 @@ class TestToolNamePreservation(unittest.TestCase):
                     parent_agent=parent,
                 )
             except NameError as exc:
-                self.fail(
-                    f"_build_child_agent raised NameError — "
-                    f"_saved_tool_names leaked back into wrong scope: {exc}"
-                )
+                self.fail(f"_build_child_agent raised NameError — _saved_tool_names leaked back into wrong scope: {exc}")
 
     def test_saved_tool_names_set_on_child_before_run(self):
         """_run_single_child must set _delegate_saved_tool_names on the child
@@ -410,9 +403,10 @@ class TestDelegateObservability(unittest.TestCase):
                 "api_calls": 3,
                 "messages": [
                     {"role": "user", "content": "do something"},
-                    {"role": "assistant", "tool_calls": [
-                        {"id": "tc_1", "function": {"name": "web_search", "arguments": '{"query": "test"}'}}
-                    ]},
+                    {
+                        "role": "assistant",
+                        "tool_calls": [{"id": "tc_1", "function": {"name": "web_search", "arguments": '{"query": "test"}'}}],
+                    },
                     {"role": "tool", "tool_call_id": "tc_1", "content": '{"results": [1,2,3]}'},
                     {"role": "assistant", "content": "done"},
                 ],
@@ -450,9 +444,7 @@ class TestDelegateObservability(unittest.TestCase):
                 "interrupted": False,
                 "api_calls": 1,
                 "messages": [
-                    {"role": "assistant", "tool_calls": [
-                        {"id": "tc_1", "function": {"name": "terminal", "arguments": '{"cmd": "ls"}'}}
-                    ]},
+                    {"role": "assistant", "tool_calls": [{"id": "tc_1", "function": {"name": "terminal", "arguments": '{"cmd": "ls"}'}}]},
                     {"role": "tool", "tool_call_id": "tc_1", "content": "Error: command not found"},
                 ],
             }
@@ -477,11 +469,14 @@ class TestDelegateObservability(unittest.TestCase):
                 "interrupted": False,
                 "api_calls": 1,
                 "messages": [
-                    {"role": "assistant", "tool_calls": [
-                        {"id": "tc_a", "function": {"name": "web_search", "arguments": '{"q": "a"}'}},
-                        {"id": "tc_b", "function": {"name": "web_search", "arguments": '{"q": "b"}'}},
-                        {"id": "tc_c", "function": {"name": "terminal", "arguments": '{"cmd": "ls"}'}},
-                    ]},
+                    {
+                        "role": "assistant",
+                        "tool_calls": [
+                            {"id": "tc_a", "function": {"name": "web_search", "arguments": '{"q": "a"}'}},
+                            {"id": "tc_b", "function": {"name": "web_search", "arguments": '{"q": "b"}'}},
+                            {"id": "tc_c", "function": {"name": "terminal", "arguments": '{"cmd": "ls"}'}},
+                        ],
+                    },
                     {"role": "tool", "tool_call_id": "tc_a", "content": '{"ok": true}'},
                     {"role": "tool", "tool_call_id": "tc_b", "content": "Error: rate limited"},
                     {"role": "tool", "tool_call_id": "tc_c", "content": "file1.txt\nfile2.txt"},
@@ -726,9 +721,7 @@ class TestDelegationProviderIntegration(unittest.TestCase):
 
         with patch("run_agent.AIAgent") as MockAgent:
             mock_child = MagicMock()
-            mock_child.run_conversation.return_value = {
-                "final_response": "done", "completed": True, "api_calls": 1
-            }
+            mock_child.run_conversation.return_value = {"final_response": "done", "completed": True, "api_calls": 1}
             MockAgent.return_value = mock_child
 
             delegate_task(goal="Test provider routing", parent_agent=parent)
@@ -763,9 +756,7 @@ class TestDelegationProviderIntegration(unittest.TestCase):
 
         with patch("run_agent.AIAgent") as MockAgent:
             mock_child = MagicMock()
-            mock_child.run_conversation.return_value = {
-                "final_response": "done", "completed": True, "api_calls": 1
-            }
+            mock_child.run_conversation.return_value = {"final_response": "done", "completed": True, "api_calls": 1}
             MockAgent.return_value = mock_child
 
             delegate_task(goal="Cross-provider test", parent_agent=parent)
@@ -798,9 +789,7 @@ class TestDelegationProviderIntegration(unittest.TestCase):
 
         with patch("run_agent.AIAgent") as MockAgent:
             mock_child = MagicMock()
-            mock_child.run_conversation.return_value = {
-                "final_response": "done", "completed": True, "api_calls": 1
-            }
+            mock_child.run_conversation.return_value = {"final_response": "done", "completed": True, "api_calls": 1}
             MockAgent.return_value = mock_child
 
             delegate_task(goal="Direct endpoint test", parent_agent=parent)
@@ -828,9 +817,7 @@ class TestDelegationProviderIntegration(unittest.TestCase):
 
         with patch("run_agent.AIAgent") as MockAgent:
             mock_child = MagicMock()
-            mock_child.run_conversation.return_value = {
-                "final_response": "done", "completed": True, "api_calls": 1
-            }
+            mock_child.run_conversation.return_value = {"final_response": "done", "completed": True, "api_calls": 1}
             MockAgent.return_value = mock_child
 
             delegate_task(goal="Test inherit", parent_agent=parent)
@@ -845,9 +832,7 @@ class TestDelegationProviderIntegration(unittest.TestCase):
     def test_credential_error_returns_json_error(self, mock_creds, mock_cfg):
         """When credential resolution fails, delegate_task returns a JSON error."""
         mock_cfg.return_value = {"model": "bad-model", "provider": "nonexistent"}
-        mock_creds.side_effect = ValueError(
-            "Cannot resolve delegation provider 'nonexistent': Unknown provider"
-        )
+        mock_creds.side_effect = ValueError("Cannot resolve delegation provider 'nonexistent': Unknown provider")
         parent = _make_mock_parent(depth=0)
 
         result = json.loads(delegate_task(goal="Should fail", parent_agent=parent))
@@ -875,14 +860,10 @@ class TestDelegationProviderIntegration(unittest.TestCase):
 
         # Patch _build_child_agent since credentials are now passed there
         # (agents are built in the main thread before being handed to workers)
-        with patch("tools.delegate_tool._build_child_agent") as mock_build, \
-             patch("tools.delegate_tool._run_single_child") as mock_run:
+        with patch("tools.delegate_tool._build_child_agent") as mock_build, patch("tools.delegate_tool._run_single_child") as mock_run:
             mock_child = MagicMock()
             mock_build.return_value = mock_child
-            mock_run.return_value = {
-                "task_index": 0, "status": "completed",
-                "summary": "Done", "api_calls": 1, "duration_seconds": 1.0
-            }
+            mock_run.return_value = {"task_index": 0, "status": "completed", "summary": "Done", "api_calls": 1, "duration_seconds": 1.0}
 
             tasks = [{"goal": "Task A"}, {"goal": "Task B"}]
             delegate_task(tasks=tasks, parent_agent=parent)
@@ -915,9 +896,7 @@ class TestDelegationProviderIntegration(unittest.TestCase):
 
         with patch("run_agent.AIAgent") as MockAgent:
             mock_child = MagicMock()
-            mock_child.run_conversation.return_value = {
-                "final_response": "done", "completed": True, "api_calls": 1
-            }
+            mock_child.run_conversation.return_value = {"final_response": "done", "completed": True, "api_calls": 1}
             MockAgent.return_value = mock_child
 
             delegate_task(goal="Model only test", parent_agent=parent)

@@ -78,22 +78,25 @@ CREATE TABLE IF NOT EXISTS memory_banks (
 _DEFAULT_DB_PATH = Path("~/.hermes/memory_store.db").expanduser()
 
 # Trust adjustment constants
-_HELPFUL_DELTA   =  0.05
+_HELPFUL_DELTA = 0.05
 _UNHELPFUL_DELTA = -0.10
-_TRUST_MIN       =  0.0
-_TRUST_MAX       =  1.0
+_TRUST_MIN = 0.0
+_TRUST_MAX = 1.0
 
 # N-gram Jaccard similarity for near-duplicate detection
-_NGRAM_SIZE = 2       # character bigrams work best for CJK + mixed text
+_NGRAM_SIZE = 2  # character bigrams work best for CJK + mixed text
 _DEDUP_THRESHOLD = 0.35  # tuned for CJK with n=2; English may need 0.4+
+
 
 def _jaccard_ngram(a: str, b: str, n: int = _NGRAM_SIZE) -> float:
     """Compute Jaccard similarity of character n-grams between two strings."""
     if not a or not b:
         return 0.0
+
     def ngrams(s: str) -> set[str]:
         s = s.lower().strip()
-        return {s[i:i+n] for i in range(len(s) - n + 1)}
+        return {s[i : i + n] for i in range(len(s) - n + 1)}
+
     set_a, set_b = ngrams(a), ngrams(b)
     if not set_a or not set_b:
         return 0.0
@@ -101,12 +104,13 @@ def _jaccard_ngram(a: str, b: str, n: int = _NGRAM_SIZE) -> float:
     union = set_a | set_b
     return len(intersection) / len(union)
 
+
 # Entity extraction patterns
-_RE_CAPITALIZED  = re.compile(r'\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)\b')
+_RE_CAPITALIZED = re.compile(r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)\b")
 _RE_DOUBLE_QUOTE = re.compile(r'"([^"]+)"')
 _RE_SINGLE_QUOTE = re.compile(r"'([^']+)'")
-_RE_AKA          = re.compile(
-    r'(\w+(?:\s+\w+)*)\s+(?:aka|also known as)\s+(\w+(?:\s+\w+)*)',
+_RE_AKA = re.compile(
+    r"(\w+(?:\s+\w+)*)\s+(?:aka|also known as)\s+(\w+(?:\s+\w+)*)",
     re.IGNORECASE,
 )
 
@@ -167,9 +171,7 @@ class MemoryStore:
         if "hrr_vector" not in columns:
             self._conn.execute("ALTER TABLE facts ADD COLUMN hrr_vector BLOB")
         # Migrate: entity_relationships table (added in v0.16.0)
-        tables = {row[0] for row in self._conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        ).fetchall()}
+        tables = {row[0] for row in self._conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if "entity_relationships" not in tables:
             self._conn.executescript("""
                 CREATE TABLE entity_relationships (
@@ -240,9 +242,7 @@ class MemoryStore:
                 fact_id: int = cur.lastrowid  # type: ignore[assignment]
             except sqlite3.IntegrityError:
                 # Duplicate content — return existing id
-                row = self._conn.execute(
-                    "SELECT fact_id FROM facts WHERE content = ?", (content,)
-                ).fetchone()
+                row = self._conn.execute("SELECT fact_id FROM facts WHERE content = ?", (content,)).fetchone()
                 return int(row["fact_id"])
 
             # Entity extraction and linking
@@ -357,9 +357,7 @@ class MemoryStore:
         Returns True if the row existed, False otherwise.
         """
         with self._lock:
-            row = self._conn.execute(
-                "SELECT fact_id, trust_score FROM facts WHERE fact_id = ?", (fact_id,)
-            ).fetchone()
+            row = self._conn.execute("SELECT fact_id, trust_score FROM facts WHERE fact_id = ?", (fact_id,)).fetchone()
             if row is None:
                 return False
 
@@ -392,9 +390,7 @@ class MemoryStore:
 
             # If content changed, re-extract entities
             if content is not None:
-                self._conn.execute(
-                    "DELETE FROM fact_entities WHERE fact_id = ?", (fact_id,)
-                )
+                self._conn.execute("DELETE FROM fact_entities WHERE fact_id = ?", (fact_id,))
                 for name in self._extract_entities(content):
                     entity_id = self._resolve_entity(name)
                     self._link_fact_entity(fact_id, entity_id)
@@ -404,9 +400,7 @@ class MemoryStore:
             if content is not None:
                 self._compute_hrr_vector(fact_id, content)
             # Rebuild bank for relevant category
-            cat = category or self._conn.execute(
-                "SELECT category FROM facts WHERE fact_id = ?", (fact_id,)
-            ).fetchone()["category"]
+            cat = category or self._conn.execute("SELECT category FROM facts WHERE fact_id = ?", (fact_id,)).fetchone()["category"]
             self._rebuild_bank(cat)
 
             return True
@@ -414,15 +408,11 @@ class MemoryStore:
     def remove_fact(self, fact_id: int) -> bool:
         """Delete a fact and its entity links. Returns True if the row existed."""
         with self._lock:
-            row = self._conn.execute(
-                "SELECT fact_id, category FROM facts WHERE fact_id = ?", (fact_id,)
-            ).fetchone()
+            row = self._conn.execute("SELECT fact_id, category FROM facts WHERE fact_id = ?", (fact_id,)).fetchone()
             if row is None:
                 return False
 
-            self._conn.execute(
-                "DELETE FROM fact_entities WHERE fact_id = ?", (fact_id,)
-            )
+            self._conn.execute("DELETE FROM fact_entities WHERE fact_id = ?", (fact_id,))
             self._conn.execute("DELETE FROM facts WHERE fact_id = ?", (fact_id,))
             self._conn.commit()
             self._rebuild_bank(row["category"])
@@ -493,9 +483,9 @@ class MemoryStore:
             self._conn.commit()
 
             return {
-                "fact_id":      fact_id,
-                "old_trust":    old_trust,
-                "new_trust":    new_trust,
+                "fact_id": fact_id,
+                "old_trust": old_trust,
+                "new_trust": new_trust,
                 "helpful_count": row["helpful_count"] + helpful_increment,
             }
 
@@ -521,12 +511,12 @@ class MemoryStore:
         for m in _RE_DOUBLE_QUOTE.finditer(text):
             terms.append(m.group(1))
         # English: long words (>=5 chars)
-        words = sorted(set(re.findall(r'\b[a-zA-Z]{5,}\b', text)), key=len, reverse=True)
+        words = sorted(set(re.findall(r"\b[a-zA-Z]{5,}\b", text)), key=len, reverse=True)
         terms.extend(words[:3])
         # CJK: extract character bigrams as search terms
-        cjk = re.findall(r'[\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff]', text)
+        cjk = re.findall(r"[\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff]", text)
         if len(cjk) >= 4:
-            bigrams = [''.join(cjk[i:i+2]) for i in range(len(cjk)-1)]
+            bigrams = ["".join(cjk[i : i + 2]) for i in range(len(cjk) - 1)]
             terms.extend(bigrams[:6])
         # Remove duplicates preserving order, join with OR
         seen: set[str] = set()
@@ -538,9 +528,7 @@ class MemoryStore:
                 unique_terms.append(t)
         return " OR ".join(unique_terms[:max_terms]) if unique_terms else ""
 
-    def _find_semantic_near_duplicate(
-        self, content: str, threshold: float = _DEDUP_THRESHOLD
-    ) -> int | None:
+    def _find_semantic_near_duplicate(self, content: str, threshold: float = _DEDUP_THRESHOLD) -> int | None:
         """Find a near-duplicate fact by n-gram Jaccard similarity."""
         terms = self._extract_search_terms(content)
         if not terms:
@@ -648,9 +636,7 @@ class MemoryStore:
         Returns the entity_id.
         """
         # Exact name match
-        row = self._conn.execute(
-            "SELECT entity_id FROM entities WHERE name LIKE ?", (name,)
-        ).fetchone()
+        row = self._conn.execute("SELECT entity_id FROM entities WHERE name LIKE ?", (name,)).fetchone()
         if row is not None:
             return int(row["entity_id"])
 
@@ -666,9 +652,7 @@ class MemoryStore:
             return int(alias_row["entity_id"])
 
         # Create new entity
-        cur = self._conn.execute(
-            "INSERT INTO entities (name) VALUES (?)", (name,)
-        )
+        cur = self._conn.execute("INSERT INTO entities (name) VALUES (?)", (name,))
         self._conn.commit()
         return int(cur.lastrowid)  # type: ignore[return-value]
 
@@ -757,9 +741,7 @@ class MemoryStore:
             if dim is not None:
                 self.hrr_dim = dim
 
-            rows = self._conn.execute(
-                "SELECT fact_id, content, category FROM facts"
-            ).fetchall()
+            rows = self._conn.execute("SELECT fact_id, content, category FROM facts").fetchall()
 
             categories: set[str] = set()
             for row in rows:

@@ -337,14 +337,8 @@ def coordinate_post_tool_execution(
 
     tool_result_start = len(messages)
     runtime._execute_tool_calls(assistant_message, messages, effective_task_id, api_call_count)
-    recorded_result_ids = {
-        item.get("tool_call_id")
-        for item in messages[tool_result_start:]
-        if item.get("role") == "tool"
-    }
-    tool_batch_recorded = all(
-        call.id in recorded_result_ids for call in assistant_message.tool_calls
-    )
+    recorded_result_ids = {item.get("tool_call_id") for item in messages[tool_result_start:] if item.get("role") == "tool"}
+    tool_batch_recorded = all(call.id in recorded_result_ids for call in assistant_message.tool_calls)
 
     runtime._stream_needs_break = True
 

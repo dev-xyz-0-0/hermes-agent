@@ -33,7 +33,10 @@ def _gateway_provider(tmp_path, chat_id, platform="telegram", **config):
         }
     )
     provider.initialize(
-        session_id=f"sess-{chat_id}", platform=platform, chat_id=chat_id, hermes_home=str(tmp_path),
+        session_id=f"sess-{chat_id}",
+        platform=platform,
+        chat_id=chat_id,
+        hermes_home=str(tmp_path),
     )
     return provider
 
@@ -66,7 +69,9 @@ class TestEventSchemaIsContentFree:
 
             fact_id = provider._store.add_fact(content, category="project", namespace=raw_namespace)
             results = provider._retriever.search(
-                "Nightjar", min_trust=0.0, namespace=raw_namespace,
+                "Nightjar",
+                min_trust=0.0,
+                namespace=raw_namespace,
             )
             assert any(r["fact_id"] == fact_id for r in results)
 
@@ -106,7 +111,8 @@ class TestEventSchemaIsContentFree:
             ids = [r["event_id"] for r in rows]
             assert ids[0] != ids[1]
             uuid_re = re.compile(
-                r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I,
+                r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                re.I,
             )
             for event_id in ids:
                 assert uuid_re.match(event_id), event_id
@@ -125,8 +131,11 @@ class TestEventSchemaIsContentFree:
             assert len(rows) == 1
             row = rows[0]
             for col in (
-                "fts_score", "jaccard_score", "hrr_score",
-                "temporal_multiplier", "trust_multiplier",
+                "fts_score",
+                "jaccard_score",
+                "hrr_score",
+                "temporal_multiplier",
+                "trust_multiplier",
             ):
                 assert row[col] is not None
             assert row["final_rank"] == 1
@@ -148,10 +157,15 @@ class TestRetentionBound:
                     store,
                     namespace="",
                     results=[{"fact_id": fact_id}],
-                    components={fact_id: {
-                        "fts_score": 0.1, "jaccard_score": 0.1, "hrr_score": 0.5,
-                        "temporal_multiplier": 1.0, "trust_multiplier": 0.5,
-                    }},
+                    components={
+                        fact_id: {
+                            "fts_score": 0.1,
+                            "jaccard_score": 0.1,
+                            "hrr_score": 0.5,
+                            "temporal_multiplier": 1.0,
+                            "trust_multiplier": 0.5,
+                        }
+                    },
                     retention=cap,
                 )
             count = store._conn.execute("SELECT COUNT(*) FROM retrieval_events").fetchone()[0]
@@ -165,7 +179,10 @@ class TestRetentionBound:
             fact_id = store.add_fact("Another telemetry-only fact", category="general")
             for _ in range(20):
                 telemetry.record_retrieval_event(
-                    store, namespace="", results=[{"fact_id": fact_id}], components={},
+                    store,
+                    namespace="",
+                    results=[{"fact_id": fact_id}],
+                    components={},
                     retention=10_000,  # effectively unbounded for this insert loop
                 )
             deleted = telemetry.prune_old_events(store, 3)
@@ -222,9 +239,7 @@ class TestDisabledByDefault:
 
             conn = sqlite3.connect(str(provider._store.db_path))
             try:
-                table_exists = conn.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'retrieval_events'"
-                ).fetchone()
+                table_exists = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'retrieval_events'").fetchone()
                 if table_exists:
                     count = conn.execute("SELECT COUNT(*) FROM retrieval_events").fetchone()[0]
                     assert count == 0
@@ -336,7 +351,8 @@ class TestTelemetryFailuresNeverBreakRetrieval:
             baseline = provider._retriever.search("comparing", min_trust=0.0, namespace=ns)
 
             monkeypatch.setattr(
-                telemetry, "record_retrieval_event",
+                telemetry,
+                "record_retrieval_event",
                 lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom")),
             )
             with_failure = provider._retriever.search("comparing", min_trust=0.0, namespace=ns)
@@ -361,6 +377,7 @@ class TestTelemetryFailuresNeverBreakRetrieval:
             fact_id = provider._store.add_fact("Entity Zeta appears in this fact", category="project", namespace=ns)
 
             from plugins.memory.holographic import holographic as hrr_module
+
             monkeypatch.setattr(hrr_module, "_HAS_NUMPY", False)
 
             def _boom(*args, **kwargs):

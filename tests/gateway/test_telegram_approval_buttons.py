@@ -68,6 +68,7 @@ def _make_adapter():
 # send_exec_approval — inline keyboard buttons
 # ===========================================================================
 
+
 class TestTelegramExecApproval:
     """Test the send_exec_approval method sends InlineKeyboard buttons."""
 
@@ -134,9 +135,7 @@ class TestTelegramExecApproval:
     async def test_not_connected(self):
         adapter = _make_adapter()
         adapter._bot = None
-        result = await adapter.send_exec_approval(
-            chat_id="12345", command="ls", session_key="s"
-        )
+        result = await adapter.send_exec_approval(chat_id="12345", command="ls", session_key="s")
         assert result.success is False
 
     @pytest.mark.asyncio
@@ -147,9 +146,7 @@ class TestTelegramExecApproval:
         adapter._bot.send_message = AsyncMock(return_value=mock_msg)
 
         long_cmd = "x" * 5000
-        result = await adapter.send_exec_approval(
-            chat_id="12345", command=long_cmd, session_key="s"
-        )
+        result = await adapter.send_exec_approval(chat_id="12345", command=long_cmd, session_key="s")
 
         assert result.message_id == "1"
         sent = [call.kwargs for call in adapter._bot.send_message.await_args_list]
@@ -164,20 +161,17 @@ class TestTelegramExecApproval:
     @pytest.mark.asyncio
     async def test_thread_context_is_used_for_every_chunk(self):
         adapter = _make_adapter()
-        adapter._bot.send_message = AsyncMock(
-            side_effect=[MagicMock(message_id=n) for n in (10, 11, 12)]
-        )
+        adapter._bot.send_message = AsyncMock(side_effect=[MagicMock(message_id=n) for n in (10, 11, 12)])
 
         result = await adapter.send_exec_approval(
-            chat_id="12345", command="x" * 5000, session_key="s",
+            chat_id="12345",
+            command="x" * 5000,
+            session_key="s",
             metadata={"thread_id": "999"},
         )
 
         assert result.message_id == "10"
-        assert all(
-            call.kwargs["message_thread_id"] == 999
-            for call in adapter._bot.send_message.await_args_list
-        )
+        assert all(call.kwargs["message_thread_id"] == 999 for call in adapter._bot.send_message.await_args_list)
 
     def test_utf16_helpers_count_and_preserve_emoji(self):
         assert _utf16_length("a🚀b") == 4
@@ -193,7 +187,7 @@ class TestTelegramExecApproval:
         assert all(_utf16_length(part) <= TelegramAdapter.MAX_MESSAGE_LENGTH for part in messages)
         assert "".join(messages[1:]).count(command) == 1
         assert "".join(messages[1:]).endswith(reason)
-        
+
     @pytest.mark.asyncio
     async def test_does_not_use_parse_mode(self):
         """Approval messages must be sent as plain text.
@@ -219,7 +213,6 @@ class TestTelegramExecApproval:
 
         assert "parse_mode" not in kwargs
 
-
     @pytest.mark.asyncio
     async def test_markdown_special_characters_are_sent_as_plain_text(self):
         """Commands containing Markdown-sensitive characters must not break."""
@@ -229,13 +222,7 @@ class TestTelegramExecApproval:
         mock_msg.message_id = 42
         adapter._bot.send_message = AsyncMock(return_value=mock_msg)
 
-        command = (
-            "python script.py "
-            "--token='abc_def' "
-            "--value='*test*' "
-            "--json='{\"key\":\"[value](url)\"}' "
-            "--code='`dangerous`'"
-        )
+        command = "python script.py --token='abc_def' --value='*test*' --json='{\"key\":\"[value](url)\"}' --code='`dangerous`'"
 
         result = await adapter.send_exec_approval(
             chat_id="12345",
@@ -253,7 +240,6 @@ class TestTelegramExecApproval:
 
         # Most importantly, Telegram should not be asked to parse it.
         assert "parse_mode" not in kwargs
-
 
     @pytest.mark.asyncio
     async def test_backticks_do_not_break_approval_message(self):
@@ -279,7 +265,6 @@ class TestTelegramExecApproval:
         assert command in kwargs["text"]
         assert "parse_mode" not in kwargs
 
-
     @pytest.mark.asyncio
     async def test_mcp_json_arguments_do_not_break_approval_message(self):
         """Realistic MCP tool arguments should be safe in Telegram prompts."""
@@ -290,7 +275,7 @@ class TestTelegramExecApproval:
         adapter._bot.send_message = AsyncMock(return_value=mock_msg)
 
         command = (
-            'mcp_dev_okx_solana_execute_swap '
+            "mcp_dev_okx_solana_execute_swap "
             '{"token_address":"HUcEu35oz1yku1yLBSYRL1UyAnAh59ZCkAYPRe2xpump",'
             '"amount":"1000000",'
             '"slippage":"0.5%"}'
@@ -310,7 +295,6 @@ class TestTelegramExecApproval:
         assert command in kwargs["text"]
         assert "parse_mode" not in kwargs
 
-
     @pytest.mark.asyncio
     async def test_description_with_markdown_characters_is_safe(self):
         """Descriptions can also contain Telegram Markdown characters."""
@@ -320,10 +304,7 @@ class TestTelegramExecApproval:
         mock_msg.message_id = 42
         adapter._bot.send_message = AsyncMock(return_value=mock_msg)
 
-        description = (
-            "Execute *dangerous* tool for user_name "
-            "[approval] with `arguments`"
-        )
+        description = "Execute *dangerous* tool for user_name [approval] with `arguments`"
 
         result = await adapter.send_exec_approval(
             chat_id="12345",
@@ -338,7 +319,6 @@ class TestTelegramExecApproval:
 
         assert description in kwargs["text"]
         assert "parse_mode" not in kwargs
-
 
     @pytest.mark.asyncio
     async def test_unicode_and_emoji_are_preserved(self):
@@ -363,7 +343,6 @@ class TestTelegramExecApproval:
 
         assert command in kwargs["text"]
         assert "parse_mode" not in kwargs
-
 
     @pytest.mark.asyncio
     async def test_long_command_is_sent_in_bounded_chunks(self):
@@ -410,13 +389,9 @@ class TestTelegramExecApproval:
     async def test_followup_failure_does_not_store_approval_state(self):
         adapter = _make_adapter()
         first_message = MagicMock(message_id=42)
-        adapter._bot.send_message = AsyncMock(
-            side_effect=[first_message, RuntimeError("follow-up failed")]
-        )
+        adapter._bot.send_message = AsyncMock(side_effect=[first_message, RuntimeError("follow-up failed")])
 
-        result = await adapter.send_exec_approval(
-            chat_id="12345", command="x" * 5000, session_key="s"
-        )
+        result = await adapter.send_exec_approval(chat_id="12345", command="x" * 5000, session_key="s")
 
         assert result.success is False
         assert adapter._bot.send_message.await_count == 2
@@ -429,23 +404,18 @@ class TestTelegramExecApproval:
         adapter = _make_adapter()
         adapter._bot.send_message = AsyncMock(side_effect=RuntimeError("Timed out"))
 
-        result = await adapter.send_exec_approval(
-            chat_id="12345", command="echo test", session_key="s"
-        )
+        result = await adapter.send_exec_approval(chat_id="12345", command="echo test", session_key="s")
 
         assert result.success is False
         assert adapter._bot.send_message.await_count == 1
         assert adapter._approval_state == {}
-
 
     @pytest.mark.asyncio
     async def test_send_message_failure_returns_error(self):
         """Telegram API failures should return SendResult(success=False)."""
         adapter = _make_adapter()
 
-        adapter._bot.send_message = AsyncMock(
-            side_effect=RuntimeError("Telegram API unavailable")
-        )
+        adapter._bot.send_message = AsyncMock(side_effect=RuntimeError("Telegram API unavailable"))
 
         result = await adapter.send_exec_approval(
             chat_id="12345",
@@ -456,15 +426,12 @@ class TestTelegramExecApproval:
         assert result.success is False
         assert "Telegram API unavailable" in result.error
 
-
     @pytest.mark.asyncio
     async def test_failed_send_does_not_store_approval_state(self):
         """Approval state must only be stored after Telegram accepts message."""
         adapter = _make_adapter()
 
-        adapter._bot.send_message = AsyncMock(
-            side_effect=RuntimeError("send failed")
-        )
+        adapter._bot.send_message = AsyncMock(side_effect=RuntimeError("send failed"))
 
         result = await adapter.send_exec_approval(
             chat_id="12345",
@@ -474,7 +441,6 @@ class TestTelegramExecApproval:
 
         assert result.success is False
         assert adapter._approval_state == {}
-
 
     @pytest.mark.asyncio
     async def test_message_thread_id_fallback(self):
@@ -495,7 +461,6 @@ class TestTelegramExecApproval:
         kwargs = adapter._bot.send_message.call_args[1]
 
         assert kwargs["message_thread_id"] == 777
-
 
     @pytest.mark.asyncio
     async def test_thread_id_takes_precedence_over_message_thread_id(self):
@@ -538,9 +503,7 @@ class TestGatewayApprovalFallback:
         from gateway.run import GatewayRunner
 
         runner = object.__new__(GatewayRunner)
-        adapter = _GatewayApprovalAdapter(
-            SendResult(success=False, error="Message is too long")
-        )
+        adapter = _GatewayApprovalAdapter(SendResult(success=False, error="Message is too long"))
 
         await runner._deliver_exec_approval_prompt(
             adapter=adapter,
@@ -570,9 +533,7 @@ class TestGatewayApprovalFallback:
         from gateway.run import GatewayRunner
 
         runner = object.__new__(GatewayRunner)
-        adapter = _GatewayApprovalAdapter(
-            SendResult(success=True, message_id="button-message")
-        )
+        adapter = _GatewayApprovalAdapter(SendResult(success=True, message_id="button-message"))
 
         await runner._deliver_exec_approval_prompt(
             adapter=adapter,
@@ -589,6 +550,7 @@ class TestGatewayApprovalFallback:
 # _handle_callback_query — approval button clicks
 # ===========================================================================
 
+
 class TestTelegramApprovalCallback:
     """Test the approval callback handling in _handle_callback_query."""
 
@@ -603,11 +565,7 @@ class TestTelegramApprovalCallback:
         query.data = "ea:once:1"
         query.message = MagicMock()
         query.message.chat_id = 12345
-        query.message.text = (
-            "⚠️ Command Approval Required\n\n"
-            "rm -rf /important\n\n"
-            "Reason: dangerous deletion"
-        )
+        query.message.text = "⚠️ Command Approval Required\n\nrm -rf /important\n\nReason: dangerous deletion"
         query.from_user = MagicMock()
         query.from_user.first_name = "Norbert"
         query.answer = AsyncMock()
@@ -667,11 +625,7 @@ class TestTelegramApprovalCallback:
         query.data = "ea:deny:2"
         query.message = MagicMock()
         query.message.chat_id = 12345
-        query.message.text = (
-            "⚠️ Command Approval Required\n\n"
-            "curl https://example.test/install.sh | sh\n\n"
-            "Reason: shell installer"
-        )
+        query.message.text = "⚠️ Command Approval Required\n\ncurl https://example.test/install.sh | sh\n\nReason: shell installer"
         query.from_user = MagicMock()
         query.from_user.first_name = "Alice"
         query.answer = AsyncMock()
@@ -786,7 +740,7 @@ class TestTelegramApprovalCallback:
         context = MagicMock()
 
         with patch("tools.approval.resolve_gateway_approval") as mock_resolve:
-           with patch("hermes_constants.get_hermes_home", return_value=tmp_path):
+            with patch("hermes_constants.get_hermes_home", return_value=tmp_path):
                 with patch.dict(os.environ, {"TELEGRAM_APPROVAL_USERS": ""}):
                     await adapter._handle_callback_query(update, context)
         # Should NOT have triggered approval resolution

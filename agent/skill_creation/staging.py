@@ -13,9 +13,7 @@ from agent.skill_creation.models import DraftState
 from agent.skill_creation import registry
 
 
-def write_draft_skill(
-    draft_dir: Path, name: str, content: str, category: Optional[str] = None
-) -> Optional[str]:
+def write_draft_skill(draft_dir: Path, name: str, content: str, category: Optional[str] = None) -> Optional[str]:
     """Validate and write SKILL.md into ``draft_dir/skill/``.
 
     Returns an error message, or None on success. Reuses

@@ -161,9 +161,17 @@ class TestClawCommand:
     """Test the claw_command router."""
 
     def test_routes_to_migrate(self):
-        args = Namespace(claw_action="migrate", source=None, dry_run=True,
-                         preset="full", overwrite=False, migrate_secrets=False,
-                         workspace_target=None, skill_conflict="skip", yes=False)
+        args = Namespace(
+            claw_action="migrate",
+            source=None,
+            dry_run=True,
+            preset="full",
+            overwrite=False,
+            migrate_secrets=False,
+            workspace_target=None,
+            skill_conflict="skip",
+            yes=False,
+        )
         with patch.object(claw_mod, "_cmd_migrate") as mock:
             claw_mod.claw_command(args)
         mock.assert_called_once_with(args)
@@ -199,9 +207,13 @@ class TestCmdMigrate:
     def test_error_when_source_missing(self, tmp_path, capsys):
         args = Namespace(
             source=str(tmp_path / "nonexistent"),
-            dry_run=True, preset="full", overwrite=False,
-            migrate_secrets=False, workspace_target=None,
-            skill_conflict="skip", yes=False,
+            dry_run=True,
+            preset="full",
+            overwrite=False,
+            migrate_secrets=False,
+            workspace_target=None,
+            skill_conflict="skip",
+            yes=False,
         )
         claw_mod._cmd_migrate(args)
         captured = capsys.readouterr()
@@ -212,9 +224,13 @@ class TestCmdMigrate:
         openclaw_dir.mkdir()
         args = Namespace(
             source=str(openclaw_dir),
-            dry_run=True, preset="full", overwrite=False,
-            migrate_secrets=False, workspace_target=None,
-            skill_conflict="skip", yes=False,
+            dry_run=True,
+            preset="full",
+            overwrite=False,
+            migrate_secrets=False,
+            workspace_target=None,
+            skill_conflict="skip",
+            yes=False,
         )
         with (
             patch.object(claw_mod, "_OPENCLAW_SCRIPT", tmp_path / "a.py"),
@@ -245,9 +261,13 @@ class TestCmdMigrate:
 
         args = Namespace(
             source=str(openclaw_dir),
-            dry_run=True, preset="full", overwrite=False,
-            migrate_secrets=False, workspace_target=None,
-            skill_conflict="skip", yes=False,
+            dry_run=True,
+            preset="full",
+            overwrite=False,
+            migrate_secrets=False,
+            workspace_target=None,
+            skill_conflict="skip",
+            yes=False,
         )
 
         with (
@@ -283,9 +303,13 @@ class TestCmdMigrate:
 
         args = Namespace(
             source=str(openclaw_dir),
-            dry_run=False, preset="user-data", overwrite=False,
-            migrate_secrets=False, workspace_target=None,
-            skill_conflict="skip", yes=False,
+            dry_run=False,
+            preset="user-data",
+            overwrite=False,
+            migrate_secrets=False,
+            workspace_target=None,
+            skill_conflict="skip",
+            yes=False,
         )
 
         with (
@@ -319,9 +343,13 @@ class TestCmdMigrate:
 
         args = Namespace(
             source=str(openclaw_dir),
-            dry_run=False, preset="full", overwrite=False,
-            migrate_secrets=False, workspace_target=None,
-            skill_conflict="skip", yes=True,
+            dry_run=False,
+            preset="full",
+            overwrite=False,
+            migrate_secrets=False,
+            workspace_target=None,
+            skill_conflict="skip",
+            yes=True,
         )
 
         with (
@@ -353,9 +381,13 @@ class TestCmdMigrate:
 
         args = Namespace(
             source=str(openclaw_dir),
-            dry_run=True, preset="full", overwrite=False,
-            migrate_secrets=False, workspace_target=None,
-            skill_conflict="skip", yes=False,
+            dry_run=True,
+            preset="full",
+            overwrite=False,
+            migrate_secrets=False,
+            workspace_target=None,
+            skill_conflict="skip",
+            yes=False,
         )
 
         with (
@@ -378,9 +410,13 @@ class TestCmdMigrate:
 
         args = Namespace(
             source=str(openclaw_dir),
-            dry_run=False, preset="full", overwrite=False,
-            migrate_secrets=False, workspace_target=None,
-            skill_conflict="skip", yes=False,
+            dry_run=False,
+            preset="full",
+            overwrite=False,
+            migrate_secrets=False,
+            workspace_target=None,
+            skill_conflict="skip",
+            yes=False,
         )
 
         with (
@@ -409,9 +445,13 @@ class TestCmdMigrate:
 
         args = Namespace(
             source=str(openclaw_dir),
-            dry_run=False, preset="full", overwrite=False,
-            migrate_secrets=False, workspace_target=None,
-            skill_conflict="skip", yes=True,
+            dry_run=False,
+            preset="full",
+            overwrite=False,
+            migrate_secrets=False,
+            workspace_target=None,
+            skill_conflict="skip",
+            yes=True,
         )
 
         with (
@@ -432,9 +472,13 @@ class TestCmdMigrate:
 
         args = Namespace(
             source=str(openclaw_dir),
-            dry_run=True, preset="full", overwrite=False,
-            migrate_secrets=False, workspace_target=None,
-            skill_conflict="skip", yes=False,
+            dry_run=True,
+            preset="full",
+            overwrite=False,
+            migrate_secrets=False,
+            workspace_target=None,
+            skill_conflict="skip",
+            yes=False,
         )
 
         with (
@@ -465,10 +509,13 @@ class TestCmdMigrate:
 
         args = Namespace(
             source=str(openclaw_dir),
-            dry_run=True, preset="full", overwrite=False,
+            dry_run=True,
+            preset="full",
+            overwrite=False,
             migrate_secrets=False,  # Not explicitly set by user
             workspace_target=None,
-            skill_conflict="skip", yes=False,
+            skill_conflict="skip",
+            yes=False,
         )
 
         with (

@@ -63,7 +63,6 @@ def test_resolve_stash_selector_returns_matching_entry(monkeypatch, tmp_path):
     assert hermes_main._resolve_stash_selector(["git"], tmp_path, "abc123") == "stash@{1}"
 
 
-
 def test_restore_stashed_changes_prompts_before_applying(monkeypatch, tmp_path, capsys):
     calls = []
 
@@ -143,7 +142,6 @@ def test_restore_stashed_changes_applies_without_prompt_when_disabled(monkeypatc
     assert "Restore local changes now?" not in capsys.readouterr().out
 
 
-
 def test_print_stash_cleanup_guidance_with_selector(capsys):
     hermes_main._print_stash_cleanup_guidance("abc123", "stash@{2}")
 
@@ -151,7 +149,6 @@ def test_print_stash_cleanup_guidance_with_selector(capsys):
     assert "Check `git status` first" in out
     assert "git stash list --format='%gd %H %s'" in out
     assert "git stash drop stash@{2}" in out
-
 
 
 def test_restore_stashed_changes_keeps_going_when_stash_entry_cannot_be_resolved(monkeypatch, tmp_path, capsys):
@@ -181,7 +178,6 @@ def test_restore_stashed_changes_keeps_going_when_stash_entry_cannot_be_resolved
     assert "Check `git status` first" in out
     assert "git stash list --format='%gd %H %s'" in out
     assert "Look for commit abc123" in out
-
 
 
 def test_restore_stashed_changes_keeps_going_when_drop_fails(monkeypatch, tmp_path, capsys):
@@ -317,6 +313,7 @@ def test_stash_local_changes_if_needed_raises_when_stash_ref_missing(monkeypatch
 # Update uses .[all] with fallback to .
 # ---------------------------------------------------------------------------
 
+
 def _setup_update_mocks(monkeypatch, tmp_path):
     """Common setup for cmd_update tests."""
     (tmp_path / ".git").mkdir()
@@ -407,6 +404,7 @@ def test_cmd_update_succeeds_with_extras(monkeypatch, tmp_path):
 # ff-only fallback to reset --hard on diverged history
 # ---------------------------------------------------------------------------
 
+
 def _make_update_side_effect(
     current_branch="main",
     commit_count="3",
@@ -484,6 +482,7 @@ def test_cmd_update_no_reset_when_ff_only_succeeds(monkeypatch, tmp_path):
 # Non-main branch → auto-checkout main
 # ---------------------------------------------------------------------------
 
+
 def test_cmd_update_switches_to_main_from_feature_branch(monkeypatch, tmp_path, capsys):
     """When on a feature branch, update checks out main before pulling."""
     _setup_update_mocks(monkeypatch, tmp_path)
@@ -526,17 +525,20 @@ def test_cmd_update_restores_stash_and_branch_when_already_up_to_date(monkeypatc
 
     # Enable stash so it returns a ref
     monkeypatch.setattr(
-        hermes_main, "_stash_local_changes_if_needed",
+        hermes_main,
+        "_stash_local_changes_if_needed",
         lambda *a, **kw: "abc123deadbeef",
     )
     restore_calls = []
     monkeypatch.setattr(
-        hermes_main, "_restore_stashed_changes",
+        hermes_main,
+        "_restore_stashed_changes",
         lambda *a, **kw: restore_calls.append(1) or True,
     )
 
     side_effect, recorded = _make_update_side_effect(
-        current_branch="fix/something", commit_count="0",
+        current_branch="fix/something",
+        commit_count="0",
     )
     monkeypatch.setattr(hermes_main.subprocess, "run", side_effect)
 
@@ -570,6 +572,7 @@ def test_cmd_update_no_checkout_when_already_on_main(monkeypatch, tmp_path):
 # ---------------------------------------------------------------------------
 # Fetch failure — friendly error messages
 # ---------------------------------------------------------------------------
+
 
 def test_cmd_update_network_error_shows_friendly_message(monkeypatch, tmp_path, capsys):
     """Network failures during fetch show a user-friendly message."""
@@ -609,17 +612,20 @@ def test_cmd_update_auth_error_shows_friendly_message(monkeypatch, tmp_path, cap
 # reset --hard failure — don't attempt stash restore
 # ---------------------------------------------------------------------------
 
+
 def test_cmd_update_skips_stash_restore_when_reset_fails(monkeypatch, tmp_path, capsys):
     """When reset --hard fails, stash restore is skipped with a helpful message."""
     _setup_update_mocks(monkeypatch, tmp_path)
     # Re-enable stash so it actually returns a ref
     monkeypatch.setattr(
-        hermes_main, "_stash_local_changes_if_needed",
+        hermes_main,
+        "_stash_local_changes_if_needed",
         lambda *a, **kw: "abc123deadbeef",
     )
     restore_calls = []
     monkeypatch.setattr(
-        hermes_main, "_restore_stashed_changes",
+        hermes_main,
+        "_restore_stashed_changes",
         lambda *a, **kw: restore_calls.append(1) or True,
     )
 

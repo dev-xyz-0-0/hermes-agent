@@ -83,6 +83,7 @@ class TestTrustLevelFor:
         src = self._source()
         # TRUSTED_REPOS is imported from skills_guard, test with known trusted repo
         from tools.skills_guard import TRUSTED_REPOS
+
         if TRUSTED_REPOS:
             repo = next(iter(TRUSTED_REPOS))
             assert src.trust_level_for(f"{repo}/some-skill") == "trusted"
@@ -147,11 +148,11 @@ class TestSkillsShSource:
     def test_empty_search_uses_featured_homepage_links(self, mock_get, _mock_read_cache, _mock_write_cache):
         mock_get.return_value = MagicMock(
             status_code=200,
-            text='''
+            text="""
                 <a href="/vercel-labs/agent-skills/vercel-react-best-practices">React</a>
                 <a href="/anthropics/skills/pdf">PDF</a>
                 <a href="/vercel-labs/agent-skills/vercel-react-best-practices">React again</a>
-            ''',
+            """,
         )
 
         results = self._source().search("", limit=10)
@@ -182,13 +183,17 @@ class TestSkillsShSource:
     @patch.object(GitHubSource, "fetch")
     def test_fetch_accepts_common_skills_sh_prefix_typo(self, mock_fetch):
         expected_identifier = "anthropics/skills/frontend-design"
-        mock_fetch.side_effect = lambda identifier: SkillBundle(
-            name="frontend-design",
-            files={"SKILL.md": "# Frontend Design"},
-            source="github",
-            identifier=expected_identifier,
-            trust_level="trusted",
-        ) if identifier == expected_identifier else None
+        mock_fetch.side_effect = lambda identifier: (
+            SkillBundle(
+                name="frontend-design",
+                files={"SKILL.md": "# Frontend Design"},
+                source="github",
+                identifier=expected_identifier,
+                trust_level="trusted",
+            )
+            if identifier == expected_identifier
+            else None
+        )
 
         bundle = self._source().fetch("skils-sh/anthropics/skills/frontend-design")
 
@@ -213,13 +218,13 @@ class TestSkillsShSource:
         )
         mock_get.return_value = MagicMock(
             status_code=200,
-            text='''
+            text="""
                 <h1>vercel-react-best-practices</h1>
                 <code>$ npx skills add https://github.com/vercel-labs/agent-skills --skill vercel-react-best-practices</code>
                 <div class="prose"><h1>Vercel React Best Practices</h1><p>React rules.</p></div>
                 <a href="/vercel-labs/agent-skills/vercel-react-best-practices/security/socket">Socket</a> Pass
                 <a href="/vercel-labs/agent-skills/vercel-react-best-practices/security/snyk">Snyk</a> Pass
-            ''',
+            """,
         )
 
         meta = self._source().inspect("skills-sh/vercel-labs/agent-skills/vercel-react-best-practices")
@@ -234,15 +239,19 @@ class TestSkillsShSource:
     @patch.object(GitHubSource, "inspect")
     def test_inspect_accepts_common_skills_sh_prefix_typo(self, mock_inspect):
         expected_identifier = "anthropics/skills/frontend-design"
-        mock_inspect.side_effect = lambda identifier: SkillMeta(
-            name="frontend-design",
-            description="Distinctive frontend interfaces.",
-            source="github",
-            identifier=expected_identifier,
-            trust_level="trusted",
-            repo="anthropics/skills",
-            path="frontend-design",
-        ) if identifier == expected_identifier else None
+        mock_inspect.side_effect = lambda identifier: (
+            SkillMeta(
+                name="frontend-design",
+                description="Distinctive frontend interfaces.",
+                source="github",
+                identifier=expected_identifier,
+                trust_level="trusted",
+                repo="anthropics/skills",
+                path="frontend-design",
+            )
+            if identifier == expected_identifier
+            else None
+        )
 
         meta = self._source().inspect("skils-sh/anthropics/skills/frontend-design")
 
@@ -277,7 +286,9 @@ class TestSkillsShSource:
     @patch("tools.skills_hub.httpx.get")
     @patch.object(GitHubSource, "_list_skills_in_repo")
     @patch.object(GitHubSource, "inspect")
-    def test_inspect_uses_detail_page_to_resolve_alias_skill(self, mock_inspect, mock_list_skills, mock_get, _mock_read_cache, _mock_write_cache):
+    def test_inspect_uses_detail_page_to_resolve_alias_skill(
+        self, mock_inspect, mock_list_skills, mock_get, _mock_read_cache, _mock_write_cache
+    ):
         resolved = SkillMeta(
             name="react",
             description="React renderer",
@@ -291,11 +302,11 @@ class TestSkillsShSource:
         mock_list_skills.return_value = [resolved]
         mock_get.return_value = MagicMock(
             status_code=200,
-            text='''
+            text="""
                 <h1>json-render-react</h1>
                 <code>$ npx skills add https://github.com/vercel-labs/json-render --skill json-render-react</code>
                 <div class="prose"><h1>@json-render/react</h1><p>React renderer.</p></div>
-            ''',
+            """,
         )
 
         meta = self._source().inspect("skills-sh/vercel-labs/json-render/json-render-react")
@@ -310,7 +321,9 @@ class TestSkillsShSource:
     @patch("tools.skills_hub.httpx.get")
     @patch.object(GitHubSource, "_list_skills_in_repo")
     @patch.object(GitHubSource, "fetch")
-    def test_fetch_uses_detail_page_to_resolve_alias_skill(self, mock_fetch, mock_list_skills, mock_get, _mock_read_cache, _mock_write_cache):
+    def test_fetch_uses_detail_page_to_resolve_alias_skill(
+        self, mock_fetch, mock_list_skills, mock_get, _mock_read_cache, _mock_write_cache
+    ):
         resolved_meta = SkillMeta(
             name="react",
             description="React renderer",
@@ -331,11 +344,11 @@ class TestSkillsShSource:
         mock_list_skills.return_value = [resolved_meta]
         mock_get.return_value = MagicMock(
             status_code=200,
-            text='''
+            text="""
                 <h1>json-render-react</h1>
                 <code>$ npx skills add https://github.com/vercel-labs/json-render --skill json-render-react</code>
                 <div class="prose"><h1>@json-render/react</h1><p>React renderer.</p></div>
-            ''',
+            """,
         )
 
         bundle = self._source().fetch("skills-sh/vercel-labs/json-render/json-render-react")
@@ -383,7 +396,11 @@ class TestSkillsShSource:
     @patch("tools.skills_hub.httpx.get")
     @patch.object(GitHubSource, "fetch")
     def test_fetch_falls_back_to_tree_search_for_deeply_nested_skills(
-        self, mock_fetch, mock_get, _mock_read_cache, _mock_write_cache,
+        self,
+        mock_fetch,
+        mock_get,
+        _mock_read_cache,
+        _mock_write_cache,
     ):
         """Skills in deeply nested dirs (e.g. cli-tool/components/skills/dev/my-skill/)
         are found via the GitHub Trees API when candidate paths and shallow scan fail."""
@@ -604,9 +621,9 @@ class TestWellKnownSkillSource:
     def test_inspect_fetches_skill_md_from_well_known_endpoint(self, mock_get, _mock_read_cache, _mock_write_cache):
         def fake_get(url, *args, **kwargs):
             if url.endswith("/index.json"):
-                return MagicMock(status_code=200, json=lambda: {
-                    "skills": [{"name": "git-workflow", "description": "Git rules", "files": ["SKILL.md"]}]
-                })
+                return MagicMock(
+                    status_code=200, json=lambda: {"skills": [{"name": "git-workflow", "description": "Git rules", "files": ["SKILL.md"]}]}
+                )
             if url.endswith("/git-workflow/SKILL.md"):
                 return MagicMock(status_code=200, text="---\nname: git-workflow\ndescription: Git rules\n---\n\n# Git Workflow\n")
             raise AssertionError(url)
@@ -626,13 +643,18 @@ class TestWellKnownSkillSource:
     def test_fetch_downloads_skill_files_from_well_known_endpoint(self, mock_get, _mock_read_cache, _mock_write_cache):
         def fake_get(url, *args, **kwargs):
             if url.endswith("/index.json"):
-                return MagicMock(status_code=200, json=lambda: {
-                    "skills": [{
-                        "name": "code-review",
-                        "description": "Review code",
-                        "files": ["SKILL.md", "references/checklist.md"],
-                    }]
-                })
+                return MagicMock(
+                    status_code=200,
+                    json=lambda: {
+                        "skills": [
+                            {
+                                "name": "code-review",
+                                "description": "Review code",
+                                "files": ["SKILL.md", "references/checklist.md"],
+                            }
+                        ]
+                    },
+                )
             if url.endswith("/code-review/SKILL.md"):
                 return MagicMock(status_code=200, text="# Code Review\n")
             if url.endswith("/code-review/references/checklist.md"):
@@ -654,13 +676,18 @@ class TestWellKnownSkillSource:
     def test_fetch_rejects_unsafe_file_paths_from_well_known_endpoint(self, mock_get, _mock_read_cache, _mock_write_cache):
         def fake_get(url, *args, **kwargs):
             if url.endswith("/index.json"):
-                return MagicMock(status_code=200, json=lambda: {
-                    "skills": [{
-                        "name": "code-review",
-                        "description": "Review code",
-                        "files": ["SKILL.md", "../../../escape.txt"],
-                    }]
-                })
+                return MagicMock(
+                    status_code=200,
+                    json=lambda: {
+                        "skills": [
+                            {
+                                "name": "code-review",
+                                "description": "Review code",
+                                "files": ["SKILL.md", "../../../escape.txt"],
+                            }
+                        ]
+                    },
+                )
             if url.endswith("/code-review/SKILL.md"):
                 return MagicMock(status_code=200, text="# Code Review\n")
             raise AssertionError(url)
@@ -696,13 +723,15 @@ class TestCheckForSkillUpdates:
 
     def test_reports_update_when_remote_hash_differs(self):
         lock = MagicMock()
-        lock.list_installed.return_value = [{
-            "name": "demo-skill",
-            "source": "github",
-            "identifier": "owner/repo/demo-skill",
-            "content_hash": "oldhash",
-            "install_path": "demo-skill",
-        }]
+        lock.list_installed.return_value = [
+            {
+                "name": "demo-skill",
+                "source": "github",
+                "identifier": "owner/repo/demo-skill",
+                "content_hash": "oldhash",
+                "install_path": "demo-skill",
+            }
+        ]
 
         source = MagicMock()
         source.source_id.return_value = "github"
@@ -729,13 +758,15 @@ class TestCheckForSkillUpdates:
             trust_level="community",
         )
         lock = MagicMock()
-        lock.list_installed.return_value = [{
-            "name": "demo-skill",
-            "source": "github",
-            "identifier": "owner/repo/demo-skill",
-            "content_hash": bundle_content_hash(bundle),
-            "install_path": "demo-skill",
-        }]
+        lock.list_installed.return_value = [
+            {
+                "name": "demo-skill",
+                "source": "github",
+                "identifier": "owner/repo/demo-skill",
+                "content_hash": bundle_content_hash(bundle),
+                "install_path": "demo-skill",
+            }
+        ]
         source = MagicMock()
         source.source_id.return_value = "github"
         source.fetch.return_value = bundle
@@ -768,10 +799,7 @@ class TestHubLockFile:
 
     def test_load_valid_file(self, tmp_path):
         lock_file = tmp_path / "lock.json"
-        lock_file.write_text(json.dumps({
-            "version": 1,
-            "installed": {"my-skill": {"source": "github"}}
-        }))
+        lock_file.write_text(json.dumps({"version": 1, "installed": {"my-skill": {"source": "github"}}}))
         lock = HubLockFile(path=lock_file)
         data = lock.load()
         assert "my-skill" in data["installed"]
@@ -812,9 +840,14 @@ class TestHubLockFile:
     def test_record_uninstall(self, tmp_path):
         lock = HubLockFile(path=tmp_path / "lock.json")
         lock.record_install(
-            name="test-skill", source="github", identifier="x",
-            trust_level="community", scan_verdict="pass",
-            skill_hash="h", install_path="test-skill", files=["SKILL.md"],
+            name="test-skill",
+            source="github",
+            identifier="x",
+            trust_level="community",
+            scan_verdict="pass",
+            skill_hash="h",
+            install_path="test-skill",
+            files=["SKILL.md"],
         )
         lock.record_uninstall("test-skill")
         data = lock.load()
@@ -829,9 +862,14 @@ class TestHubLockFile:
     def test_get_installed(self, tmp_path):
         lock = HubLockFile(path=tmp_path / "lock.json")
         lock.record_install(
-            name="skill-a", source="github", identifier="x",
-            trust_level="trusted", scan_verdict="pass",
-            skill_hash="h", install_path="skill-a", files=["SKILL.md"],
+            name="skill-a",
+            source="github",
+            identifier="x",
+            trust_level="trusted",
+            scan_verdict="pass",
+            skill_hash="h",
+            install_path="skill-a",
+            files=["SKILL.md"],
         )
         assert lock.get_installed("skill-a") is not None
         assert lock.get_installed("nonexistent") is None
@@ -839,14 +877,24 @@ class TestHubLockFile:
     def test_list_installed(self, tmp_path):
         lock = HubLockFile(path=tmp_path / "lock.json")
         lock.record_install(
-            name="s1", source="github", identifier="x",
-            trust_level="trusted", scan_verdict="pass",
-            skill_hash="h1", install_path="s1", files=["SKILL.md"],
+            name="s1",
+            source="github",
+            identifier="x",
+            trust_level="trusted",
+            scan_verdict="pass",
+            skill_hash="h1",
+            install_path="s1",
+            files=["SKILL.md"],
         )
         lock.record_install(
-            name="s2", source="clawhub", identifier="y",
-            trust_level="community", scan_verdict="pass",
-            skill_hash="h2", install_path="s2", files=["SKILL.md"],
+            name="s2",
+            source="clawhub",
+            identifier="y",
+            trust_level="community",
+            scan_verdict="pass",
+            skill_hash="h2",
+            install_path="s2",
+            files=["SKILL.md"],
         )
         installed = lock.list_installed()
         assert len(installed) == 2
@@ -856,9 +904,14 @@ class TestHubLockFile:
     def test_is_hub_installed(self, tmp_path):
         lock = HubLockFile(path=tmp_path / "lock.json")
         lock.record_install(
-            name="my-skill", source="github", identifier="x",
-            trust_level="trusted", scan_verdict="pass",
-            skill_hash="h", install_path="my-skill", files=["SKILL.md"],
+            name="my-skill",
+            source="github",
+            identifier="x",
+            trust_level="trusted",
+            scan_verdict="pass",
+            skill_hash="h",
+            install_path="my-skill",
+            files=["SKILL.md"],
         )
         assert lock.is_hub_installed("my-skill") is True
         assert lock.is_hub_installed("other") is False
@@ -973,10 +1026,8 @@ class TestUnifiedSearchDedup:
         return src
 
     def test_dedup_keeps_first_seen(self):
-        s1 = SkillMeta(name="skill", description="from A", source="a",
-                        identifier="a/skill", trust_level="community")
-        s2 = SkillMeta(name="skill", description="from B", source="b",
-                        identifier="b/skill", trust_level="community")
+        s1 = SkillMeta(name="skill", description="from A", source="a", identifier="a/skill", trust_level="community")
+        s2 = SkillMeta(name="skill", description="from B", source="b", identifier="b/skill", trust_level="community")
         src_a = self._make_source("a", [s1])
         src_b = self._make_source("b", [s2])
         results = unified_search("skill", [src_a, src_b])
@@ -984,10 +1035,8 @@ class TestUnifiedSearchDedup:
         assert results[0].description == "from A"
 
     def test_dedup_prefers_trusted_over_community(self):
-        community = SkillMeta(name="skill", description="community", source="a",
-                               identifier="a/skill", trust_level="community")
-        trusted = SkillMeta(name="skill", description="trusted", source="b",
-                             identifier="b/skill", trust_level="trusted")
+        community = SkillMeta(name="skill", description="community", source="a", identifier="a/skill", trust_level="community")
+        trusted = SkillMeta(name="skill", description="trusted", source="b", identifier="b/skill", trust_level="trusted")
         src_a = self._make_source("a", [community])
         src_b = self._make_source("b", [trusted])
         results = unified_search("skill", [src_a, src_b])
@@ -996,10 +1045,8 @@ class TestUnifiedSearchDedup:
 
     def test_dedup_prefers_builtin_over_trusted(self):
         """Regression: builtin must not be overwritten by trusted."""
-        builtin = SkillMeta(name="skill", description="builtin", source="a",
-                             identifier="a/skill", trust_level="builtin")
-        trusted = SkillMeta(name="skill", description="trusted", source="b",
-                             identifier="b/skill", trust_level="trusted")
+        builtin = SkillMeta(name="skill", description="builtin", source="a", identifier="a/skill", trust_level="builtin")
+        trusted = SkillMeta(name="skill", description="trusted", source="b", identifier="b/skill", trust_level="trusted")
         src_a = self._make_source("a", [builtin])
         src_b = self._make_source("b", [trusted])
         results = unified_search("skill", [src_a, src_b])
@@ -1007,20 +1054,16 @@ class TestUnifiedSearchDedup:
         assert results[0].trust_level == "builtin"
 
     def test_dedup_trusted_not_overwritten_by_community(self):
-        trusted = SkillMeta(name="skill", description="trusted", source="a",
-                             identifier="a/skill", trust_level="trusted")
-        community = SkillMeta(name="skill", description="community", source="b",
-                               identifier="b/skill", trust_level="community")
+        trusted = SkillMeta(name="skill", description="trusted", source="a", identifier="a/skill", trust_level="trusted")
+        community = SkillMeta(name="skill", description="community", source="b", identifier="b/skill", trust_level="community")
         src_a = self._make_source("a", [trusted])
         src_b = self._make_source("b", [community])
         results = unified_search("skill", [src_a, src_b])
         assert results[0].trust_level == "trusted"
 
     def test_source_filter(self):
-        s1 = SkillMeta(name="s1", description="d", source="a",
-                        identifier="x", trust_level="community")
-        s2 = SkillMeta(name="s2", description="d", source="b",
-                        identifier="y", trust_level="community")
+        s1 = SkillMeta(name="s1", description="d", source="a", identifier="x", trust_level="community")
+        s2 = SkillMeta(name="s2", description="d", source="b", identifier="y", trust_level="community")
         src_a = self._make_source("a", [s1])
         src_b = self._make_source("b", [s2])
         results = unified_search("query", [src_a, src_b], source_filter="a")
@@ -1028,11 +1071,7 @@ class TestUnifiedSearchDedup:
         assert results[0].name == "s1"
 
     def test_limit_respected(self):
-        skills = [
-            SkillMeta(name=f"s{i}", description="d", source="a",
-                       identifier=f"a/s{i}", trust_level="community")
-            for i in range(20)
-        ]
+        skills = [SkillMeta(name=f"s{i}", description="d", source="a", identifier=f"a/s{i}", trust_level="community") for i in range(20)]
         src = self._make_source("a", skills)
         results = unified_search("query", [src], limit=5)
         assert len(results) == 5
@@ -1041,10 +1080,7 @@ class TestUnifiedSearchDedup:
         failing = MagicMock()
         failing.source_id.return_value = "fail"
         failing.search.side_effect = RuntimeError("boom")
-        ok = self._make_source("ok", [
-            SkillMeta(name="s1", description="d", source="ok",
-                       identifier="x", trust_level="community")
-        ])
+        ok = self._make_source("ok", [SkillMeta(name="s1", description="d", source="ok", identifier="x", trust_level="community")])
         results = unified_search("query", [failing, ok])
         assert len(results) == 1
 
@@ -1089,9 +1125,14 @@ class TestAppendAuditLog:
 class TestSkillMetaToDict:
     def test_roundtrip(self):
         meta = SkillMeta(
-            name="test", description="desc", source="github",
-            identifier="owner/repo/test", trust_level="trusted",
-            repo="owner/repo", path="skills/test", tags=["a", "b"],
+            name="test",
+            description="desc",
+            source="github",
+            identifier="owner/repo/test",
+            trust_level="trusted",
+            repo="owner/repo",
+            path="skills/test",
+            tags=["a", "b"],
         )
         d = _skill_meta_to_dict(meta)
         assert d["name"] == "test"
@@ -1117,12 +1158,8 @@ class TestOptionalSkillSourceBinaryAssets:
             encoding="utf-8",
         )
         wav_bytes = b"RIFF\x00\x01fakewav"
-        (skill_dir / "assets" / "neutts-cli" / "samples" / "jo.wav").write_bytes(
-            wav_bytes
-        )
-        (skill_dir / "assets" / "neutts-cli" / "samples" / "jo.txt").write_text(
-            "hello\n", encoding="utf-8"
-        )
+        (skill_dir / "assets" / "neutts-cli" / "samples" / "jo.wav").write_bytes(wav_bytes)
+        (skill_dir / "assets" / "neutts-cli" / "samples" / "jo.txt").write_text("hello\n", encoding="utf-8")
         pycache_dir = skill_dir / "assets" / "neutts-cli" / "src" / "neutts_cli" / "__pycache__"
         pycache_dir.mkdir(parents=True)
         (pycache_dir / "cli.cpython-312.pyc").write_bytes(b"junk")
@@ -1143,13 +1180,15 @@ class TestQuarantineBundleBinaryAssets:
         import tools.skills_hub as hub
 
         hub_dir = tmp_path / "skills" / ".hub"
-        with patch.object(hub, "SKILLS_DIR", tmp_path / "skills"), \
-             patch.object(hub, "HUB_DIR", hub_dir), \
-             patch.object(hub, "LOCK_FILE", hub_dir / "lock.json"), \
-             patch.object(hub, "QUARANTINE_DIR", hub_dir / "quarantine"), \
-             patch.object(hub, "AUDIT_LOG", hub_dir / "audit.log"), \
-             patch.object(hub, "TAPS_FILE", hub_dir / "taps.json"), \
-             patch.object(hub, "INDEX_CACHE_DIR", hub_dir / "index-cache"):
+        with (
+            patch.object(hub, "SKILLS_DIR", tmp_path / "skills"),
+            patch.object(hub, "HUB_DIR", hub_dir),
+            patch.object(hub, "LOCK_FILE", hub_dir / "lock.json"),
+            patch.object(hub, "QUARANTINE_DIR", hub_dir / "quarantine"),
+            patch.object(hub, "AUDIT_LOG", hub_dir / "audit.log"),
+            patch.object(hub, "TAPS_FILE", hub_dir / "taps.json"),
+            patch.object(hub, "INDEX_CACHE_DIR", hub_dir / "index-cache"),
+        ):
             bundle = SkillBundle(
                 name="neutts",
                 files={
@@ -1170,13 +1209,15 @@ class TestQuarantineBundleBinaryAssets:
         import tools.skills_hub as hub
 
         hub_dir = tmp_path / "skills" / ".hub"
-        with patch.object(hub, "SKILLS_DIR", tmp_path / "skills"), \
-             patch.object(hub, "HUB_DIR", hub_dir), \
-             patch.object(hub, "LOCK_FILE", hub_dir / "lock.json"), \
-             patch.object(hub, "QUARANTINE_DIR", hub_dir / "quarantine"), \
-             patch.object(hub, "AUDIT_LOG", hub_dir / "audit.log"), \
-             patch.object(hub, "TAPS_FILE", hub_dir / "taps.json"), \
-             patch.object(hub, "INDEX_CACHE_DIR", hub_dir / "index-cache"):
+        with (
+            patch.object(hub, "SKILLS_DIR", tmp_path / "skills"),
+            patch.object(hub, "HUB_DIR", hub_dir),
+            patch.object(hub, "LOCK_FILE", hub_dir / "lock.json"),
+            patch.object(hub, "QUARANTINE_DIR", hub_dir / "quarantine"),
+            patch.object(hub, "AUDIT_LOG", hub_dir / "audit.log"),
+            patch.object(hub, "TAPS_FILE", hub_dir / "taps.json"),
+            patch.object(hub, "INDEX_CACHE_DIR", hub_dir / "index-cache"),
+        ):
             bundle = SkillBundle(
                 name="demo",
                 files={
@@ -1198,13 +1239,15 @@ class TestQuarantineBundleBinaryAssets:
 
         hub_dir = tmp_path / "skills" / ".hub"
         absolute_target = tmp_path / "outside.txt"
-        with patch.object(hub, "SKILLS_DIR", tmp_path / "skills"), \
-             patch.object(hub, "HUB_DIR", hub_dir), \
-             patch.object(hub, "LOCK_FILE", hub_dir / "lock.json"), \
-             patch.object(hub, "QUARANTINE_DIR", hub_dir / "quarantine"), \
-             patch.object(hub, "AUDIT_LOG", hub_dir / "audit.log"), \
-             patch.object(hub, "TAPS_FILE", hub_dir / "taps.json"), \
-             patch.object(hub, "INDEX_CACHE_DIR", hub_dir / "index-cache"):
+        with (
+            patch.object(hub, "SKILLS_DIR", tmp_path / "skills"),
+            patch.object(hub, "HUB_DIR", hub_dir),
+            patch.object(hub, "LOCK_FILE", hub_dir / "lock.json"),
+            patch.object(hub, "QUARANTINE_DIR", hub_dir / "quarantine"),
+            patch.object(hub, "AUDIT_LOG", hub_dir / "audit.log"),
+            patch.object(hub, "TAPS_FILE", hub_dir / "taps.json"),
+            patch.object(hub, "INDEX_CACHE_DIR", hub_dir / "index-cache"),
+        ):
             bundle = SkillBundle(
                 name="demo",
                 files={
@@ -1240,16 +1283,19 @@ class TestDownloadDirectoryViaTree:
     def test_tree_api_downloads_subdirectories(self, mock_get, mock_fetch):
         """Tree API returns files from nested subdirectories."""
         repo_resp = MagicMock(status_code=200, json=lambda: {"default_branch": "main"})
-        tree_resp = MagicMock(status_code=200, json=lambda: {
-            "truncated": False,
-            "tree": [
-                {"type": "blob", "path": "skills/my-skill/SKILL.md"},
-                {"type": "blob", "path": "skills/my-skill/scripts/run.py"},
-                {"type": "blob", "path": "skills/my-skill/references/api.md"},
-                {"type": "tree", "path": "skills/my-skill/scripts"},
-                {"type": "blob", "path": "other/file.txt"},
-            ],
-        })
+        tree_resp = MagicMock(
+            status_code=200,
+            json=lambda: {
+                "truncated": False,
+                "tree": [
+                    {"type": "blob", "path": "skills/my-skill/SKILL.md"},
+                    {"type": "blob", "path": "skills/my-skill/scripts/run.py"},
+                    {"type": "blob", "path": "skills/my-skill/references/api.md"},
+                    {"type": "tree", "path": "skills/my-skill/scripts"},
+                    {"type": "blob", "path": "other/file.txt"},
+                ],
+            },
+        )
         mock_get.side_effect = [repo_resp, tree_resp]
         mock_fetch.side_effect = lambda repo, path: f"content-of-{path}"
 
@@ -1293,17 +1339,18 @@ class TestDownloadDirectoryViaTree:
     def test_tree_api_skips_failed_file_fetches(self, mock_get, mock_fetch):
         """Files that fail to fetch are skipped, not fatal."""
         repo_resp = MagicMock(status_code=200, json=lambda: {"default_branch": "main"})
-        tree_resp = MagicMock(status_code=200, json=lambda: {
-            "truncated": False,
-            "tree": [
-                {"type": "blob", "path": "skills/my-skill/SKILL.md"},
-                {"type": "blob", "path": "skills/my-skill/scripts/run.py"},
-            ],
-        })
-        mock_get.side_effect = [repo_resp, tree_resp]
-        mock_fetch.side_effect = lambda repo, path: (
-            "# Skill" if path.endswith("SKILL.md") else None
+        tree_resp = MagicMock(
+            status_code=200,
+            json=lambda: {
+                "truncated": False,
+                "tree": [
+                    {"type": "blob", "path": "skills/my-skill/SKILL.md"},
+                    {"type": "blob", "path": "skills/my-skill/scripts/run.py"},
+                ],
+            },
         )
+        mock_get.side_effect = [repo_resp, tree_resp]
+        mock_fetch.side_effect = lambda repo, path: "# Skill" if path.endswith("SKILL.md") else None
 
         src = self._source()
         files = src._download_directory("owner/repo", "skills/my-skill")
@@ -1335,13 +1382,19 @@ class TestDownloadDirectoryRecursive:
     @patch("tools.skills_hub.httpx.get")
     def test_recursive_downloads_subdirectories(self, mock_get, mock_fetch):
         """Contents API recursion includes subdirectories."""
-        root_resp = MagicMock(status_code=200, json=lambda: [
-            {"name": "SKILL.md", "type": "file", "path": "skill/SKILL.md"},
-            {"name": "scripts", "type": "dir", "path": "skill/scripts"},
-        ])
-        sub_resp = MagicMock(status_code=200, json=lambda: [
-            {"name": "run.py", "type": "file", "path": "skill/scripts/run.py"},
-        ])
+        root_resp = MagicMock(
+            status_code=200,
+            json=lambda: [
+                {"name": "SKILL.md", "type": "file", "path": "skill/SKILL.md"},
+                {"name": "scripts", "type": "dir", "path": "skill/scripts"},
+            ],
+        )
+        sub_resp = MagicMock(
+            status_code=200,
+            json=lambda: [
+                {"name": "run.py", "type": "file", "path": "skill/scripts/run.py"},
+            ],
+        )
         mock_get.side_effect = [root_resp, sub_resp]
         mock_fetch.side_effect = lambda repo, path: f"content-of-{path}"
 
@@ -1355,10 +1408,13 @@ class TestDownloadDirectoryRecursive:
     @patch("tools.skills_hub.httpx.get")
     def test_recursive_handles_subdir_failure(self, mock_get, mock_fetch):
         """Subdirectory 403/rate-limit returns empty but doesn't crash."""
-        root_resp = MagicMock(status_code=200, json=lambda: [
-            {"name": "SKILL.md", "type": "file", "path": "skill/SKILL.md"},
-            {"name": "scripts", "type": "dir", "path": "skill/scripts"},
-        ])
+        root_resp = MagicMock(
+            status_code=200,
+            json=lambda: [
+                {"name": "SKILL.md", "type": "file", "path": "skill/SKILL.md"},
+                {"name": "scripts", "type": "dir", "path": "skill/scripts"},
+            ],
+        )
         sub_resp = MagicMock(status_code=403)
         mock_get.side_effect = [root_resp, sub_resp]
         mock_fetch.return_value = "content"

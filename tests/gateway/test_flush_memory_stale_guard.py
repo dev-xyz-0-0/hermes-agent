@@ -193,6 +193,7 @@ class TestFlushAgentSilenced:
         # A no-op print_fn must produce no output to stdout
         import io
         import sys
+
         buf = io.StringIO()
         old_stdout = sys.stdout
         sys.stdout = buf

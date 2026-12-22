@@ -23,6 +23,7 @@ from tools.tool_result_storage import (
 
 # ── generate_preview ──────────────────────────────────────────────────
 
+
 class TestGeneratePreview:
     def test_short_content_unchanged(self):
         text = "short result"
@@ -64,6 +65,7 @@ class TestGeneratePreview:
 
 # ── _heredoc_marker ───────────────────────────────────────────────────
 
+
 class TestHeredocMarker:
     def test_default_marker_when_no_collision(self):
         assert _heredoc_marker("normal content") == HEREDOC_MARKER
@@ -77,6 +79,7 @@ class TestHeredocMarker:
 
 
 # ── _write_to_sandbox ─────────────────────────────────────────────────
+
 
 class TestWriteToSandbox:
     def test_success(self):
@@ -152,6 +155,7 @@ class TestWriteToSandbox:
 
 # ── _build_persisted_message ──────────────────────────────────────────
 
+
 class TestBuildPersistedMessage:
     def test_structure(self):
         msg = _build_persisted_message(
@@ -191,6 +195,7 @@ class TestBuildPersistedMessage:
 
 # ── maybe_persist_tool_result ─────────────────────────────────────────
 
+
 class TestMaybePersistToolResult:
     def test_below_threshold_returns_unchanged(self):
         content = "small result"
@@ -222,6 +227,7 @@ class TestMaybePersistToolResult:
     def test_persists_full_content_as_is(self):
         """Content is persisted verbatim — no JSON extraction."""
         import json
+
         env = MagicMock()
         env.execute.return_value = {"output": "", "returncode": 0}
         raw = "line1\nline2\n" * 5_000
@@ -392,6 +398,7 @@ class TestMaybePersistToolResult:
 
 # ── enforce_turn_budget ───────────────────────────────────────────────
 
+
 class TestEnforceTurnBudget:
     def test_under_budget_no_changes(self):
         msgs = [
@@ -418,8 +425,7 @@ class TestEnforceTurnBudget:
         env = MagicMock()
         env.execute.return_value = {"output": "", "returncode": 0}
         msgs = [
-            {"role": "tool", "tool_call_id": "t1",
-             "content": f"{PERSISTED_OUTPUT_TAG}\nalready persisted\n{PERSISTED_OUTPUT_CLOSING_TAG}"},
+            {"role": "tool", "tool_call_id": "t1", "content": f"{PERSISTED_OUTPUT_TAG}\nalready persisted\n{PERSISTED_OUTPUT_CLOSING_TAG}"},
             {"role": "tool", "tool_call_id": "t2", "content": "x" * 250_000},
         ]
         enforce_turn_budget(msgs, env=env, config=BudgetConfig(turn_budget=200_000))
@@ -433,15 +439,10 @@ class TestEnforceTurnBudget:
         threshold but aggregate exceeds 200K budget. L3 should persist."""
         env = MagicMock()
         env.execute.return_value = {"output": "", "returncode": 0}
-        msgs = [
-            {"role": "tool", "tool_call_id": f"t{i}", "content": "x" * 42_000}
-            for i in range(6)
-        ]
+        msgs = [{"role": "tool", "tool_call_id": f"t{i}", "content": "x" * 42_000} for i in range(6)]
         enforce_turn_budget(msgs, env=env, config=BudgetConfig(turn_budget=200_000))
         # At least some results should be persisted to get under 200K
-        persisted_count = sum(
-            1 for m in msgs if PERSISTED_OUTPUT_TAG in m["content"]
-        )
+        persisted_count = sum(1 for m in msgs if PERSISTED_OUTPUT_TAG in m["content"])
         assert persisted_count >= 2  # Need to shed at least ~52K
 
     def test_no_env_falls_back_to_truncation(self):
@@ -464,24 +465,29 @@ class TestEnforceTurnBudget:
 
 # ── Per-tool threshold integration ────────────────────────────────────
 
+
 class TestPerToolThresholds:
     """Verify registry wiring for per-tool thresholds."""
 
     def test_registry_has_get_max_result_size(self):
         from tools.registry import registry
+
         assert hasattr(registry, "get_max_result_size")
 
     def test_default_threshold(self):
         from tools.registry import registry
+
         # Unknown tool should return the default
         val = registry.get_max_result_size("nonexistent_tool_xyz")
         assert val == DEFAULT_RESULT_SIZE_CHARS
 
     def test_terminal_threshold(self):
         from tools.registry import registry
+
         # Trigger import of terminal_tool to register the tool
         try:
             import tools.terminal_tool  # noqa: F401
+
             val = registry.get_max_result_size("terminal")
             assert val == 100_000
         except ImportError:
@@ -489,8 +495,10 @@ class TestPerToolThresholds:
 
     def test_read_file_never_persisted(self):
         from tools.registry import registry
+
         try:
             import tools.file_tools  # noqa: F401
+
             val = registry.get_max_result_size("read_file")
             assert val == float("inf")
         except ImportError:
@@ -498,8 +506,10 @@ class TestPerToolThresholds:
 
     def test_search_files_threshold(self):
         from tools.registry import registry
+
         try:
             import tools.file_tools  # noqa: F401
+
             val = registry.get_max_result_size("search_files")
             assert val == 100_000
         except ImportError:

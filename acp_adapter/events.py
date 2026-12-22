@@ -32,9 +32,7 @@ def _send_update(
 ) -> None:
     """Fire-and-forget an ACP session update from a worker thread."""
     try:
-        future = asyncio.run_coroutine_threadsafe(
-            conn.session_update(session_id, update), loop
-        )
+        future = asyncio.run_coroutine_threadsafe(conn.session_update(session_id, update), loop)
         future.result(timeout=5)
     except Exception:
         logger.debug("Failed to send ACP update", exc_info=True)
@@ -43,6 +41,7 @@ def _send_update(
 # ------------------------------------------------------------------
 # Tool progress callback
 # ------------------------------------------------------------------
+
 
 def make_tool_progress_cb(
     conn: acp.Client,
@@ -94,6 +93,7 @@ def make_tool_progress_cb(
 # Thinking callback
 # ------------------------------------------------------------------
 
+
 def make_thinking_cb(
     conn: acp.Client,
     session_id: str,
@@ -113,6 +113,7 @@ def make_thinking_cb(
 # ------------------------------------------------------------------
 # Step callback
 # ------------------------------------------------------------------
+
 
 def make_step_cb(
     conn: acp.Client,
@@ -145,9 +146,7 @@ def make_step_cb(
                     tool_call_ids[tool_name] = queue
                 if tool_name and queue:
                     tc_id = queue.popleft()
-                    update = build_tool_complete(
-                        tc_id, tool_name, result=str(result) if result is not None else None
-                    )
+                    update = build_tool_complete(tc_id, tool_name, result=str(result) if result is not None else None)
                     _send_update(conn, session_id, loop, update)
                     if not queue:
                         tool_call_ids.pop(tool_name, None)
@@ -158,6 +157,7 @@ def make_step_cb(
 # ------------------------------------------------------------------
 # Agent message callback
 # ------------------------------------------------------------------
+
 
 def make_message_cb(
     conn: acp.Client,

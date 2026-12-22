@@ -19,11 +19,13 @@ def test_builtin_import_is_previewed_applied_and_idempotent(tmp_path, monkeypatc
     (memories / "MEMORY.md").write_text("Project tests run with pytest.", encoding="utf-8")
     monkeypatch.setenv("HERMES_HOME", str(hermes_home))
 
-    provider = HolographicMemoryProvider(config={
-        "db_path": str(hermes_home / "memory_store.db"),
-        "hrr_dim": 32,
-        "hrr_weight": 0.0,
-    })
+    provider = HolographicMemoryProvider(
+        config={
+            "db_path": str(hermes_home / "memory_store.db"),
+            "hrr_dim": 32,
+            "hrr_weight": 0.0,
+        }
+    )
     provider.initialize(session_id="import-test", platform="cli")
 
     preview = provider.import_builtin_memories(apply=False)
@@ -49,11 +51,13 @@ def _make_provider(tmp_path, monkeypatch, memory_entries):
     (memories / "MEMORY.md").write_text("\n§\n".join(memory_entries), encoding="utf-8")
     monkeypatch.setenv("HERMES_HOME", str(hermes_home))
 
-    provider = HolographicMemoryProvider(config={
-        "db_path": str(hermes_home / "memory_store.db"),
-        "hrr_dim": 32,
-        "hrr_weight": 0.0,
-    })
+    provider = HolographicMemoryProvider(
+        config={
+            "db_path": str(hermes_home / "memory_store.db"),
+            "hrr_dim": 32,
+            "hrr_weight": 0.0,
+        }
+    )
     provider.initialize(session_id="import-test", platform="cli")
     return provider
 
@@ -140,12 +144,14 @@ def test_import_preview_reports_near_duplicates(tmp_path, monkeypatch):
     )
     monkeypatch.setenv("HERMES_HOME", str(hermes_home))
 
-    provider = HolographicMemoryProvider(config={
-        "db_path": str(hermes_home / "memory_store.db"),
-        "hrr_dim": 32,
-        "hrr_weight": 0.0,
-        "fuzzy_dedup_enabled": True,
-    })
+    provider = HolographicMemoryProvider(
+        config={
+            "db_path": str(hermes_home / "memory_store.db"),
+            "hrr_dim": 32,
+            "hrr_weight": 0.0,
+            "fuzzy_dedup_enabled": True,
+        }
+    )
     provider.initialize(session_id="import-near-dup", platform="cli")
     provider._store.add_fact(
         "Uses Python uv for MCP dependencies.",
@@ -169,22 +175,22 @@ def test_auto_backup_on_initialize_when_enabled(tmp_path, monkeypatch):
     hermes_home.mkdir(parents=True)
     monkeypatch.setenv("HERMES_HOME", str(hermes_home))
 
-    provider = HolographicMemoryProvider(config={
-        "db_path": str(hermes_home / "memory_store.db"),
-        "hrr_dim": 32,
-        "backup_enabled": True,
-        "backup_interval_hours": 0,  # always eligible
-        "backup_retention": 5,
-    })
+    provider = HolographicMemoryProvider(
+        config={
+            "db_path": str(hermes_home / "memory_store.db"),
+            "hrr_dim": 32,
+            "backup_enabled": True,
+            "backup_interval_hours": 0,  # always eligible
+            "backup_retention": 5,
+        }
+    )
     provider.initialize(session_id="auto-backup", platform="cli", hermes_home=str(hermes_home))
     try:
         backup_dir = provider._backup_dir()
         assert backup_dir.is_dir()
         dbs = list(backup_dir.glob("memory-*.db"))
         assert len(dbs) >= 1
-        assert (dbs[0].with_suffix(dbs[0].suffix + ".json")).exists() or (
-            Path(str(dbs[0]) + ".json").exists()
-        )
+        assert (dbs[0].with_suffix(dbs[0].suffix + ".json")).exists() or (Path(str(dbs[0]) + ".json").exists())
         assert provider._metrics.get("backup_auto_created", 0) >= 1
     finally:
         provider.shutdown()

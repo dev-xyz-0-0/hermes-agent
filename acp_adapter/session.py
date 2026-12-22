@@ -6,6 +6,7 @@ reconnects after idle/restart, the ``load_session`` / ``resume_session`` calls
 find the persisted session in the database and restore the full conversation
 history.
 """
+
 from __future__ import annotations
 
 from hermes_constants import get_hermes_home
@@ -39,6 +40,7 @@ def _register_task_cwd(task_id: str, cwd: str) -> None:
         return
     try:
         from tools.terminal_tool import register_task_env_overrides
+
         register_task_env_overrides(task_id, {"cwd": cwd})
     except Exception:
         logger.debug("Failed to register ACP task cwd override", exc_info=True)
@@ -50,6 +52,7 @@ def _clear_task_cwd(task_id: str) -> None:
         return
     try:
         from tools.terminal_tool import clear_task_env_overrides
+
         clear_task_env_overrides(task_id)
     except Exception:
         logger.debug("Failed to clear ACP task cwd override", exc_info=True)
@@ -194,12 +197,14 @@ class SessionManager:
                             cwd = json.loads(mc).get("cwd", ".")
                         except (json.JSONDecodeError, TypeError):
                             pass
-                    results.append({
-                        "session_id": sid,
-                        "cwd": cwd,
-                        "model": row.get("model") or "",
-                        "history_len": row.get("message_count") or 0,
-                    })
+                    results.append(
+                        {
+                            "session_id": sid,
+                            "cwd": cwd,
+                            "model": row.get("model") or "",
+                            "history_len": row.get("message_count") or 0,
+                        }
+                    )
             except Exception:
                 logger.debug("Failed to list ACP sessions from DB", exc_info=True)
 
@@ -263,6 +268,7 @@ class SessionManager:
             return self._db_instance
         try:
             from hermes_state import SessionDB
+
             hermes_home = get_hermes_home()
             self._db_instance = SessionDB(db_path=hermes_home / "state.db")
             return self._db_instance

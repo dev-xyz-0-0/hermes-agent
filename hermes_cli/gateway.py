@@ -15,11 +15,18 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).parent.parent.resolve()
 
 from hermes_cli.config import get_env_value, get_hermes_home, save_env_value, is_managed, managed_error
+
 # display_hermes_home is imported lazily at call sites to avoid ImportError
 # when hermes_constants is cached from a pre-update version during `hermes update`.
 from hermes_cli.setup import (
-    print_header, print_info, print_success, print_warning, print_error,
-    prompt, prompt_choice, prompt_yes_no,
+    print_header,
+    print_info,
+    print_success,
+    print_warning,
+    print_error,
+    prompt,
+    prompt_choice,
+    prompt_yes_no,
 )
 from hermes_cli.colors import Colors, color
 
@@ -27,6 +34,7 @@ from hermes_cli.colors import Colors, color
 # =============================================================================
 # Process Management (for manual gateway runs)
 # =============================================================================
+
 
 def _get_service_pids() -> set:
     """Return PIDs currently managed by systemd or launchd gateway services.
@@ -43,9 +51,10 @@ def _get_service_pids() -> set:
         for scope_args in [["systemctl", "--user"], ["systemctl"]]:
             try:
                 result = subprocess.run(
-                    scope_args + ["list-units", "hermes-gateway*",
-                                  "--plain", "--no-legend", "--no-pager"],
-                    capture_output=True, text=True, timeout=5,
+                    scope_args + ["list-units", "hermes-gateway*", "--plain", "--no-legend", "--no-pager"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
                 )
                 for line in result.stdout.strip().splitlines():
                     parts = line.split()
@@ -54,9 +63,10 @@ def _get_service_pids() -> set:
                     svc = parts[0]
                     try:
                         show = subprocess.run(
-                            scope_args + ["show", svc,
-                                          "--property=MainPID", "--value"],
-                            capture_output=True, text=True, timeout=5,
+                            scope_args + ["show", svc, "--property=MainPID", "--value"],
+                            capture_output=True,
+                            text=True,
+                            timeout=5,
                         )
                         pid = int(show.stdout.strip())
                         if pid > 0:
@@ -72,7 +82,9 @@ def _get_service_pids() -> set:
             label = get_launchd_label()
             result = subprocess.run(
                 ["launchctl", "list", label],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             if result.returncode == 0:
                 # Output: "PID\tStatus\tLabel" header, then one data line
@@ -111,17 +123,16 @@ def find_gateway_pids(exclude_pids: set | None = None) -> list:
         if is_windows():
             # Windows: use wmic to search command lines
             result = subprocess.run(
-                ["wmic", "process", "get", "ProcessId,CommandLine", "/FORMAT:LIST"],
-                capture_output=True, text=True, timeout=10
+                ["wmic", "process", "get", "ProcessId,CommandLine", "/FORMAT:LIST"], capture_output=True, text=True, timeout=10
             )
             # Parse WMIC LIST output: blocks of "CommandLine=...\nProcessId=...\n"
             current_cmd = ""
-            for line in result.stdout.split('\n'):
+            for line in result.stdout.split("\n"):
                 line = line.strip()
                 if line.startswith("CommandLine="):
-                    current_cmd = line[len("CommandLine="):]
+                    current_cmd = line[len("CommandLine=") :]
                 elif line.startswith("ProcessId="):
-                    pid_str = line[len("ProcessId="):]
+                    pid_str = line[len("ProcessId=") :]
                     if any(p in current_cmd for p in patterns):
                         try:
                             pid = int(pid_str)
@@ -137,9 +148,9 @@ def find_gateway_pids(exclude_pids: set | None = None) -> list:
                 text=True,
                 timeout=10,
             )
-            for line in result.stdout.split('\n'):
+            for line in result.stdout.split("\n"):
                 # Skip grep and current process
-                if 'grep' in line or str(os.getpid()) in line:
+                if "grep" in line or str(os.getpid()) in line:
                     continue
                 for pattern in patterns:
                     if pattern in line:
@@ -168,7 +179,7 @@ def kill_gateway_processes(force: bool = False, exclude_pids: set | None = None)
     """
     pids = find_gateway_pids(exclude_pids=exclude_pids)
     killed = 0
-    
+
     for pid in pids:
         try:
             if force and not is_windows():
@@ -181,7 +192,7 @@ def kill_gateway_processes(force: bool = False, exclude_pids: set | None = None)
             pass
         except PermissionError:
             print(f"⚠ Permission denied to kill PID {pid}")
-    
+
     return killed
 
 
@@ -211,6 +222,7 @@ def stop_profile_gateway() -> bool:
 
     # Wait briefly for it to exit
     import time as _time
+
     for _ in range(20):
         try:
             os.kill(pid, 0)
@@ -223,13 +235,15 @@ def stop_profile_gateway() -> bool:
 
 
 def is_linux() -> bool:
-    return sys.platform.startswith('linux')
+    return sys.platform.startswith("linux")
+
 
 def is_macos() -> bool:
-    return sys.platform == 'darwin'
+    return sys.platform == "darwin"
+
 
 def is_windows() -> bool:
-    return sys.platform == 'win32'
+    return sys.platform == "win32"
 
 
 # =============================================================================
@@ -250,6 +264,7 @@ def _profile_suffix() -> str:
     import hashlib
     import re
     from pathlib import Path as _Path
+
     home = get_hermes_home().resolve()
     default = (_Path.home() / ".hermes").resolve()
     if home == default:
@@ -280,6 +295,7 @@ def _profile_arg(hermes_home: str | None = None) -> str:
     """
     import re
     from pathlib import Path as _Path
+
     home = Path(hermes_home or str(get_hermes_home())).resolve()
     default = (_Path.home() / ".hermes").resolve()
     if home == default:
@@ -400,7 +416,9 @@ def _system_service_identity(run_as_user: str | None = None) -> tuple[str, str, 
     if not username:
         raise ValueError("Could not determine which user the gateway service should run as")
     if username == "root" and not run_as_user:
-        raise ValueError("Refusing to install the gateway system service as root; pass --run-as-user root to override (e.g. in LXC containers)")
+        raise ValueError(
+            "Refusing to install the gateway system service as root; pass --run-as-user root to override (e.g. in LXC containers)"
+        )
     if username == "root":
         print_warning("Installing gateway service to run as root.")
         print_info("  This is fine for LXC/container environments but not recommended on bare-metal hosts.")
@@ -496,6 +514,7 @@ def get_systemd_linger_status() -> tuple[bool | None, str]:
     if not username:
         try:
             import pwd
+
             username = pwd.getpwuid(os.getuid()).pw_name
         except Exception:
             return None, "could not determine current user"
@@ -538,6 +557,7 @@ def print_systemd_linger_guidance() -> None:
         print("  If you want the gateway user service to survive logout, run:")
         print("  sudo loginctl enable-linger $USER")
 
+
 def get_launchd_plist_path() -> Path:
     """Return the launchd plist path, scoped per profile.
 
@@ -547,6 +567,7 @@ def get_launchd_plist_path() -> Path:
     suffix = _profile_suffix()
     name = f"ai.hermes.gateway-{suffix}" if suffix else "ai.hermes.gateway"
     return Path.home() / "Library" / "LaunchAgents" / f"{name}.plist"
+
 
 def _detect_venv_dir() -> Path | None:
     """Detect the active virtualenv directory.
@@ -581,14 +602,16 @@ def get_python_path() -> str:
             return str(venv_python)
     return sys.executable
 
+
 def get_hermes_cli_path() -> str:
     """Get the path to the hermes CLI."""
     # Check if installed via pip
     import shutil
+
     hermes_bin = shutil.which("hermes")
     if hermes_bin:
         return hermes_bin
-    
+
     # Fallback to direct module execution
     return f"{get_python_path()} -m hermes_cli.main"
 
@@ -597,13 +620,14 @@ def get_hermes_cli_path() -> str:
 # Systemd (Linux)
 # =============================================================================
 
+
 def _build_user_local_paths(home: Path, path_entries: list[str]) -> list[str]:
     """Return user-local bin dirs that exist and aren't already in *path_entries*."""
     candidates = [
-        str(home / ".local" / "bin"),       # uv, uvx, pip-installed CLIs
-        str(home / ".cargo" / "bin"),        # Rust/cargo tools
-        str(home / "go" / "bin"),            # Go tools
-        str(home / ".npm-global" / "bin"),   # npm global packages
+        str(home / ".local" / "bin"),  # uv, uvx, pip-installed CLIs
+        str(home / ".cargo" / "bin"),  # Rust/cargo tools
+        str(home / "go" / "bin"),  # Go tools
+        str(home / ".npm-global" / "bin"),  # npm global packages
     ]
     return [p for p in candidates if p not in path_entries and Path(p).exists()]
 
@@ -719,6 +743,7 @@ StandardError=journal
 WantedBy=default.target
 """
 
+
 def _normalize_service_definition(text: str) -> str:
     return "\n".join(line.rstrip() for line in text.strip().splitlines())
 
@@ -734,7 +759,6 @@ def systemd_unit_is_current(system: bool = False) -> bool:
     return _normalize_service_definition(installed) == _normalize_service_definition(expected)
 
 
-
 def refresh_systemd_unit_if_needed(system: bool = False) -> bool:
     """Rewrite the installed systemd unit when the generated definition has changed."""
     unit_path = get_systemd_unit_path(system=system)
@@ -746,7 +770,6 @@ def refresh_systemd_unit_if_needed(system: bool = False) -> bool:
     subprocess.run(_systemctl_cmd(system) + ["daemon-reload"], check=True, timeout=30)
     print(f"↻ Updated gateway {_service_scope_label(system)} service definition to match the current Hermes install")
     return True
-
 
 
 def _print_linger_enable_warning(username: str, detail: str | None = None) -> None:
@@ -761,7 +784,6 @@ def _print_linger_enable_warning(username: str, detail: str | None = None) -> No
     print("  Then restart the gateway:")
     print(f"    systemctl --user restart {get_service_name()}.service")
     print()
-
 
 
 def _ensure_linger_enabled() -> None:
@@ -884,14 +906,12 @@ def systemd_start(system: bool = False):
     print(f"✓ {_service_scope_label(system).capitalize()} service started")
 
 
-
 def systemd_stop(system: bool = False):
     system = _select_systemd_scope(system)
     if system:
         _require_root_for_system_service("stop")
     subprocess.run(_systemctl_cmd(system) + ["stop", get_service_name()], check=True, timeout=90)
     print(f"✓ {_service_scope_label(system).capitalize()} service stopped")
-
 
 
 def systemd_restart(system: bool = False):
@@ -901,7 +921,6 @@ def systemd_restart(system: bool = False):
     refresh_systemd_unit_if_needed(system=system)
     subprocess.run(_systemctl_cmd(system) + ["restart", get_service_name()], check=True, timeout=90)
     print(f"✓ {_service_scope_label(system).capitalize()} service restarted")
-
 
 
 def systemd_status(deep: bool = False, system: bool = False):
@@ -977,6 +996,7 @@ def systemd_status(deep: bool = False, system: bool = False):
 # Launchd (macOS)
 # =============================================================================
 
+
 def get_launchd_label() -> str:
     """Return the launchd service label, scoped per profile."""
     suffix = _profile_suffix()
@@ -985,6 +1005,7 @@ def get_launchd_label() -> str:
 
 def _launchd_domain() -> str:
     import os
+
     return f"gui/{os.getuid()}"
 
 
@@ -1013,9 +1034,7 @@ def generate_launchd_plist() -> str:
         resolved_node_dir = str(Path(resolved_node).resolve().parent)
         if resolved_node_dir not in priority_dirs:
             priority_dirs.append(resolved_node_dir)
-    sane_path = ":".join(
-        dict.fromkeys(priority_dirs + [p for p in os.environ.get("PATH", "").split(":") if p])
-    )
+    sane_path = ":".join(dict.fromkeys(priority_dirs + [p for p in os.environ.get("PATH", "").split(":") if p]))
 
     # Build ProgramArguments array, including --profile when using a named profile
     prog_args = [
@@ -1026,11 +1045,13 @@ def generate_launchd_plist() -> str:
     if profile_arg:
         for part in profile_arg.split():
             prog_args.append(f"<string>{part}</string>")
-    prog_args.extend([
-        "<string>gateway</string>",
-        "<string>run</string>",
-        "<string>--replace</string>",
-    ])
+    prog_args.extend(
+        [
+            "<string>gateway</string>",
+            "<string>run</string>",
+            "<string>--replace</string>",
+        ]
+    )
     prog_args_xml = "\n        ".join(prog_args)
 
     return f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -1076,6 +1097,7 @@ def generate_launchd_plist() -> str:
 </plist>
 """
 
+
 def launchd_plist_is_current() -> bool:
     """Check if the installed launchd plist matches the currently generated one."""
     plist_path = get_launchd_plist_path()
@@ -1109,7 +1131,7 @@ def refresh_launchd_plist_if_needed() -> bool:
 
 def launchd_install(force: bool = False):
     plist_path = get_launchd_plist_path()
-    
+
     if plist_path.exists() and not force:
         if not launchd_plist_is_current():
             print(f"↻ Repairing outdated launchd service at: {plist_path}")
@@ -1119,31 +1141,34 @@ def launchd_install(force: bool = False):
         print(f"Service already installed at: {plist_path}")
         print("Use --force to reinstall")
         return
-    
+
     plist_path.parent.mkdir(parents=True, exist_ok=True)
     print(f"Installing launchd service to: {plist_path}")
     plist_path.write_text(generate_launchd_plist())
-    
+
     subprocess.run(["launchctl", "bootstrap", _launchd_domain(), str(plist_path)], check=True, timeout=30)
-    
+
     print()
     print("✓ Service installed and loaded!")
     print()
     print("Next steps:")
     print("  hermes gateway status             # Check status")
     from hermes_constants import display_hermes_home as _dhh
+
     print(f"  tail -f {_dhh()}/logs/gateway.log  # View logs")
+
 
 def launchd_uninstall():
     plist_path = get_launchd_plist_path()
     label = get_launchd_label()
     subprocess.run(["launchctl", "bootout", f"{_launchd_domain()}/{label}"], check=False, timeout=90)
-    
+
     if plist_path.exists():
         plist_path.unlink()
         print(f"✓ Removed {plist_path}")
-    
+
     print("✓ Service uninstalled")
+
 
 def launchd_start():
     plist_path = get_launchd_plist_path()
@@ -1170,10 +1195,12 @@ def launchd_start():
         subprocess.run(["launchctl", "kickstart", f"{_launchd_domain()}/{label}"], check=True, timeout=30)
     print("✓ Service started")
 
+
 def launchd_stop():
     label = get_launchd_label()
     subprocess.run(["launchctl", "kill", "SIGTERM", f"{_launchd_domain()}/{label}"], check=True, timeout=30)
     print("✓ Service stopped")
+
 
 def _wait_for_gateway_exit(timeout: float = 10.0, force_after: float = 5.0):
     """Wait for the gateway process (by saved PID) to exit.
@@ -1234,6 +1261,7 @@ def launchd_restart():
         subprocess.run(["launchctl", "kickstart", target], check=True, timeout=30)
         print("✓ Service restarted")
 
+
 def launchd_status(deep: bool = False):
     plist_path = get_launchd_plist_path()
     label = get_launchd_label()
@@ -1264,7 +1292,7 @@ def launchd_status(deep: bool = False):
         print("✗ Gateway service is not loaded")
         print("  Service definition exists locally but launchd has not loaded it.")
         print("  Run: hermes gateway start")
-    
+
     if deep:
         log_file = get_hermes_home() / "logs" / "gateway.log"
         if log_file.exists():
@@ -1277,9 +1305,10 @@ def launchd_status(deep: bool = False):
 # Gateway Runner
 # =============================================================================
 
+
 def run_gateway(verbose: int = 0, quiet: bool = False, replace: bool = False):
     """Run the gateway in foreground.
-    
+
     Args:
         verbose: Stderr log verbosity count added on top of default WARNING (0=WARNING, 1=INFO, 2+=DEBUG).
         quiet: Suppress all stderr log output.
@@ -1288,9 +1317,9 @@ def run_gateway(verbose: int = 0, quiet: bool = False, replace: bool = False):
                  hasn't fully exited yet.
     """
     sys.path.insert(0, str(PROJECT_ROOT))
-    
+
     from gateway.run import start_gateway
-    
+
     print("┌─────────────────────────────────────────────────────────┐")
     print("│           ⚕ Hermes Gateway Starting...                 │")
     print("├─────────────────────────────────────────────────────────┤")
@@ -1298,7 +1327,7 @@ def run_gateway(verbose: int = 0, quiet: bool = False, replace: bool = False):
     print("│  Press Ctrl+C to stop                                   │")
     print("└─────────────────────────────────────────────────────────┘")
     print()
-    
+
     # Exit with code 1 if gateway fails to connect any platform,
     # so systemd Restart=on-failure will retry on transient errors
     verbosity = None if quiet else verbose
@@ -1326,13 +1355,25 @@ _PLATFORMS = [
             "4. To find your user ID: message @userinfobot — it replies with your numeric ID",
         ],
         "vars": [
-            {"name": "TELEGRAM_BOT_TOKEN", "prompt": "Bot token", "password": True,
-             "help": "Paste the token from @BotFather (step 3 above)."},
-            {"name": "TELEGRAM_ALLOWED_USERS", "prompt": "Allowed user IDs (comma-separated)", "password": False,
-             "is_allowlist": True,
-             "help": "Paste your user ID from step 4 above."},
-            {"name": "TELEGRAM_HOME_CHANNEL", "prompt": "Home channel ID (for cron/notification delivery, or empty to set later with /set-home)", "password": False,
-             "help": "For DMs, this is your user ID. You can set it later by typing /set-home in chat."},
+            {
+                "name": "TELEGRAM_BOT_TOKEN",
+                "prompt": "Bot token",
+                "password": True,
+                "help": "Paste the token from @BotFather (step 3 above).",
+            },
+            {
+                "name": "TELEGRAM_ALLOWED_USERS",
+                "prompt": "Allowed user IDs (comma-separated)",
+                "password": False,
+                "is_allowlist": True,
+                "help": "Paste your user ID from step 4 above.",
+            },
+            {
+                "name": "TELEGRAM_HOME_CHANNEL",
+                "prompt": "Home channel ID (for cron/notification delivery, or empty to set later with /set-home)",
+                "password": False,
+                "help": "For DMs, this is your user ID. You can set it later by typing /set-home in chat.",
+            },
         ],
     },
     {
@@ -1354,13 +1395,20 @@ _PLATFORMS = [
             "   then right-click your name → Copy ID",
         ],
         "vars": [
-            {"name": "DISCORD_BOT_TOKEN", "prompt": "Bot token", "password": True,
-             "help": "Paste the token from step 2 above."},
-            {"name": "DISCORD_ALLOWED_USERS", "prompt": "Allowed user IDs or usernames (comma-separated)", "password": False,
-             "is_allowlist": True,
-             "help": "Paste your user ID from step 5 above."},
-            {"name": "DISCORD_HOME_CHANNEL", "prompt": "Home channel ID (for cron/notification delivery, or empty to set later with /set-home)", "password": False,
-             "help": "Right-click a channel → Copy Channel ID (requires Developer Mode)."},
+            {"name": "DISCORD_BOT_TOKEN", "prompt": "Bot token", "password": True, "help": "Paste the token from step 2 above."},
+            {
+                "name": "DISCORD_ALLOWED_USERS",
+                "prompt": "Allowed user IDs or usernames (comma-separated)",
+                "password": False,
+                "is_allowlist": True,
+                "help": "Paste your user ID from step 5 above.",
+            },
+            {
+                "name": "DISCORD_HOME_CHANNEL",
+                "prompt": "Home channel ID (for cron/notification delivery, or empty to set later with /set-home)",
+                "password": False,
+                "help": "Right-click a channel → Copy Channel ID (requires Developer Mode).",
+            },
         ],
     },
     {
@@ -1385,13 +1433,25 @@ _PLATFORMS = [
             "8. Invite the bot to channels: /invite @YourBot",
         ],
         "vars": [
-            {"name": "SLACK_BOT_TOKEN", "prompt": "Bot Token (xoxb-...)", "password": True,
-             "help": "Paste the bot token from step 3 above."},
-            {"name": "SLACK_APP_TOKEN", "prompt": "App Token (xapp-...)", "password": True,
-             "help": "Paste the app-level token from step 4 above."},
-            {"name": "SLACK_ALLOWED_USERS", "prompt": "Allowed user IDs (comma-separated)", "password": False,
-             "is_allowlist": True,
-             "help": "Paste your member ID from step 7 above."},
+            {
+                "name": "SLACK_BOT_TOKEN",
+                "prompt": "Bot Token (xoxb-...)",
+                "password": True,
+                "help": "Paste the bot token from step 3 above.",
+            },
+            {
+                "name": "SLACK_APP_TOKEN",
+                "prompt": "App Token (xapp-...)",
+                "password": True,
+                "help": "Paste the app-level token from step 4 above.",
+            },
+            {
+                "name": "SLACK_ALLOWED_USERS",
+                "prompt": "Allowed user IDs (comma-separated)",
+                "password": False,
+                "is_allowlist": True,
+                "help": "Paste your member ID from step 7 above.",
+            },
         ],
     },
     {
@@ -1404,23 +1464,43 @@ _PLATFORMS = [
             "2. Create a bot user on your homeserver, or use your own account",
             "3. Get an access token: Element → Settings → Help & About → Access Token",
             "   Or via API: curl -X POST https://your-server/_matrix/client/v3/login \\",
-            "     -d '{\"type\":\"m.login.password\",\"user\":\"@bot:server\",\"password\":\"...\"}'",
+            '     -d \'{"type":"m.login.password","user":"@bot:server","password":"..."}\'',
             "4. Alternatively, provide user ID + password and Hermes will log in directly",
             "5. For E2EE: set MATRIX_ENCRYPTION=true (requires pip install 'matrix-nio[e2e]')",
             "6. To find your user ID: it's @username:your-server (shown in Element profile)",
         ],
         "vars": [
-            {"name": "MATRIX_HOMESERVER", "prompt": "Homeserver URL (e.g. https://matrix.example.org)", "password": False,
-             "help": "Your Matrix homeserver URL. Works with any self-hosted instance."},
-            {"name": "MATRIX_ACCESS_TOKEN", "prompt": "Access token (leave empty to use password login instead)", "password": True,
-             "help": "Paste your access token, or leave empty and provide user ID + password below."},
-            {"name": "MATRIX_USER_ID", "prompt": "User ID (@bot:server — required for password login)", "password": False,
-             "help": "Full Matrix user ID, e.g. @hermes:matrix.example.org"},
-            {"name": "MATRIX_ALLOWED_USERS", "prompt": "Allowed user IDs (comma-separated, e.g. @you:server)", "password": False,
-             "is_allowlist": True,
-             "help": "Matrix user IDs who can interact with the bot."},
-            {"name": "MATRIX_HOME_ROOM", "prompt": "Home room ID (for cron/notification delivery, or empty to set later with /set-home)", "password": False,
-             "help": "Room ID (e.g. !abc123:server) for delivering cron results and notifications."},
+            {
+                "name": "MATRIX_HOMESERVER",
+                "prompt": "Homeserver URL (e.g. https://matrix.example.org)",
+                "password": False,
+                "help": "Your Matrix homeserver URL. Works with any self-hosted instance.",
+            },
+            {
+                "name": "MATRIX_ACCESS_TOKEN",
+                "prompt": "Access token (leave empty to use password login instead)",
+                "password": True,
+                "help": "Paste your access token, or leave empty and provide user ID + password below.",
+            },
+            {
+                "name": "MATRIX_USER_ID",
+                "prompt": "User ID (@bot:server — required for password login)",
+                "password": False,
+                "help": "Full Matrix user ID, e.g. @hermes:matrix.example.org",
+            },
+            {
+                "name": "MATRIX_ALLOWED_USERS",
+                "prompt": "Allowed user IDs (comma-separated, e.g. @you:server)",
+                "password": False,
+                "is_allowlist": True,
+                "help": "Matrix user IDs who can interact with the bot.",
+            },
+            {
+                "name": "MATRIX_HOME_ROOM",
+                "prompt": "Home room ID (for cron/notification delivery, or empty to set later with /set-home)",
+                "password": False,
+                "help": "Room ID (e.g. !abc123:server) for delivering cron results and notifications.",
+            },
         ],
     },
     {
@@ -1439,17 +1519,32 @@ _PLATFORMS = [
             "5. To get a channel ID: click the channel name → View Info → copy the ID",
         ],
         "vars": [
-            {"name": "MATTERMOST_URL", "prompt": "Server URL (e.g. https://mm.example.com)", "password": False,
-             "help": "Your Mattermost server URL. Works with any self-hosted instance."},
-            {"name": "MATTERMOST_TOKEN", "prompt": "Bot token", "password": True,
-             "help": "Paste the bot token from step 2 above."},
-            {"name": "MATTERMOST_ALLOWED_USERS", "prompt": "Allowed user IDs (comma-separated)", "password": False,
-             "is_allowlist": True,
-             "help": "Your Mattermost user ID from step 4 above."},
-            {"name": "MATTERMOST_HOME_CHANNEL", "prompt": "Home channel ID (for cron/notification delivery, or empty to set later with /set-home)", "password": False,
-             "help": "Channel ID where Hermes delivers cron results and notifications."},
-            {"name": "MATTERMOST_REPLY_MODE", "prompt": "Reply mode — 'off' for flat messages, 'thread' for threaded replies (default: off)", "password": False,
-             "help": "off = flat channel messages, thread = replies nest under your message."},
+            {
+                "name": "MATTERMOST_URL",
+                "prompt": "Server URL (e.g. https://mm.example.com)",
+                "password": False,
+                "help": "Your Mattermost server URL. Works with any self-hosted instance.",
+            },
+            {"name": "MATTERMOST_TOKEN", "prompt": "Bot token", "password": True, "help": "Paste the bot token from step 2 above."},
+            {
+                "name": "MATTERMOST_ALLOWED_USERS",
+                "prompt": "Allowed user IDs (comma-separated)",
+                "password": False,
+                "is_allowlist": True,
+                "help": "Your Mattermost user ID from step 4 above.",
+            },
+            {
+                "name": "MATTERMOST_HOME_CHANNEL",
+                "prompt": "Home channel ID (for cron/notification delivery, or empty to set later with /set-home)",
+                "password": False,
+                "help": "Channel ID where Hermes delivers cron results and notifications.",
+            },
+            {
+                "name": "MATTERMOST_REPLY_MODE",
+                "prompt": "Reply mode — 'off' for flat messages, 'thread' for threaded replies (default: off)",
+                "password": False,
+                "help": "off = flat channel messages, thread = replies nest under your message.",
+            },
         ],
     },
     {
@@ -1477,17 +1572,37 @@ _PLATFORMS = [
             "4. IMAP must be enabled on your email account",
         ],
         "vars": [
-            {"name": "EMAIL_ADDRESS", "prompt": "Email address", "password": False,
-             "help": "The email address Hermes will use (e.g., hermes@gmail.com)."},
-            {"name": "EMAIL_PASSWORD", "prompt": "Email password (or app password)", "password": True,
-             "help": "For Gmail, use an App Password (not your regular password)."},
-            {"name": "EMAIL_IMAP_HOST", "prompt": "IMAP host", "password": False,
-             "help": "e.g., imap.gmail.com for Gmail, outlook.office365.com for Outlook."},
-            {"name": "EMAIL_SMTP_HOST", "prompt": "SMTP host", "password": False,
-             "help": "e.g., smtp.gmail.com for Gmail, smtp.office365.com for Outlook."},
-            {"name": "EMAIL_ALLOWED_USERS", "prompt": "Allowed sender emails (comma-separated)", "password": False,
-             "is_allowlist": True,
-             "help": "Only emails from these addresses will be processed."},
+            {
+                "name": "EMAIL_ADDRESS",
+                "prompt": "Email address",
+                "password": False,
+                "help": "The email address Hermes will use (e.g., hermes@gmail.com).",
+            },
+            {
+                "name": "EMAIL_PASSWORD",
+                "prompt": "Email password (or app password)",
+                "password": True,
+                "help": "For Gmail, use an App Password (not your regular password).",
+            },
+            {
+                "name": "EMAIL_IMAP_HOST",
+                "prompt": "IMAP host",
+                "password": False,
+                "help": "e.g., imap.gmail.com for Gmail, outlook.office365.com for Outlook.",
+            },
+            {
+                "name": "EMAIL_SMTP_HOST",
+                "prompt": "SMTP host",
+                "password": False,
+                "help": "e.g., smtp.gmail.com for Gmail, smtp.office365.com for Outlook.",
+            },
+            {
+                "name": "EMAIL_ALLOWED_USERS",
+                "prompt": "Allowed sender emails (comma-separated)",
+                "password": False,
+                "is_allowlist": True,
+                "help": "Only emails from these addresses will be processed.",
+            },
         ],
     },
     {
@@ -1504,17 +1619,37 @@ _PLATFORMS = [
             "   → Messaging → A MESSAGE COMES IN → Webhook → https://your-server:8080/webhooks/twilio",
         ],
         "vars": [
-            {"name": "TWILIO_ACCOUNT_SID", "prompt": "Twilio Account SID", "password": False,
-             "help": "Found on the Twilio Console dashboard."},
-            {"name": "TWILIO_AUTH_TOKEN", "prompt": "Twilio Auth Token", "password": True,
-             "help": "Found on the Twilio Console dashboard (click to reveal)."},
-            {"name": "TWILIO_PHONE_NUMBER", "prompt": "Twilio phone number (E.164 format, e.g. +15551234567)", "password": False,
-             "help": "The Twilio phone number to send SMS from."},
-            {"name": "SMS_ALLOWED_USERS", "prompt": "Allowed phone numbers (comma-separated, E.164 format)", "password": False,
-             "is_allowlist": True,
-             "help": "Only messages from these phone numbers will be processed."},
-            {"name": "SMS_HOME_CHANNEL", "prompt": "Home channel phone number (for cron/notification delivery, or empty)", "password": False,
-             "help": "Phone number to deliver cron job results and notifications to."},
+            {
+                "name": "TWILIO_ACCOUNT_SID",
+                "prompt": "Twilio Account SID",
+                "password": False,
+                "help": "Found on the Twilio Console dashboard.",
+            },
+            {
+                "name": "TWILIO_AUTH_TOKEN",
+                "prompt": "Twilio Auth Token",
+                "password": True,
+                "help": "Found on the Twilio Console dashboard (click to reveal).",
+            },
+            {
+                "name": "TWILIO_PHONE_NUMBER",
+                "prompt": "Twilio phone number (E.164 format, e.g. +15551234567)",
+                "password": False,
+                "help": "The Twilio phone number to send SMS from.",
+            },
+            {
+                "name": "SMS_ALLOWED_USERS",
+                "prompt": "Allowed phone numbers (comma-separated, E.164 format)",
+                "password": False,
+                "is_allowlist": True,
+                "help": "Only messages from these phone numbers will be processed.",
+            },
+            {
+                "name": "SMS_HOME_CHANNEL",
+                "prompt": "Home channel phone number (for cron/notification delivery, or empty)",
+                "password": False,
+                "help": "Phone number to deliver cron job results and notifications to.",
+            },
         ],
     },
     {
@@ -1529,10 +1664,18 @@ _PLATFORMS = [
             "4. Add the bot to a group chat or message it directly",
         ],
         "vars": [
-            {"name": "DINGTALK_CLIENT_ID", "prompt": "AppKey (Client ID)", "password": False,
-             "help": "The AppKey from your DingTalk application credentials."},
-            {"name": "DINGTALK_CLIENT_SECRET", "prompt": "AppSecret (Client Secret)", "password": True,
-             "help": "The AppSecret from your DingTalk application credentials."},
+            {
+                "name": "DINGTALK_CLIENT_ID",
+                "prompt": "AppKey (Client ID)",
+                "password": False,
+                "help": "The AppKey from your DingTalk application credentials.",
+            },
+            {
+                "name": "DINGTALK_CLIENT_SECRET",
+                "prompt": "AppSecret (Client Secret)",
+                "password": True,
+                "help": "The AppSecret from your DingTalk application credentials.",
+            },
         ],
     },
     {
@@ -1549,19 +1692,38 @@ _PLATFORMS = [
             "6. Restrict access with FEISHU_ALLOWED_USERS for production use",
         ],
         "vars": [
-            {"name": "FEISHU_APP_ID", "prompt": "App ID", "password": False,
-             "help": "The App ID from your Feishu/Lark application."},
-            {"name": "FEISHU_APP_SECRET", "prompt": "App Secret", "password": True,
-             "help": "The App Secret from your Feishu/Lark application."},
-            {"name": "FEISHU_DOMAIN", "prompt": "Domain — feishu or lark (default: feishu)", "password": False,
-             "help": "Use 'feishu' for Feishu China, or 'lark' for Lark international."},
-            {"name": "FEISHU_CONNECTION_MODE", "prompt": "Connection mode — websocket or webhook (default: websocket)", "password": False,
-             "help": "websocket is recommended unless you specifically need webhook mode."},
-            {"name": "FEISHU_ALLOWED_USERS", "prompt": "Allowed user IDs (comma-separated, or empty)", "password": False,
-             "is_allowlist": True,
-             "help": "Restrict which Feishu/Lark users can interact with the bot."},
-            {"name": "FEISHU_HOME_CHANNEL", "prompt": "Home chat ID (optional, for cron/notifications)", "password": False,
-             "help": "Chat ID for scheduled results and notifications."},
+            {"name": "FEISHU_APP_ID", "prompt": "App ID", "password": False, "help": "The App ID from your Feishu/Lark application."},
+            {
+                "name": "FEISHU_APP_SECRET",
+                "prompt": "App Secret",
+                "password": True,
+                "help": "The App Secret from your Feishu/Lark application.",
+            },
+            {
+                "name": "FEISHU_DOMAIN",
+                "prompt": "Domain — feishu or lark (default: feishu)",
+                "password": False,
+                "help": "Use 'feishu' for Feishu China, or 'lark' for Lark international.",
+            },
+            {
+                "name": "FEISHU_CONNECTION_MODE",
+                "prompt": "Connection mode — websocket or webhook (default: websocket)",
+                "password": False,
+                "help": "websocket is recommended unless you specifically need webhook mode.",
+            },
+            {
+                "name": "FEISHU_ALLOWED_USERS",
+                "prompt": "Allowed user IDs (comma-separated, or empty)",
+                "password": False,
+                "is_allowlist": True,
+                "help": "Restrict which Feishu/Lark users can interact with the bot.",
+            },
+            {
+                "name": "FEISHU_HOME_CHANNEL",
+                "prompt": "Home chat ID (optional, for cron/notifications)",
+                "password": False,
+                "help": "Chat ID for scheduled results and notifications.",
+            },
         ],
     },
     {
@@ -1577,15 +1739,21 @@ _PLATFORMS = [
             "5. Restrict access with WECOM_ALLOWED_USERS for production use",
         ],
         "vars": [
-            {"name": "WECOM_BOT_ID", "prompt": "Bot ID", "password": False,
-             "help": "The Bot ID from your WeCom AI Bot."},
-            {"name": "WECOM_SECRET", "prompt": "Secret", "password": True,
-             "help": "The secret from your WeCom AI Bot."},
-            {"name": "WECOM_ALLOWED_USERS", "prompt": "Allowed user IDs (comma-separated, or empty)", "password": False,
-             "is_allowlist": True,
-             "help": "Restrict which WeCom users can interact with the bot."},
-            {"name": "WECOM_HOME_CHANNEL", "prompt": "Home chat ID (optional, for cron/notifications)", "password": False,
-             "help": "Chat ID for scheduled results and notifications."},
+            {"name": "WECOM_BOT_ID", "prompt": "Bot ID", "password": False, "help": "The Bot ID from your WeCom AI Bot."},
+            {"name": "WECOM_SECRET", "prompt": "Secret", "password": True, "help": "The secret from your WeCom AI Bot."},
+            {
+                "name": "WECOM_ALLOWED_USERS",
+                "prompt": "Allowed user IDs (comma-separated, or empty)",
+                "password": False,
+                "is_allowlist": True,
+                "help": "Restrict which WeCom users can interact with the bot.",
+            },
+            {
+                "name": "WECOM_HOME_CHANNEL",
+                "prompt": "Home chat ID (optional, for cron/notifications)",
+                "password": False,
+                "help": "Chat ID for scheduled results and notifications.",
+            },
         ],
     },
 ]
@@ -1768,6 +1936,7 @@ def _setup_whatsapp():
     """Delegate to the existing WhatsApp setup flow."""
     from hermes_cli.main import cmd_whatsapp
     import argparse
+
     cmd_whatsapp(argparse.Namespace())
 
 
@@ -1790,7 +1959,9 @@ def _is_service_running() -> bool:
             try:
                 result = subprocess.run(
                     _systemctl_cmd(False) + ["is-active", get_service_name()],
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                 )
                 if result.stdout.strip() == "active":
                     return True
@@ -1801,7 +1972,9 @@ def _is_service_running() -> bool:
             try:
                 result = subprocess.run(
                     _systemctl_cmd(True) + ["is-active", get_service_name()],
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                 )
                 if result.stdout.strip() == "active":
                     return True
@@ -1813,7 +1986,9 @@ def _is_service_running() -> bool:
         try:
             result = subprocess.run(
                 ["launchctl", "list", get_launchd_label()],
-                capture_output=True, text=True, timeout=10,
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
             return result.returncode == 0
         except subprocess.TimeoutExpired:
@@ -1850,7 +2025,7 @@ def _setup_signal():
         print_info("    Docker: bbernhard/signal-cli-rest-api")
         print()
         print_info("  After installing, link your account and start the daemon:")
-        print_info("    signal-cli link -n \"HermesAgent\"")
+        print_info('    signal-cli link -n "HermesAgent"')
         print_info("    signal-cli --account +YOURNUMBER daemon --http 127.0.0.1:8080")
         print()
 
@@ -1868,6 +2043,7 @@ def _setup_signal():
     print_info("  Testing connection...")
     try:
         import httpx
+
         resp = httpx.get(f"{url.rstrip('/')}/api/v1/check", timeout=10.0)
         if resp.status_code == 200:
             print_success("  signal-cli daemon is reachable!")
@@ -2001,11 +2177,10 @@ def gateway_setup():
             _setup_standard_platform(platform)
 
     # ── Post-setup: offer to install/restart gateway ──
-    any_configured = any(
-        bool(get_env_value(p["token_var"]))
-        for p in _PLATFORMS
-        if p["key"] != "whatsapp"
-    ) or (get_env_value("WHATSAPP_ENABLED") or "").lower() == "true"
+    any_configured = (
+        any(bool(get_env_value(p["token_var"])) for p in _PLATFORMS if p["key"] != "whatsapp")
+        or (get_env_value("WHATSAPP_ENABLED") or "").lower() == "true"
+    )
 
     if any_configured:
         print()
@@ -2078,15 +2253,16 @@ def gateway_setup():
 # Main Command Handler
 # =============================================================================
 
+
 def gateway_command(args):
     """Handle gateway subcommands."""
-    subcmd = getattr(args, 'gateway_command', None)
-    
+    subcmd = getattr(args, "gateway_command", None)
+
     # Default to run if no subcommand
     if subcmd is None or subcmd == "run":
-        verbose = getattr(args, 'verbose', 0)
-        quiet = getattr(args, 'quiet', False)
-        replace = getattr(args, 'replace', False)
+        verbose = getattr(args, "verbose", 0)
+        quiet = getattr(args, "quiet", False)
+        replace = getattr(args, "replace", False)
         run_gateway(verbose, quiet=quiet, replace=replace)
         return
 
@@ -2099,9 +2275,9 @@ def gateway_command(args):
         if is_managed():
             managed_error("install gateway service (managed by NixOS)")
             return
-        force = getattr(args, 'force', False)
-        system = getattr(args, 'system', False)
-        run_as_user = getattr(args, 'run_as_user', None)
+        force = getattr(args, "force", False)
+        system = getattr(args, "system", False)
+        run_as_user = getattr(args, "run_as_user", None)
         if is_linux():
             systemd_install(force=force, system=system, run_as_user=run_as_user)
         elif is_macos():
@@ -2110,12 +2286,12 @@ def gateway_command(args):
             print("Service installation not supported on this platform.")
             print("Run manually: hermes gateway run")
             sys.exit(1)
-    
+
     elif subcmd == "uninstall":
         if is_managed():
             managed_error("uninstall gateway service (managed by NixOS)")
             return
-        system = getattr(args, 'system', False)
+        system = getattr(args, "system", False)
         if is_linux():
             systemd_uninstall(system=system)
         elif is_macos():
@@ -2123,9 +2299,9 @@ def gateway_command(args):
         else:
             print("Not supported on this platform.")
             sys.exit(1)
-    
+
     elif subcmd == "start":
-        system = getattr(args, 'system', False)
+        system = getattr(args, "system", False)
         if is_linux():
             systemd_start(system=system)
         elif is_macos():
@@ -2133,10 +2309,10 @@ def gateway_command(args):
         else:
             print("Not supported on this platform.")
             sys.exit(1)
-    
+
     elif subcmd == "stop":
-        stop_all = getattr(args, 'all', False)
-        system = getattr(args, 'system', False)
+        stop_all = getattr(args, "all", False)
+        system = getattr(args, "system", False)
 
         if stop_all:
             # --all: kill every gateway process on the machine
@@ -2183,13 +2359,13 @@ def gateway_command(args):
                     print("✗ No gateway running for this profile")
             else:
                 print(f"✓ Stopped {get_service_name()} service")
-    
+
     elif subcmd == "restart":
         # Try service first, fall back to killing and restarting
         service_available = False
-        system = getattr(args, 'system', False)
+        system = getattr(args, "system", False)
         service_configured = False
-        
+
         if is_linux() and (get_systemd_unit_path(system=False).exists() or get_systemd_unit_path(system=True).exists()):
             service_configured = True
             try:
@@ -2204,13 +2380,14 @@ def gateway_command(args):
                 service_available = True
             except subprocess.CalledProcessError:
                 pass
-        
+
         if not service_available:
             # systemd/launchd restart failed — check if linger is the issue
             if is_linux():
                 linger_ok, _detail = get_systemd_linger_status()
                 if linger_ok is not True:
                     import getpass
+
                     _username = getpass.getuser()
                     print()
                     print("⚠ Cannot restart gateway as a service — linger is not enabled.")
@@ -2238,11 +2415,11 @@ def gateway_command(args):
             # Start fresh
             print("Starting gateway...")
             run_gateway(verbose=0)
-    
+
     elif subcmd == "status":
-        deep = getattr(args, 'deep', False)
-        system = getattr(args, 'system', False)
-        
+        deep = getattr(args, "deep", False)
+        system = getattr(args, "system", False)
+
         # Check for service first
         if is_linux() and (get_systemd_unit_path(system=False).exists() or get_systemd_unit_path(system=True).exists()):
             systemd_status(deep, system=system)

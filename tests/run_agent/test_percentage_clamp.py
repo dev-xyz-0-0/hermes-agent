@@ -8,7 +8,6 @@ memory tool output.
 """
 
 
-
 class TestContextCompressorUsagePercent:
     """agent/context_compressor.py — get_status() usage_percent"""
 
@@ -121,33 +120,26 @@ class TestSourceLinesAreClamped:
     @staticmethod
     def _read_file(rel_path: str) -> str:
         import os
+
         base = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         with open(os.path.join(base, rel_path)) as f:
             return f.read()
 
     def test_context_compressor_clamped(self):
         src = self._read_file("agent/context_compressor.py")
-        assert "min(100," in src, (
-            "context_compressor.py usage_percent is not clamped with min(100, ...)"
-        )
+        assert "min(100," in src, "context_compressor.py usage_percent is not clamped with min(100, ...)"
 
     def test_gateway_run_clamped(self):
         src = self._read_file("gateway/run.py")
         # Check that the stats handler has min(100, ...)
-        assert "min(100, ctx.last_prompt_tokens" in src, (
-            "gateway/run.py stats pct is not clamped with min(100, ...)"
-        )
+        assert "min(100, ctx.last_prompt_tokens" in src, "gateway/run.py stats pct is not clamped with min(100, ...)"
 
     def test_cli_clamped(self):
         src = self._read_file("cli.py")
-        assert "min(100, (last_prompt" in src, (
-            "cli.py /stats pct is not clamped with min(100, ...)"
-        )
+        assert "min(100, (last_prompt" in src, "cli.py /stats pct is not clamped with min(100, ...)"
 
     def test_memory_tool_clamped(self):
         src = self._read_file("tools/memory_tool.py")
         # Both _success_response and _render_block should have min(100, ...)
         count = src.count("min(100, int((current / limit)")
-        assert count >= 2, (
-            f"memory_tool.py has only {count} clamped pct lines, expected >= 2"
-        )
+        assert count >= 2, f"memory_tool.py has only {count} clamped pct lines, expected >= 2"

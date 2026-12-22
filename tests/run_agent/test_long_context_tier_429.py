@@ -22,12 +22,7 @@ class TestLongContextTierDetection:
     @staticmethod
     def _is_long_context_tier_error(status_code, error_msg, model="claude-sonnet-4.6"):
         error_msg = error_msg.lower()
-        return (
-            status_code == 429
-            and "extra usage" in error_msg
-            and "long context" in error_msg
-            and "sonnet" in model.lower()
-        )
+        return status_code == 429 and "extra usage" in error_msg and "long context" in error_msg and "sonnet" in model.lower()
 
     def test_matches_anthropic_error(self):
         assert self._is_long_context_tier_error(
@@ -84,12 +79,8 @@ class TestLongContextTierDetection:
 
     def test_rejects_partial_match(self):
         """Both 'extra usage' AND 'long context' must be present."""
-        assert not self._is_long_context_tier_error(
-            429, "extra usage required"
-        )
-        assert not self._is_long_context_tier_error(
-            429, "long context requests not supported"
-        )
+        assert not self._is_long_context_tier_error(429, "extra usage required")
+        assert not self._is_long_context_tier_error(429, "long context requests not supported")
 
 
 # ---------------------------------------------------------------------------
@@ -165,10 +156,7 @@ class TestAgentErrorPath:
         model = "claude-sonnet-4.6"
 
         _is_long_context_tier_error = (
-            status_code == 429
-            and "extra usage" in error_msg
-            and "long context" in error_msg
-            and "sonnet" in model.lower()
+            status_code == 429 and "extra usage" in error_msg and "long context" in error_msg and "sonnet" in model.lower()
         )
         assert _is_long_context_tier_error
 
@@ -179,10 +167,7 @@ class TestAgentErrorPath:
         model = "claude-opus-4.6"
 
         _is_long_context_tier_error = (
-            status_code == 429
-            and "extra usage" in error_msg
-            and "long context" in error_msg
-            and "sonnet" in model.lower()
+            status_code == 429 and "extra usage" in error_msg and "long context" in error_msg and "sonnet" in model.lower()
         )
         assert not _is_long_context_tier_error
 
@@ -193,15 +178,9 @@ class TestAgentErrorPath:
         model = "claude-sonnet-4.6"
 
         _is_long_context_tier_error = (
-            status_code == 429
-            and "extra usage" in error_msg
-            and "long context" in error_msg
-            and "sonnet" in model.lower()
+            status_code == 429 and "extra usage" in error_msg and "long context" in error_msg and "sonnet" in model.lower()
         )
         assert not _is_long_context_tier_error
 
-        is_rate_limited = (
-            status_code == 429
-            or "rate limit" in error_msg
-        )
+        is_rate_limited = status_code == 429 or "rate limit" in error_msg
         assert is_rate_limited

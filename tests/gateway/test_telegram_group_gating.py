@@ -88,12 +88,7 @@ def test_config_bridges_telegram_group_settings(monkeypatch, tmp_path):
     hermes_home = tmp_path / ".hermes"
     hermes_home.mkdir()
     (hermes_home / "config.yaml").write_text(
-        "telegram:\n"
-        "  require_mention: true\n"
-        "  mention_patterns:\n"
-        "    - \"^\\\\s*chompy\\\\b\"\n"
-        "  free_response_chats:\n"
-        "    - \"-123\"\n",
+        'telegram:\n  require_mention: true\n  mention_patterns:\n    - "^\\\\s*chompy\\\\b"\n  free_response_chats:\n    - "-123"\n',
         encoding="utf-8",
     )
 

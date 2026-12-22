@@ -88,9 +88,7 @@ class TestOfferOpenclawMigration:
             result = setup_mod._offer_openclaw_migration(hermes_home)
 
         assert result is True
-        fake_mod.resolve_selected_options.assert_called_once_with(
-            None, None, preset="full"
-        )
+        fake_mod.resolve_selected_options.assert_called_once_with(None, None, preset="full")
         fake_mod.Migrator.assert_called_once()
         call_kwargs = fake_mod.Migrator.call_args[1]
         assert call_kwargs["execute"] is True
@@ -187,9 +185,7 @@ class TestSetupWizardOpenclawIntegration:
             # Select "Full setup" (index 1) so we exercise the full path
             patch.object(setup_mod, "prompt_choice", return_value=1),
             # Mock the migration offer
-            patch.object(
-                setup_mod, "_offer_openclaw_migration", return_value=False
-            ) as mock_migration,
+            patch.object(setup_mod, "_offer_openclaw_migration", return_value=False) as mock_migration,
             # Mock the actual setup sections so they don't run
             patch.object(setup_mod, "setup_model_provider"),
             patch.object(setup_mod, "setup_terminal_backend"),
@@ -285,9 +281,7 @@ class TestSetupWizardOpenclawIntegration:
             patch("hermes_cli.auth.get_active_provider", return_value=None),
             # Returning user picks "Exit"
             patch.object(setup_mod, "prompt_choice", return_value=9),
-            patch.object(
-                setup_mod, "_offer_openclaw_migration", return_value=False
-            ) as mock_migration,
+            patch.object(setup_mod, "_offer_openclaw_migration", return_value=False) as mock_migration,
         ):
             setup_mod.run_setup_wizard(args)
 
@@ -312,9 +306,7 @@ class TestGetSectionConfigSummary:
             return "sk-xxx" if key == "OPENROUTER_API_KEY" else ""
 
         with patch.object(setup_mod, "get_env_value", side_effect=env_side):
-            result = setup_mod._get_section_config_summary(
-                {"model": "openai/gpt-4"}, "model"
-            )
+            result = setup_mod._get_section_config_summary({"model": "openai/gpt-4"}, "model")
         assert result == "openai/gpt-4"
 
     def test_model_returns_dict_default_key(self):
@@ -330,16 +322,12 @@ class TestGetSectionConfigSummary:
 
     def test_terminal_always_returns(self):
         with patch.object(setup_mod, "get_env_value", return_value=""):
-            result = setup_mod._get_section_config_summary(
-                {"terminal": {"backend": "docker"}}, "terminal"
-            )
+            result = setup_mod._get_section_config_summary({"terminal": {"backend": "docker"}}, "terminal")
         assert result == "backend: docker"
 
     def test_agent_always_returns(self):
         with patch.object(setup_mod, "get_env_value", return_value=""):
-            result = setup_mod._get_section_config_summary(
-                {"agent": {"max_turns": 120}}, "agent"
-            )
+            result = setup_mod._get_section_config_summary({"agent": {"max_turns": 120}}, "agent")
         assert result == "max turns: 120"
 
     def test_gateway_returns_none_without_tokens(self):
@@ -390,9 +378,7 @@ class TestSkipConfiguredSection:
             patch.object(setup_mod, "get_env_value", side_effect=env_side),
             patch.object(setup_mod, "prompt_yes_no", return_value=False),
         ):
-            result = setup_mod._skip_configured_section(
-                {"model": "openai/gpt-4"}, "model", "Model"
-            )
+            result = setup_mod._skip_configured_section({"model": "openai/gpt-4"}, "model", "Model")
         assert result is True
 
     def test_returns_false_when_user_wants_reconfig(self):
@@ -403,9 +389,7 @@ class TestSkipConfiguredSection:
             patch.object(setup_mod, "get_env_value", side_effect=env_side),
             patch.object(setup_mod, "prompt_yes_no", return_value=True),
         ):
-            result = setup_mod._skip_configured_section(
-                {"model": "openai/gpt-4"}, "model", "Model"
-            )
+            result = setup_mod._skip_configured_section({"model": "openai/gpt-4"}, "model", "Model")
         assert result is False
 
 
@@ -437,7 +421,8 @@ class TestSetupWizardSkipsConfiguredSections:
         with (
             patch.object(setup_mod, "ensure_hermes_home"),
             patch.object(
-                setup_mod, "load_config",
+                setup_mod,
+                "load_config",
                 side_effect=[{}, reloaded_config],
             ),
             patch.object(setup_mod, "get_hermes_home", return_value=tmp_path),
@@ -448,7 +433,8 @@ class TestSetupWizardSkipsConfiguredSections:
             patch.object(setup_mod, "prompt_choice", return_value=1),
             # Migration succeeds and flips the env_side flag
             patch.object(
-                setup_mod, "_offer_openclaw_migration",
+                setup_mod,
+                "_offer_openclaw_migration",
                 side_effect=fake_migration,
             ),
             # User says No to all reconfig prompts

@@ -42,9 +42,7 @@ def _make_runner():
     from gateway.run import GatewayRunner
 
     runner = object.__new__(GatewayRunner)
-    runner.config = GatewayConfig(
-        platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="***")}
-    )
+    runner.config = GatewayConfig(platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="***")})
     adapter = MagicMock()
     adapter.send = AsyncMock()
     runner.adapters = {Platform.TELEGRAM: adapter}
@@ -84,6 +82,7 @@ def _make_runner():
     # Use the real _session_key_for_source binding so the key matches what
     # the agent-loop consumer will look up later.
     from gateway.run import GatewayRunner as _GR
+
     runner._session_key_for_source = _GR._session_key_for_source.__get__(runner, _GR)
     return runner
 
@@ -105,6 +104,7 @@ async def test_reload_skills_handler_queues_note_on_diff(monkeypatch):
     }
 
     import agent.skill_commands as skill_commands_mod
+
     monkeypatch.setattr(skill_commands_mod, "reload_skills", lambda: fake_result)
 
     runner = _make_runner()
@@ -175,9 +175,7 @@ async def test_dispatcher_routes_reload_skills(monkeypatch):
     sentinel = "reload-skills handler reached"
     runner._handle_reload_skills_command = AsyncMock(return_value=sentinel)  # type: ignore[attr-defined]
 
-    monkeypatch.setattr(
-        gateway_run, "_resolve_runtime_agent_kwargs", lambda: {"api_key": "***"}
-    )
+    monkeypatch.setattr(gateway_run, "_resolve_runtime_agent_kwargs", lambda: {"api_key": "***"})
 
     result = await runner._handle_message(_make_event("/reload-skills"))
     assert result == sentinel
@@ -191,9 +189,7 @@ async def test_underscored_alias_not_flagged_unknown(monkeypatch):
     runner = _make_runner()
     runner._handle_reload_skills_command = AsyncMock(return_value="ok")  # type: ignore[attr-defined]
 
-    monkeypatch.setattr(
-        gateway_run, "_resolve_runtime_agent_kwargs", lambda: {"api_key": "***"}
-    )
+    monkeypatch.setattr(gateway_run, "_resolve_runtime_agent_kwargs", lambda: {"api_key": "***"})
 
     result = await runner._handle_message(_make_event("/reload_skills"))
     if result is not None:

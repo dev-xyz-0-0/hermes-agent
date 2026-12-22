@@ -54,11 +54,14 @@ class TestFormatStateChange:
         msg = self.fmt(
             "climate.thermostat",
             {"state": "off"},
-            {"state": "heat", "attributes": {
-                "friendly_name": "Main Thermostat",
-                "current_temperature": 21.5,
-                "temperature": 23,
-            }},
+            {
+                "state": "heat",
+                "attributes": {
+                    "friendly_name": "Main Thermostat",
+                    "current_temperature": 21.5,
+                    "temperature": 23,
+                },
+            },
         )
         assert "Main Thermostat" in msg
         assert "'off'" in msg and "'heat'" in msg
@@ -68,10 +71,13 @@ class TestFormatStateChange:
         msg = self.fmt(
             "sensor.temperature",
             {"state": "22.5"},
-            {"state": "25.1", "attributes": {
-                "friendly_name": "Living Room Temp",
-                "unit_of_measurement": "C",
-            }},
+            {
+                "state": "25.1",
+                "attributes": {
+                    "friendly_name": "Living Room Temp",
+                    "unit_of_measurement": "C",
+                },
+            },
         )
         assert "22.5C" in msg and "25.1C" in msg
         assert "Living Room Temp" in msg
@@ -144,11 +150,14 @@ class TestFormatStateChange:
         assert "Morning Routine" in msg
 
     def test_same_state_returns_none(self):
-        assert self.fmt(
-            "sensor.temp",
-            {"state": "22"},
-            {"state": "22", "attributes": {"friendly_name": "Temp"}},
-        ) is None
+        assert (
+            self.fmt(
+                "sensor.temp",
+                {"state": "22"},
+                {"state": "22", "attributes": {"friendly_name": "Temp"}},
+            )
+            is None
+        )
 
     def test_empty_new_state_returns_none(self):
         assert self.fmt("light.x", {"state": "on"}, {}) is None
@@ -200,7 +209,8 @@ class TestAdapterInit:
 
     def test_trailing_slash_stripped(self):
         config = PlatformConfig(
-            enabled=True, token="t",
+            enabled=True,
+            token="t",
             extra={"url": "http://ha.local:8123/"},
         )
         adapter = HomeAssistantAdapter(config)
@@ -208,7 +218,8 @@ class TestAdapterInit:
 
     def test_watch_filters_parsed(self):
         config = PlatformConfig(
-            enabled=True, token="***",
+            enabled=True,
+            token="***",
             extra={
                 "watch_domains": ["climate", "binary_sensor"],
                 "watch_entities": ["sensor.special"],
@@ -225,7 +236,8 @@ class TestAdapterInit:
 
     def test_watch_all_parsed(self):
         config = PlatformConfig(
-            enabled=True, token="***",
+            enabled=True,
+            token="***",
             extra={"watch_all": True},
         )
         adapter = HomeAssistantAdapter(config)
@@ -284,8 +296,9 @@ class TestEventFilteringPipeline:
     async def test_watched_domain_forwarded(self):
         adapter = _make_adapter(watch_domains=["climate"], cooldown_seconds=0)
         await adapter._handle_ha_event(
-            _make_event("climate.thermostat", "off", "heat",
-                        new_attrs={"friendly_name": "Thermostat", "current_temperature": 20, "temperature": 22})
+            _make_event(
+                "climate.thermostat", "off", "heat", new_attrs={"friendly_name": "Thermostat", "current_temperature": 20, "temperature": 22}
+            )
         )
         adapter.handle_message.assert_called_once()
 
@@ -300,8 +313,7 @@ class TestEventFilteringPipeline:
     async def test_watched_entity_forwarded(self):
         adapter = _make_adapter(watch_entities=["sensor.important"], cooldown_seconds=0)
         await adapter._handle_ha_event(
-            _make_event("sensor.important", "10", "20",
-                        new_attrs={"friendly_name": "Important Sensor", "unit_of_measurement": "W"})
+            _make_event("sensor.important", "10", "20", new_attrs={"friendly_name": "Important Sensor", "unit_of_measurement": "W"})
         )
         adapter.handle_message.assert_called_once()
         msg_event = adapter.handle_message.call_args[0][0]
@@ -336,10 +348,7 @@ class TestEventFilteringPipeline:
     @pytest.mark.asyncio
     async def test_message_event_has_correct_source(self):
         adapter = _make_adapter(watch_all=True, cooldown_seconds=0)
-        await adapter._handle_ha_event(
-            _make_event("light.test", "off", "on",
-                        new_attrs={"friendly_name": "Test Light"})
-        )
+        await adapter._handle_ha_event(_make_event("light.test", "off", "on", new_attrs={"friendly_name": "Test Light"}))
         msg_event = adapter.handle_message.call_args[0][0]
         assert msg_event.source.user_name == "Home Assistant"
         assert msg_event.source.chat_type == "channel"
@@ -356,14 +365,12 @@ class TestCooldown:
     async def test_cooldown_blocks_rapid_events(self):
         adapter = _make_adapter(watch_all=True, cooldown_seconds=60)
 
-        event = _make_event("sensor.temp", "20", "21",
-                            new_attrs={"friendly_name": "Temp"})
+        event = _make_event("sensor.temp", "20", "21", new_attrs={"friendly_name": "Temp"})
         await adapter._handle_ha_event(event)
         assert adapter.handle_message.call_count == 1
 
         # Second event immediately after should be blocked
-        event2 = _make_event("sensor.temp", "21", "22",
-                             new_attrs={"friendly_name": "Temp"})
+        event2 = _make_event("sensor.temp", "21", "22", new_attrs={"friendly_name": "Temp"})
         await adapter._handle_ha_event(event2)
         assert adapter.handle_message.call_count == 1  # Still 1
 
@@ -371,16 +378,14 @@ class TestCooldown:
     async def test_cooldown_expires(self):
         adapter = _make_adapter(watch_all=True, cooldown_seconds=1)
 
-        event = _make_event("sensor.temp", "20", "21",
-                            new_attrs={"friendly_name": "Temp"})
+        event = _make_event("sensor.temp", "20", "21", new_attrs={"friendly_name": "Temp"})
         await adapter._handle_ha_event(event)
         assert adapter.handle_message.call_count == 1
 
         # Simulate time passing beyond cooldown
         adapter._last_event_time["sensor.temp"] = time.time() - 2
 
-        event2 = _make_event("sensor.temp", "21", "22",
-                             new_attrs={"friendly_name": "Temp"})
+        event2 = _make_event("sensor.temp", "21", "22", new_attrs={"friendly_name": "Temp"})
         await adapter._handle_ha_event(event2)
         assert adapter.handle_message.call_count == 2
 
@@ -388,19 +393,13 @@ class TestCooldown:
     async def test_different_entities_independent_cooldowns(self):
         adapter = _make_adapter(watch_all=True, cooldown_seconds=60)
 
-        await adapter._handle_ha_event(
-            _make_event("sensor.a", "1", "2", new_attrs={"friendly_name": "A"})
-        )
-        await adapter._handle_ha_event(
-            _make_event("sensor.b", "3", "4", new_attrs={"friendly_name": "B"})
-        )
+        await adapter._handle_ha_event(_make_event("sensor.a", "1", "2", new_attrs={"friendly_name": "A"}))
+        await adapter._handle_ha_event(_make_event("sensor.b", "3", "4", new_attrs={"friendly_name": "B"}))
         # Both should pass - different entities
         assert adapter.handle_message.call_count == 2
 
         # Same entity again - should be blocked
-        await adapter._handle_ha_event(
-            _make_event("sensor.a", "2", "3", new_attrs={"friendly_name": "A"})
-        )
+        await adapter._handle_ha_event(_make_event("sensor.a", "2", "3", new_attrs={"friendly_name": "A"}))
         assert adapter.handle_message.call_count == 2  # Still 2
 
     @pytest.mark.asyncio
@@ -408,10 +407,7 @@ class TestCooldown:
         adapter = _make_adapter(watch_all=True, cooldown_seconds=0)
 
         for i in range(5):
-            await adapter._handle_ha_event(
-                _make_event("sensor.temp", str(i), str(i + 1),
-                            new_attrs={"friendly_name": "Temp"})
-            )
+            await adapter._handle_ha_event(_make_event("sensor.temp", str(i), str(i + 1), new_attrs={"friendly_name": "Temp"}))
         assert adapter.handle_message.call_count == 5
 
 
@@ -429,6 +425,7 @@ class TestConfigIntegration:
             monkeypatch.delenv(v, raising=False)
 
         from gateway.config import load_gateway_config
+
         config = load_gateway_config()
 
         assert Platform.HOMEASSISTANT in config.platforms
@@ -438,11 +435,11 @@ class TestConfigIntegration:
         assert ha.extra["url"] == "http://10.0.0.5:8123"
 
     def test_no_env_no_platform(self, monkeypatch):
-        for v in ["HASS_TOKEN", "HASS_URL", "TELEGRAM_BOT_TOKEN",
-                   "DISCORD_BOT_TOKEN", "SLACK_BOT_TOKEN"]:
+        for v in ["HASS_TOKEN", "HASS_URL", "TELEGRAM_BOT_TOKEN", "DISCORD_BOT_TOKEN", "SLACK_BOT_TOKEN"]:
             monkeypatch.delenv(v, raising=False)
 
         from gateway.config import load_gateway_config
+
         config = load_gateway_config()
         assert Platform.HOMEASSISTANT not in config.platforms
 

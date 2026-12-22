@@ -35,6 +35,7 @@ from agent.model_metadata import (
 # Token estimation
 # =========================================================================
 
+
 class TestEstimateTokensRough:
     def test_empty_string(self):
         assert estimate_tokens_rough("") == 0
@@ -81,18 +82,17 @@ class TestEstimateMessagesTokensRough:
 
     def test_tool_call_message(self):
         """Tool call messages with no 'content' key still contribute tokens."""
-        msg = {"role": "assistant", "content": None,
-               "tool_calls": [{"id": "1", "function": {"name": "terminal", "arguments": "{}"}}]}
+        msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "1", "function": {"name": "terminal", "arguments": "{}"}}]}
         result = estimate_messages_tokens_rough([msg])
         assert result > 0
         assert result == len(str(msg)) // 4
 
     def test_message_with_list_content(self):
         """Vision messages with multimodal content arrays."""
-        msg = {"role": "user", "content": [
-            {"type": "text", "text": "describe"},
-            {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
-        ]}
+        msg = {
+            "role": "user",
+            "content": [{"type": "text", "text": "describe"}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}],
+        }
         result = estimate_messages_tokens_rough([msg])
         assert result == len(str(msg)) // 4
 
@@ -100,6 +100,7 @@ class TestEstimateMessagesTokensRough:
 # =========================================================================
 # Default context lengths
 # =========================================================================
+
 
 class TestDefaultContextLengths:
     def test_claude_models_context_lengths(self):
@@ -127,7 +128,7 @@ class TestDefaultContextLengths:
         for key, value in DEFAULT_CONTEXT_LENGTHS.items():
             if "gemini" in key:
                 assert value == 1048576, f"{key} should be 1048576"
-                
+
     def test_grok_models_context_lengths(self):
         # xAI /v1/models does not return context_length metadata, so
         # DEFAULT_CONTEXT_LENGTHS must cover the Grok family explicitly.
@@ -145,9 +146,7 @@ class TestDefaultContextLengths:
         }
         for key, value in expected.items():
             assert key in DEFAULT_CONTEXT_LENGTHS, f"{key} missing from DEFAULT_CONTEXT_LENGTHS"
-            assert DEFAULT_CONTEXT_LENGTHS[key] == value, (
-                f"{key} should be {value}, got {DEFAULT_CONTEXT_LENGTHS[key]}"
-            )
+            assert DEFAULT_CONTEXT_LENGTHS[key] == value, f"{key} should be {value}, got {DEFAULT_CONTEXT_LENGTHS[key]}"
 
     def test_nemotron_hosted_context_lengths(self):
         assert DEFAULT_CONTEXT_LENGTHS["nemotron-3.5-bolt-e4b"] == 65536
@@ -163,7 +162,11 @@ class TestDefaultContextLengths:
 
         # Fake the provider/API/cache layers so the lookup falls through
         # to DEFAULT_CONTEXT_LENGTHS.
-        with mock_patch("agent.model_metadata.fetch_model_metadata", return_value={}),              mock_patch("agent.model_metadata.fetch_endpoint_model_metadata", return_value={}),              mock_patch("agent.model_metadata.get_cached_context_length", return_value=None):
+        with (
+            mock_patch("agent.model_metadata.fetch_model_metadata", return_value={}),
+            mock_patch("agent.model_metadata.fetch_endpoint_model_metadata", return_value={}),
+            mock_patch("agent.model_metadata.get_cached_context_length", return_value=None),
+        ):
             cases = [
                 ("grok-4.20-0309-reasoning", 2000000),
                 ("grok-4.20-0309-non-reasoning", 2000000),
@@ -185,9 +188,7 @@ class TestDefaultContextLengths:
             ]
             for model_id, expected_ctx in cases:
                 actual = get_model_context_length(model_id)
-                assert actual == expected_ctx, (
-                    f"{model_id}: expected {expected_ctx}, got {actual}"
-                )
+                assert actual == expected_ctx, f"{model_id}: expected {expected_ctx}, got {actual}"
 
     def test_all_values_positive(self):
         for key, value in DEFAULT_CONTEXT_LENGTHS.items():
@@ -201,12 +202,11 @@ class TestDefaultContextLengths:
 # get_model_context_length — resolution order
 # =========================================================================
 
+
 class TestGetModelContextLength:
     @patch("agent.model_metadata.fetch_model_metadata")
     def test_known_model_from_api(self, mock_fetch):
-        mock_fetch.return_value = {
-            "test/model": {"context_length": 32000}
-        }
+        mock_fetch.return_value = {"test/model": {"context_length": 32000}}
         assert get_model_context_length("test/model") == 32000
 
     @patch("agent.model_metadata.fetch_model_metadata")
@@ -255,9 +255,7 @@ class TestGetModelContextLength:
     @patch("agent.model_metadata.fetch_endpoint_model_metadata")
     def test_custom_endpoint_metadata_beats_fuzzy_default(self, mock_endpoint_fetch, mock_fetch):
         mock_fetch.return_value = {}
-        mock_endpoint_fetch.return_value = {
-            "zai-org/GLM-5-TEE": {"context_length": 65536}
-        }
+        mock_endpoint_fetch.return_value = {"zai-org/GLM-5-TEE": {"context_length": 65536}}
 
         result = get_model_context_length(
             "zai-org/GLM-5-TEE",
@@ -286,9 +284,7 @@ class TestGetModelContextLength:
     def test_custom_endpoint_single_model_fallback(self, mock_endpoint_fetch, mock_fetch):
         """Single-model servers: use the only model even if name doesn't match."""
         mock_fetch.return_value = {}
-        mock_endpoint_fetch.return_value = {
-            "Qwen3.5-9B-Q4_K_M.gguf": {"context_length": 131072}
-        }
+        mock_endpoint_fetch.return_value = {"Qwen3.5-9B-Q4_K_M.gguf": {"context_length": 131072}}
 
         result = get_model_context_length(
             "qwen3.5:9b",
@@ -319,9 +315,7 @@ class TestGetModelContextLength:
     @patch("agent.model_metadata.fetch_model_metadata")
     def test_config_context_length_overrides_all(self, mock_fetch):
         """Explicit config_context_length takes priority over everything."""
-        mock_fetch.return_value = {
-            "test/model": {"context_length": 200000}
-        }
+        mock_fetch.return_value = {"test/model": {"context_length": 200000}}
 
         result = get_model_context_length(
             "test/model",
@@ -359,6 +353,7 @@ class TestGetModelContextLength:
 # _strip_provider_prefix — Ollama model:tag vs provider:model
 # =========================================================================
 
+
 class TestStripProviderPrefix:
     def test_known_provider_prefix_is_stripped(self):
         assert _strip_provider_prefix("local:my-model") == "my-model"
@@ -388,8 +383,10 @@ class TestStripProviderPrefix:
         must reach the endpoint metadata lookup intact.
         """
         mock_fetch.return_value = {}
-        with patch("agent.model_metadata.fetch_endpoint_model_metadata") as mock_ep, \
-             patch("agent.model_metadata._is_custom_endpoint", return_value=True):
+        with (
+            patch("agent.model_metadata.fetch_endpoint_model_metadata") as mock_ep,
+            patch("agent.model_metadata._is_custom_endpoint", return_value=True),
+        ):
             mock_ep.return_value = {"qwen3.5:27b": {"context_length": 32768}}
             result = get_model_context_length(
                 "qwen3.5:27b",
@@ -402,9 +399,11 @@ class TestStripProviderPrefix:
 # fetch_model_metadata — caching, TTL, slugs, failures
 # =========================================================================
 
+
 class TestFetchModelMetadata:
     def _reset_cache(self):
         import agent.model_metadata as mm
+
         mm._model_metadata_cache = {}
         mm._model_metadata_cache_time = 0
 
@@ -412,9 +411,7 @@ class TestFetchModelMetadata:
     def test_caches_result(self, mock_get):
         self._reset_cache()
         mock_response = MagicMock()
-        mock_response.json.return_value = {
-            "data": [{"id": "test/model", "context_length": 99999, "name": "Test"}]
-        }
+        mock_response.json.return_value = {"data": [{"id": "test/model", "context_length": 99999, "name": "Test"}]}
         mock_response.raise_for_status = MagicMock()
         mock_get.return_value = mock_response
 
@@ -437,6 +434,7 @@ class TestFetchModelMetadata:
     def test_api_failure_returns_stale_cache(self, mock_get):
         """On API failure with existing cache, stale data is returned."""
         import agent.model_metadata as mm
+
         mm._model_metadata_cache = {"old/model": {"context_length": 50000}}
         mm._model_metadata_cache_time = 0  # expired
 
@@ -451,12 +449,14 @@ class TestFetchModelMetadata:
         self._reset_cache()
         mock_response = MagicMock()
         mock_response.json.return_value = {
-            "data": [{
-                "id": "anthropic/claude-3.5-sonnet:beta",
-                "canonical_slug": "anthropic/claude-3.5-sonnet",
-                "context_length": 200000,
-                "name": "Claude 3.5 Sonnet"
-            }]
+            "data": [
+                {
+                    "id": "anthropic/claude-3.5-sonnet:beta",
+                    "canonical_slug": "anthropic/claude-3.5-sonnet",
+                    "context_length": 200000,
+                    "name": "Claude 3.5 Sonnet",
+                }
+            ]
         }
         mock_response.raise_for_status = MagicMock()
         mock_get.return_value = mock_response
@@ -472,11 +472,13 @@ class TestFetchModelMetadata:
         self._reset_cache()
         mock_response = MagicMock()
         mock_response.json.return_value = {
-            "data": [{
-                "id": "provider/test-model",
-                "context_length": 123456,
-                "name": "Provider: Test Model",
-            }]
+            "data": [
+                {
+                    "id": "provider/test-model",
+                    "context_length": 123456,
+                    "name": "Provider: Test Model",
+                }
+            ]
         }
         mock_response.raise_for_status = MagicMock()
         mock_get.return_value = mock_response
@@ -490,12 +492,11 @@ class TestFetchModelMetadata:
     def test_ttl_expiry_triggers_refetch(self, mock_get):
         """Cache expires after _MODEL_CACHE_TTL seconds."""
         import agent.model_metadata as mm
+
         self._reset_cache()
 
         mock_response = MagicMock()
-        mock_response.json.return_value = {
-            "data": [{"id": "m1", "context_length": 1000, "name": "M1"}]
-        }
+        mock_response.json.return_value = {"data": [{"id": "m1", "context_length": 1000, "name": "M1"}]}
         mock_response.raise_for_status = MagicMock()
         mock_get.return_value = mock_response
 
@@ -523,6 +524,7 @@ class TestFetchModelMetadata:
 # =========================================================================
 # Context probe tiers
 # =========================================================================
+
 
 class TestContextProbeTiers:
     def test_tiers_descending(self):
@@ -566,6 +568,7 @@ class TestGetNextProbeTier:
 # =========================================================================
 # Error message parsing
 # =========================================================================
+
 
 class TestParseContextLimitFromError:
     def test_openai_format(self):
@@ -614,6 +617,7 @@ class TestParseContextLimitFromError:
 # =========================================================================
 # Persistent context length cache
 # =========================================================================
+
 
 class TestContextLengthCache:
     def test_save_and_load(self, tmp_path):

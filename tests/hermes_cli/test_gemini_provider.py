@@ -12,6 +12,7 @@ from agent.models_dev import PROVIDER_TO_MODELS_DEV, list_agentic_models, _NOISE
 
 # ── Provider Registry ──
 
+
 class TestGeminiProviderRegistry:
     def test_gemini_in_registry(self):
         assert "gemini" in PROVIDER_REGISTRY
@@ -35,11 +36,19 @@ class TestGeminiProviderRegistry:
 # ── Provider Aliases ──
 
 PROVIDER_ENV_VARS = (
-    "OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
-    "GOOGLE_API_KEY", "GEMINI_API_KEY", "GEMINI_BASE_URL",
-    "GLM_API_KEY", "ZAI_API_KEY", "KIMI_API_KEY",
-    "MINIMAX_API_KEY", "DEEPSEEK_API_KEY",
+    "OPENROUTER_API_KEY",
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GOOGLE_API_KEY",
+    "GEMINI_API_KEY",
+    "GEMINI_BASE_URL",
+    "GLM_API_KEY",
+    "ZAI_API_KEY",
+    "KIMI_API_KEY",
+    "MINIMAX_API_KEY",
+    "DEEPSEEK_API_KEY",
 )
+
 
 @pytest.fixture(autouse=True)
 def _clean_provider_env(monkeypatch):
@@ -73,6 +82,7 @@ class TestGeminiAliases:
 
 # ── Auto-detection ──
 
+
 class TestGeminiAutoDetection:
     def test_auto_detects_google_api_key(self, monkeypatch):
         monkeypatch.setenv("GOOGLE_API_KEY", "test-google-key")
@@ -91,6 +101,7 @@ class TestGeminiAutoDetection:
 
 
 # ── Credential Resolution ──
+
 
 class TestGeminiCredentials:
     def test_resolve_with_google_api_key(self, monkeypatch):
@@ -114,6 +125,7 @@ class TestGeminiCredentials:
     def test_runtime_gemini(self, monkeypatch):
         monkeypatch.setenv("GOOGLE_API_KEY", "google-key")
         from hermes_cli.runtime_provider import resolve_runtime_provider
+
         result = resolve_runtime_provider(requested="gemini")
         assert result["provider"] == "gemini"
         assert result["api_mode"] == "chat_completions"
@@ -122,6 +134,7 @@ class TestGeminiCredentials:
 
 
 # ── Model Catalog ──
+
 
 class TestGeminiModelCatalog:
     def test_provider_models_exist(self):
@@ -143,6 +156,7 @@ class TestGeminiModelCatalog:
 
 
 # ── Model Normalization ──
+
 
 class TestGeminiModelNormalization:
     def test_passthrough_bare_name(self):
@@ -168,12 +182,15 @@ class TestGeminiModelNormalization:
 
 # ── Context Length ──
 
+
 class TestGeminiContextLength:
     def test_gemma_4_31b_context(self):
         # Mock external API lookups to test against hardcoded defaults
         # (models.dev and OpenRouter may return different values like 262144).
-        with patch("agent.models_dev.lookup_models_dev_context", return_value=None), \
-             patch("agent.model_metadata.fetch_model_metadata", return_value={}):
+        with (
+            patch("agent.models_dev.lookup_models_dev_context", return_value=None),
+            patch("agent.model_metadata.fetch_model_metadata", return_value={}),
+        ):
             ctx = get_model_context_length("gemma-4-31b-it", provider="gemini")
         assert ctx == 256000
 
@@ -188,11 +205,13 @@ class TestGeminiContextLength:
 
 # ── Agent Init (no SyntaxError) ──
 
+
 class TestGeminiAgentInit:
     def test_agent_imports_without_error(self):
         """Verify run_agent.py has no SyntaxError (the critical bug)."""
         import importlib
         import run_agent
+
         importlib.reload(run_agent)
 
     def test_gemini_agent_uses_chat_completions(self, monkeypatch):
@@ -201,6 +220,7 @@ class TestGeminiAgentInit:
         with patch("run_agent.OpenAI") as mock_openai:
             mock_openai.return_value = MagicMock()
             from run_agent import AIAgent
+
             agent = AIAgent(
                 model="gemini-2.5-flash",
                 provider="gemini",
@@ -212,6 +232,7 @@ class TestGeminiAgentInit:
 
 
 # ── models.dev Integration ──
+
 
 class TestGeminiModelsDev:
     def test_gemini_mapped_to_google(self):
@@ -266,7 +287,7 @@ class TestGeminiModelsDev:
         assert "gemini-2.5-pro" in result
         assert "gemma-4-31b-it" in result
         # Filtered out:
-        assert "gemini-embedding-001" not in result      # no tool_call
+        assert "gemini-embedding-001" not in result  # no tool_call
         assert "gemini-2.5-flash-preview-tts" not in result  # no tool_call
-        assert "gemini-live-2.5-flash" not in result     # noise: live-
+        assert "gemini-live-2.5-flash" not in result  # noise: live-
         assert "gemini-2.5-flash-preview-04-17" not in result  # noise: dated preview

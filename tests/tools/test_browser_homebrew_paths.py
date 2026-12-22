@@ -53,8 +53,7 @@ class TestDiscoverHomebrewNodeDirs:
                 return True
             return False
 
-        with patch("os.path.isdir", side_effect=mock_isdir), \
-             patch("os.listdir", return_value=entries):
+        with patch("os.path.isdir", side_effect=mock_isdir), patch("os.listdir", return_value=entries):
             result = _discover_homebrew_node_dirs()
 
         assert len(result) == 2
@@ -63,15 +62,13 @@ class TestDiscoverHomebrewNodeDirs:
 
     def test_excludes_plain_node(self):
         """'node' (unversioned) should be excluded — covered by /opt/homebrew/bin."""
-        with patch("os.path.isdir", return_value=True), \
-             patch("os.listdir", return_value=["node"]):
+        with patch("os.path.isdir", return_value=True), patch("os.listdir", return_value=["node"]):
             result = _discover_homebrew_node_dirs()
         assert result == []
 
     def test_handles_oserror_gracefully(self):
         """Should return empty list if listdir raises OSError."""
-        with patch("os.path.isdir", return_value=True), \
-             patch("os.listdir", side_effect=OSError("Permission denied")):
+        with patch("os.path.isdir", return_value=True), patch("os.listdir", side_effect=OSError("Permission denied")):
             assert _discover_homebrew_node_dirs() == []
 
 
@@ -85,22 +82,26 @@ class TestFindAgentBrowser:
 
     def test_finds_in_homebrew_bin(self):
         """Should search Homebrew dirs when not found on current PATH."""
+
         def mock_which(cmd, path=None):
             if path and "/opt/homebrew/bin" in path and cmd == "agent-browser":
                 return "/opt/homebrew/bin/agent-browser"
             return None
 
-        with patch("shutil.which", side_effect=mock_which), \
-             patch("os.path.isdir", return_value=True), \
-             patch(
-                 "tools.browser_tool._discover_homebrew_node_dirs",
-                 return_value=[],
-             ):
+        with (
+            patch("shutil.which", side_effect=mock_which),
+            patch("os.path.isdir", return_value=True),
+            patch(
+                "tools.browser_tool._discover_homebrew_node_dirs",
+                return_value=[],
+            ),
+        ):
             result = _find_agent_browser()
             assert result == "/opt/homebrew/bin/agent-browser"
 
     def test_finds_npx_in_homebrew(self):
         """Should find npx in Homebrew paths as a fallback."""
+
         def mock_which(cmd, path=None):
             if cmd == "agent-browser":
                 return None
@@ -118,13 +119,15 @@ class TestFindAgentBrowser:
                 return False
             return original_path_exists(self)
 
-        with patch("shutil.which", side_effect=mock_which), \
-             patch("os.path.isdir", return_value=True), \
-             patch.object(Path, "exists", mock_path_exists), \
-             patch(
-                 "tools.browser_tool._discover_homebrew_node_dirs",
-                 return_value=[],
-             ):
+        with (
+            patch("shutil.which", side_effect=mock_which),
+            patch("os.path.isdir", return_value=True),
+            patch.object(Path, "exists", mock_path_exists),
+            patch(
+                "tools.browser_tool._discover_homebrew_node_dirs",
+                return_value=[],
+            ),
+        ):
             result = _find_agent_browser()
             assert result == "npx agent-browser"
 
@@ -137,13 +140,15 @@ class TestFindAgentBrowser:
                 return False
             return original_path_exists(self)
 
-        with patch("shutil.which", return_value=None), \
-             patch("os.path.isdir", return_value=False), \
-             patch.object(Path, "exists", mock_path_exists), \
-             patch(
-                 "tools.browser_tool._discover_homebrew_node_dirs",
-                 return_value=[],
-             ):
+        with (
+            patch("shutil.which", return_value=None),
+            patch("os.path.isdir", return_value=False),
+            patch.object(Path, "exists", mock_path_exists),
+            patch(
+                "tools.browser_tool._discover_homebrew_node_dirs",
+                return_value=[],
+            ),
+        ):
             with pytest.raises(FileNotFoundError, match="agent-browser CLI not found"):
                 _find_agent_browser()
 
@@ -173,24 +178,26 @@ class TestRunBrowserCommandPathConstruction:
         browser_path = "/Users/test/Library/Application Support/hermes/node_modules/.bin/agent-browser"
         hermes_home = str(tmp_path / "hermes-home")
 
-        with patch("tools.browser_tool._find_agent_browser", return_value=browser_path), \
-             patch("tools.browser_tool._get_session_info", return_value=fake_session), \
-             patch("tools.browser_tool._socket_safe_tmpdir", return_value=str(tmp_path)), \
-             patch("tools.browser_tool._discover_homebrew_node_dirs", return_value=[]), \
-             patch("hermes_constants.Path.home", return_value=tmp_path), \
-             patch("subprocess.Popen", side_effect=capture_popen), \
-             patch("os.open", return_value=99), \
-             patch("os.close"), \
-             patch("tools.interrupt.is_interrupted", return_value=False), \
-             patch.dict(
-                 os.environ,
-                 {
-                     "PATH": "/usr/bin:/bin",
-                     "HOME": "/home/test",
-                     "HERMES_HOME": hermes_home,
-                 },
-                 clear=True,
-             ):
+        with (
+            patch("tools.browser_tool._find_agent_browser", return_value=browser_path),
+            patch("tools.browser_tool._get_session_info", return_value=fake_session),
+            patch("tools.browser_tool._socket_safe_tmpdir", return_value=str(tmp_path)),
+            patch("tools.browser_tool._discover_homebrew_node_dirs", return_value=[]),
+            patch("hermes_constants.Path.home", return_value=tmp_path),
+            patch("subprocess.Popen", side_effect=capture_popen),
+            patch("os.open", return_value=99),
+            patch("os.close"),
+            patch("tools.interrupt.is_interrupted", return_value=False),
+            patch.dict(
+                os.environ,
+                {
+                    "PATH": "/usr/bin:/bin",
+                    "HOME": "/home/test",
+                    "HERMES_HOME": hermes_home,
+                },
+                clear=True,
+            ),
+        ):
             with patch("builtins.open", mock_open(read_data=fake_json)):
                 _run_browser_command("test-task", "navigate", ["https://example.com"])
 
@@ -224,24 +231,26 @@ class TestRunBrowserCommandPathConstruction:
         fake_json = json.dumps({"success": True})
         hermes_home = str(tmp_path / "hermes-home")
 
-        with patch("tools.browser_tool._find_agent_browser", return_value="npx agent-browser"), \
-             patch("tools.browser_tool._get_session_info", return_value=fake_session), \
-             patch("tools.browser_tool._socket_safe_tmpdir", return_value=str(tmp_path)), \
-             patch("tools.browser_tool._discover_homebrew_node_dirs", return_value=[]), \
-             patch("hermes_constants.Path.home", return_value=tmp_path), \
-             patch("subprocess.Popen", side_effect=capture_popen), \
-             patch("os.open", return_value=99), \
-             patch("os.close"), \
-             patch("tools.interrupt.is_interrupted", return_value=False), \
-             patch.dict(
-                 os.environ,
-                 {
-                     "PATH": "/usr/bin:/bin",
-                     "HOME": "/home/test",
-                     "HERMES_HOME": hermes_home,
-                 },
-                 clear=True,
-             ):
+        with (
+            patch("tools.browser_tool._find_agent_browser", return_value="npx agent-browser"),
+            patch("tools.browser_tool._get_session_info", return_value=fake_session),
+            patch("tools.browser_tool._socket_safe_tmpdir", return_value=str(tmp_path)),
+            patch("tools.browser_tool._discover_homebrew_node_dirs", return_value=[]),
+            patch("hermes_constants.Path.home", return_value=tmp_path),
+            patch("subprocess.Popen", side_effect=capture_popen),
+            patch("os.open", return_value=99),
+            patch("os.close"),
+            patch("tools.interrupt.is_interrupted", return_value=False),
+            patch.dict(
+                os.environ,
+                {
+                    "PATH": "/usr/bin:/bin",
+                    "HOME": "/home/test",
+                    "HERMES_HOME": hermes_home,
+                },
+                clear=True,
+            ),
+        ):
             with patch("builtins.open", mock_open(read_data=fake_json)):
                 _run_browser_command("test-task", "navigate", ["https://example.com"])
 
@@ -295,16 +304,18 @@ class TestRunBrowserCommandPathConstruction:
                 return True  # _SANE_PATH dirs
             return real_isdir(p)
 
-        with patch("tools.browser_tool._find_agent_browser", return_value="/usr/local/bin/agent-browser"), \
-             patch("tools.browser_tool._get_session_info", return_value=fake_session), \
-             patch("tools.browser_tool._socket_safe_tmpdir", return_value=str(tmp_path)), \
-             patch("tools.browser_tool._discover_homebrew_node_dirs", return_value=fake_homebrew_dirs), \
-             patch("os.path.isdir", side_effect=selective_isdir), \
-             patch("subprocess.Popen", side_effect=capture_popen), \
-             patch("os.open", return_value=99), \
-             patch("os.close"), \
-             patch("tools.interrupt.is_interrupted", return_value=False), \
-             patch.dict(os.environ, {"PATH": "/usr/bin:/bin", "HOME": "/home/test"}, clear=True):
+        with (
+            patch("tools.browser_tool._find_agent_browser", return_value="/usr/local/bin/agent-browser"),
+            patch("tools.browser_tool._get_session_info", return_value=fake_session),
+            patch("tools.browser_tool._socket_safe_tmpdir", return_value=str(tmp_path)),
+            patch("tools.browser_tool._discover_homebrew_node_dirs", return_value=fake_homebrew_dirs),
+            patch("os.path.isdir", side_effect=selective_isdir),
+            patch("subprocess.Popen", side_effect=capture_popen),
+            patch("os.open", return_value=99),
+            patch("os.close"),
+            patch("tools.interrupt.is_interrupted", return_value=False),
+            patch.dict(os.environ, {"PATH": "/usr/bin:/bin", "HOME": "/home/test"}, clear=True),
+        ):
             # The function reads from temp files for stdout/stderr
             with patch("builtins.open", mock_open(read_data=fake_json)):
                 _run_browser_command("test-task", "navigate", ["https://example.com"])
@@ -343,16 +354,18 @@ class TestRunBrowserCommandPathConstruction:
                 return True
             return real_isdir(p)
 
-        with patch("tools.browser_tool._find_agent_browser", return_value="/usr/local/bin/agent-browser"), \
-             patch("tools.browser_tool._get_session_info", return_value=fake_session), \
-             patch("tools.browser_tool._socket_safe_tmpdir", return_value=str(tmp_path)), \
-             patch("tools.browser_tool._discover_homebrew_node_dirs", return_value=[]), \
-             patch("os.path.isdir", side_effect=selective_isdir), \
-             patch("subprocess.Popen", side_effect=capture_popen), \
-             patch("os.open", return_value=99), \
-             patch("os.close"), \
-             patch("tools.interrupt.is_interrupted", return_value=False), \
-             patch.dict(os.environ, {"PATH": "/usr/bin:/bin", "HOME": "/home/test"}, clear=True):
+        with (
+            patch("tools.browser_tool._find_agent_browser", return_value="/usr/local/bin/agent-browser"),
+            patch("tools.browser_tool._get_session_info", return_value=fake_session),
+            patch("tools.browser_tool._socket_safe_tmpdir", return_value=str(tmp_path)),
+            patch("tools.browser_tool._discover_homebrew_node_dirs", return_value=[]),
+            patch("os.path.isdir", side_effect=selective_isdir),
+            patch("subprocess.Popen", side_effect=capture_popen),
+            patch("os.open", return_value=99),
+            patch("os.close"),
+            patch("tools.interrupt.is_interrupted", return_value=False),
+            patch.dict(os.environ, {"PATH": "/usr/bin:/bin", "HOME": "/home/test"}, clear=True),
+        ):
             with patch("builtins.open", mock_open(read_data=fake_json)):
                 _run_browser_command("test-task", "navigate", ["https://example.com"])
 

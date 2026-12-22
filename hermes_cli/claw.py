@@ -31,22 +31,11 @@ logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).parent.parent.resolve()
 
 _OPENCLAW_SCRIPT = (
-    get_optional_skills_dir(PROJECT_ROOT / "optional-skills")
-    / "migration"
-    / "openclaw-migration"
-    / "scripts"
-    / "openclaw_to_hermes.py"
+    get_optional_skills_dir(PROJECT_ROOT / "optional-skills") / "migration" / "openclaw-migration" / "scripts" / "openclaw_to_hermes.py"
 )
 
 # Fallback: user may have installed the skill from the Hub
-_OPENCLAW_SCRIPT_INSTALLED = (
-    get_hermes_home()
-    / "skills"
-    / "migration"
-    / "openclaw-migration"
-    / "scripts"
-    / "openclaw_to_hermes.py"
-)
+_OPENCLAW_SCRIPT_INSTALLED = get_hermes_home() / "skills" / "migration" / "openclaw-migration" / "scripts" / "openclaw_to_hermes.py"
 
 # Known OpenClaw directory names (current + legacy)
 _OPENCLAW_DIR_NAMES = (".openclaw", ".clawdbot", ".moldbot")
@@ -396,8 +385,10 @@ def _cmd_cleanup(args):
         # Show directory stats
         try:
             workspace_dirs = [
-                d for d in source_dir.iterdir()
-                if d.is_dir() and not d.name.startswith(".")
+                d
+                for d in source_dir.iterdir()
+                if d.is_dir()
+                and not d.name.startswith(".")
                 and any((d / name).exists() for name in ("todo.json", "SOUL.md", "MEMORY.md", "USER.md"))
             ]
         except OSError:
@@ -550,10 +541,7 @@ def _print_migration_report(report: dict, dry_run: bool):
         print()
         print_success("Migration complete!")
         # Warn if API keys were skipped (migrate_secrets not enabled)
-        skipped_keys = [
-            i for i in report.get("items", [])
-            if i.get("kind") == "provider-keys" and i.get("status") == "skipped"
-        ]
+        skipped_keys = [i for i in report.get("items", []) if i.get("kind") == "provider-keys" and i.get("status") == "skipped"]
         if skipped_keys:
             print()
             print(color("  ⚠ API keys were NOT migrated (secrets migration is disabled by default).", Colors.YELLOW))

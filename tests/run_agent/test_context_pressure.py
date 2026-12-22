@@ -212,9 +212,7 @@ class TestContextPressureFlags:
         agent.compression_enabled = True
 
         agent.context_compressor = MagicMock()
-        agent.context_compressor.compress.return_value = [
-            {"role": "user", "content": "Summary of conversation so far."}
-        ]
+        agent.context_compressor.compress.return_value = [{"role": "user", "content": "Summary of conversation so far."}]
         agent.context_compressor.context_length = 200_000
         agent.context_compressor.threshold_tokens = 100_000
 

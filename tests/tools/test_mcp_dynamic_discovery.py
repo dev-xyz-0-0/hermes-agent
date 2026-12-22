@@ -35,10 +35,11 @@ class TestRegisterServerTools:
         server._tools = [_make_mcp_tool("my_tool", "desc")]
         server.session = MagicMock()
 
-        with patch("tools.registry.registry", mock_registry), \
-            patch("toolsets.create_custom_toolset"), \
-            patch.dict("toolsets.TOOLSETS", mock_toolsets, clear=True):
-
+        with (
+            patch("tools.registry.registry", mock_registry),
+            patch("toolsets.create_custom_toolset"),
+            patch.dict("toolsets.TOOLSETS", mock_toolsets, clear=True),
+        ):
             registered = _register_server_tools("my_srv", server, {})
 
         assert "mcp_my_srv_my_tool" in registered
@@ -74,25 +75,27 @@ class TestRefreshTools:
 
         # Seed initial state: one old tool registered
         mock_registry.register(
-            name="mcp_live_srv_old_tool", toolset="mcp-live_srv", schema={},
-            handler=lambda x: x, check_fn=lambda: True, is_async=False,
-            description="", emoji="",
+            name="mcp_live_srv_old_tool",
+            toolset="mcp-live_srv",
+            schema={},
+            handler=lambda x: x,
+            check_fn=lambda: True,
+            is_async=False,
+            description="",
+            emoji="",
         )
         server._registered_tool_names = ["mcp_live_srv_old_tool"]
         mock_toolsets["hermes-cli"]["tools"].append("mcp_live_srv_old_tool")
 
         # New tool list from server
         new_tool = _make_mcp_tool("new_tool", "new behavior")
-        server.session = SimpleNamespace(
-            list_tools=AsyncMock(
-                return_value=SimpleNamespace(tools=[new_tool])
-            )
-        )
+        server.session = SimpleNamespace(list_tools=AsyncMock(return_value=SimpleNamespace(tools=[new_tool])))
 
-        with patch("tools.registry.registry", mock_registry), \
-            patch("toolsets.create_custom_toolset"), \
-            patch.dict("toolsets.TOOLSETS", mock_toolsets, clear=True):
-
+        with (
+            patch("tools.registry.registry", mock_registry),
+            patch("toolsets.create_custom_toolset"),
+            patch.dict("toolsets.TOOLSETS", mock_toolsets, clear=True),
+        ):
             await server._refresh_tools()
 
         # Old tool completely gone
@@ -111,6 +114,7 @@ class TestMessageHandler:
     @pytest.mark.asyncio
     async def test_dispatches_tool_list_changed(self):
         from tools.mcp_tool import _MCP_NOTIFICATION_TYPES
+
         if not _MCP_NOTIFICATION_TYPES:
             pytest.skip("MCP SDK ToolListChangedNotification not available")
 
@@ -119,9 +123,7 @@ class TestMessageHandler:
         server = MCPServerTask("notif_srv")
         with patch.object(MCPServerTask, "_refresh_tools", new_callable=AsyncMock) as mock_refresh:
             handler = server._make_message_handler()
-            notification = ServerNotification(
-                root=ToolListChangedNotification(method="notifications/tools/list_changed")
-            )
+            notification = ServerNotification(root=ToolListChangedNotification(method="notifications/tools/list_changed"))
             await handler(notification)
             mock_refresh.assert_awaited_once()
 

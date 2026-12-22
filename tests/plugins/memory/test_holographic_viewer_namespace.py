@@ -29,6 +29,7 @@ from .test_holographic_viewer import _RunningServer, _start_server  # noqa: F401
 # each with its own fact and its own relationship for that shared entity.
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def three_namespaces(tmp_path):
     db_path = tmp_path / "memory_store.db"
@@ -73,6 +74,7 @@ def running3(three_namespaces):
 # ---------------------------------------------------------------------------
 # B2 — cross-namespace verification across three namespaces
 # ---------------------------------------------------------------------------
+
 
 class TestCrossNamespaceAcrossThreeNamespaces:
     def _fact_id_on(self, running, digest, marker):
@@ -134,11 +136,14 @@ class TestCrossNamespaceAcrossThreeNamespaces:
         resp = running3.get(f"/entity?ns={digest_b}&id={running3.alice_id}")
         assert resp.status == 404
 
-    @pytest.mark.parametrize("digest_attr,other_attrs", [
-        ("ns_a", ("ns_b", "ns_c")),
-        ("ns_b", ("ns_a", "ns_c")),
-        ("ns_c", ("ns_a", "ns_b")),
-    ])
+    @pytest.mark.parametrize(
+        "digest_attr,other_attrs",
+        [
+            ("ns_a", ("ns_b", "ns_c")),
+            ("ns_b", ("ns_a", "ns_c")),
+            ("ns_c", ("ns_a", "ns_b")),
+        ],
+    )
     def test_namespace_fact_entity_routes_404_for_every_invalid_combination(self, running3, digest_attr, other_attrs):
         digest = _namespace_digest(getattr(running3, digest_attr))
         for other_attr in other_attrs:
@@ -161,6 +166,7 @@ class TestCrossNamespaceAcrossThreeNamespaces:
 # ---------------------------------------------------------------------------
 # B1 — digest collision handling
 # ---------------------------------------------------------------------------
+
 
 class TestDigestCollisionHandling:
     def test_colliding_digest_resolves_to_neither_namespace(self, three_namespaces, monkeypatch):
@@ -197,6 +203,7 @@ class TestDigestCollisionHandling:
 # ---------------------------------------------------------------------------
 # B4 — raw identity is a CLI-only opt-in, never a query parameter
 # ---------------------------------------------------------------------------
+
 
 class TestRawIdentityNotClientControllable:
     def test_query_param_cannot_enable_raw_identity(self, three_namespaces):

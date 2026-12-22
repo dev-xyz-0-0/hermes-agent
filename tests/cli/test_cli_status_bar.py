@@ -102,6 +102,7 @@ class TestCLIStatusBar:
                     available_width = get_app().output.get_size().columns - prompt_width
                 except Exception:
                     import shutil
+
                     available_width = shutil.get_terminal_size((80, 24)).columns - prompt_width
                 if available_width < 10:
                     available_width = 40
@@ -118,8 +119,10 @@ class TestCLIStatusBar:
 
         mock_app = MagicMock()
         mock_app.output.get_size.return_value = MagicMock(columns=14)
-        with patch.object(HermesCLI, "_get_tui_prompt_text", return_value="❯ "), \
-             patch("prompt_toolkit.application.get_app", return_value=mock_app):
+        with (
+            patch.object(HermesCLI, "_get_tui_prompt_text", return_value="❯ "),
+            patch("prompt_toolkit.application.get_app", return_value=mock_app),
+        ):
             assert _input_height() == 2
 
     def test_input_height_uses_prompt_toolkit_width_over_shutil(self):
@@ -144,6 +147,7 @@ class TestCLIStatusBar:
                     available_width = get_app().output.get_size().columns - prompt_width
                 except Exception:
                     import shutil
+
                     available_width = shutil.get_terminal_size((80, 24)).columns - prompt_width
                 if available_width < 10:
                     available_width = 40
@@ -160,9 +164,11 @@ class TestCLIStatusBar:
 
         mock_app = MagicMock()
         mock_app.output.get_size.return_value = MagicMock(columns=14)
-        with patch.object(HermesCLI, "_get_tui_prompt_text", return_value="❯ "), \
-             patch("prompt_toolkit.application.get_app", return_value=mock_app), \
-             patch("shutil.get_terminal_size") as mock_shutil:
+        with (
+            patch.object(HermesCLI, "_get_tui_prompt_text", return_value="❯ "),
+            patch("prompt_toolkit.application.get_app", return_value=mock_app),
+            patch("shutil.get_terminal_size") as mock_shutil,
+        ):
             assert _input_height() == 2
         mock_shutil.assert_not_called()
 
@@ -260,9 +266,7 @@ class TestCLIUsageReport:
                 logging.getLogger(name).setLevel(logging.NOTSET)
             with patch(
                 "cli.estimate_usage_cost",
-                return_value=SimpleNamespace(
-                    status="estimated", amount_usd=0.01, source="test"
-                ),
+                return_value=SimpleNamespace(status="estimated", amount_usd=0.01, source="test"),
             ):
                 cli_obj._show_usage()
             capsys.readouterr()
@@ -332,6 +336,7 @@ class TestStatusBarWidthSource:
     def test_fragments_fit_within_announced_width(self):
         """Total fragment text length must not exceed the width used to build them."""
         from unittest.mock import MagicMock, patch
+
         cli_obj = self._make_wide_cli()
 
         for width in (40, 52, 76, 80, 120, 200):
@@ -344,20 +349,22 @@ class TestStatusBarWidthSource:
             total_text = "".join(text for _, text in frags)
             display_width = cli_obj._status_bar_display_width(total_text)
             assert display_width <= width + 4, (  # +4 for minor padding chars
-                f"At width={width}, fragment total {display_width} cells overflows "
-                f"({total_text!r})"
+                f"At width={width}, fragment total {display_width} cells overflows ({total_text!r})"
             )
 
     def test_fragments_use_pt_width_over_shutil(self):
         """When prompt_toolkit reports a width, shutil.get_terminal_size must not be used."""
         from unittest.mock import MagicMock, patch
+
         cli_obj = self._make_wide_cli()
 
         mock_app = MagicMock()
         mock_app.output.get_size.return_value = MagicMock(columns=120)
 
-        with patch("prompt_toolkit.application.get_app", return_value=mock_app) as mock_get_app, \
-             patch("shutil.get_terminal_size") as mock_shutil:
+        with (
+            patch("prompt_toolkit.application.get_app", return_value=mock_app) as mock_get_app,
+            patch("shutil.get_terminal_size") as mock_shutil,
+        ):
             cli_obj._get_status_bar_fragments()
 
         mock_shutil.assert_not_called()
@@ -365,10 +372,13 @@ class TestStatusBarWidthSource:
     def test_fragments_fall_back_to_shutil_when_no_app(self):
         """Outside a TUI context (no running app), shutil must be used as fallback."""
         from unittest.mock import MagicMock, patch
+
         cli_obj = self._make_wide_cli()
 
-        with patch("prompt_toolkit.application.get_app", side_effect=Exception("no app")), \
-             patch("shutil.get_terminal_size", return_value=MagicMock(columns=100)) as mock_shutil:
+        with (
+            patch("prompt_toolkit.application.get_app", side_effect=Exception("no app")),
+            patch("shutil.get_terminal_size", return_value=MagicMock(columns=100)) as mock_shutil,
+        ):
             frags = cli_obj._get_status_bar_fragments()
 
         mock_shutil.assert_called()
@@ -377,13 +387,13 @@ class TestStatusBarWidthSource:
     def test_build_status_bar_text_uses_pt_width(self):
         """_build_status_bar_text() must also prefer prompt_toolkit width."""
         from unittest.mock import MagicMock, patch
+
         cli_obj = self._make_wide_cli()
 
         mock_app = MagicMock()
         mock_app.output.get_size.return_value = MagicMock(columns=80)
 
-        with patch("prompt_toolkit.application.get_app", return_value=mock_app), \
-             patch("shutil.get_terminal_size") as mock_shutil:
+        with patch("prompt_toolkit.application.get_app", return_value=mock_app), patch("shutil.get_terminal_size") as mock_shutil:
             text = cli_obj._build_status_bar_text()  # no explicit width
 
         mock_shutil.assert_not_called()
@@ -393,10 +403,10 @@ class TestStatusBarWidthSource:
     def test_explicit_width_skips_pt_lookup(self):
         """An explicit width= argument must bypass both PT and shutil lookups."""
         from unittest.mock import patch
+
         cli_obj = self._make_wide_cli()
 
-        with patch("prompt_toolkit.application.get_app") as mock_get_app, \
-             patch("shutil.get_terminal_size") as mock_shutil:
+        with patch("prompt_toolkit.application.get_app") as mock_get_app, patch("shutil.get_terminal_size") as mock_shutil:
             text = cli_obj._build_status_bar_text(width=100)
 
         mock_get_app.assert_not_called()

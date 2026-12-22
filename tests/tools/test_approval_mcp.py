@@ -124,11 +124,14 @@ def test_explicit_approval_notify_failure_fails_closed():
     approval.register_gateway_notify(session_key, fail)
     try:
         os.environ["HERMES_SESSION_KEY"] = session_key
-        assert approval.request_explicit_approval(
-            title="MCP approval: dev/multiply",
-            description="Multiply 3 and 9",
-            command="MCP dev.multiply",
-        ) is False
+        assert (
+            approval.request_explicit_approval(
+                title="MCP approval: dev/multiply",
+                description="Multiply 3 and 9",
+                command="MCP dev.multiply",
+            )
+            is False
+        )
         assert approval.pending_approval_count(session_key) == 0
     finally:
         approval.unregister_gateway_notify(session_key)
@@ -146,11 +149,14 @@ def test_explicit_approval_without_channel_fails_closed():
             # Ensure no CLI fallback is active for this test.
             old = os.environ.pop("HERMES_INTERACTIVE", None)
             try:
-                assert approval.request_explicit_approval(
-                    title="MCP approval: dev/multiply",
-                    description="Multiply 3 and 9",
-                    command="MCP dev.multiply",
-                ) is False
+                assert (
+                    approval.request_explicit_approval(
+                        title="MCP approval: dev/multiply",
+                        description="Multiply 3 and 9",
+                        command="MCP dev.multiply",
+                    )
+                    is False
+                )
             finally:
                 if old is not None:
                     os.environ["HERMES_INTERACTIVE"] = old

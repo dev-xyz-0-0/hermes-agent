@@ -23,6 +23,7 @@ import pytest
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 async def _get_current_loop():
     """Return the running event loop from inside a coroutine."""
     return asyncio.get_event_loop()
@@ -44,6 +45,7 @@ async def _create_and_return_transport():
 # Tests
 # ---------------------------------------------------------------------------
 
+
 class TestRunAsyncLoopLifecycle:
     """Verify _run_async() keeps the event loop alive after returning."""
 
@@ -54,8 +56,7 @@ class TestRunAsyncLoopLifecycle:
         loop = _run_async(_get_current_loop())
 
         assert not loop.is_closed(), (
-            "_run_async() closed the event loop — cached async clients will "
-            "crash with 'Event loop is closed' on GC (issue #2104)"
+            "_run_async() closed the event loop — cached async clients will crash with 'Event loop is closed' on GC (issue #2104)"
         )
 
     def test_same_loop_reused_across_calls(self):
@@ -66,8 +67,7 @@ class TestRunAsyncLoopLifecycle:
         loop2 = _run_async(_get_current_loop())
 
         assert loop1 is loop2, (
-            "_run_async() created a new loop on the second call — cached "
-            "async clients from the first call would be orphaned"
+            "_run_async() created a new loop on the second call — cached async clients from the first call would be orphaned"
         )
 
     def test_cached_transport_survives_between_calls(self):
@@ -102,8 +102,7 @@ class TestRunAsyncWorkerThread:
             loop, still_open = pool.submit(_run_on_worker).result()
 
         assert still_open, (
-            "Worker thread's event loop was closed after _run_async — "
-            "cached async clients will crash with 'Event loop is closed'"
+            "Worker thread's event loop was closed after _run_async — cached async clients will crash with 'Event loop is closed'"
         )
 
     def test_worker_thread_reuses_loop_across_calls(self):
@@ -121,8 +120,7 @@ class TestRunAsyncWorkerThread:
             loop1, loop2 = pool.submit(_run_twice_on_worker).result()
 
         assert loop1 is loop2, (
-            "Worker thread created different loops for consecutive calls — "
-            "cached clients from the first call would be orphaned"
+            "Worker thread created different loops for consecutive calls — cached clients from the first call would be orphaned"
         )
         assert not loop1.is_closed()
 
@@ -154,8 +152,7 @@ class TestRunAsyncWorkerThread:
         assert len(thread_ids) == 3, f"Expected 3 threads, got {len(thread_ids)}"
         # Each thread should have its own loop
         assert len(loop_ids) == 3, (
-            f"Expected 3 distinct loops for 3 parallel workers, "
-            f"got {len(loop_ids)} — workers may be contending on a shared loop"
+            f"Expected 3 distinct loops for 3 parallel workers, got {len(loop_ids)} — workers may be contending on a shared loop"
         )
 
     def test_worker_loop_separate_from_main_loop(self):
@@ -174,8 +171,7 @@ class TestRunAsyncWorkerThread:
             worker_loop_id = pool.submit(_get_worker_loop_id).result()
 
         assert worker_loop_id != id(main_loop), (
-            "Worker thread used the main thread's loop — this would cause "
-            "cross-thread contention on the event loop"
+            "Worker thread used the main thread's loop — this would cause cross-thread contention on the event loop"
         )
 
 
@@ -191,15 +187,14 @@ class TestRunAsyncWithRunningLoop:
         async def _simple():
             return 42
 
-        result = await asyncio.get_event_loop().run_in_executor(
-            None, _run_async, _simple()
-        )
+        result = await asyncio.get_event_loop().run_in_executor(None, _run_async, _simple())
         assert result == 42
 
 
 # ---------------------------------------------------------------------------
 # Integration: full vision_analyze dispatch chain
 # ---------------------------------------------------------------------------
+
 
 def _mock_vision_response():
     """Build a fake LLM response matching async_call_llm's return shape."""
@@ -252,8 +247,7 @@ class TestVisionDispatchLoopSafety:
 
         loop = _get_tool_loop()
         assert not loop.is_closed(), (
-            "Event loop closed after vision_analyze dispatch — cached async "
-            "clients will crash with 'Event loop is closed' (issue #2104)"
+            "Event loop closed after vision_analyze dispatch — cached async clients will crash with 'Event loop is closed' (issue #2104)"
         )
 
     def test_two_consecutive_vision_dispatches(self, tmp_path):

@@ -99,7 +99,6 @@ WHOIS_SERVERS: Dict[str, str] = {
     "link": "whois.nic.link",
     "one": "whois.nic.one",
     "finance": "whois.nic.finance",
-
     # Country-code / regional
     "sg": "whois.sgnic.sg",
     "com.sg": "whois.sgnic.sg",
@@ -690,12 +689,7 @@ def availability_check(domain: str, timeout: int, debug: bool = False) -> Dict[s
     whois = whois_lookup(domain, timeout=timeout, debug=debug)
     ssl_result = ssl_inspect(domain, timeout=timeout)
 
-    dns_positive = bool(
-        dns.get("a")
-        or dns.get("aaaa")
-        or dns.get("ns")
-        or dns.get("mx")
-    )
+    dns_positive = bool(dns.get("a") or dns.get("aaaa") or dns.get("ns") or dns.get("mx"))
 
     whois_summary = whois.get("summary", {}) if whois.get("ok") else {}
     whois_registered = bool(whois_summary.get("registered_signal"))

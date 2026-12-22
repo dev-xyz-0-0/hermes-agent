@@ -145,13 +145,13 @@ class TestHiddenTabClearedOnNamespaceSwitch:
 
             _select_namespace(tab, digest_a)
             tab.drain(1.0)
-            tab.eval('document.querySelector(\'[data-tab="entities"]\').click()')
+            tab.eval("document.querySelector('[data-tab=\"entities\"]').click()")
             tab.drain(1.2)
             assert tab.eval("document.querySelectorAll('#entityGrid .entity-chip').length") >= 1
             assert "EntityA" in tab.eval("document.getElementById('entityGrid').textContent")
 
             # Move away from Entities (now hidden) before switching namespace.
-            tab.eval('document.querySelector(\'[data-tab="facts"]\').click()')
+            tab.eval("document.querySelector('[data-tab=\"facts\"]').click()")
             tab.drain(0.8)
             _select_namespace(tab, digest_b)
             tab.drain(1.2)
@@ -196,7 +196,7 @@ class TestOrphanedPerModuleRequestsCannotRepopulateAfterSwitch:
             )
             _select_namespace(tab, digest_a)
             tab.drain(0.3)
-            tab.eval('document.querySelector(\'[data-tab="entities"]\').click()')
+            tab.eval("document.querySelector('[data-tab=\"entities\"]').click()")
             tab.drain(0.3)  # entities list resolves fast; the graph fetch is now delayed in flight
             _select_namespace(tab, digest_b)
             tab.drain(2.2)  # long enough for the delayed fetch to land, if unprotected
@@ -227,7 +227,7 @@ class TestOrphanedPerModuleRequestsCannotRepopulateAfterSwitch:
             )
             _select_namespace(tab, digest_a)
             tab.drain(0.3)
-            tab.eval('document.querySelector(\'[data-tab="facts"]\').click()')
+            tab.eval("document.querySelector('[data-tab=\"facts\"]').click()")
             tab.drain(0.5)
             tab.eval(
                 "(function(){"
@@ -267,7 +267,7 @@ class TestOrphanedPerModuleRequestsCannotRepopulateAfterSwitch:
             )
             _select_namespace(tab, digest_a)
             tab.drain(0.3)
-            tab.eval('document.querySelector(\'[data-tab="search"]\').click()')
+            tab.eval("document.querySelector('[data-tab=\"search\"]').click()")
             tab.drain(0.3)
             tab.eval(
                 "(function(){"
@@ -294,7 +294,7 @@ class TestDashboardRendersCleanly:
             _select_namespace(tab, digest_a)
             tab.drain(1.0)
             for name in ("facts", "search", "entities", "timeline", "dashboard"):
-                tab.eval(f'document.querySelector(\'[data-tab="{name}"]\').click()')
+                tab.eval(f"document.querySelector('[data-tab=\"{name}\"]').click()")
                 tab.drain(0.8)
             assert tab.csp_violations == []
             assert [m for m in tab.console_messages if m["level"] == "error"] == []

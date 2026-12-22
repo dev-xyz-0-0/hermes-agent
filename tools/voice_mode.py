@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 # in headless environments (SSH, Docker, WSL, no PortAudio).
 # ---------------------------------------------------------------------------
 
+
 def _import_audio():
     """Lazy-import sounddevice and numpy.  Returns (sd, np).
 
@@ -36,6 +37,7 @@ def _import_audio():
     """
     import sounddevice as sd
     import numpy as np
+
     return sd, np
 
 
@@ -55,23 +57,23 @@ def detect_audio_environment() -> dict:
     reasons that block voice mode), and 'notices' (list of informational
     messages that do NOT block voice mode).
     """
-    warnings = []   # hard-fail: these block voice mode
-    notices = []     # informational: logged but don't block
+    warnings = []  # hard-fail: these block voice mode
+    notices = []  # informational: logged but don't block
 
     # SSH detection
-    if any(os.environ.get(v) for v in ('SSH_CLIENT', 'SSH_TTY', 'SSH_CONNECTION')):
+    if any(os.environ.get(v) for v in ("SSH_CLIENT", "SSH_TTY", "SSH_CONNECTION")):
         warnings.append("Running over SSH -- no audio devices available")
 
     # Docker detection
-    if os.path.exists('/.dockerenv'):
+    if os.path.exists("/.dockerenv"):
         warnings.append("Running inside Docker container -- no audio devices")
 
     # WSL detection — PulseAudio bridge makes audio work in WSL.
     # Only block if PULSE_SERVER is not configured.
     try:
-        with open('/proc/version', 'r') as f:
-            if 'microsoft' in f.read().lower():
-                if os.environ.get('PULSE_SERVER'):
+        with open("/proc/version", "r") as f:
+            if "microsoft" in f.read().lower():
+                if os.environ.get("PULSE_SERVER"):
                     notices.append("Running in WSL with PulseAudio bridge")
                 else:
                     warnings.append(
@@ -93,7 +95,7 @@ def detect_audio_environment() -> dict:
         except Exception:
             # In WSL with PulseAudio, device queries can fail even though
             # recording/playback works fine. Don't block if PULSE_SERVER is set.
-            if os.environ.get('PULSE_SERVER'):
+            if os.environ.get("PULSE_SERVER"):
                 notices.append("Audio device query failed but PULSE_SERVER is set -- continuing")
             else:
                 warnings.append("Audio subsystem error (PortAudio cannot query devices)")
@@ -112,6 +114,7 @@ def detect_audio_environment() -> dict:
         "warnings": warnings,
         "notices": notices,
     }
+
 
 # ---------------------------------------------------------------------------
 # Recording parameters
@@ -275,8 +278,7 @@ class AudioRecorder:
                         self._speech_start = now
                     elif not self._has_spoken and now - self._speech_start >= self._min_speech_duration:
                         self._has_spoken = True
-                        logger.debug("Speech confirmed (%.2fs above threshold)",
-                                     now - self._speech_start)
+                        logger.debug("Speech confirmed (%.2fs above threshold)", now - self._speech_start)
                     # After speech is confirmed, only reset silence timer if
                     # speech is sustained (>0.3s above threshold).  Brief
                     # spikes from ambient noise should NOT reset the timer.
@@ -311,8 +313,7 @@ class AudioRecorder:
                         self._dip_start = now
                     elif now - self._dip_start >= self._max_dip_tolerance:
                         # Dip lasted too long -- genuine silence, reset
-                        logger.debug("Speech attempt reset (dip lasted %.2fs)",
-                                     now - self._dip_start)
+                        logger.debug("Speech attempt reset (dip lasted %.2fs)", now - self._dip_start)
                         self._speech_start = 0.0
                         self._dip_start = 0.0
 
@@ -325,12 +326,10 @@ class AudioRecorder:
                     if self._silence_start == 0.0:
                         self._silence_start = now
                     elif now - self._silence_start >= self._silence_duration:
-                        logger.info("Silence detected (%.1fs), auto-stopping",
-                                    self._silence_duration)
+                        logger.info("Silence detected (%.1fs), auto-stopping", self._silence_duration)
                         should_fire = True
                 elif not self._has_spoken and elapsed >= self._max_wait:
-                    logger.info("No speech within %.0fs, auto-stopping",
-                                self._max_wait)
+                    logger.info("No speech within %.0fs, auto-stopping", self._max_wait)
                     should_fire = True
 
                 if should_fire:
@@ -338,11 +337,13 @@ class AudioRecorder:
                         cb = self._on_silence_stop
                         self._on_silence_stop = None  # fire only once
                     if cb:
+
                         def _safe_cb():
                             try:
                                 cb()
                             except Exception as e:
                                 logger.error("Silence callback failed: %s", e, exc_info=True)
+
                         threading.Thread(target=_safe_cb, daemon=True).start()
 
         # Create stream — may block on CoreAudio (first call only).
@@ -361,10 +362,7 @@ class AudioRecorder:
                     stream.close()
                 except Exception:
                     pass
-            raise RuntimeError(
-                f"Failed to open audio input stream: {e}. "
-                "Check that a microphone is connected and accessible."
-            ) from e
+            raise RuntimeError(f"Failed to open audio input stream: {e}. Check that a microphone is connected and accessible.") from e
         self._stream = stream
 
     def start(self, on_silence_stop=None) -> None:
@@ -475,8 +473,7 @@ class AudioRecorder:
             # Skip silent recordings using peak RMS (not overall average, which
             # gets diluted by silence at the end of the recording).
             if self._peak_rms < SILENCE_RMS_THRESHOLD:
-                logger.info("Recording too quiet (peak RMS=%d < %d), discarding",
-                            self._peak_rms, SILENCE_RMS_THRESHOLD)
+                logger.info("Recording too quiet (peak RMS=%d < %d), discarding", self._peak_rms, SILENCE_RMS_THRESHOLD)
                 return None
 
             return self._write_wav(audio_data)
@@ -562,7 +559,7 @@ WHISPER_HALLUCINATIONS = {
 
 # Regex patterns for repetitive hallucinations (e.g. "Thank you. Thank you. Thank you.")
 _HALLUCINATION_REPEAT_RE = re.compile(
-    r'^(?:thank you|thanks|bye|you|ok|okay|the end|\.|\s|,|!)+$',
+    r"^(?:thank you|thanks|bye|you|ok|okay|the end|\.|\s|,|!)+$",
     flags=re.IGNORECASE,
 )
 
@@ -573,7 +570,7 @@ def is_whisper_hallucination(transcript: str) -> bool:
     if not cleaned:
         return True
     # Exact match against known phrases
-    if cleaned.rstrip('.!') in WHISPER_HALLUCINATIONS or cleaned in WHISPER_HALLUCINATIONS:
+    if cleaned.rstrip(".!") in WHISPER_HALLUCINATIONS or cleaned in WHISPER_HALLUCINATIONS:
         return True
     # Repetitive patterns (e.g. "Thank you. Thank you. Thank you. you")
     if _HALLUCINATION_REPEAT_RE.match(cleaned):
@@ -728,6 +725,7 @@ def check_voice_requirements() -> Dict[str, Any]:
     """
     # Determine STT provider availability
     from tools.transcription_tools import _get_provider, _load_stt_config, is_stt_enabled
+
     stt_config = _load_stt_config()
     stt_enabled = is_stt_enabled(stt_config)
     stt_provider = _get_provider(stt_config)
@@ -759,10 +757,7 @@ def check_voice_requirements() -> Dict[str, Any]:
     elif stt_provider == "openai":
         details_parts.append("STT provider: OK (OpenAI)")
     else:
-        details_parts.append(
-            "STT provider: MISSING (pip install faster-whisper, "
-            "or set GROQ_API_KEY / VOICE_TOOLS_OPENAI_KEY)"
-        )
+        details_parts.append("STT provider: MISSING (pip install faster-whisper, or set GROQ_API_KEY / VOICE_TOOLS_OPENAI_KEY)")
 
     for warning in env_check["warnings"]:
         details_parts.append(f"Environment: {warning}")

@@ -50,13 +50,12 @@ def running(seeded_db):
 # assume.
 # ---------------------------------------------------------------------------
 
+
 class TestFts5InfrastructureAssumptions:
     def test_facts_fts_table_exists_and_is_external_content(self, seeded_db):
         conn = sqlite3.connect(str(seeded_db))
         try:
-            row = conn.execute(
-                "SELECT sql FROM sqlite_master WHERE name = 'facts_fts'"
-            ).fetchone()
+            row = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'facts_fts'").fetchone()
             assert row is not None
             assert "fts5" in row[0].lower()
             assert "content=facts" in row[0].replace(" ", "")
@@ -68,6 +67,7 @@ class TestFts5InfrastructureAssumptions:
 # ---------------------------------------------------------------------------
 # E2 — literal mode: wildcard escaping
 # ---------------------------------------------------------------------------
+
 
 class TestLiteralModeWildcardEscaping:
     def test_percent_sign_is_treated_literally_not_as_a_wildcard(self, running):
@@ -103,6 +103,7 @@ class TestLiteralModeWildcardEscaping:
 # ---------------------------------------------------------------------------
 # E2 — FTS5 mode: matching, ranking, namespace scoping
 # ---------------------------------------------------------------------------
+
 
 class TestFts5Mode:
     def test_single_word_match(self, running):
@@ -150,16 +151,20 @@ class TestFts5Mode:
 # E2/E3 — safe FTS5 query construction: operators/syntax neutralized
 # ---------------------------------------------------------------------------
 
+
 class TestFts5QuerySafety:
-    @pytest.mark.parametrize("payload", [
-        'ocean OR report',
-        'ocean NOT mountain',
-        'content:ocean',
-        'ocean*',
-        '"unterminated quote',
-        'ocean)(mountain',
-        'NEAR(ocean mountain)',
-    ])
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            "ocean OR report",
+            "ocean NOT mountain",
+            "content:ocean",
+            "ocean*",
+            '"unterminated quote',
+            "ocean)(mountain",
+            "NEAR(ocean mountain)",
+        ],
+    )
     def test_fts5_operator_shaped_input_never_errors_and_is_treated_literally(self, running, payload):
         """Every one of these would be meaningful FTS5 query SYNTAX if
         passed through unquoted. None of the fixture facts literally
@@ -181,6 +186,7 @@ class TestFts5QuerySafety:
 # ---------------------------------------------------------------------------
 # E3 — backward-compatible fallback
 # ---------------------------------------------------------------------------
+
 
 class TestFallbackBehavior:
     def test_fts_requested_but_table_missing_falls_back_to_literal_and_says_so(self, tmp_path):
@@ -245,6 +251,7 @@ class TestFallbackBehavior:
 # ---------------------------------------------------------------------------
 # E4 — unicode / non-ASCII content
 # ---------------------------------------------------------------------------
+
 
 class TestUnicodeContent:
     def test_literal_search_over_non_ascii_content(self, tmp_path):

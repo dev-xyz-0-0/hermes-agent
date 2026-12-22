@@ -50,9 +50,7 @@ def _load_env() -> None:
         for env_file in loaded:
             logging.getLogger(__name__).info("Loaded env from %s", env_file)
     else:
-        logging.getLogger(__name__).info(
-            "No .env found at %s, using system env", hermes_home / ".env"
-        )
+        logging.getLogger(__name__).info("No .env found at %s, using system env", hermes_home / ".env")
 
 
 def main() -> None:

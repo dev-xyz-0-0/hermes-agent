@@ -19,6 +19,7 @@ from gateway.platforms.base import BasePlatformAdapter
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _extract(content: str, existing_files: set[str] | None = None):
     """
     Run extract_local_files with os.path.isfile mocked to return True
@@ -37,8 +38,7 @@ def _extract(content: str, existing_files: set[str] | None = None):
             return "/home/user" + p[1:]
         return p
 
-    with patch("os.path.isfile", side_effect=fake_isfile), \
-         patch("os.path.expanduser", side_effect=fake_expanduser):
+    with patch("os.path.isfile", side_effect=fake_isfile), patch("os.path.expanduser", side_effect=fake_expanduser):
         return BasePlatformAdapter.extract_local_files(content)
 
 
@@ -46,8 +46,8 @@ def _extract(content: str, existing_files: set[str] | None = None):
 # Basic detection
 # ---------------------------------------------------------------------------
 
-class TestBasicDetection:
 
+class TestBasicDetection:
     def test_absolute_path_image(self):
         paths, cleaned = _extract("Here is the screenshot /root/screenshots/game.png enjoy")
         assert paths == ["/root/screenshots/game.png"]
@@ -108,8 +108,8 @@ class TestBasicDetection:
 # Non-existent files are skipped
 # ---------------------------------------------------------------------------
 
-class TestIsfileGuard:
 
+class TestIsfileGuard:
     def test_nonexistent_path_skipped(self):
         """Paths that don't exist on disk are not extracted."""
         paths, cleaned = _extract(
@@ -134,8 +134,8 @@ class TestIsfileGuard:
 # URL false-positive prevention
 # ---------------------------------------------------------------------------
 
-class TestURLRejection:
 
+class TestURLRejection:
     def test_https_url_not_matched(self):
         """Paths embedded in HTTP URLs must not be extracted."""
         paths, cleaned = _extract("Visit https://example.com/images/photo.png for details")
@@ -159,8 +159,8 @@ class TestURLRejection:
 # Code block exclusion
 # ---------------------------------------------------------------------------
 
-class TestCodeBlockExclusion:
 
+class TestCodeBlockExclusion:
     def test_fenced_code_block_skipped(self):
         text = "Here's how:\n```python\nimg = open('/tmp/image.png')\n```\nDone."
         paths, cleaned = _extract(text)
@@ -174,10 +174,7 @@ class TestCodeBlockExclusion:
         assert "`/tmp/image.png`" in cleaned
 
     def test_path_outside_code_block_still_matched(self):
-        text = (
-            "```\ncode: /tmp/inside.png\n```\n"
-            "But this one is real: /tmp/outside.png"
-        )
+        text = "```\ncode: /tmp/inside.png\n```\nBut this one is real: /tmp/outside.png"
         paths, _ = _extract(text, existing_files={"/tmp/outside.png"})
         assert paths == ["/tmp/outside.png"]
 
@@ -189,13 +186,7 @@ class TestCodeBlockExclusion:
         assert "/tmp/result.jpg" not in cleaned
 
     def test_multiline_fenced_block(self):
-        text = (
-            "```bash\n"
-            "cp /source/a.png /dest/b.png\n"
-            "mv /source/c.mp4 /dest/d.mp4\n"
-            "```\n"
-            "Files are ready."
-        )
+        text = "```bash\ncp /source/a.png /dest/b.png\nmv /source/c.mp4 /dest/d.mp4\n```\nFiles are ready."
         paths, _ = _extract(text)
         assert paths == []
 
@@ -204,8 +195,8 @@ class TestCodeBlockExclusion:
 # Deduplication
 # ---------------------------------------------------------------------------
 
-class TestDeduplication:
 
+class TestDeduplication:
     def test_duplicate_paths_deduplicated(self):
         text = "See /tmp/img.png and also /tmp/img.png again"
         paths, _ = _extract(text)
@@ -223,8 +214,8 @@ class TestDeduplication:
 # Text cleanup
 # ---------------------------------------------------------------------------
 
-class TestTextCleanup:
 
+class TestTextCleanup:
     def test_path_removed_from_text(self):
         paths, cleaned = _extract("Before /tmp/x.png after")
         assert "Before" in cleaned
@@ -260,8 +251,8 @@ class TestTextCleanup:
 # Edge cases
 # ---------------------------------------------------------------------------
 
-class TestEdgeCases:
 
+class TestEdgeCases:
     def test_empty_string(self):
         paths, cleaned = _extract("")
         assert paths == []

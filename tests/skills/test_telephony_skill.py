@@ -6,14 +6,7 @@ import sys
 from pathlib import Path
 
 
-SCRIPT_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "optional-skills"
-    / "productivity"
-    / "telephony"
-    / "scripts"
-    / "telephony.py"
-)
+SCRIPT_PATH = Path(__file__).resolve().parents[2] / "optional-skills" / "productivity" / "telephony" / "scripts" / "telephony.py"
 
 
 def load_module():
@@ -178,9 +171,7 @@ def test_vapi_import_twilio_number_saves_phone_number_id(tmp_path: Path):
         friendly_name="Main",
         capabilities={"voice": True, "sms": True},
     )
-    mod._json_request = lambda method, url, headers=None, params=None, form=None, json_body=None: {
-        "id": "vapi-phone-xyz"
-    }
+    mod._json_request = lambda method, url, headers=None, params=None, form=None, json_body=None: {"id": "vapi-phone-xyz"}
 
     result = mod._vapi_import_twilio_number(
         save_env=True,

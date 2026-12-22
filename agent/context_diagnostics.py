@@ -288,8 +288,12 @@ def render_context_diagnosis(
         else "Post-compression tokens: unavailable",
         f"Request budget valid: {'yes' if snapshot.request_budget_valid is True else 'no' if snapshot.request_budget_valid is False else 'unavailable'}",
         f"Recovery target: {snapshot.recovery_target_tokens:,}" if snapshot.recovery_target_tokens else "Recovery target: unavailable",
-        f"Fixed overhead: {snapshot.fixed_request_overhead_tokens:,}" if snapshot.fixed_request_overhead_tokens else "Fixed overhead: unavailable",
-        f"Available history budget: {snapshot.available_history_budget:,}" if snapshot.available_history_budget else "Available history budget: unavailable",
+        f"Fixed overhead: {snapshot.fixed_request_overhead_tokens:,}"
+        if snapshot.fixed_request_overhead_tokens
+        else "Fixed overhead: unavailable",
+        f"Available history budget: {snapshot.available_history_budget:,}"
+        if snapshot.available_history_budget
+        else "Available history budget: unavailable",
         f"Tail budget: {snapshot.tail_budget:,}" if snapshot.tail_budget else "Tail budget: unavailable",
         f"Infeasibility: {snapshot.infeasibility_reason or 'none'}",
         f"Reset state: {reset_state or 'unknown'}",

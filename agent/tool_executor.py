@@ -15,19 +15,21 @@ logger = logging.getLogger(__name__)
 
 _NEVER_PARALLEL_TOOLS = frozenset({"clarify"})
 
-_PARALLEL_SAFE_TOOLS = frozenset({
-    "ha_get_state",
-    "ha_list_entities",
-    "ha_list_services",
-    "read_file",
-    "search_files",
-    "session_search",
-    "skill_view",
-    "skills_list",
-    "vision_analyze",
-    "web_extract",
-    "web_search",
-})
+_PARALLEL_SAFE_TOOLS = frozenset(
+    {
+        "ha_get_state",
+        "ha_list_entities",
+        "ha_list_services",
+        "read_file",
+        "search_files",
+        "session_search",
+        "skill_view",
+        "skills_list",
+        "vision_analyze",
+        "web_extract",
+        "web_search",
+    }
+)
 
 _PATH_SCOPED_TOOLS = frozenset({"read_file", "write_file", "patch"})
 
@@ -163,9 +165,7 @@ def notify_memory_provider_of_write(
         metadata["old_text"] = function_args.get("old_text", "")
 
     try:
-        memory_manager.on_memory_write(
-            action, target, content or "", metadata=metadata
-        )
+        memory_manager.on_memory_write(action, target, content or "", metadata=metadata)
     except Exception as exc:
         logger.debug("Memory provider write notification failed: %s", exc)
 
@@ -190,6 +190,7 @@ def invoke_tool(
     """Invoke a single tool and return the result string. No display logic."""
     if function_name == "todo":
         from tools.todo_tool import todo_tool as _todo_tool
+
         return _todo_tool(
             todos=function_args.get("todos"),
             merge=function_args.get("merge", False),
@@ -199,6 +200,7 @@ def invoke_tool(
         if not session_db:
             return json.dumps({"success": False, "error": "Session database not available."})
         from tools.session_search_tool import session_search as _session_search
+
         return _session_search(
             query=function_args.get("query", ""),
             role_filter=function_args.get("role_filter"),
@@ -209,6 +211,7 @@ def invoke_tool(
     elif function_name == "memory":
         target = function_args.get("target", "memory")
         from tools.memory_tool import memory_tool as _memory_tool
+
         result = _memory_tool(
             action=function_args.get("action"),
             target=target,
@@ -225,6 +228,7 @@ def invoke_tool(
         return memory_manager.handle_tool_call(function_name, function_args)
     elif function_name == "clarify":
         from tools.clarify_tool import clarify_tool as _clarify_tool
+
         return _clarify_tool(
             question=function_args.get("question", ""),
             choices=function_args.get("choices"),
@@ -232,6 +236,7 @@ def invoke_tool(
         )
     elif function_name == "delegate_task":
         from tools.delegate_tool import delegate_task as _delegate_task
+
         return _delegate_task(
             goal=function_args.get("goal"),
             context=function_args.get("context"),
@@ -269,12 +274,8 @@ def execute_tool_calls(
     set_executing_fn(True)
     try:
         if not _should_parallelize(tool_calls):
-            return execute_sequential_fn(
-                assistant_message, messages, effective_task_id, api_call_count
-            )
-        return execute_concurrent_fn(
-            assistant_message, messages, effective_task_id, api_call_count
-        )
+            return execute_sequential_fn(assistant_message, messages, effective_task_id, api_call_count)
+        return execute_concurrent_fn(assistant_message, messages, effective_task_id, api_call_count)
     finally:
         set_executing_fn(False)
 
@@ -283,10 +284,7 @@ def build_cancelled_tool_message(tool_call: Any) -> dict:
     """Build the standard tool-result message for an interrupted tool call."""
     return {
         "role": "tool",
-        "content": (
-            f"[Tool execution cancelled — {tool_call.function.name} "
-            "was skipped due to user interrupt]"
-        ),
+        "content": (f"[Tool execution cancelled — {tool_call.function.name} was skipped due to user interrupt]"),
         "tool_call_id": tool_call.id,
     }
 
@@ -416,9 +414,7 @@ def execute_tool_calls_concurrent(
                 cmd = function_args.get("command", "")
                 if is_destructive_command(cmd):
                     cwd = function_args.get("workdir") or os.getenv("TERMINAL_CWD", os.getcwd())
-                    runtime._checkpoint_mgr.ensure_checkpoint(
-                        cwd, f"before terminal: {cmd[:60]}"
-                    )
+                    runtime._checkpoint_mgr.ensure_checkpoint(cwd, f"before terminal: {cmd[:60]}")
             except Exception:
                 pass
 
@@ -434,7 +430,7 @@ def execute_tool_calls_concurrent(
                 print(f"  📞 Tool {i}: {name}({list(args.keys())})")
                 print(f"     Args: {args_str}")
             else:
-                args_preview = args_str[:runtime.log_prefix_chars] + "..." if len(args_str) > runtime.log_prefix_chars else args_str
+                args_preview = args_str[: runtime.log_prefix_chars] + "..." if len(args_str) > runtime.log_prefix_chars else args_str
                 print(f"  📞 Tool {i}: {name}({list(args.keys())}) - {args_preview}")
 
     for _tc, name, args in parsed_calls:
@@ -474,7 +470,7 @@ def execute_tool_calls_concurrent(
     spinner = None
     if runtime.quiet_mode and not runtime.tool_progress_callback and runtime._should_start_quiet_spinner():
         face = _random.choice(kawaii_spinner_cls.KAWAII_WAITING)
-        spinner = kawaii_spinner_cls(f"{face} ⚡ running {num_tools} tools concurrently", spinner_type='dots', print_fn=runtime._print_fn)
+        spinner = kawaii_spinner_cls(f"{face} ⚡ running {num_tools} tools concurrently", spinner_type="dots", print_fn=runtime._print_fn)
         spinner.start()
 
     try:
@@ -508,8 +504,12 @@ def execute_tool_calls_concurrent(
             if runtime.tool_progress_callback:
                 try:
                     runtime.tool_progress_callback(
-                        "tool.completed", function_name, None, None,
-                        duration=tool_duration, is_error=is_error,
+                        "tool.completed",
+                        function_name,
+                        None,
+                        None,
+                        duration=tool_duration,
+                        is_error=is_error,
                     )
                 except Exception as cb_err:
                     logging.debug(f"Tool progress callback error: {cb_err}")
@@ -523,11 +523,15 @@ def execute_tool_calls_concurrent(
             runtime._safe_print(f"  {cute_msg}")
         elif not runtime.quiet_mode:
             if runtime.verbose_logging:
-                print(f"  ✅ Tool {i+1} completed in {tool_duration:.2f}s")
+                print(f"  ✅ Tool {i + 1} completed in {tool_duration:.2f}s")
                 print(f"     Result: {function_result}")
             else:
-                response_preview = function_result[:runtime.log_prefix_chars] + "..." if len(function_result) > runtime.log_prefix_chars else function_result
-                print(f"  ✅ Tool {i+1} completed in {tool_duration:.2f}s - {response_preview}")
+                response_preview = (
+                    function_result[: runtime.log_prefix_chars] + "..."
+                    if len(function_result) > runtime.log_prefix_chars
+                    else function_result
+                )
+                print(f"  ✅ Tool {i + 1} completed in {tool_duration:.2f}s - {response_preview}")
 
         runtime._current_tool = None
         runtime._touch_activity(f"tool completed: {name} ({tool_duration:.1f}s)")
@@ -612,7 +616,7 @@ def execute_tool_calls_sequential(
 
     for i, tool_call in enumerate(assistant_message.tool_calls, 1):
         if runtime._interrupt_requested:
-            remaining_calls = assistant_message.tool_calls[i-1:]
+            remaining_calls = assistant_message.tool_calls[i - 1 :]
             if remaining_calls:
                 runtime._vprint(f"{runtime.log_prefix}⚡ Interrupt: skipping {len(remaining_calls)} tool call(s)", force=True)
             for skipped_tc in remaining_calls:
@@ -640,7 +644,7 @@ def execute_tool_calls_sequential(
                 print(f"  📞 Tool {i}: {function_name}({list(function_args.keys())})")
                 print(f"     Args: {args_str}")
             else:
-                args_preview = args_str[:runtime.log_prefix_chars] + "..." if len(args_str) > runtime.log_prefix_chars else args_str
+                args_preview = args_str[: runtime.log_prefix_chars] + "..." if len(args_str) > runtime.log_prefix_chars else args_str
                 print(f"  📞 Tool {i}: {function_name}({list(function_args.keys())}) - {args_preview}")
 
         runtime._current_tool = function_name
@@ -664,9 +668,7 @@ def execute_tool_calls_sequential(
                 file_path = function_args.get("path", "")
                 if file_path:
                     work_dir = runtime._checkpoint_mgr.get_working_dir_for_path(file_path)
-                    runtime._checkpoint_mgr.ensure_checkpoint(
-                        work_dir, f"before {function_name}"
-                    )
+                    runtime._checkpoint_mgr.ensure_checkpoint(work_dir, f"before {function_name}")
             except Exception:
                 pass
 
@@ -675,9 +677,7 @@ def execute_tool_calls_sequential(
                 cmd = function_args.get("command", "")
                 if is_destructive_command(cmd):
                     cwd = function_args.get("workdir") or os.getenv("TERMINAL_CWD", os.getcwd())
-                    runtime._checkpoint_mgr.ensure_checkpoint(
-                        cwd, f"before terminal: {cmd[:60]}"
-                    )
+                    runtime._checkpoint_mgr.ensure_checkpoint(cwd, f"before terminal: {cmd[:60]}")
             except Exception:
                 pass
 
@@ -685,6 +685,7 @@ def execute_tool_calls_sequential(
 
         if function_name == "todo":
             from tools.todo_tool import todo_tool as _todo_tool
+
             function_result = _todo_tool(
                 todos=function_args.get("todos"),
                 merge=function_args.get("merge", False),
@@ -698,6 +699,7 @@ def execute_tool_calls_sequential(
                 function_result = json.dumps({"success": False, "error": "Session database not available."})
             else:
                 from tools.session_search_tool import session_search as _session_search
+
                 function_result = _session_search(
                     query=function_args.get("query", ""),
                     role_filter=function_args.get("role_filter"),
@@ -711,6 +713,7 @@ def execute_tool_calls_sequential(
         elif function_name == "memory":
             target = function_args.get("target", "memory")
             from tools.memory_tool import memory_tool as _memory_tool
+
             function_result = _memory_tool(
                 action=function_args.get("action"),
                 target=target,
@@ -724,6 +727,7 @@ def execute_tool_calls_sequential(
                 runtime._vprint(f"  {get_cute_tool_message_fn('memory', function_args, tool_duration, result=function_result)}")
         elif function_name == "clarify":
             from tools.clarify_tool import clarify_tool as _clarify_tool
+
             function_result = _clarify_tool(
                 question=function_args.get("question", ""),
                 choices=function_args.get("choices"),
@@ -734,6 +738,7 @@ def execute_tool_calls_sequential(
                 runtime._vprint(f"  {get_cute_tool_message_fn('clarify', function_args, tool_duration, result=function_result)}")
         elif function_name == "delegate_task":
             from tools.delegate_tool import delegate_task as _delegate_task
+
             tasks_arg = function_args.get("tasks")
             if tasks_arg and isinstance(tasks_arg, list):
                 spinner_label = f"🔀 delegating {len(tasks_arg)} tasks"
@@ -743,7 +748,7 @@ def execute_tool_calls_sequential(
             spinner = None
             if runtime.quiet_mode and not runtime.tool_progress_callback and runtime._should_start_quiet_spinner():
                 face = _random.choice(kawaii_spinner_cls.KAWAII_WAITING)
-                spinner = kawaii_spinner_cls(f"{face} {spinner_label}", spinner_type='dots', print_fn=runtime._print_fn)
+                spinner = kawaii_spinner_cls(f"{face} {spinner_label}", spinner_type="dots", print_fn=runtime._print_fn)
                 spinner.start()
             runtime._delegate_spinner = spinner
             _delegate_result = None
@@ -760,7 +765,7 @@ def execute_tool_calls_sequential(
             finally:
                 runtime._delegate_spinner = None
                 tool_duration = _time.time() - tool_start_time
-                cute_msg = get_cute_tool_message_fn('delegate_task', function_args, tool_duration, result=_delegate_result)
+                cute_msg = get_cute_tool_message_fn("delegate_task", function_args, tool_duration, result=_delegate_result)
                 if spinner:
                     spinner.stop(cute_msg)
                 elif runtime.quiet_mode:
@@ -771,7 +776,7 @@ def execute_tool_calls_sequential(
                 face = _random.choice(kawaii_spinner_cls.KAWAII_WAITING)
                 emoji = get_tool_emoji_fn(function_name)
                 preview = build_tool_preview_fn(function_name, function_args) or function_name
-                spinner = kawaii_spinner_cls(f"{face} {emoji} {preview}", spinner_type='dots', print_fn=runtime._print_fn)
+                spinner = kawaii_spinner_cls(f"{face} {emoji} {preview}", spinner_type="dots", print_fn=runtime._print_fn)
                 spinner.start()
             _mem_result = None
             try:
@@ -793,12 +798,14 @@ def execute_tool_calls_sequential(
                 face = _random.choice(kawaii_spinner_cls.KAWAII_WAITING)
                 emoji = get_tool_emoji_fn(function_name)
                 preview = build_tool_preview_fn(function_name, function_args) or function_name
-                spinner = kawaii_spinner_cls(f"{face} {emoji} {preview}", spinner_type='dots', print_fn=runtime._print_fn)
+                spinner = kawaii_spinner_cls(f"{face} {emoji} {preview}", spinner_type="dots", print_fn=runtime._print_fn)
                 spinner.start()
             _spinner_result = None
             try:
                 function_result = handle_function_call_fn(
-                    function_name, function_args, effective_task_id,
+                    function_name,
+                    function_args,
+                    effective_task_id,
                     tool_call_id=tool_call.id,
                     session_id=runtime.session_id or "",
                     enabled_tools=list(runtime.valid_tool_names) if runtime.valid_tool_names else None,
@@ -817,7 +824,9 @@ def execute_tool_calls_sequential(
         else:
             try:
                 function_result = handle_function_call_fn(
-                    function_name, function_args, effective_task_id,
+                    function_name,
+                    function_args,
+                    effective_task_id,
                     tool_call_id=tool_call.id,
                     session_id=runtime.session_id or "",
                     enabled_tools=list(runtime.valid_tool_names) if runtime.valid_tool_names else None,
@@ -827,8 +836,8 @@ def execute_tool_calls_sequential(
                 _logger.error("handle_function_call raised for %s: %s", function_name, tool_error, exc_info=True)
             tool_duration = _time.time() - tool_start_time
 
-        result_preview = function_result if runtime.verbose_logging else (
-            function_result[:200] if len(function_result) > 200 else function_result
+        result_preview = (
+            function_result if runtime.verbose_logging else (function_result[:200] if len(function_result) > 200 else function_result)
         )
 
         _is_error_result, _ = detect_tool_failure_fn(function_name, function_result)
@@ -840,8 +849,12 @@ def execute_tool_calls_sequential(
         if runtime.tool_progress_callback:
             try:
                 runtime.tool_progress_callback(
-                    "tool.completed", function_name, None, None,
-                    duration=tool_duration, is_error=_is_error_result,
+                    "tool.completed",
+                    function_name,
+                    None,
+                    None,
+                    duration=tool_duration,
+                    is_error=_is_error_result,
                 )
             except Exception as cb_err:
                 logging.debug(f"Tool progress callback error: {cb_err}")
@@ -870,11 +883,7 @@ def execute_tool_calls_sequential(
         if subdir_hints:
             function_result += subdir_hints
 
-        tool_msg = {
-            "role": "tool",
-            "content": function_result,
-            "tool_call_id": tool_call.id
-        }
+        tool_msg = {"role": "tool", "content": function_result, "tool_call_id": tool_call.id}
         messages.append(tool_msg)
 
         if not runtime.quiet_mode:
@@ -882,7 +891,11 @@ def execute_tool_calls_sequential(
                 print(f"  ✅ Tool {i} completed in {tool_duration:.2f}s")
                 print(f"     Result: {function_result}")
             else:
-                response_preview = function_result[:runtime.log_prefix_chars] + "..." if len(function_result) > runtime.log_prefix_chars else function_result
+                response_preview = (
+                    function_result[: runtime.log_prefix_chars] + "..."
+                    if len(function_result) > runtime.log_prefix_chars
+                    else function_result
+                )
                 print(f"  ✅ Tool {i} completed in {tool_duration:.2f}s - {response_preview}")
 
         if runtime._interrupt_requested and i < len(assistant_message.tool_calls):
@@ -893,7 +906,7 @@ def execute_tool_calls_sequential(
                 skip_msg = {
                     "role": "tool",
                     "content": f"[Tool execution skipped — {skipped_name} was not started. User sent a new message]",
-                    "tool_call_id": skipped_tc.id
+                    "tool_call_id": skipped_tc.id,
                 }
                 messages.append(skip_msg)
             break

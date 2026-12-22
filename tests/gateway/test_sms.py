@@ -13,6 +13,7 @@ from gateway.config import Platform, PlatformConfig
 
 # ── Config loading ──────────────────────────────────────────────────
 
+
 class TestSmsConfigLoading:
     """Verify _apply_env_overrides wires SMS correctly."""
 
@@ -66,6 +67,7 @@ class TestSmsConfigLoading:
 
 
 # ── Format / truncate ───────────────────────────────────────────────
+
 
 class TestSmsFormatAndTruncate:
     """Test SmsAdapter.format_message strips markdown."""
@@ -122,6 +124,7 @@ class TestSmsFormatAndTruncate:
 
 # ── Echo prevention ────────────────────────────────────────────────
 
+
 class TestSmsEchoPrevention:
     """Adapter should ignore messages from its own number."""
 
@@ -141,6 +144,7 @@ class TestSmsEchoPrevention:
 
 
 # ── Requirements check ─────────────────────────────────────────────
+
 
 class TestSmsRequirements:
     def test_check_sms_requirements_missing_sid(self):
@@ -169,12 +173,14 @@ class TestSmsRequirements:
             result = check_sms_requirements()
             try:
                 import aiohttp  # noqa: F401
+
                 assert result is True
             except ImportError:
                 assert result is False
 
 
 # ── Toolset verification ───────────────────────────────────────────
+
 
 class TestSmsToolset:
     def test_hermes_sms_toolset_exists(self):
@@ -210,5 +216,6 @@ class TestSmsToolset:
     def test_sms_in_cronjob_deliver_description(self):
         """Verify cronjob_tools mentions sms in deliver description."""
         from tools.cronjob_tools import CRONJOB_SCHEMA
+
         deliver_desc = CRONJOB_SCHEMA["parameters"]["properties"]["deliver"]["description"]
         assert "sms" in deliver_desc.lower()

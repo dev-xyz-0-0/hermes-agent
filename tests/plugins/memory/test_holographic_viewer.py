@@ -29,6 +29,7 @@ from plugins.memory.holographic.store import MemoryStore
 # Server fixture
 # ---------------------------------------------------------------------------
 
+
 class _RunningServer:
     def __init__(self, server, thread):
         self.server = server
@@ -89,7 +90,8 @@ def seeded_db(tmp_path):
     store.add_fact("Secret project codename is Nightjar.", category="project", namespace=ns_a)
     store.add_fact(
         "The API key is: sk-ant-abcdefghijklmnopqrstuvwxyz0123456789",
-        category="tool", namespace=ns_a,
+        category="tool",
+        namespace=ns_a,
     )
     store.supersede_fact(fid_a1, "Alice now prefers light mode.", namespace=ns_a)
 
@@ -223,6 +225,7 @@ class TestCrossNamespaceAccessRejected:
         body_b = resp_b.body.decode("utf-8")
         assert "Acme" in body_b
         import re
+
         m = re.search(r"/fact\?ns=" + re.escape(digest_b) + r"&id=(\d+)", body_b)
         assert m, "expected at least one fact link in namespace B's page"
         fact_id = m.group(1)
@@ -314,13 +317,14 @@ class TestSqlInjectionShapedSearchIsLiteral:
 
     def test_injection_shaped_query_does_not_raise_or_corrupt_response(self, running):
         digest_a = _namespace_digest(running.ns_a)
-        for payload in ["'; DROP TABLE facts; --", "\" OR \"\"=\"", "%' UNION SELECT * FROM facts --"]:
+        for payload in ["'; DROP TABLE facts; --", '" OR ""="', "%' UNION SELECT * FROM facts --"]:
             resp = running.get(f"/namespace?ns={digest_a}&q={http_quote(payload)}")
             assert resp.status == 200
 
 
 def http_quote(s: str) -> str:
     from urllib.parse import quote
+
     return quote(s, safe="")
 
 
@@ -342,6 +346,7 @@ class TestSecretsAndIdentityRedaction:
         assert "REDACTED" in body
 
         import re
+
         m = re.search(r"/fact\?ns=" + re.escape(digest_a) + r"&id=(\d+)", body)
         # find the specific fact with the secret by scanning all fact pages
         found_redacted_detail = False
@@ -413,6 +418,7 @@ class TestRevisionAndRelationshipProvenance:
             resp = s.get(f"/namespace?ns={digest}")
             body = resp.body.decode("utf-8")
             import re
+
             new_id_match = re.search(r"/fact\?ns=" + re.escape(digest) + r"&id=(\d+)", body)
             assert new_id_match
             new_id = new_id_match.group(1)
@@ -481,6 +487,7 @@ class TestReadOnlyGuarantee:
             resp = s.get(f"/namespace?ns={digest_a}")
             body = resp.body.decode("utf-8")
             import re
+
             for m in re.finditer(r"/fact\?ns=" + re.escape(digest_a) + r"&id=(\d+)", body):
                 s.get(f"/fact?ns={digest_a}&id={m.group(1)}")
         finally:

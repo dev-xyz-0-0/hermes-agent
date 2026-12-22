@@ -33,9 +33,7 @@ def _make_runner(session_entry: SessionEntry):
     from gateway.run import GatewayRunner
 
     runner = object.__new__(GatewayRunner)
-    runner.config = GatewayConfig(
-        platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="***")}
-    )
+    runner.config = GatewayConfig(platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="***")})
     adapter = MagicMock()
     adapter.send = AsyncMock()
     runner.adapters = {Platform.TELEGRAM: adapter}
@@ -144,8 +142,13 @@ async def test_status_full_includes_activity_counter_tool_and_recent_events():
     }
     runner._running_agents[key] = running_agent
     runner._record_task_runtime(
-        key, state="working", phase="Using tools", action="Running web search",
-        tool="web_search", event="Started web search", reset=True,
+        key,
+        state="working",
+        phase="Using tools",
+        action="Running web search",
+        tool="web_search",
+        event="Started web search",
+        reset=True,
     )
 
     result = await runner._handle_message(_make_event("/status full"))
@@ -192,9 +195,12 @@ async def test_status_reports_user_approval_blocker():
     key = session_entry.session_key
     runner._running_agents[key] = MagicMock()
     runner._record_task_runtime(
-        key, state="waiting", phase="Waiting",
+        key,
+        state="waiting",
+        phase="Waiting",
         action="Waiting for command approval",
-        blocker="Your approval is required", reset=True,
+        blocker="Your approval is required",
+        reset=True,
     )
 
     result = await runner._handle_message(_make_event("/status"))
@@ -240,13 +246,8 @@ async def test_handle_message_persists_agent_token_counts(monkeypatch):
 
     assert result == "ok"
     runner.session_store.update_session.assert_called_once_with(
-        session_entry.session_key,
-        input_tokens=120,
-        output_tokens=45,
-        last_prompt_tokens=80,
-        model='openai/test-model'
+        session_entry.session_key, input_tokens=120, output_tokens=45, last_prompt_tokens=80, model="openai/test-model"
     )
-
 
 
 @pytest.mark.asyncio
@@ -271,10 +272,17 @@ async def test_status_command_bypasses_active_session_guard():
     class _ConcreteAdapter(BasePlatformAdapter):
         platform = Platform.TELEGRAM
 
-        async def connect(self): pass
-        async def disconnect(self): pass
-        async def send(self, chat_id, content, **kwargs): pass
-        async def get_chat_info(self, chat_id): return {}
+        async def connect(self):
+            pass
+
+        async def disconnect(self):
+            pass
+
+        async def send(self, chat_id, content, **kwargs):
+            pass
+
+        async def get_chat_info(self, chat_id):
+            return {}
 
     platform_config = PlatformConfig(enabled=True, token="***")
     adapter = _ConcreteAdapter(platform_config, Platform.TELEGRAM)

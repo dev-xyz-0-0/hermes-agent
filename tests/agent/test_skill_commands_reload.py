@@ -26,7 +26,7 @@ def _write_skill(skills_dir: Path, name: str, description: str = "") -> Path:
             f"""\
             ---
             name: {name}
-            description: {description or f'{name} skill'}
+            description: {description or f"{name} skill"}
             ---
             body
             """
@@ -155,9 +155,9 @@ class TestReloadSkillsHelper:
         reload_skills()
 
         assert snapshot.exists(), (
-            "prompt cache snapshot should be preserved — skills don't live "
-            "in the system prompt so there's no reason to invalidate it"
+            "prompt cache snapshot should be preserved — skills don't live in the system prompt so there's no reason to invalidate it"
         )
+
 
 class TestCreateDirReload:
     """``skills.create_dir`` skills must be discoverable via reload_skills /
@@ -175,7 +175,5 @@ class TestCreateDirReload:
         _write_skill(create_dir, "custom-dir-skill", "lives in create_dir")
         result = reload_skills()
 
-        assert result["added"] == [
-            {"name": "custom-dir-skill", "description": "lives in create_dir"}
-        ]
+        assert result["added"] == [{"name": "custom-dir-skill", "description": "lives in create_dir"}]
         assert "/custom-dir-skill" in get_skill_commands()

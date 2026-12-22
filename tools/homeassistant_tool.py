@@ -35,20 +35,23 @@ def _get_config():
         _HASS_TOKEN or os.getenv("HASS_TOKEN", ""),
     )
 
+
 # Regex for valid HA entity_id format (e.g. "light.living_room", "sensor.temperature_1")
 _ENTITY_ID_RE = re.compile(r"^[a-z_][a-z0-9_]*\.[a-z0-9_]+$")
 
 # Service domains blocked for security -- these allow arbitrary code/command
 # execution on the HA host or enable SSRF attacks on the local network.
 # HA provides zero service-level access control; all safety must be in our layer.
-_BLOCKED_DOMAINS = frozenset({
-    "shell_command",    # arbitrary shell commands as root in HA container
-    "command_line",     # sensors/switches that execute shell commands
-    "python_script",    # sandboxed but can escalate via hass.services.call()
-    "pyscript",         # scripting integration with broader access
-    "hassio",           # addon control, host shutdown/reboot, stdin to containers
-    "rest_command",     # HTTP requests from HA server (SSRF vector)
-})
+_BLOCKED_DOMAINS = frozenset(
+    {
+        "shell_command",  # arbitrary shell commands as root in HA container
+        "command_line",  # sensors/switches that execute shell commands
+        "python_script",  # sandboxed but can escalate via hass.services.call()
+        "pyscript",  # scripting integration with broader access
+        "hassio",  # addon control, host shutdown/reboot, stdin to containers
+        "rest_command",  # HTTP requests from HA server (SSRF vector)
+    }
+)
 
 
 def _get_headers(token: str = "") -> Dict[str, str]:
@@ -65,6 +68,7 @@ def _get_headers(token: str = "") -> Dict[str, str]:
 # Async helpers (called from sync handlers via run_until_complete)
 # ---------------------------------------------------------------------------
 
+
 def _filter_and_summarize(
     states: list,
     domain: Optional[str] = None,
@@ -77,18 +81,21 @@ def _filter_and_summarize(
     if area:
         area_lower = area.lower()
         states = [
-            s for s in states
+            s
+            for s in states
             if area_lower in (s.get("attributes", {}).get("friendly_name", "") or "").lower()
             or area_lower in (s.get("attributes", {}).get("area", "") or "").lower()
         ]
 
     entities = []
     for s in states:
-        entities.append({
-            "entity_id": s["entity_id"],
-            "state": s["state"],
-            "friendly_name": s.get("attributes", {}).get("friendly_name", ""),
-        })
+        entities.append(
+            {
+                "entity_id": s["entity_id"],
+                "state": s["state"],
+                "friendly_name": s.get("attributes", {}).get("friendly_name", ""),
+            }
+        )
 
     return {"count": len(entities), "entities": entities}
 
@@ -153,10 +160,12 @@ def _parse_service_response(
     affected = []
     if isinstance(result, list):
         for s in result:
-            affected.append({
-                "entity_id": s.get("entity_id", ""),
-                "state": s.get("state", ""),
-            })
+            affected.append(
+                {
+                    "entity_id": s.get("entity_id", ""),
+                    "state": s.get("state", ""),
+                }
+            )
 
     return {
         "success": True,
@@ -195,6 +204,7 @@ async def _async_call_service(
 # Sync wrappers (handler signature: (args, **kw) -> str)
 # ---------------------------------------------------------------------------
 
+
 def _run_async(coro):
     """Run an async coroutine from a sync handler."""
     try:
@@ -205,6 +215,7 @@ def _run_async(coro):
     if loop and loop.is_running():
         # Already inside an event loop -- create a new thread
         import concurrent.futures
+
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
             future = pool.submit(asyncio.run, coro)
             return future.result(timeout=30)
@@ -247,10 +258,9 @@ def _handle_call_service(args: dict, **kw) -> str:
         return tool_error("Missing required parameters: domain and service")
 
     if domain in _BLOCKED_DOMAINS:
-        return json.dumps({
-            "error": f"Service domain '{domain}' is blocked for security. "
-            f"Blocked domains: {', '.join(sorted(_BLOCKED_DOMAINS))}"
-        })
+        return json.dumps(
+            {"error": f"Service domain '{domain}' is blocked for security. Blocked domains: {', '.join(sorted(_BLOCKED_DOMAINS))}"}
+        )
 
     entity_id = args.get("entity_id")
     if entity_id and not _ENTITY_ID_RE.match(entity_id):
@@ -268,6 +278,7 @@ def _handle_call_service(args: dict, **kw) -> str:
 # ---------------------------------------------------------------------------
 # List services
 # ---------------------------------------------------------------------------
+
 
 async def _async_list_services(domain: Optional[str] = None) -> Dict[str, Any]:
     """Fetch available services from HA and optionally filter by domain."""
@@ -293,10 +304,7 @@ async def _async_list_services(domain: Optional[str] = None) -> Dict[str, Any]:
             svc_entry: Dict[str, Any] = {"description": svc_info.get("description", "")}
             fields = svc_info.get("fields", {})
             if fields:
-                svc_entry["fields"] = {
-                    k: v.get("description", "") for k, v in fields.items()
-                    if isinstance(v, dict)
-                }
+                svc_entry["fields"] = {k: v.get("description", "") for k, v in fields.items() if isinstance(v, dict)}
             domain_services[svc_name] = svc_entry
         result.append({"domain": d, "services": domain_services})
 
@@ -317,6 +325,7 @@ def _handle_list_services(args: dict, **kw) -> str:
 # ---------------------------------------------------------------------------
 # Availability check
 # ---------------------------------------------------------------------------
+
 
 def _check_ha_available() -> bool:
     """Tool is only available when HASS_TOKEN is set."""
@@ -348,8 +357,7 @@ HA_LIST_ENTITIES_SCHEMA = {
             "area": {
                 "type": "string",
                 "description": (
-                    "Area/room name to filter by (e.g. 'living room', 'kitchen'). "
-                    "Matches against entity friendly names. Omit to list all."
+                    "Area/room name to filter by (e.g. 'living room', 'kitchen'). Matches against entity friendly names. Omit to list all."
                 ),
             },
         },
@@ -368,10 +376,7 @@ HA_GET_STATE_SCHEMA = {
         "properties": {
             "entity_id": {
                 "type": "string",
-                "description": (
-                    "The entity ID to query (e.g. 'light.living_room', "
-                    "'climate.thermostat', 'sensor.temperature')."
-                ),
+                "description": ("The entity ID to query (e.g. 'light.living_room', 'climate.thermostat', 'sensor.temperature')."),
             },
         },
         "required": ["entity_id"],
@@ -391,10 +396,7 @@ HA_LIST_SERVICES_SCHEMA = {
         "properties": {
             "domain": {
                 "type": "string",
-                "description": (
-                    "Filter by domain (e.g. 'light', 'climate', 'switch'). "
-                    "Omit to list services for all domains."
-                ),
+                "description": ("Filter by domain (e.g. 'light', 'climate', 'switch'). Omit to list services for all domains."),
             },
         },
         "required": [],
@@ -412,10 +414,7 @@ HA_CALL_SERVICE_SCHEMA = {
         "properties": {
             "domain": {
                 "type": "string",
-                "description": (
-                    "Service domain (e.g. 'light', 'switch', 'climate', "
-                    "'cover', 'media_player', 'fan', 'scene', 'script')."
-                ),
+                "description": ("Service domain (e.g. 'light', 'switch', 'climate', 'cover', 'media_player', 'fan', 'scene', 'script')."),
             },
             "service": {
                 "type": "string",
@@ -427,10 +426,7 @@ HA_CALL_SERVICE_SCHEMA = {
             },
             "entity_id": {
                 "type": "string",
-                "description": (
-                    "Target entity ID (e.g. 'light.living_room'). "
-                    "Some services (like scene.turn_on) may not need this."
-                ),
+                "description": ("Target entity ID (e.g. 'light.living_room'). Some services (like scene.turn_on) may not need this."),
             },
             "data": {
                 "type": "object",

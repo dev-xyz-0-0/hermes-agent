@@ -21,6 +21,7 @@ from gateway.platforms.base import MessageType
 # Discord mock setup (copied from test_discord_free_response.py)
 # ---------------------------------------------------------------------------
 
+
 def _ensure_discord_mock():
     """Install a mock discord module when discord.py isn't available."""
     if "discord" in sys.modules and hasattr(sys.modules["discord"], "__file__"):
@@ -33,14 +34,14 @@ def _ensure_discord_mock():
     discord_mod.DMChannel = type("DMChannel", (), {})
     discord_mod.Thread = type("Thread", (), {})
     discord_mod.ForumChannel = type("ForumChannel", (), {})
-    discord_mod.ui = SimpleNamespace(View=object, button=lambda *a, **k: (lambda fn: fn), Button=object)
+    discord_mod.ui = SimpleNamespace(View=object, button=lambda *a, **k: lambda fn: fn, Button=object)
     discord_mod.ButtonStyle = SimpleNamespace(success=1, primary=2, secondary=2, danger=3, green=1, grey=2, blurple=2, red=3)
     discord_mod.Color = SimpleNamespace(orange=lambda: 1, green=lambda: 2, blue=lambda: 3, red=lambda: 4, purple=lambda: 5)
     discord_mod.Interaction = object
     discord_mod.Embed = MagicMock
     discord_mod.app_commands = SimpleNamespace(
-        describe=lambda **kwargs: (lambda fn: fn),
-        choices=lambda **kwargs: (lambda fn: fn),
+        describe=lambda **kwargs: lambda fn: fn,
+        choices=lambda **kwargs: lambda fn: fn,
         Choice=lambda **kwargs: SimpleNamespace(**kwargs),
     )
 
@@ -64,6 +65,7 @@ from gateway.platforms.discord import DiscordAdapter  # noqa: E402
 # Fake channel / thread types
 # ---------------------------------------------------------------------------
 
+
 class FakeDMChannel:
     def __init__(self, channel_id: int = 1):
         self.id = channel_id
@@ -84,12 +86,11 @@ class FakeThread:
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture(autouse=True)
 def _redirect_cache(tmp_path, monkeypatch):
     """Point document cache to tmp_path so tests never write to ~/.hermes."""
-    monkeypatch.setattr(
-        "gateway.platforms.base.DOCUMENT_CACHE_DIR", tmp_path / "doc_cache"
-    )
+    monkeypatch.setattr("gateway.platforms.base.DOCUMENT_CACHE_DIR", tmp_path / "doc_cache")
 
 
 @pytest.fixture
@@ -107,6 +108,7 @@ def adapter(monkeypatch):
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def make_attachment(
     *,
@@ -156,8 +158,8 @@ def _mock_aiohttp_download(raw_bytes: bytes):
 # Tests
 # ---------------------------------------------------------------------------
 
-class TestIncomingDocumentHandling:
 
+class TestIncomingDocumentHandling:
     @pytest.mark.asyncio
     async def test_pdf_document_cached(self, adapter):
         """A PDF attachment should be downloaded, cached, typed as DOCUMENT."""
@@ -212,13 +214,15 @@ class TestIncomingDocumentHandling:
     @pytest.mark.asyncio
     async def test_oversized_document_skipped(self, adapter):
         """A document over 20MB should be skipped — media_urls stays empty."""
-        msg = make_message([
-            make_attachment(
-                filename="huge.pdf",
-                content_type="application/pdf",
-                size=25 * 1024 * 1024,
-            )
-        ])
+        msg = make_message(
+            [
+                make_attachment(
+                    filename="huge.pdf",
+                    content_type="application/pdf",
+                    size=25 * 1024 * 1024,
+                )
+            ]
+        )
         await adapter._handle_message(msg)
 
         event = adapter.handle_message.call_args[0][0]
@@ -229,9 +233,7 @@ class TestIncomingDocumentHandling:
     @pytest.mark.asyncio
     async def test_zip_document_cached(self, adapter):
         """A .zip file should be cached as a supported document."""
-        msg = make_message([
-            make_attachment(filename="archive.zip", content_type="application/zip")
-        ])
+        msg = make_message([make_attachment(filename="archive.zip", content_type="application/zip")])
 
         with _mock_aiohttp_download(b"PK\x03\x04test"):
             await adapter._handle_message(msg)
@@ -254,9 +256,7 @@ class TestIncomingDocumentHandling:
         session.__aexit__ = AsyncMock(return_value=False)
 
         with patch("aiohttp.ClientSession", return_value=session):
-            msg = make_message([
-                make_attachment(filename="report.pdf", content_type="application/pdf")
-            ])
+            msg = make_message([make_attachment(filename="report.pdf", content_type="application/pdf")])
             await adapter._handle_message(msg)
 
         # Must still deliver an event
@@ -339,9 +339,7 @@ class TestIncomingDocumentHandling:
             new_callable=AsyncMock,
             return_value="/tmp/cached_image.png",
         ):
-            msg = make_message([
-                make_attachment(filename="photo.png", content_type="image/png")
-            ])
+            msg = make_message([make_attachment(filename="photo.png", content_type="image/png")])
             await adapter._handle_message(msg)
 
         event = adapter.handle_message.call_args[0][0]

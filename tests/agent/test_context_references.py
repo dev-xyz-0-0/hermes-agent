@@ -28,10 +28,7 @@ def sample_repo(tmp_path: Path) -> Path:
 
     (repo / "src").mkdir()
     (repo / "src" / "main.py").write_text(
-        "def alpha():\n"
-        "    return 'a'\n\n"
-        "def beta():\n"
-        "    return 'b'\n",
+        "def alpha():\n    return 'a'\n\ndef beta():\n    return 'b'\n",
         encoding="utf-8",
     )
     (repo / "src" / "helper.py").write_text("VALUE = 1\n", encoding="utf-8")
@@ -42,10 +39,7 @@ def sample_repo(tmp_path: Path) -> Path:
     _git(repo, "commit", "-m", "initial")
 
     (repo / "src" / "main.py").write_text(
-        "def alpha():\n"
-        "    return 'changed'\n\n"
-        "def beta():\n"
-        "    return 'b'\n",
+        "def alpha():\n    return 'changed'\n\ndef beta():\n    return 'b'\n",
         encoding="utf-8",
     )
     (repo / "src" / "helper.py").write_text("VALUE = 2\n", encoding="utf-8")
@@ -74,9 +68,7 @@ def test_parse_typed_references_ignores_emails_and_handles():
 def test_parse_references_strips_trailing_punctuation():
     from agent.context_references import parse_context_references
 
-    refs = parse_context_references(
-        "review @file:README.md, then see (@url:https://example.com/docs)."
-    )
+    refs = parse_context_references("review @file:README.md, then see (@url:https://example.com/docs).")
 
     assert [ref.kind for ref in refs] == ["file", "url"]
     assert refs[0].target == "README.md"

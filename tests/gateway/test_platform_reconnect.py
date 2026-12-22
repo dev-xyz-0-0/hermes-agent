@@ -42,9 +42,7 @@ class StubAdapter(BasePlatformAdapter):
 def _make_runner():
     """Create a minimal GatewayRunner via object.__new__ to skip __init__."""
     runner = object.__new__(GatewayRunner)
-    runner.config = GatewayConfig(
-        platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="test")}
-    )
+    runner.config = GatewayConfig(platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="test")})
     runner._running = True
     runner._shutdown_event = asyncio.Event()
     runner._exit_reason = None
@@ -65,6 +63,7 @@ def _make_runner():
 
 
 # --- Startup queueing ---
+
 
 class TestStartupFailureQueuing:
     """Verify that failed platforms are queued during startup."""
@@ -89,6 +88,7 @@ class TestStartupFailureQueuing:
 
 
 # --- Reconnect watcher ---
+
 
 class TestPlatformReconnectWatcher:
     """Test the _platform_reconnect_watcher background task."""
@@ -144,13 +144,12 @@ class TestPlatformReconnectWatcher:
             "next_retry": time.monotonic() - 1,
         }
 
-        fail_adapter = StubAdapter(
-            succeed=False, fatal_error="bad token", fatal_retryable=False
-        )
+        fail_adapter = StubAdapter(succeed=False, fatal_error="bad token", fatal_retryable=False)
 
         real_sleep = asyncio.sleep
 
         with patch.object(runner, "_create_adapter", return_value=fail_adapter):
+
             async def run_one_iteration():
                 runner._running = True
                 call_count = 0
@@ -182,13 +181,12 @@ class TestPlatformReconnectWatcher:
             "next_retry": time.monotonic() - 1,
         }
 
-        fail_adapter = StubAdapter(
-            succeed=False, fatal_error="DNS failure", fatal_retryable=True
-        )
+        fail_adapter = StubAdapter(succeed=False, fatal_error="DNS failure", fatal_retryable=True)
 
         real_sleep = asyncio.sleep
 
         with patch.object(runner, "_create_adapter", return_value=fail_adapter):
+
             async def run_one_iteration():
                 runner._running = True
                 call_count = 0
@@ -223,6 +221,7 @@ class TestPlatformReconnectWatcher:
         real_sleep = asyncio.sleep
 
         with patch.object(runner, "_create_adapter") as mock_create:
+
             async def run_one_iteration():
                 runner._running = True
                 call_count = 0
@@ -257,6 +256,7 @@ class TestPlatformReconnectWatcher:
         real_sleep = asyncio.sleep
 
         with patch.object(runner, "_create_adapter") as mock_create:
+
             async def run_one_iteration():
                 runner._running = True
                 call_count = 0
@@ -285,6 +285,7 @@ class TestPlatformReconnectWatcher:
         real_sleep = asyncio.sleep
 
         with patch.object(runner, "_create_adapter") as mock_create:
+
             async def run_briefly():
                 runner._running = True
                 call_count = 0
@@ -318,6 +319,7 @@ class TestPlatformReconnectWatcher:
         real_sleep = asyncio.sleep
 
         with patch.object(runner, "_create_adapter", return_value=None):
+
             async def run_one_iteration():
                 runner._running = True
                 call_count = 0
@@ -338,6 +340,7 @@ class TestPlatformReconnectWatcher:
 
 
 # --- Runtime disconnection queueing ---
+
 
 class TestRuntimeDisconnectQueuing:
     """Test that _handle_adapter_fatal_error queues retryable disconnections."""

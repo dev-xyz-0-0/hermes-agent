@@ -3,6 +3,7 @@
 Regression test for the is_coding_plan NameError that crashed setup when
 selecting zai, kimi-coding, minimax, or minimax-cn providers.
 """
+
 import pytest
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ from unittest.mock import patch
 @pytest.fixture
 def mock_provider_registry():
     """Minimal PROVIDER_REGISTRY entries for tested providers."""
+
     class FakePConfig:
         def __init__(self, name, env_vars, base_url_env, inference_url):
             self.name = name
@@ -31,14 +33,23 @@ class TestSetupProviderModelSelection:
     """Verify _setup_provider_model_selection works for all providers
     that previously hit the is_coding_plan NameError."""
 
-    @pytest.mark.parametrize("provider_id,expected_defaults", [
-        ("zai", ["glm-5", "glm-4.7", "glm-4.5", "glm-4.5-flash"]),
-        ("kimi-coding", ["kimi-k2.5", "kimi-k2-thinking", "kimi-k2-turbo-preview"]),
-        ("minimax", ["MiniMax-M1", "MiniMax-M1-40k", "MiniMax-M1-80k", "MiniMax-M1-128k", "MiniMax-M1-256k", "MiniMax-M2.5", "MiniMax-M2.7"]),
-        ("minimax-cn", ["MiniMax-M1", "MiniMax-M1-40k", "MiniMax-M1-80k", "MiniMax-M1-128k", "MiniMax-M1-256k", "MiniMax-M2.5", "MiniMax-M2.7"]),
-        ("opencode-zen", ["gpt-5.4", "gpt-5.3-codex", "claude-sonnet-4-6", "gemini-3-flash"]),
-        ("opencode-go", ["glm-5", "kimi-k2.5", "minimax-m2.5", "minimax-m2.7"]),
-    ])
+    @pytest.mark.parametrize(
+        "provider_id,expected_defaults",
+        [
+            ("zai", ["glm-5", "glm-4.7", "glm-4.5", "glm-4.5-flash"]),
+            ("kimi-coding", ["kimi-k2.5", "kimi-k2-thinking", "kimi-k2-turbo-preview"]),
+            (
+                "minimax",
+                ["MiniMax-M1", "MiniMax-M1-40k", "MiniMax-M1-80k", "MiniMax-M1-128k", "MiniMax-M1-256k", "MiniMax-M2.5", "MiniMax-M2.7"],
+            ),
+            (
+                "minimax-cn",
+                ["MiniMax-M1", "MiniMax-M1-40k", "MiniMax-M1-80k", "MiniMax-M1-128k", "MiniMax-M1-256k", "MiniMax-M2.5", "MiniMax-M2.7"],
+            ),
+            ("opencode-zen", ["gpt-5.4", "gpt-5.3-codex", "claude-sonnet-4-6", "gemini-3-flash"]),
+            ("opencode-go", ["glm-5", "kimi-k2.5", "minimax-m2.5", "minimax-m2.7"]),
+        ],
+    )
     @patch("hermes_cli.models.fetch_api_models", return_value=[])
     @patch("hermes_cli.config.get_env_value", return_value="fake-key")
     def test_falls_back_to_default_models_without_crashing(
@@ -72,9 +83,7 @@ class TestSetupProviderModelSelection:
 
     @patch("hermes_cli.models.fetch_api_models")
     @patch("hermes_cli.config.get_env_value", return_value="fake-key")
-    def test_live_models_used_when_available(
-        self, mock_env, mock_fetch, mock_provider_registry
-    ):
+    def test_live_models_used_when_available(self, mock_env, mock_fetch, mock_provider_registry):
         """When fetch_api_models returns results, those are used instead of defaults."""
         from hermes_cli.setup import _setup_provider_model_selection
 
@@ -102,9 +111,7 @@ class TestSetupProviderModelSelection:
 
     @patch("hermes_cli.models.fetch_api_models", return_value=[])
     @patch("hermes_cli.config.get_env_value", return_value="fake-key")
-    def test_custom_model_selection(
-        self, mock_env, mock_fetch, mock_provider_registry
-    ):
+    def test_custom_model_selection(self, mock_env, mock_fetch, mock_provider_registry):
         """Selecting 'Custom model' lets user type a model name."""
         from hermes_cli.setup import _setup_provider_model_selection, _DEFAULT_PROVIDER_MODELS
 
@@ -129,9 +136,7 @@ class TestSetupProviderModelSelection:
 
     @patch("hermes_cli.models.fetch_api_models", return_value=["opencode-go/kimi-k2.5", "opencode-go/minimax-m2.7"])
     @patch("hermes_cli.config.get_env_value", return_value="fake-key")
-    def test_opencode_live_models_are_normalized_for_selection(
-        self, mock_env, mock_fetch, mock_provider_registry
-    ):
+    def test_opencode_live_models_are_normalized_for_selection(self, mock_env, mock_fetch, mock_provider_registry):
         from hermes_cli.setup import _setup_provider_model_selection
 
         captured_choices = {}

@@ -44,7 +44,7 @@ def generate_title(user_message: str, assistant_response: str, timeout: float = 
         )
         title = (response.choices[0].message.content or "").strip()
         # Clean up: remove quotes, trailing punctuation, prefixes like "Title: "
-        title = title.strip('"\'')
+        title = title.strip("\"'")
         if title.lower().startswith("title:"):
             title = title[6:].strip()
         # Enforce reasonable length

@@ -32,6 +32,7 @@ from plugins.memory.holographic.store import MemoryStore
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _entity(store: MemoryStore, name: str) -> int:
     return store._resolve_entity(name)
 
@@ -44,8 +45,7 @@ def _evidence_rows(store: MemoryStore) -> list[dict]:
     return [
         dict(r)
         for r in store.read(
-            "SELECT evidence_id, relationship_id, fact_id, role, namespace, confidence "
-            "FROM relationship_evidence ORDER BY evidence_id"
+            "SELECT evidence_id, relationship_id, fact_id, role, namespace, confidence FROM relationship_evidence ORDER BY evidence_id"
         )
     ]
 
@@ -80,6 +80,7 @@ def _has_trigger(store: MemoryStore, name: str) -> bool:
 # ---------------------------------------------------------------------------
 # Fresh database initialization
 # ---------------------------------------------------------------------------
+
 
 class TestFreshInitialization:
     def test_relationship_evidence_table_exists_on_fresh_db(self, tmp_path):
@@ -123,6 +124,7 @@ class TestFreshInitialization:
 # Evidence write semantics (independent and paired)
 # ---------------------------------------------------------------------------
 
+
 class TestEvidenceWriteSemantics:
     def test_upsert_writes_evidence_for_source_and_target_facts(self, tmp_path):
         store = MemoryStore(db_path=tmp_path / "write.db", hrr_dim=32)
@@ -133,8 +135,13 @@ class TestEvidenceWriteSemantics:
             f2 = _fact(store, "Bob is managed by Alice.", namespace="chat_a")
 
             rid = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a",
-                source_fact_id=f1, target_fact_id=f2,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
+                target_fact_id=f2,
             )
 
             rows = _evidence_rows(store)
@@ -170,8 +177,13 @@ class TestEvidenceWriteSemantics:
             f2 = _fact(store, "Alice is Bob's manager.", namespace="chat_a")
 
             rid = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a",
-                source_fact_id=f1, target_fact_id=f2,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
+                target_fact_id=f2,
             )
             assert len(_evidence_rows(store)) == 2
 
@@ -197,8 +209,13 @@ class TestEvidenceWriteSemantics:
             f2 = _fact(store, "Alice is Bob's manager.", namespace="chat_a")
 
             rid = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a",
-                source_fact_id=f1, target_fact_id=f2,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
+                target_fact_id=f2,
             )
 
             # Forget both facts. invalidate clears legacy FK columns so
@@ -219,6 +236,7 @@ class TestEvidenceWriteSemantics:
 # Namespace isolation
 # ---------------------------------------------------------------------------
 
+
 class TestNamespaceIsolation:
     def test_identical_edge_in_two_namespaces_independent(self, tmp_path):
         store = MemoryStore(db_path=tmp_path / "twons.db", hrr_dim=32)
@@ -229,10 +247,20 @@ class TestNamespaceIsolation:
             f_b = _fact(store, "Alice manages Bob.", namespace="chat_b")
 
             rid_a = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a", source_fact_id=f_a,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f_a,
             )
             rid_b = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_b", source_fact_id=f_b,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_b",
+                source_fact_id=f_b,
             )
             assert rid_a != rid_b
 
@@ -257,12 +285,20 @@ class TestNamespaceIsolation:
 
             with pytest.raises(ValueError, match="belongs to namespace"):
                 rel.upsert_relationship(
-                    store, alice, bob, "manages", namespace="chat_a",
+                    store,
+                    alice,
+                    bob,
+                    "manages",
+                    namespace="chat_a",
                     source_fact_id=f_b,  # f_b is in chat_b, edge is chat_a
                 )
             with pytest.raises(ValueError, match="belongs to namespace"):
                 rel.upsert_relationship(
-                    store, alice, bob, "manages", namespace="chat_b",
+                    store,
+                    alice,
+                    bob,
+                    "manages",
+                    namespace="chat_b",
                     target_fact_id=f_a,  # f_a is in chat_a, edge is chat_b
                 )
         finally:
@@ -275,7 +311,11 @@ class TestNamespaceIsolation:
             bob = _entity(store, "Bob")
             with pytest.raises(ValueError, match="does not exist"):
                 rel.upsert_relationship(
-                    store, alice, bob, "manages", namespace="chat_a",
+                    store,
+                    alice,
+                    bob,
+                    "manages",
+                    namespace="chat_a",
                     source_fact_id=99999,
                 )
         finally:
@@ -285,6 +325,7 @@ class TestNamespaceIsolation:
 # ---------------------------------------------------------------------------
 # Migration: existing database
 # ---------------------------------------------------------------------------
+
 
 class TestMigration:
     def _build_pre_evidence_db(self, db_path):
@@ -511,6 +552,7 @@ class TestMigration:
 # evidence_active_for_relationship helper
 # ---------------------------------------------------------------------------
 
+
 class TestEvidenceActiveHelper:
     def test_evidence_active_when_supporting_fact_is_active(self, tmp_path):
         store = MemoryStore(db_path=tmp_path / "active.db", hrr_dim=32)
@@ -520,7 +562,12 @@ class TestEvidenceActiveHelper:
             f1 = _fact(store, "Alice manages Bob.", namespace="chat_a")
 
             rid = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a", source_fact_id=f1,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
             )
             assert store.evidence_active_for_relationship(rid, "chat_a") is True
         finally:
@@ -533,7 +580,12 @@ class TestEvidenceActiveHelper:
             bob = _entity(store, "Bob")
             old_id = _fact(store, "Alice manages Bob.", namespace="chat_a")
             rid = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a", source_fact_id=old_id,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=old_id,
             )
             assert store.evidence_active_for_relationship(rid, "chat_a") is True
 
@@ -549,7 +601,12 @@ class TestEvidenceActiveHelper:
             bob = _entity(store, "Bob")
             f1 = _fact(store, "Alice manages Bob.", namespace="chat_a")
             rid = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a", source_fact_id=f1,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
             )
             assert store.evidence_active_for_relationship(rid, "chat_a") is True
 
@@ -571,6 +628,7 @@ class TestEvidenceActiveHelper:
 # mark_relationships_stale_for_fact actually marks stale
 # ---------------------------------------------------------------------------
 
+
 class TestMarkStale:
     def test_marks_edge_stale_when_no_active_evidence_remains(self, tmp_path):
         store = MemoryStore(db_path=tmp_path / "stale.db", hrr_dim=32)
@@ -579,7 +637,12 @@ class TestMarkStale:
             bob = _entity(store, "Bob")
             old_id = _fact(store, "Alice manages Bob.", namespace="chat_a")
             rid = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a", source_fact_id=old_id,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=old_id,
             )
             assert _edge(store, rid)["status"] == "active"
 
@@ -602,8 +665,13 @@ class TestMarkStale:
             f1 = _fact(store, "Alice manages Bob.", namespace="chat_a")
             f2 = _fact(store, "Alice is Bob's manager.", namespace="chat_a")
             rid = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a",
-                source_fact_id=f1, target_fact_id=f2,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
+                target_fact_id=f2,
             )
 
             store.supersede_fact(f1, "Corrected: Alice does not manage Bob.", namespace="chat_a")
@@ -626,6 +694,7 @@ class TestMarkStale:
 # Failure injection / rollback
 # ---------------------------------------------------------------------------
 
+
 class TestFailureInjection:
     def test_injected_error_during_evidence_insert_leaves_db_usable(self, tmp_path):
         """Simulate a failure during _write_relationship_evidence by making
@@ -639,7 +708,12 @@ class TestFailureInjection:
 
             # Normal upsert works.
             rid = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a", source_fact_id=f1,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
             )
             assert rid > 0
             assert len(_evidence_rows(store)) == 1
@@ -673,10 +747,20 @@ class TestFailureInjection:
             f1 = _fact(store, "Alice manages Bob.", namespace="chat_a")
 
             rid1 = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a", source_fact_id=f1,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
             )
             rid2 = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a", source_fact_id=f1,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
             )
             assert rid1 == rid2  # same edge row
             rows = _evidence_rows(store)
@@ -688,6 +772,7 @@ class TestFailureInjection:
 # ---------------------------------------------------------------------------
 # Repeated extraction / evidence accumulation
 # ---------------------------------------------------------------------------
+
 
 class TestRepeatedExtraction:
     def test_repeated_upsert_accumulates_evidence_idempotently(self, tmp_path):
@@ -702,15 +787,25 @@ class TestRepeatedExtraction:
             f2 = _fact(store, "Alice is Bob's manager.", namespace="chat_a")
 
             rid1 = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a", source_fact_id=f1,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
             )
             assert len(_evidence_rows(store)) == 1
 
             # Second extraction re-asserts the same edge and adds the second
             # fact as target evidence. Same edge row; evidence not duplicated.
             rid2 = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a",
-                source_fact_id=f1, target_fact_id=f2,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
+                target_fact_id=f2,
             )
             assert rid1 == rid2
             rows = _evidence_rows(store)
@@ -726,6 +821,7 @@ class TestRepeatedExtraction:
 # Material update (content change) does not break evidence
 # ---------------------------------------------------------------------------
 
+
 class TestMaterialUpdate:
     def test_update_fact_keeps_evidence_and_edge_active(self, tmp_path):
         """A material content update to a supporting fact keeps it active,
@@ -737,7 +833,12 @@ class TestMaterialUpdate:
             bob = _entity(store, "Bob")
             f1 = _fact(store, "Alice manages Bob.", namespace="chat_a")
             rid = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a", source_fact_id=f1,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
             )
             assert store.evidence_active_for_relationship(rid, "chat_a") is True
             assert _edge(store, rid)["status"] == "active"
@@ -758,6 +859,7 @@ class TestMaterialUpdate:
 # Confidence recalculation = MAX of valid active evidence
 # ---------------------------------------------------------------------------
 
+
 class TestConfidenceRecalculation:
     def test_edge_confidence_is_max_of_active_evidence(self, tmp_path):
         """The edge's stored confidence is the MAX of its valid active
@@ -770,8 +872,13 @@ class TestConfidenceRecalculation:
             f2 = _fact(store, "Alice is Bob's manager.", namespace="chat_a")
 
             rid = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a",
-                source_fact_id=f1, confidence=0.4,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
+                confidence=0.4,
             )
             # Only f1 evidence (caller-confidence 0.4): edge confidence = 0.4.
             assert _edge(store, rid)["confidence"] == 0.4
@@ -809,6 +916,7 @@ class TestConfidenceRecalculation:
 # ---------------------------------------------------------------------------
 # Migration rerun must not resurrect invalidated evidence
 # ---------------------------------------------------------------------------
+
 
 class TestMigrationRerunNoResurrect:
     def test_migration_rerun_does_not_resurrect_invalidated_evidence(self, tmp_path):
@@ -860,6 +968,7 @@ class TestMigrationRerunNoResurrect:
 # Evidence writes participate in existing atomic transactions
 # ---------------------------------------------------------------------------
 
+
 class TestEvidenceAtomicity:
     def test_evidence_writes_roll_back_with_failed_transaction(self, tmp_path):
         """Evidence writes inside an explicit store.transaction() block roll
@@ -871,7 +980,12 @@ class TestEvidenceAtomicity:
             f1 = _fact(store, "Alice manages Bob.", namespace="chat_a")
 
             rid = rel.upsert_relationship(
-                store, alice, bob, "manages", namespace="chat_a", source_fact_id=f1,
+                store,
+                alice,
+                bob,
+                "manages",
+                namespace="chat_a",
+                source_fact_id=f1,
             )
             assert len(_evidence_rows(store)) == 1
 
@@ -881,8 +995,13 @@ class TestEvidenceAtomicity:
             try:
                 with store.transaction():
                     rel.upsert_relationship(
-                        store, alice, bob, "manages", namespace="chat_a",
-                        source_fact_id=f1, target_fact_id=f2,
+                        store,
+                        alice,
+                        bob,
+                        "manages",
+                        namespace="chat_a",
+                        source_fact_id=f1,
+                        target_fact_id=f2,
                     )
                     raise RuntimeError("injected failure")
             except RuntimeError:

@@ -11,11 +11,7 @@ def _create_hook(hooks_dir, hook_name, events, handler_code):
     """Helper to create a hook directory with HOOK.yaml and handler.py."""
     hook_dir = hooks_dir / hook_name
     hook_dir.mkdir(parents=True)
-    (hook_dir / "HOOK.yaml").write_text(
-        f"name: {hook_name}\n"
-        f"description: Test hook\n"
-        f"events: {events}\n"
-    )
+    (hook_dir / "HOOK.yaml").write_text(f"name: {hook_name}\ndescription: Test hook\nevents: {events}\n")
     (hook_dir / "handler.py").write_text(handler_code)
     return hook_dir
 
@@ -34,8 +30,7 @@ def _patch_no_builtins(reg):
 
 class TestDiscoverAndLoad:
     def test_loads_valid_hook(self, tmp_path):
-        _create_hook(tmp_path, "my-hook", '["agent:start"]',
-                      "def handle(event_type, context):\n    pass\n")
+        _create_hook(tmp_path, "my-hook", '["agent:start"]', "def handle(event_type, context):\n    pass\n")
 
         reg = HookRegistry()
         with patch("gateway.hooks.HOOKS_DIR", tmp_path), _patch_no_builtins(reg):
@@ -99,10 +94,8 @@ class TestDiscoverAndLoad:
         assert len(reg.loaded_hooks) == 0
 
     def test_multiple_hooks(self, tmp_path):
-        _create_hook(tmp_path, "hook-a", '["agent:start"]',
-                      "def handle(e, c): pass\n")
-        _create_hook(tmp_path, "hook-b", '["session:start", "session:reset"]',
-                      "def handle(e, c): pass\n")
+        _create_hook(tmp_path, "hook-a", '["agent:start"]', "def handle(e, c): pass\n")
+        _create_hook(tmp_path, "hook-b", '["session:start", "session:reset"]', "def handle(e, c): pass\n")
 
         reg = HookRegistry()
         with patch("gateway.hooks.HOOKS_DIR", tmp_path), _patch_no_builtins(reg):
@@ -116,10 +109,9 @@ class TestEmit:
     async def test_emit_calls_sync_handler(self, tmp_path):
         results = []
 
-        _create_hook(tmp_path, "sync-hook", '["agent:start"]',
-                      "results = []\n"
-                      "def handle(event_type, context):\n"
-                      "    results.append(event_type)\n")
+        _create_hook(
+            tmp_path, "sync-hook", '["agent:start"]', "results = []\ndef handle(event_type, context):\n    results.append(event_type)\n"
+        )
 
         reg = HookRegistry()
         with patch("gateway.hooks.HOOKS_DIR", tmp_path):
@@ -138,14 +130,9 @@ class TestEmit:
 
         hook_dir = tmp_path / "async-hook"
         hook_dir.mkdir()
-        (hook_dir / "HOOK.yaml").write_text(
-            "name: async-hook\nevents: ['agent:end']\n"
-        )
+        (hook_dir / "HOOK.yaml").write_text("name: async-hook\nevents: ['agent:end']\n")
         (hook_dir / "handler.py").write_text(
-            "import asyncio\n"
-            "results = []\n"
-            "async def handle(event_type, context):\n"
-            "    results.append(event_type)\n"
+            "import asyncio\nresults = []\nasync def handle(event_type, context):\n    results.append(event_type)\n"
         )
 
         reg = HookRegistry()
@@ -162,10 +149,9 @@ class TestEmit:
     async def test_wildcard_matching(self, tmp_path):
         results = []
 
-        _create_hook(tmp_path, "wildcard-hook", '["command:*"]',
-                      "results = []\n"
-                      "def handle(event_type, context):\n"
-                      "    results.append(event_type)\n")
+        _create_hook(
+            tmp_path, "wildcard-hook", '["command:*"]', "results = []\ndef handle(event_type, context):\n    results.append(event_type)\n"
+        )
 
         reg = HookRegistry()
         with patch("gateway.hooks.HOOKS_DIR", tmp_path):
@@ -187,9 +173,7 @@ class TestEmit:
 
     @pytest.mark.asyncio
     async def test_handler_error_does_not_propagate(self, tmp_path):
-        _create_hook(tmp_path, "bad-hook", '["agent:start"]',
-                      "def handle(event_type, context):\n"
-                      "    raise ValueError('boom')\n")
+        _create_hook(tmp_path, "bad-hook", '["agent:start"]', "def handle(event_type, context):\n    raise ValueError('boom')\n")
 
         reg = HookRegistry()
         with patch("gateway.hooks.HOOKS_DIR", tmp_path):
@@ -204,10 +188,9 @@ class TestEmit:
     async def test_emit_default_context(self, tmp_path):
         captured = []
 
-        _create_hook(tmp_path, "ctx-hook", '["agent:start"]',
-                      "captured = []\n"
-                      "def handle(event_type, context):\n"
-                      "    captured.append(context)\n")
+        _create_hook(
+            tmp_path, "ctx-hook", '["agent:start"]', "captured = []\ndef handle(event_type, context):\n    captured.append(context)\n"
+        )
 
         reg = HookRegistry()
         with patch("gateway.hooks.HOOKS_DIR", tmp_path):

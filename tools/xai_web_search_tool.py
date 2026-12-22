@@ -45,7 +45,7 @@ def _load_xai_web_search_config() -> Dict[str, Any]:
 
 def _get_xai_web_search_model() -> str:
     cfg = _load_xai_web_search_config()
-    return (str(cfg.get("model") or "").strip() or DEFAULT_XAI_WEB_SEARCH_MODEL)
+    return str(cfg.get("model") or "").strip() or DEFAULT_XAI_WEB_SEARCH_MODEL
 
 
 def _get_xai_web_search_timeout_seconds() -> int:
@@ -77,8 +77,7 @@ def _resolve_xai_bearer() -> Tuple[str, str, str]:
     api_key = str(creds.get("api_key") or "").strip()
     if not api_key:
         raise RuntimeError(
-            "No xAI credentials available. Run `hermes auth add xai-oauth` "
-            "to sign in with your SuperGrok subscription, or set XAI_API_KEY."
+            "No xAI credentials available. Run `hermes auth add xai-oauth` to sign in with your SuperGrok subscription, or set XAI_API_KEY."
         )
     base_url = str(creds.get("base_url") or DEFAULT_XAI_BASE_URL).strip().rstrip("/")
     source = str(creds.get("provider") or "xai")
@@ -311,10 +310,7 @@ def xai_web_search_tool(
                 "provider": "xai",
                 "tool": "xai_web_search",
                 "xai_tool": "web_search",
-                "error": (
-                    "xAI web_search timed out after "
-                    f"{_get_xai_web_search_timeout_seconds()} seconds"
-                ),
+                "error": (f"xAI web_search timed out after {_get_xai_web_search_timeout_seconds()} seconds"),
                 "error_type": type(e).__name__,
             },
             ensure_ascii=False,

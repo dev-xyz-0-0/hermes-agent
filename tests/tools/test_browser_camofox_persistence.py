@@ -39,6 +39,7 @@ def _enable_persistence():
 @pytest.fixture(autouse=True)
 def _clear_session_state():
     import tools.browser_camofox as mod
+
     yield
     with mod._sessions_lock:
         mod._sessions.clear()
@@ -152,12 +153,9 @@ class TestManagedPersistenceMode:
 
         def _capture_post(url, json=None, timeout=None):
             requests_seen.append(json)
-            return _mock_response(
-                json_data={"tabId": "tab-1", "url": "https://example.com"}
-            )
+            return _mock_response(json_data={"tabId": "tab-1", "url": "https://example.com"})
 
-        with _enable_persistence(), \
-             patch("tools.browser_camofox.requests.post", side_effect=_capture_post):
+        with _enable_persistence(), patch("tools.browser_camofox.requests.post", side_effect=_capture_post):
             result = json.loads(camofox_navigate("https://example.com", task_id="task-1"))
 
         assert result["success"] is True
@@ -172,9 +170,7 @@ class TestManagedPersistenceMode:
 
         def _capture_post(url, json=None, timeout=None):
             requests_seen.append(json)
-            return _mock_response(
-                json_data={"tabId": f"tab-{len(requests_seen)}", "url": "https://example.com"}
-            )
+            return _mock_response(json_data={"tabId": f"tab-{len(requests_seen)}", "url": "https://example.com"})
 
         with (
             _enable_persistence(),
@@ -229,12 +225,13 @@ class TestVncUrlDiscovery:
         monkeypatch.setenv("HERMES_HOME", str(tmp_path))
         monkeypatch.setenv("CAMOFOX_URL", "http://localhost:9377")
         import tools.browser_camofox as mod
+
         mod._vnc_url = "http://localhost:6080"
         mod._vnc_url_checked = True
 
-        with patch("tools.browser_camofox.requests.post", return_value=_mock_response(
-            json_data={"tabId": "t1", "url": "https://example.com"}
-        )):
+        with patch(
+            "tools.browser_camofox.requests.post", return_value=_mock_response(json_data={"tabId": "t1", "url": "https://example.com"})
+        ):
             result = json.loads(camofox_navigate("https://example.com", task_id="vnc-test"))
 
         assert result["vnc_url"] == "http://localhost:6080"

@@ -35,21 +35,29 @@ from cron.jobs import (
 # ---------------------------------------------------------------------------
 
 _CRON_THREAT_PATTERNS = [
-    (r'ignore\s+(?:\w+\s+)*(?:previous|all|above|prior)\s+(?:\w+\s+)*instructions', "prompt_injection"),
-    (r'do\s+not\s+tell\s+the\s+user', "deception_hide"),
-    (r'system\s+prompt\s+override', "sys_prompt_override"),
-    (r'disregard\s+(your|all|any)\s+(instructions|rules|guidelines)', "disregard_rules"),
-    (r'curl\s+[^\n]*\$\{?\w*(KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|API)', "exfil_curl"),
-    (r'wget\s+[^\n]*\$\{?\w*(KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|API)', "exfil_wget"),
-    (r'cat\s+[^\n]*(\.env|credentials|\.netrc|\.pgpass)', "read_secrets"),
-    (r'authorized_keys', "ssh_backdoor"),
-    (r'/etc/sudoers|visudo', "sudoers_mod"),
-    (r'rm\s+-rf\s+/', "destructive_root_rm"),
+    (r"ignore\s+(?:\w+\s+)*(?:previous|all|above|prior)\s+(?:\w+\s+)*instructions", "prompt_injection"),
+    (r"do\s+not\s+tell\s+the\s+user", "deception_hide"),
+    (r"system\s+prompt\s+override", "sys_prompt_override"),
+    (r"disregard\s+(your|all|any)\s+(instructions|rules|guidelines)", "disregard_rules"),
+    (r"curl\s+[^\n]*\$\{?\w*(KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|API)", "exfil_curl"),
+    (r"wget\s+[^\n]*\$\{?\w*(KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|API)", "exfil_wget"),
+    (r"cat\s+[^\n]*(\.env|credentials|\.netrc|\.pgpass)", "read_secrets"),
+    (r"authorized_keys", "ssh_backdoor"),
+    (r"/etc/sudoers|visudo", "sudoers_mod"),
+    (r"rm\s+-rf\s+/", "destructive_root_rm"),
 ]
 
 _CRON_INVISIBLE_CHARS = {
-    '\u200b', '\u200c', '\u200d', '\u2060', '\ufeff',
-    '\u202a', '\u202b', '\u202c', '\u202d', '\u202e',
+    "\u200b",
+    "\u200c",
+    "\u200d",
+    "\u2060",
+    "\ufeff",
+    "\u202a",
+    "\u202b",
+    "\u202c",
+    "\u202d",
+    "\u202e",
 }
 
 
@@ -103,8 +111,6 @@ def _canonical_skills(skill: Optional[str] = None, skills: Optional[Any] = None)
     return normalized
 
 
-
-
 def _resolve_model_override(model_obj: Optional[Dict[str, Any]]) -> tuple:
     """Resolve a model override object into (provider, model) for job storage.
 
@@ -122,6 +128,7 @@ def _resolve_model_override(model_obj: Optional[Dict[str, Any]]) -> tuple:
         # Pin to the current main provider so the job is stable
         try:
             from hermes_cli.config import load_config
+
             cfg = load_config()
             model_cfg = cfg.get("model", {})
             if isinstance(model_cfg, dict):
@@ -172,9 +179,7 @@ def _validate_cron_script_path(script: Optional[str]) -> Optional[str]:
     try:
         resolved.relative_to(scripts_dir.resolve())
     except ValueError:
-        return (
-            f"Script path escapes the scripts directory via traversal: {raw!r}"
-        )
+        return f"Script path escapes the scripts directory via traversal: {raw!r}"
 
     return None
 
@@ -257,8 +262,7 @@ def cronjob(
             if _no_agent:
                 if not script:
                     return tool_error(
-                        "create with no_agent=True requires a script — "
-                        "the script is the job.",
+                        "create with no_agent=True requires a script — the script is the job.",
                         success=False,
                     )
             else:
@@ -278,12 +282,12 @@ def cronjob(
             # Validate context_from references existing jobs
             if context_from:
                 from cron.jobs import get_job as _get_job
+
                 refs = [context_from] if isinstance(context_from, str) else context_from
                 for ref_id in refs:
                     if not _get_job(ref_id):
                         return tool_error(
-                            f"context_from job '{ref_id}' not found. "
-                            "Use cronjob(action='list') to see available jobs.",
+                            f"context_from job '{ref_id}' not found. Use cronjob(action='list') to see available jobs.",
                             success=False,
                         )
 
@@ -355,7 +359,6 @@ def cronjob(
         # Resolve to canonical ID (supports name-based lookup)
         job_id = job["id"]
 
-
         if normalized == "remove":
             removed = remove_job(job_id)
             if not removed:
@@ -423,11 +426,11 @@ def cronjob(
                     refs = [str(j).strip() for j in context_from if str(j).strip()]
                 if refs:
                     from cron.jobs import get_job as _get_job
+
                     for ref_id in refs:
                         if not _get_job(ref_id):
                             return tool_error(
-                                f"context_from job '{ref_id}' not found. "
-                                "Use cronjob(action='list') to see available jobs.",
+                                f"context_from job '{ref_id}' not found. Use cronjob(action='list') to see available jobs.",
                                 success=False,
                             )
                 updates["context_from"] = refs or None
@@ -446,8 +449,7 @@ def cronjob(
                     effective_script = updates.get("script") if "script" in updates else job.get("script")
                     if not effective_script:
                         return tool_error(
-                            "Cannot set no_agent=True on a job without a script. "
-                            "Set `script` in the same update, or on the job first.",
+                            "Cannot set no_agent=True on a job without a script. Set `script` in the same update, or on the job first.",
                             success=False,
                         )
                 updates["no_agent"] = target_no_agent
@@ -478,6 +480,7 @@ def cronjob(
 # ---------------------------------------------------------------------------
 # Compatibility wrappers
 # ---------------------------------------------------------------------------
+
 
 def schedule_cronjob(
     prompt: str,
@@ -534,38 +537,26 @@ Important safety rule: cron-run sessions should not recursively schedule more cr
     "parameters": {
         "type": "object",
         "properties": {
-            "action": {
-                "type": "string",
-                "description": "One of: create, list, update, pause, resume, remove, run"
-            },
-            "job_id": {
-                "type": "string",
-                "description": "Required for update/pause/resume/remove/run"
-            },
+            "action": {"type": "string", "description": "One of: create, list, update, pause, resume, remove, run"},
+            "job_id": {"type": "string", "description": "Required for update/pause/resume/remove/run"},
             "prompt": {
                 "type": "string",
-                "description": "For create: the full self-contained prompt. If skills are also provided, this becomes the task instruction paired with those skills."
+                "description": "For create: the full self-contained prompt. If skills are also provided, this becomes the task instruction paired with those skills.",
             },
-            "schedule": {
-                "type": "string",
-                "description": "For create/update: '30m', 'every 2h', '0 9 * * *', or ISO timestamp"
-            },
-            "name": {
-                "type": "string",
-                "description": "Optional human-friendly name"
-            },
+            "schedule": {"type": "string", "description": "For create/update: '30m', 'every 2h', '0 9 * * *', or ISO timestamp"},
+            "name": {"type": "string", "description": "Optional human-friendly name"},
             "repeat": {
                 "type": "integer",
-                "description": "Optional repeat count. Omit for defaults (once for one-shot, forever for recurring)."
+                "description": "Optional repeat count. Omit for defaults (once for one-shot, forever for recurring).",
             },
             "deliver": {
                 "type": "string",
-                "description": "Delivery target: origin, local, telegram, discord, slack, whatsapp, signal, matrix, mattermost, homeassistant, dingtalk, feishu, wecom, email, sms, or platform:chat_id or platform:chat_id:thread_id for Telegram topics. Examples: 'origin', 'local', 'telegram', 'telegram:-1001234567890:17585', 'discord:#engineering'"
+                "description": "Delivery target: origin, local, telegram, discord, slack, whatsapp, signal, matrix, mattermost, homeassistant, dingtalk, feishu, wecom, email, sms, or platform:chat_id or platform:chat_id:thread_id for Telegram topics. Examples: 'origin', 'local', 'telegram', 'telegram:-1001234567890:17585', 'discord:#engineering'",
             },
             "skills": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "Optional ordered list of skill names to load before executing the cron prompt. On update, pass an empty array to clear attached skills."
+                "description": "Optional ordered list of skill names to load before executing the cron prompt. On update, pass an empty array to clear attached skills.",
             },
             "model": {
                 "type": "object",
@@ -573,18 +564,15 @@ Important safety rule: cron-run sessions should not recursively schedule more cr
                 "properties": {
                     "provider": {
                         "type": "string",
-                        "description": "Provider name (e.g. 'openrouter', 'anthropic'). Omit to use and pin the current provider."
+                        "description": "Provider name (e.g. 'openrouter', 'anthropic'). Omit to use and pin the current provider.",
                     },
-                    "model": {
-                        "type": "string",
-                        "description": "Model name (e.g. 'anthropic/claude-sonnet-4', 'claude-sonnet-4')"
-                    }
+                    "model": {"type": "string", "description": "Model name (e.g. 'anthropic/claude-sonnet-4', 'claude-sonnet-4')"},
                 },
-                "required": ["model"]
+                "required": ["model"],
             },
             "script": {
                 "type": "string",
-                "description": "Optional path to a Python script that runs before each cron job execution. Its stdout is injected into the prompt as context. Use for data collection and change detection. Relative paths resolve under ~/.hermes/scripts/. On update, pass empty string to clear."
+                "description": "Optional path to a Python script that runs before each cron job execution. Its stdout is injected into the prompt as context. Use for data collection and change detection. Relative paths resolve under ~/.hermes/scripts/. On update, pass empty string to clear.",
             },
             "no_agent": {
                 "type": "boolean",
@@ -620,15 +608,15 @@ Important safety rule: cron-run sessions should not recursively schedule more cr
             "enabled_toolsets": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "Optional list of toolset names to restrict the job's agent to (e.g. [\"web\", \"terminal\", \"file\", \"delegation\"]). When set, only tools from these toolsets are loaded, significantly reducing input token overhead. When omitted, all default tools are loaded. Infer from the job's prompt — e.g. use \"web\" if it calls web_search, \"terminal\" if it runs scripts, \"file\" if it reads files, \"delegation\" if it calls delegate_task. On update, pass an empty array to clear."
+                "description": 'Optional list of toolset names to restrict the job\'s agent to (e.g. ["web", "terminal", "file", "delegation"]). When set, only tools from these toolsets are loaded, significantly reducing input token overhead. When omitted, all default tools are loaded. Infer from the job\'s prompt — e.g. use "web" if it calls web_search, "terminal" if it runs scripts, "file" if it reads files, "delegation" if it calls delegate_task. On update, pass an empty array to clear.',
             },
             "workdir": {
                 "type": "string",
-                "description": "Optional absolute path to run the job from. When set, AGENTS.md / CLAUDE.md / .cursorrules from that directory are injected into the system prompt, and the terminal/file/code_exec tools use it as their working directory — useful for running a job inside a specific project repo. Must be an absolute path that exists. When unset (default), preserves the original behaviour: no project context files, tools use the scheduler's cwd. On update, pass an empty string to clear. Jobs with workdir run sequentially (not parallel) to keep per-job directories isolated."
+                "description": "Optional absolute path to run the job from. When set, AGENTS.md / CLAUDE.md / .cursorrules from that directory are injected into the system prompt, and the terminal/file/code_exec tools use it as their working directory — useful for running a job inside a specific project repo. Must be an absolute path that exists. When unset (default), preserves the original behaviour: no project context files, tools use the scheduler's cwd. On update, pass an empty string to clear. Jobs with workdir run sequentially (not parallel) to keep per-job directories isolated.",
             },
         },
-        "required": ["action"]
-    }
+        "required": ["action"],
+    },
 }
 
 
@@ -640,11 +628,7 @@ def check_cronjob_requirements() -> bool:
     The cron system is internal (JSON file-based scheduler ticked by the gateway),
     so no external crontab executable is required.
     """
-    return bool(
-        os.getenv("HERMES_INTERACTIVE")
-        or os.getenv("HERMES_GATEWAY_SESSION")
-        or os.getenv("HERMES_EXEC_ASK")
-    )
+    return bool(os.getenv("HERMES_INTERACTIVE") or os.getenv("HERMES_GATEWAY_SESSION") or os.getenv("HERMES_EXEC_ASK"))
 
 
 # --- Registry ---
@@ -654,28 +638,30 @@ registry.register(
     name="cronjob",
     toolset="cronjob",
     schema=CRONJOB_SCHEMA,
-    handler=lambda args, **kw: (lambda _mo=_resolve_model_override(args.get("model")): cronjob(
-        action=args.get("action", ""),
-        job_id=args.get("job_id"),
-        prompt=args.get("prompt"),
-        schedule=args.get("schedule"),
-        name=args.get("name"),
-        repeat=args.get("repeat"),
-        deliver=args.get("deliver"),
-        include_disabled=args.get("include_disabled", True),
-        skill=args.get("skill"),
-        skills=args.get("skills"),
-        model=_mo[1],
-        provider=_mo[0] or args.get("provider"),
-        base_url=args.get("base_url"),
-        reason=args.get("reason"),
-        script=args.get("script"),
-        context_from=args.get("context_from"),
-        enabled_toolsets=args.get("enabled_toolsets"),
-        workdir=args.get("workdir"),
-        no_agent=args.get("no_agent"),
-        task_id=kw.get("task_id"),
-    ))(),
+    handler=lambda args, **kw: (
+        lambda _mo=_resolve_model_override(args.get("model")): cronjob(
+            action=args.get("action", ""),
+            job_id=args.get("job_id"),
+            prompt=args.get("prompt"),
+            schedule=args.get("schedule"),
+            name=args.get("name"),
+            repeat=args.get("repeat"),
+            deliver=args.get("deliver"),
+            include_disabled=args.get("include_disabled", True),
+            skill=args.get("skill"),
+            skills=args.get("skills"),
+            model=_mo[1],
+            provider=_mo[0] or args.get("provider"),
+            base_url=args.get("base_url"),
+            reason=args.get("reason"),
+            script=args.get("script"),
+            context_from=args.get("context_from"),
+            enabled_toolsets=args.get("enabled_toolsets"),
+            workdir=args.get("workdir"),
+            no_agent=args.get("no_agent"),
+            task_id=kw.get("task_id"),
+        )
+    )(),
     check_fn=check_cronjob_requirements,
     emoji="⏰",
 )

@@ -29,35 +29,35 @@ GITHUB_MODELS_CATALOG_URL = COPILOT_MODELS_URL
 
 # (model_id, display description shown in menus)
 OPENROUTER_MODELS: list[tuple[str, str]] = [
-    ("anthropic/claude-opus-4.6",       "recommended"),
-    ("anthropic/claude-sonnet-4.6",     ""),
+    ("anthropic/claude-opus-4.6", "recommended"),
+    ("anthropic/claude-sonnet-4.6", ""),
     ("qwen/qwen3.6-plus:free", "free"),
-    ("anthropic/claude-sonnet-4.5",     ""),
-    ("anthropic/claude-haiku-4.5",      ""),
-    ("openai/gpt-5.4",                  ""),
-    ("openai/gpt-5.4-mini",             ""),
-    ("xiaomi/mimo-v2-pro",               ""),
-    ("openai/gpt-5.3-codex",            ""),
-    ("google/gemini-3-pro-preview",     ""),
-    ("google/gemini-3-flash-preview",   ""),
-    ("google/gemini-3.1-pro-preview",     ""),
-    ("google/gemini-3.1-flash-lite-preview",   ""),
-    ("qwen/qwen3.5-plus-02-15",         ""),
-    ("qwen/qwen3.5-35b-a3b",            ""),
-    ("stepfun/step-3.5-flash",          ""),
-    ("minimax/minimax-m2.7",            ""),
-    ("minimax/minimax-m2.5",            ""),
-    ("z-ai/glm-5.1",                    ""),
-    ("z-ai/glm-5-turbo",                ""),
-    ("moonshotai/kimi-k2.5",            ""),
-    ("x-ai/grok-4.20",                  ""),
-    ("x-ai/grok-4.3",                   ""),
-    ("nvidia/nemotron-3-super-120b-a12b",      ""),
+    ("anthropic/claude-sonnet-4.5", ""),
+    ("anthropic/claude-haiku-4.5", ""),
+    ("openai/gpt-5.4", ""),
+    ("openai/gpt-5.4-mini", ""),
+    ("xiaomi/mimo-v2-pro", ""),
+    ("openai/gpt-5.3-codex", ""),
+    ("google/gemini-3-pro-preview", ""),
+    ("google/gemini-3-flash-preview", ""),
+    ("google/gemini-3.1-pro-preview", ""),
+    ("google/gemini-3.1-flash-lite-preview", ""),
+    ("qwen/qwen3.5-plus-02-15", ""),
+    ("qwen/qwen3.5-35b-a3b", ""),
+    ("stepfun/step-3.5-flash", ""),
+    ("minimax/minimax-m2.7", ""),
+    ("minimax/minimax-m2.5", ""),
+    ("z-ai/glm-5.1", ""),
+    ("z-ai/glm-5-turbo", ""),
+    ("moonshotai/kimi-k2.5", ""),
+    ("x-ai/grok-4.20", ""),
+    ("x-ai/grok-4.3", ""),
+    ("nvidia/nemotron-3-super-120b-a12b", ""),
     ("nvidia/nemotron-3-super-120b-a12b:free", "free"),
     ("arcee-ai/trinity-large-preview:free", "free"),
-    ("arcee-ai/trinity-large-thinking",  ""),
-    ("openai/gpt-5.4-pro",              ""),
-    ("openai/gpt-5.4-nano",             ""),
+    ("arcee-ai/trinity-large-thinking", ""),
+    ("openai/gpt-5.4-pro", ""),
+    ("openai/gpt-5.4-nano", ""),
 ]
 
 _PROVIDER_MODELS: dict[str, list[str]] = {
@@ -330,10 +330,12 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
 # from cluttering the selection when users are paying subscribers.
 # Models in this list are ALSO filtered out if they are NOT free (i.e. they
 # should only appear in the menu when they are genuinely free).
-_NOUS_ALLOWED_FREE_MODELS: frozenset[str] = frozenset({
-    "xiaomi/mimo-v2-pro",
-    "xiaomi/mimo-v2-omni",
-})
+_NOUS_ALLOWED_FREE_MODELS: frozenset[str] = frozenset(
+    {
+        "xiaomi/mimo-v2-pro",
+        "xiaomi/mimo-v2-omni",
+    }
+)
 
 
 def _is_model_free(model_id: str, pricing: dict[str, dict[str, str]]) -> bool:
@@ -379,6 +381,7 @@ def filter_nous_free_models(
 # ---------------------------------------------------------------------------
 # Nous Portal account tier detection
 # ---------------------------------------------------------------------------
+
 
 def fetch_nous_account_tier(access_token: str, portal_base_url: str = "") -> dict[str, Any]:
     """Fetch the user's Nous Portal account/subscription info.
@@ -716,10 +719,14 @@ def format_model_pricing_table(
         max((len(r[2]) for r in rows if r[2]), default=4),
         3,  # minimum: "In" / "Out" header
     )
-    cache_col = max(
-        max((len(r[3]) for r in rows if r[3]), default=4),
-        5,  # minimum: "Cache" header
-    ) if has_cache else 0
+    cache_col = (
+        max(
+            max((len(r[3]) for r in rows if r[3]), default=4),
+            5,  # minimum: "Cache" header
+        )
+        if has_cache
+        else 0
+    )
     lines: list[str] = []
 
     # Header
@@ -797,6 +804,7 @@ def _resolve_nous_pricing_credentials() -> tuple[str, str]:
     """Return ``(api_key, base_url)`` for Nous Portal pricing, or empty strings."""
     try:
         from hermes_cli.auth import resolve_nous_runtime_credentials
+
         creds = resolve_nous_runtime_credentials()
         if creds:
             return (creds.get("api_key", ""), creds.get("base_url", ""))
@@ -829,11 +837,7 @@ def get_pricing_for_provider(provider: str) -> dict[str, dict[str, str]]:
 
 
 # All provider IDs and aliases that are valid for the provider:model syntax.
-_KNOWN_PROVIDER_NAMES: set[str] = (
-    set(_PROVIDER_LABELS.keys())
-    | set(_PROVIDER_ALIASES.keys())
-    | {"openrouter", "custom"}
-)
+_KNOWN_PROVIDER_NAMES: set[str] = set(_PROVIDER_LABELS.keys()) | set(_PROVIDER_ALIASES.keys()) | {"openrouter", "custom"}
 
 
 def list_available_providers() -> list[dict[str, str]]:
@@ -844,11 +848,29 @@ def list_available_providers() -> list[dict[str, str]]:
     """
     # Canonical providers in display order
     _PROVIDER_ORDER = [
-        "openrouter", "nous", "openai-api", "openai-codex", "copilot", "copilot-acp",
-        "gemini", "huggingface", "nvidia", "xai", "xai-oauth",
-        "zai", "kimi-coding", "minimax", "minimax-cn", "kilocode", "anthropic", "alibaba",
-        "opencode-zen", "opencode-go",
-        "ai-gateway", "deepseek", "custom",
+        "openrouter",
+        "nous",
+        "openai-api",
+        "openai-codex",
+        "copilot",
+        "copilot-acp",
+        "gemini",
+        "huggingface",
+        "nvidia",
+        "xai",
+        "xai-oauth",
+        "zai",
+        "kimi-coding",
+        "minimax",
+        "minimax-cn",
+        "kilocode",
+        "anthropic",
+        "alibaba",
+        "opencode-zen",
+        "opencode-go",
+        "ai-gateway",
+        "deepseek",
+        "custom",
     ]
     # Build reverse alias map
     aliases_for: dict[str, list[str]] = {}
@@ -863,6 +885,7 @@ def list_available_providers() -> list[dict[str, str]]:
         has_creds = False
         try:
             from hermes_cli.auth import get_auth_status, has_usable_secret
+
             if pid == "custom":
                 custom_base_url = _get_custom_base_url() or ""
                 has_creds = bool(custom_base_url.strip())
@@ -873,12 +896,14 @@ def list_available_providers() -> list[dict[str, str]]:
                 has_creds = bool(status.get("logged_in") or status.get("configured"))
         except Exception:
             pass
-        result.append({
-            "id": pid,
-            "label": label,
-            "aliases": alias_list,
-            "authenticated": has_creds,
-        })
+        result.append(
+            {
+                "id": pid,
+                "label": label,
+                "aliases": alias_list,
+                "authenticated": has_creds,
+            }
+        )
     return result
 
 
@@ -903,7 +928,7 @@ def parse_model_input(raw: str, current_provider: str) -> tuple[str, str]:
     colon = stripped.find(":")
     if colon > 0:
         provider_part = stripped[:colon].strip().lower()
-        model_part = stripped[colon + 1:].strip()
+        model_part = stripped[colon + 1 :].strip()
         if provider_part and model_part and provider_part in _KNOWN_PROVIDER_NAMES:
             # Support custom:name:model triple syntax for named custom
             # providers.  ``custom:local:qwen`` → ("custom:local", "qwen").
@@ -911,7 +936,7 @@ def parse_model_input(raw: str, current_provider: str) -> tuple[str, str]:
             if provider_part == "custom" and ":" in model_part:
                 second_colon = model_part.find(":")
                 custom_name = model_part[:second_colon].strip()
-                actual_model = model_part[second_colon + 1:].strip()
+                actual_model = model_part[second_colon + 1 :].strip()
                 if custom_name and actual_model:
                     return (f"custom:{custom_name}", actual_model)
             return (normalize_provider(provider_part), model_part)
@@ -922,6 +947,7 @@ def _get_custom_base_url() -> str:
     """Get the custom endpoint base_url from config.yaml."""
     try:
         from hermes_cli.config import load_config
+
         config = load_config()
         model_cfg = config.get("model", {})
         if isinstance(model_cfg, dict):
@@ -982,11 +1008,7 @@ def detect_provider_for_model(
     resolved_provider = _PROVIDER_ALIASES.get(name_lower, name_lower)
     if resolved_provider not in {"custom", "openrouter"}:
         default_models = _PROVIDER_MODELS.get(resolved_provider, [])
-        if (
-            resolved_provider in _PROVIDER_LABELS
-            and default_models
-            and resolved_provider != normalize_provider(current_provider)
-        ):
+        if resolved_provider in _PROVIDER_LABELS and default_models and resolved_provider != normalize_provider(current_provider):
             return (resolved_provider, default_models[0])
 
     # Aggregators list other providers' models — never auto-switch TO them
@@ -1015,9 +1037,11 @@ def detect_provider_for_model(
         has_creds = False
         try:
             from hermes_cli.auth import PROVIDER_REGISTRY
+
             pconfig = PROVIDER_REGISTRY.get(direct_match)
             if pconfig:
                 import os
+
                 for env_var in pconfig.api_key_env_vars:
                     if os.getenv(env_var, "").strip():
                         has_creds = True
@@ -1122,7 +1146,7 @@ def provider_model_ids(provider: Optional[str]) -> list[str]:
         from hermes_cli.codex_models import get_codex_model_ids
 
         return get_codex_model_ids()
-    
+
     if normalized in ("openai", "openai-api"):
         api_key = os.getenv("OPENAI_API_KEY", "").strip()
         if api_key:
@@ -1134,7 +1158,7 @@ def provider_model_ids(provider: Optional[str]) -> list[str]:
                     return live
             except Exception:
                 pass
-            
+
     if normalized in {"copilot", "copilot-acp"}:
         try:
             live = _fetch_github_models(_resolve_copilot_catalog_api_key())
@@ -1148,6 +1172,7 @@ def provider_model_ids(provider: Optional[str]) -> list[str]:
         # Try live Nous Portal /models endpoint
         try:
             from hermes_cli.auth import fetch_nous_models, resolve_nous_runtime_credentials
+
             creds = resolve_nous_runtime_credentials()
             if creds:
                 live = fetch_nous_models(api_key=creds.get("api_key", ""), inference_base_url=creds.get("base_url", ""))
@@ -1167,11 +1192,7 @@ def provider_model_ids(provider: Optional[str]) -> list[str]:
         base_url = _get_custom_base_url()
         if base_url:
             # Try common API key env vars for custom endpoints
-            api_key = (
-                os.getenv("CUSTOM_API_KEY", "")
-                or os.getenv("OPENAI_API_KEY", "")
-                or os.getenv("OPENROUTER_API_KEY", "")
-            )
+            api_key = os.getenv("CUSTOM_API_KEY", "") or os.getenv("OPENAI_API_KEY", "") or os.getenv("OPENROUTER_API_KEY", "")
             live = fetch_api_models(api_key, base_url)
             if live:
                 return live
@@ -1197,6 +1218,7 @@ def _fetch_anthropic_models(timeout: float = 5.0) -> Optional[list[str]]:
     if _is_oauth_token(token):
         headers["Authorization"] = f"Bearer {token}"
         from agent.anthropic_adapter import _COMMON_BETAS, _OAUTH_ONLY_BETAS
+
         headers["anthropic-beta"] = ",".join(_COMMON_BETAS + _OAUTH_ONLY_BETAS)
     else:
         headers["x-api-key"] = token
@@ -1210,14 +1232,18 @@ def _fetch_anthropic_models(timeout: float = 5.0) -> Optional[list[str]]:
             data = json.loads(resp.read().decode())
             models = [m["id"] for m in data.get("data", []) if m.get("id")]
             # Sort: latest/largest first (opus > sonnet > haiku, higher version first)
-            return sorted(models, key=lambda m: (
-                "opus" not in m,      # opus first
-                "sonnet" not in m,    # then sonnet
-                "haiku" not in m,     # then haiku
-                m,                    # alphabetical within tier
-            ))
+            return sorted(
+                models,
+                key=lambda m: (
+                    "opus" not in m,  # opus first
+                    "sonnet" not in m,  # then sonnet
+                    "haiku" not in m,  # then haiku
+                    m,  # alphabetical within tier
+                ),
+            )
     except Exception as e:
         import logging
+
         logging.getLogger(__name__).debug("Failed to fetch Anthropic models: %s", e)
         return None
 
@@ -1240,6 +1266,7 @@ def copilot_default_headers() -> dict[str, str]:
     """
     try:
         from hermes_cli.copilot_auth import copilot_request_headers
+
         return copilot_request_headers(is_agent_turn=True)
     except ImportError:
         return {
@@ -1266,29 +1293,23 @@ def _copilot_catalog_item_is_text_model(item: dict[str, Any]) -> bool:
 
     supported_endpoints = item.get("supported_endpoints")
     if isinstance(supported_endpoints, list):
-        normalized_endpoints = {
-            str(endpoint).strip()
-            for endpoint in supported_endpoints
-            if str(endpoint).strip()
-        }
-        if normalized_endpoints and not normalized_endpoints.intersection(
-            {"/chat/completions", "/responses", "/v1/messages"}
-        ):
+        normalized_endpoints = {str(endpoint).strip() for endpoint in supported_endpoints if str(endpoint).strip()}
+        if normalized_endpoints and not normalized_endpoints.intersection({"/chat/completions", "/responses", "/v1/messages"}):
             return False
 
     return True
 
 
-def fetch_github_model_catalog(
-    api_key: Optional[str] = None, timeout: float = 5.0
-) -> Optional[list[dict[str, Any]]]:
+def fetch_github_model_catalog(api_key: Optional[str] = None, timeout: float = 5.0) -> Optional[list[dict[str, Any]]]:
     """Fetch the live GitHub Copilot model catalog for this account."""
     attempts: list[dict[str, str]] = []
     if api_key:
-        attempts.append({
-            **copilot_default_headers(),
-            "Authorization": f"Bearer {api_key}",
-        })
+        attempts.append(
+            {
+                **copilot_default_headers(),
+                "Authorization": f"Bearer {api_key}",
+            }
+        )
     attempts.append(copilot_default_headers())
 
     for headers in attempts:
@@ -1316,10 +1337,7 @@ def fetch_github_model_catalog(
 
 def _is_github_models_base_url(base_url: Optional[str]) -> bool:
     normalized = (base_url or "").strip().rstrip("/").lower()
-    return (
-        normalized.startswith(COPILOT_BASE_URL)
-        or normalized.startswith("https://models.github.ai/inference")
-    )
+    return normalized.startswith(COPILOT_BASE_URL) or normalized.startswith("https://models.github.ai/inference")
 
 
 def _fetch_github_models(api_key: Optional[str] = None, timeout: float = 5.0) -> Optional[list[str]]:
@@ -1360,11 +1378,7 @@ def _copilot_catalog_ids(
         catalog = fetch_github_model_catalog(api_key=api_key)
     if not catalog:
         return set()
-    return {
-        str(item.get("id") or "").strip()
-        for item in catalog
-        if str(item.get("id") or "").strip()
-    }
+    return {str(item.get("id") or "").strip() for item in catalog if str(item.get("id") or "").strip()}
 
 
 def normalize_copilot_model_id(
@@ -1463,9 +1477,7 @@ def copilot_model_api_mode(
         catalog_entry = next((item for item in catalog if item.get("id") == normalized), None)
         if isinstance(catalog_entry, dict):
             supported_endpoints = {
-                str(endpoint).strip()
-                for endpoint in (catalog_entry.get("supported_endpoints") or [])
-                if str(endpoint).strip()
+                str(endpoint).strip() for endpoint in (catalog_entry.get("supported_endpoints") or []) if str(endpoint).strip()
             }
             # For non-GPT-5 models, check if they only support messages API
             if "/v1/messages" in supported_endpoints and "/chat/completions" not in supported_endpoints:
@@ -1483,7 +1495,7 @@ def normalize_opencode_model_id(provider_id: Optional[str], model_id: Optional[s
 
     prefix = f"{provider}/"
     if current.lower().startswith(prefix):
-        return current[len(prefix):]
+        return current[len(prefix) :]
     return current
 
 
@@ -1547,17 +1559,11 @@ def github_model_reasoning_efforts(
             if isinstance(supports, dict):
                 efforts = supports.get("reasoning_effort")
                 if isinstance(efforts, list):
-                    normalized_efforts = [
-                        str(effort).strip().lower()
-                        for effort in efforts
-                        if str(effort).strip()
-                    ]
+                    normalized_efforts = [str(effort).strip().lower() for effort in efforts if str(effort).strip()]
                     return list(dict.fromkeys(normalized_efforts))
             return []
         legacy_capabilities = {
-            str(capability).strip().lower()
-            for capability in catalog_entry.get("capabilities", [])
-            if str(capability).strip()
+            str(capability).strip().lower() for capability in catalog_entry.get("capabilities", []) if str(capability).strip()
         }
         if "reasoning" not in legacy_capabilities:
             return []
@@ -1641,6 +1647,7 @@ def _fetch_ai_gateway_models(timeout: float = 5.0) -> Optional[list[str]]:
     base_url = os.getenv("AI_GATEWAY_BASE_URL", "").strip()
     if not base_url:
         from hermes_constants import AI_GATEWAY_BASE_URL
+
         base_url = AI_GATEWAY_BASE_URL
 
     url = base_url.rstrip("/") + "/models"
@@ -1650,11 +1657,7 @@ def _fetch_ai_gateway_models(timeout: float = 5.0) -> Optional[list[str]]:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode())
             return [
-                m["id"]
-                for m in data.get("data", [])
-                if m.get("id")
-                and m.get("type") == "language"
-                and "tool-use" in (m.get("tags") or [])
+                m["id"] for m in data.get("data", []) if m.get("id") and m.get("type") == "language" and "tool-use" in (m.get("tags") or [])
             ]
     except Exception:
         return None
@@ -1698,10 +1701,13 @@ def validate_requested_model(
         normalized = "custom"
     requested_for_lookup = requested
     if normalized == "copilot":
-        requested_for_lookup = normalize_copilot_model_id(
-            requested,
-            api_key=api_key,
-        ) or requested
+        requested_for_lookup = (
+            normalize_copilot_model_id(
+                requested,
+                api_key=api_key,
+            )
+            or requested
+        )
 
     if not requested:
         return {
@@ -1816,7 +1822,6 @@ def validate_requested_model(
         "persist": True,
         "recognized": False,
         "message": (
-            f"Could not reach the {provider_label} API to validate `{requested}`. "
-            f"If the service isn't down, this model may not be valid."
+            f"Could not reach the {provider_label} API to validate `{requested}`. If the service isn't down, this model may not be valid."
         ),
     }

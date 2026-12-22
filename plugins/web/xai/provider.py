@@ -168,10 +168,7 @@ class XAIWebSearchProvider(WebSearchProvider):
         if not api_key:
             return {
                 "success": False,
-                "error": (
-                    "No xAI credentials found. Run `hermes auth` to sign in with "
-                    "xAI Grok OAuth, or set XAI_API_KEY."
-                ),
+                "error": ("No xAI credentials found. Run `hermes auth` to sign in with xAI Grok OAuth, or set XAI_API_KEY."),
             }
 
         # Clamp limit to the same range the caller (web_search_tool) accepts,
@@ -200,10 +197,7 @@ class XAIWebSearchProvider(WebSearchProvider):
             # rather than a 400 from the API.
             return {
                 "success": False,
-                "error": (
-                    "web.xai.allowed_domains and web.xai.excluded_domains "
-                    "cannot both be set (xAI restriction)."
-                ),
+                "error": ("web.xai.allowed_domains and web.xai.excluded_domains cannot both be set (xAI restriction)."),
             }
 
         web_search_tool: Dict[str, Any] = {"type": "web_search"}
@@ -239,7 +233,10 @@ class XAIWebSearchProvider(WebSearchProvider):
 
         logger.info(
             "xAI web search via %s: '%s' (limit=%d, model=%s)",
-            base_url, query, limit, model,
+            base_url,
+            query,
+            limit,
+            model,
         )
 
         # Two-attempt loop: if the first call returns 401 and our creds came
@@ -253,7 +250,7 @@ class XAIWebSearchProvider(WebSearchProvider):
         #     is still in the future.
         # Env-var (`XAI_API_KEY`) credentials skip the retry entirely — we
         # can't refresh those and an immediate retry would just burn quota.
-        is_oauth_path = (creds.get("provider") == "xai-oauth")
+        is_oauth_path = creds.get("provider") == "xai-oauth"
         resp = None
         for attempt in range(2):
             try:
@@ -269,8 +266,7 @@ class XAIWebSearchProvider(WebSearchProvider):
                 status = exc.response.status_code if exc.response is not None else 0
                 if status == 401 and attempt == 0 and is_oauth_path:
                     logger.info(
-                        "xAI web search got 401 on first attempt; forcing OAuth "
-                        "refresh and retrying once.",
+                        "xAI web search got 401 on first attempt; forcing OAuth refresh and retrying once.",
                     )
                     try:
                         refreshed = resolve_xai_http_credentials(force_refresh=True)
@@ -320,11 +316,7 @@ class XAIWebSearchProvider(WebSearchProvider):
         # the agent should see and decide whether to retry.
         api_error = data.get("error") if isinstance(data, dict) else None
         if isinstance(api_error, dict):
-            err_msg = (
-                api_error.get("message")
-                or api_error.get("code")
-                or "unknown error"
-            )
+            err_msg = api_error.get("message") or api_error.get("code") or "unknown error"
             logger.warning("xAI web search returned error envelope: %s", err_msg)
             return {"success": False, "error": f"xAI returned an error: {err_msg}"}
 
@@ -354,7 +346,7 @@ class XAIWebSearchProvider(WebSearchProvider):
             "fences, no inline citation links — matching this exact schema:\n\n"
             '{"results": [{"title": "string", "url": "string", '
             '"description": "1-2 sentence summary"}]}\n\n'
-            f'Return at most {limit} results, ordered by relevance, with absolute '
+            f"Return at most {limit} results, ordered by relevance, with absolute "
             "https:// URLs. If no usable results exist, return "
             '{"results": []}.\n\n'
             f"Query: {query}"
@@ -396,7 +388,9 @@ class XAIWebSearchProvider(WebSearchProvider):
         if annotations:
             joined_text = "\n".join(text_blocks)
             annotation_results = cls._results_from_annotations(
-                annotations, joined_text, limit=limit,
+                annotations,
+                joined_text,
+                limit=limit,
             )
             if annotation_results:
                 return annotation_results
@@ -551,10 +545,7 @@ class XAIWebSearchProvider(WebSearchProvider):
         return {
             "name": "xAI Web Search (Grok)",
             "badge": "paid",
-            "tag": (
-                "Agentic web search via Grok's web_search tool — uses xAI "
-                "Grok OAuth or XAI_API_KEY."
-            ),
+            "tag": ("Agentic web search via Grok's web_search tool — uses xAI Grok OAuth or XAI_API_KEY."),
             "env_vars": [],
             "post_setup": "xai_grok",
         }

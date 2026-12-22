@@ -17,6 +17,7 @@ import pytest
 
 # Ensure the plugin is importable
 import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 from plugins.memory.holographic.store import MemoryStore
@@ -45,12 +46,14 @@ def holographic_provider_factory(tmp_path):
     db_path = str(tmp_path / "lifecycle_memory.db")
 
     def create(auto_extract=True, *, chat_id="test-chat-a"):
-        provider = HolographicMemoryProvider(config={
-            "auto_extract": auto_extract,
-            "db_path": db_path,
-            "hrr_dim": 128,
-            "hrr_weight": 0.0,
-        })
+        provider = HolographicMemoryProvider(
+            config={
+                "auto_extract": auto_extract,
+                "db_path": db_path,
+                "hrr_dim": 128,
+                "hrr_weight": 0.0,
+            }
+        )
         provider.initialize(
             f"session-{len(providers) + 1}",
             hermes_home=str(tmp_path),
@@ -69,6 +72,7 @@ def holographic_provider_factory(tmp_path):
 # =========================================================================
 # FTS5 query sanitization (#14024)
 # =========================================================================
+
 
 class TestFTS5Sanitization:
     """Hyphenated and special-char queries must not crash FTS5."""
@@ -137,32 +141,36 @@ class TestFTS5Sanitization:
 # FTS5 query fuzzing
 # =========================================================================
 
+
 class TestFTS5Fuzzing:
     """Fuzz the FTS5 query path with adversarial inputs."""
 
-    @pytest.mark.parametrize("query", [
-        "'; DROP TABLE facts; --",
-        "null\x00byte",
-        "UPPER CASE QUERY",
-        "   lots   of   spaces   ",
-        "emoji 🎉 unicode café résumé",
-        "a",
-        "x" * 500,
-        "1+1=2",
-        "field:value",
-        '"already quoted"',
-        "'single quoted'",
-        "fact AND fiction OR reality NOT dream",
-        "term*",
-        "^boosted",
-        "NEAR/3 term",
-        "pve-01 lxc-103",
-        "10.20.90.00",
-        "path/to/file.py",
-        "user@domain.com",
-        "a-b-c-d-e",
-        "!@#$%^&*()",
-    ])
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "'; DROP TABLE facts; --",
+            "null\x00byte",
+            "UPPER CASE QUERY",
+            "   lots   of   spaces   ",
+            "emoji 🎉 unicode café résumé",
+            "a",
+            "x" * 500,
+            "1+1=2",
+            "field:value",
+            '"already quoted"',
+            "'single quoted'",
+            "fact AND fiction OR reality NOT dream",
+            "term*",
+            "^boosted",
+            "NEAR/3 term",
+            "pve-01 lxc-103",
+            "10.20.90.00",
+            "path/to/file.py",
+            "user@domain.com",
+            "a-b-c-d-e",
+            "!@#$%^&*()",
+        ],
+    )
     def test_fuzz_queries(self, store, retriever, query):
         """None of these queries should crash the search."""
         store.add_fact("Regular fact about Python and Rust programming languages")
@@ -175,6 +183,7 @@ class TestFTS5Fuzzing:
 # retrieval_count increment (#17899)
 # =========================================================================
 
+
 class TestRetrievalCount:
     """retrieval_count should be incremented when facts are retrieved."""
 
@@ -183,9 +192,7 @@ class TestRetrievalCount:
         fact_id = store.add_fact("Python is a programming language")
 
         # Verify starting at 0
-        row = store._conn.execute(
-            "SELECT retrieval_count FROM facts WHERE fact_id = ?", (fact_id,)
-        ).fetchone()
+        row = store._conn.execute("SELECT retrieval_count FROM facts WHERE fact_id = ?", (fact_id,)).fetchone()
         assert row["retrieval_count"] == 0
 
         # Search and find it
@@ -193,9 +200,7 @@ class TestRetrievalCount:
         assert len(results) >= 1
 
         # Verify incremented
-        row = store._conn.execute(
-            "SELECT retrieval_count FROM facts WHERE fact_id = ?", (fact_id,)
-        ).fetchone()
+        row = store._conn.execute("SELECT retrieval_count FROM facts WHERE fact_id = ?", (fact_id,)).fetchone()
         assert row["retrieval_count"] >= 1
 
     def test_multiple_searches_accumulate(self, store, retriever):
@@ -206,9 +211,7 @@ class TestRetrievalCount:
         retriever.search("Rust", min_trust=0.0, namespace="")
         retriever.search("Rust", min_trust=0.0, namespace="")
 
-        row = store._conn.execute(
-            "SELECT retrieval_count FROM facts WHERE content LIKE '%Rust%'"
-        ).fetchone()
+        row = store._conn.execute("SELECT retrieval_count FROM facts WHERE content LIKE '%Rust%'").fetchone()
         assert row["retrieval_count"] >= 3
 
     def test_unrelated_search_no_increment(self, store, retriever):
@@ -218,9 +221,7 @@ class TestRetrievalCount:
 
         retriever.search("Rust", min_trust=0.0, namespace="")
 
-        row = store._conn.execute(
-            "SELECT retrieval_count FROM facts WHERE fact_id = ?", (fact_id,)
-        ).fetchone()
+        row = store._conn.execute("SELECT retrieval_count FROM facts WHERE fact_id = ?", (fact_id,)).fetchone()
         assert row["retrieval_count"] == 0
 
 
@@ -228,12 +229,14 @@ class TestRetrievalCount:
 # auto_extract structured extraction (#22907)
 # =========================================================================
 
+
 class TestAutoExtract:
     """auto_extract should produce clean declarative facts, not raw messages."""
 
     def _make_provider(self, store):
         """Create a minimal HolographicMemoryProvider for testing auto_extract."""
         from plugins.memory.holographic import HolographicMemoryProvider
+
         provider = HolographicMemoryProvider.__new__(HolographicMemoryProvider)
         provider._store = store
         provider._config = {"auto_extract": True}
@@ -268,9 +271,7 @@ class TestAutoExtract:
     def test_no_raw_message_dump(self, store):
         """'I like that, sounds good' should NOT be stored as a fact."""
         provider = self._make_provider(store)
-        provider._auto_extract_facts([
-            {"role": "user", "content": "I like that, sounds good"}
-        ])
+        provider._auto_extract_facts([{"role": "user", "content": "I like that, sounds good"}])
         assert store.list_facts(namespace="") == []
 
     def test_decision_extraction(self, store):
@@ -281,7 +282,14 @@ class TestAutoExtract:
 
     def test_decision_excludes_trailing_question(self, store):
         provider = self._make_provider(store)
-        provider._auto_extract_facts([{"role": "user", "content": "We decided to use PostgreSQL for analytics, but can you first check whether SQLite would be enough?"}])
+        provider._auto_extract_facts(
+            [
+                {
+                    "role": "user",
+                    "content": "We decided to use PostgreSQL for analytics, but can you first check whether SQLite would be enough?",
+                }
+            ]
+        )
         self._assert_fact(store, "Decided to use PostgreSQL for analytics.", "project")
 
     def test_project_requirement(self, store):
@@ -291,7 +299,9 @@ class TestAutoExtract:
 
     def test_requirement_excludes_followup_command(self, store):
         provider = self._make_provider(store)
-        provider._auto_extract_facts([{"role": "user", "content": "The project requires explicit runtime validation. Can you implement it now?"}])
+        provider._auto_extract_facts(
+            [{"role": "user", "content": "The project requires explicit runtime validation. Can you implement it now?"}]
+        )
         self._assert_fact(store, "Requires explicit runtime validation.", "project")
 
     def test_project_technology(self, store):
@@ -302,12 +312,14 @@ class TestAutoExtract:
     def test_habit_extraction(self, store):
         """A stated habit should be normalized to a declarative fact."""
         provider = self._make_provider(store)
-        provider._auto_extract_facts([
-            {
-                "role": "user",
-                "content": "I always run git status before committing changes.",
-            }
-        ])
+        provider._auto_extract_facts(
+            [
+                {
+                    "role": "user",
+                    "content": "I always run git status before committing changes.",
+                }
+            ]
+        )
         self._assert_fact(
             store,
             "Always runs git status before committing changes.",
@@ -317,26 +329,25 @@ class TestAutoExtract:
     def test_assistant_messages_ignored(self, store):
         """Assistant messages should not produce facts."""
         provider = self._make_provider(store)
-        provider._auto_extract_facts([
-            {"role": "assistant", "content": "I prefer to use structured outputs"}
-        ])
+        provider._auto_extract_facts([{"role": "assistant", "content": "I prefer to use structured outputs"}])
         facts = store.list_facts(namespace="")
         assert len(facts) == 0
 
     def test_short_messages_ignored(self, store):
         """Messages under 10 chars should be skipped."""
         provider = self._make_provider(store)
-        provider._auto_extract_facts([
-            {"role": "user", "content": "I prefer"}
-        ])
+        provider._auto_extract_facts([{"role": "user", "content": "I prefer"}])
         facts = store.list_facts(namespace="")
         assert len(facts) == 0
 
-    @pytest.mark.parametrize("content", [
-        "I want you to add tests for the endpoint.",
-        "Do I prefer PostgreSQL or SQLite?",
-        'You said "I prefer PostgreSQL". Is that correct?',
-    ])
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "I want you to add tests for the endpoint.",
+            "Do I prefer PostgreSQL or SQLite?",
+            'You said "I prefer PostgreSQL". Is that correct?',
+        ],
+    )
     def test_non_fact_user_messages_ignored(self, store, content):
         provider = self._make_provider(store)
         provider._auto_extract_facts([{"role": "user", "content": content}])
@@ -345,28 +356,28 @@ class TestAutoExtract:
     @pytest.mark.parametrize("role", ["system", "tool", "assistant"])
     def test_non_user_roles_ignored(self, store, role):
         provider = self._make_provider(store)
-        provider._auto_extract_facts([
-            {"role": role, "content": "I prefer structured outputs."}
-        ])
+        provider._auto_extract_facts([{"role": role, "content": "I prefer structured outputs."}])
         assert store.list_facts(namespace="") == []
 
     def test_compaction_summary_ignored(self, store):
         provider = self._make_provider(store)
-        provider._auto_extract_facts([{
-            "role": "user",
-            "content": (
-                "[CONTEXT COMPACTION] Earlier turns in this conversation were "
-                "compacted to save context space.\nI prefer PostgreSQL."
-            ),
-        }])
+        provider._auto_extract_facts(
+            [
+                {
+                    "role": "user",
+                    "content": (
+                        "[CONTEXT COMPACTION] Earlier turns in this conversation were "
+                        "compacted to save context space.\nI prefer PostgreSQL."
+                    ),
+                }
+            ]
+        )
         assert store.list_facts(namespace="") == []
 
     def test_one_fact_per_message(self, store):
         """A single message should produce at most one fact."""
         provider = self._make_provider(store)
-        provider._auto_extract_facts([
-            {"role": "user", "content": "I prefer Rust. We decided to use Rust. I always use Rust."}
-        ])
+        provider._auto_extract_facts([{"role": "user", "content": "I prefer Rust. We decided to use Rust. I always use Rust."}])
         facts = store.list_facts(category="user_pref", namespace="")
         # Should produce at most 1 fact for this message (first match wins)
         assert len([f for f in facts if "Rust" in f["content"]]) <= 1
@@ -376,9 +387,7 @@ class TestAutoExtract:
         """Accepted extracted facts preserve their complete content."""
         provider = self._make_provider(store)
         long_pref = ("technical value " * 30).strip()
-        provider._auto_extract_facts([
-            {"role": "user", "content": f"I prefer {long_pref}"}
-        ])
+        provider._auto_extract_facts([{"role": "user", "content": f"I prefer {long_pref}"}])
         facts = store.list_facts(namespace="")
         assert len(facts) == 1
         assert facts[0]["category"] == "user_pref"
@@ -388,20 +397,18 @@ class TestAutoExtract:
 class TestAutoExtractLifecycle:
     """Configuration, lifecycle, namespace, and deduplication regressions."""
 
-    message = [{
-        "role": "user",
-        "content": "I prefer PostgreSQL for analytics workloads.",
-    }]
+    message = [
+        {
+            "role": "user",
+            "content": "I prefer PostgreSQL for analytics workloads.",
+        }
+    ]
 
     @staticmethod
     def _tool(provider, action, **kwargs):
-        return json.loads(provider.handle_tool_call(
-            "fact_store", {"action": action, **kwargs}
-        ))
+        return json.loads(provider.handle_tool_call("fact_store", {"action": action, **kwargs}))
 
-    def test_auto_extract_false_disables_extraction(
-        self, holographic_provider_factory
-    ):
+    def test_auto_extract_false_disables_extraction(self, holographic_provider_factory):
         provider = holographic_provider_factory(False)
         provider.on_session_end(self.message)
         assert provider._store.list_facts(scope=provider._retrieval_scope) == []
@@ -418,17 +425,13 @@ class TestAutoExtractLifecycle:
         assert [fact["content"] for fact in facts] == ["Explicitly stored fact."]
 
     @pytest.mark.parametrize("configured_value", ["false", "False", "0"])
-    def test_auto_extract_string_false_disables_extraction(
-        self, holographic_provider_factory, configured_value
-    ):
+    def test_auto_extract_string_false_disables_extraction(self, holographic_provider_factory, configured_value):
         provider = holographic_provider_factory(configured_value)
         provider.on_session_end(self.message)
         assert provider._store.list_facts(scope=provider._retrieval_scope) == []
 
     @pytest.mark.parametrize("configured_value", [True, "true", "True", "1"])
-    def test_auto_extract_string_true_enables_extraction(
-        self, holographic_provider_factory, configured_value
-    ):
+    def test_auto_extract_string_true_enables_extraction(self, holographic_provider_factory, configured_value):
         provider = holographic_provider_factory(configured_value)
         provider.on_session_end(self.message)
         facts = provider._store.list_facts(namespace="telegram:test-chat-a")
@@ -436,9 +439,7 @@ class TestAutoExtractLifecycle:
         assert facts[0]["content"] == "Prefers PostgreSQL for analytics workloads."
         assert facts[0]["category"] == "user_pref"
 
-    def test_auto_extract_runs_on_real_session_end(
-        self, holographic_provider_factory
-    ):
+    def test_auto_extract_runs_on_real_session_end(self, holographic_provider_factory):
         provider = holographic_provider_factory(True)
         provider.on_session_end(self.message)
         facts = self._tool(provider, "list")["facts"]
@@ -446,38 +447,32 @@ class TestAutoExtractLifecycle:
         assert facts[0]["content"] == "Prefers PostgreSQL for analytics workloads."
         assert facts[0]["category"] == "user_pref"
 
-    def test_auto_extract_disabled_on_real_session_end(
-        self, holographic_provider_factory
-    ):
+    def test_auto_extract_disabled_on_real_session_end(self, holographic_provider_factory):
         provider = holographic_provider_factory(False)
         provider.on_session_end(self.message)
         assert self._tool(provider, "list")["facts"] == []
 
-    def test_auto_extract_respects_namespace_isolation(
-        self, holographic_provider_factory
-    ):
+    def test_auto_extract_respects_namespace_isolation(self, holographic_provider_factory):
         provider_a = holographic_provider_factory(True, chat_id="test-chat-a")
         provider_b = holographic_provider_factory(True, chat_id="test-chat-b")
         provider_a.on_session_end(self.message)
-        provider_b.on_session_end([{
-            "role": "user",
-            "content": "I prefer SQLite for local prototypes.",
-        }])
+        provider_b.on_session_end(
+            [
+                {
+                    "role": "user",
+                    "content": "I prefer SQLite for local prototypes.",
+                }
+            ]
+        )
 
         facts_a = self._tool(provider_a, "list")["facts"]
         facts_b = self._tool(provider_b, "list")["facts"]
-        assert [fact["content"] for fact in facts_a] == [
-            "Prefers PostgreSQL for analytics workloads."
-        ]
-        assert [fact["content"] for fact in facts_b] == [
-            "Prefers SQLite for local prototypes."
-        ]
+        assert [fact["content"] for fact in facts_a] == ["Prefers PostgreSQL for analytics workloads."]
+        assert [fact["content"] for fact in facts_b] == ["Prefers SQLite for local prototypes."]
         assert self._tool(provider_a, "search", query="SQLite")["results"] == []
         assert self._tool(provider_b, "search", query="PostgreSQL")["results"] == []
 
-    def test_auto_extract_same_fact_not_duplicated_same_namespace(
-        self, holographic_provider_factory
-    ):
+    def test_auto_extract_same_fact_not_duplicated_same_namespace(self, holographic_provider_factory):
         first_session = holographic_provider_factory(True, chat_id="test-chat-a")
         first_session.on_session_end(self.message)
         first_session.shutdown()
@@ -488,9 +483,7 @@ class TestAutoExtractLifecycle:
         assert len(facts) == 1
         assert facts[0]["content"] == "Prefers PostgreSQL for analytics workloads."
 
-    def test_auto_extract_same_fact_allowed_different_namespaces(
-        self, holographic_provider_factory
-    ):
+    def test_auto_extract_same_fact_allowed_different_namespaces(self, holographic_provider_factory):
         provider_a = holographic_provider_factory(True, chat_id="test-chat-a")
         provider_b = holographic_provider_factory(True, chat_id="test-chat-b")
         provider_a.on_session_end(self.message)
@@ -504,15 +497,17 @@ class TestAutoExtractLifecycle:
         assert facts_a[0]["namespace"] == "telegram:test-chat-a"
         assert facts_b[0]["namespace"] == "telegram:test-chat-b"
 
-    def test_auto_extract_similar_but_distinct_facts_preserved(
-        self, holographic_provider_factory
-    ):
+    def test_auto_extract_similar_but_distinct_facts_preserved(self, holographic_provider_factory):
         provider = holographic_provider_factory(True, chat_id="test-chat-a")
         provider.on_session_end(self.message)
-        provider.on_session_end([{
-            "role": "user",
-            "content": "I prefer PostgreSQL for production workloads.",
-        }])
+        provider.on_session_end(
+            [
+                {
+                    "role": "user",
+                    "content": "I prefer PostgreSQL for production workloads.",
+                }
+            ]
+        )
 
         facts = self._tool(provider, "list")["facts"]
         assert {fact["content"] for fact in facts} == {
@@ -525,6 +520,7 @@ class TestAutoExtractLifecycle:
 # numpy degradation warning (#17350)
 # =========================================================================
 
+
 class TestNumpyWarning:
     """Holographic memory should warn when numpy is unavailable."""
 
@@ -532,6 +528,7 @@ class TestNumpyWarning:
         """With numpy available, system prompt should not show warning."""
         from plugins.memory.holographic import HolographicMemoryProvider
         from plugins.memory.holographic.scope import RetrievalScope
+
         provider = HolographicMemoryProvider.__new__(HolographicMemoryProvider)
         provider._store = MagicMock()
         provider._hrr_available = True
@@ -546,6 +543,7 @@ class TestNumpyWarning:
         """Without numpy, system prompt should show degradation warning."""
         from plugins.memory.holographic import HolographicMemoryProvider
         from plugins.memory.holographic.scope import RetrievalScope
+
         provider = HolographicMemoryProvider.__new__(HolographicMemoryProvider)
         provider._store = MagicMock()
         provider._hrr_available = False
@@ -561,10 +559,13 @@ class TestNumpyWarning:
         """initialize() should log a warning when numpy is missing."""
         import logging
         from plugins.memory.holographic import HolographicMemoryProvider
+
         with tempfile.TemporaryDirectory() as tmp:
-            provider = HolographicMemoryProvider(config={
-                "db_path": os.path.join(tmp, "test.db"),
-            })
+            provider = HolographicMemoryProvider(
+                config={
+                    "db_path": os.path.join(tmp, "test.db"),
+                }
+            )
             with patch("plugins.memory.holographic.holographic._HAS_NUMPY", False):
                 with caplog.at_level(logging.WARNING, logger="plugins.memory.holographic"):
                     provider.initialize("test-session")

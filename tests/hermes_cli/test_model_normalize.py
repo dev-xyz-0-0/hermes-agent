@@ -3,6 +3,7 @@
 Covers issue #5211: opencode-go model names with dots (e.g. minimax-m2.7)
 must NOT be mangled to hyphens (minimax-m2-7).
 """
+
 import pytest
 
 from hermes_cli.model_normalize import (
@@ -14,16 +15,20 @@ from hermes_cli.model_normalize import (
 
 # ── Regression: issue #5211 ────────────────────────────────────────────
 
+
 class TestIssue5211OpenCodeGoDotPreservation:
     """OpenCode Go model names with dots must pass through unchanged."""
 
-    @pytest.mark.parametrize("model,expected", [
-        ("minimax-m2.7", "minimax-m2.7"),
-        ("minimax-m2.5", "minimax-m2.5"),
-        ("glm-4.5", "glm-4.5"),
-        ("kimi-k2.5", "kimi-k2.5"),
-        ("some-model-1.0.3", "some-model-1.0.3"),
-    ])
+    @pytest.mark.parametrize(
+        "model,expected",
+        [
+            ("minimax-m2.7", "minimax-m2.7"),
+            ("minimax-m2.5", "minimax-m2.5"),
+            ("glm-4.5", "glm-4.5"),
+            ("kimi-k2.5", "kimi-k2.5"),
+            ("some-model-1.0.3", "some-model-1.0.3"),
+        ],
+    )
     def test_opencode_go_preserves_dots(self, model, expected):
         result = normalize_model_for_provider(model, "opencode-go")
         assert result == expected, f"Expected {expected!r}, got {result!r}"
@@ -35,13 +40,17 @@ class TestIssue5211OpenCodeGoDotPreservation:
 
 # ── Anthropic dot-to-hyphen conversion (regression) ────────────────────
 
+
 class TestAnthropicDotToHyphen:
     """Anthropic API still needs dots→hyphens."""
 
-    @pytest.mark.parametrize("model,expected", [
-        ("claude-sonnet-4.6", "claude-sonnet-4-6"),
-        ("claude-opus-4.5", "claude-opus-4-5"),
-    ])
+    @pytest.mark.parametrize(
+        "model,expected",
+        [
+            ("claude-sonnet-4.6", "claude-sonnet-4-6"),
+            ("claude-opus-4.5", "claude-opus-4-5"),
+        ],
+    )
     def test_anthropic_converts_dots(self, model, expected):
         result = normalize_model_for_provider(model, "anthropic")
         assert result == expected
@@ -53,13 +62,17 @@ class TestAnthropicDotToHyphen:
 
 # ── OpenCode Zen regression ────────────────────────────────────────────
 
+
 class TestOpenCodeZenDotToHyphen:
     """OpenCode Zen follows Anthropic convention (dots→hyphens)."""
 
-    @pytest.mark.parametrize("model,expected", [
-        ("claude-sonnet-4.6", "claude-sonnet-4-6"),
-        ("glm-4.5", "glm-4-5"),
-    ])
+    @pytest.mark.parametrize(
+        "model,expected",
+        [
+            ("claude-sonnet-4.6", "claude-sonnet-4-6"),
+            ("glm-4.5", "glm-4-5"),
+        ],
+    )
     def test_zen_converts_dots(self, model, expected):
         result = normalize_model_for_provider(model, "opencode-zen")
         assert result == expected
@@ -71,19 +84,24 @@ class TestOpenCodeZenDotToHyphen:
 
 # ── Copilot dot preservation (regression) ──────────────────────────────
 
+
 class TestCopilotDotPreservation:
     """Copilot preserves dots in model names."""
 
-    @pytest.mark.parametrize("model,expected", [
-        ("claude-sonnet-4.6", "claude-sonnet-4.6"),
-        ("gpt-5.4", "gpt-5.4"),
-    ])
+    @pytest.mark.parametrize(
+        "model,expected",
+        [
+            ("claude-sonnet-4.6", "claude-sonnet-4.6"),
+            ("gpt-5.4", "gpt-5.4"),
+        ],
+    )
     def test_copilot_preserves_dots(self, model, expected):
         result = normalize_model_for_provider(model, "copilot")
         assert result == expected
 
 
 # ── Aggregator providers (regression) ──────────────────────────────────
+
 
 class TestAggregatorProviders:
     """Aggregators need vendor/model slugs."""
@@ -103,13 +121,17 @@ class TestAggregatorProviders:
 
 # ── detect_vendor ──────────────────────────────────────────────────────
 
+
 class TestDetectVendor:
-    @pytest.mark.parametrize("model,expected", [
-        ("claude-sonnet-4.6", "anthropic"),
-        ("gpt-5.4-mini", "openai"),
-        ("minimax-m2.7", "minimax"),
-        ("glm-4.5", "z-ai"),
-        ("kimi-k2.5", "moonshotai"),
-    ])
+    @pytest.mark.parametrize(
+        "model,expected",
+        [
+            ("claude-sonnet-4.6", "anthropic"),
+            ("gpt-5.4-mini", "openai"),
+            ("minimax-m2.7", "minimax"),
+            ("glm-4.5", "z-ai"),
+            ("kimi-k2.5", "moonshotai"),
+        ],
+    )
     def test_detects_known_vendors(self, model, expected):
         assert detect_vendor(model) == expected

@@ -43,6 +43,7 @@ if _env_path.exists():
 # This patches SwerexModalEnvironment to use a background thread instead of
 # asyncio.run(), which would deadlock inside Atropos. Safe for normal CLI too.
 from environments.patches import apply_patches
+
 apply_patches()
 
 from atroposlib.envs.base import (
@@ -105,8 +106,7 @@ class HermesAgentEnvConfig(BaseEnvConfig):
     )
     system_prompt: Optional[str] = Field(
         default=None,
-        description="System prompt for the agent. Tools are handled via the tools= parameter, "
-        "not embedded in the prompt text.",
+        description="System prompt for the agent. Tools are handled via the tools= parameter, not embedded in the prompt text.",
     )
     agent_temperature: float = Field(
         default=1.0,
@@ -207,6 +207,7 @@ class HermesAgentEnvConfig(BaseEnvConfig):
     def build_budget_config(self):
         """Build a BudgetConfig from env config fields."""
         from tools.budget_config import BudgetConfig
+
         return BudgetConfig(
             default_result_size=self.default_result_size_chars,
             turn_budget=self.turn_budget_chars,
@@ -256,20 +257,18 @@ class HermesAgentBaseEnv(BaseEnv):
             os.environ["TERMINAL_ENV"] = config.terminal_backend
         os.environ["TERMINAL_TIMEOUT"] = str(config.terminal_timeout)
         os.environ["TERMINAL_LIFETIME_SECONDS"] = str(config.terminal_lifetime)
-        print(
-            f"🖥️  Terminal: backend={config.terminal_backend}, "
-            f"timeout={config.terminal_timeout}s, lifetime={config.terminal_lifetime}s"
-        )
+        print(f"🖥️  Terminal: backend={config.terminal_backend}, timeout={config.terminal_timeout}s, lifetime={config.terminal_lifetime}s")
 
         # Resize the agent loop's thread pool for tool execution.
         # This must be large enough for the number of concurrent tasks
         # (e.g., 89 parallel TB2 eval tasks each need a thread for tool calls).
         from environments.agent_loop import resize_tool_pool
+
         resize_tool_pool(config.tool_pool_size)
 
         # Set tool_parser on the ServerManager so ManagedServer uses it
         # for bidirectional tool call translation (raw text ↔ OpenAI tool_calls).
-        if hasattr(self.server, 'tool_parser'):
+        if hasattr(self.server, "tool_parser"):
             self.server.tool_parser = config.tool_call_parser
             print(f"🔧 Tool parser: {config.tool_call_parser}")
 
@@ -304,8 +303,7 @@ class HermesAgentBaseEnv(BaseEnv):
             group_toolsets = config.enabled_toolsets  # None means "all available"
             if group_toolsets is None:
                 logger.warning(
-                    "enabled_toolsets is None -- loading ALL tools including messaging. "
-                    "Set explicit enabled_toolsets for RL training."
+                    "enabled_toolsets is None -- loading ALL tools including messaging. Set explicit enabled_toolsets for RL training."
                 )
 
         tools = get_tool_definitions(
@@ -338,6 +336,7 @@ class HermesAgentBaseEnv(BaseEnv):
         server = self.server.servers[0]
         # If the server is an OpenAI server (not VLLM/SGLang), use direct mode
         from atroposlib.envs.server_handling.openai_server import OpenAIServer
+
         return not isinstance(server, OpenAIServer)
 
     # =========================================================================
@@ -468,9 +467,7 @@ class HermesAgentBaseEnv(BaseEnv):
             # Log error details as a summary string (tables can crash wandb on tmp cleanup)
             error_summaries = []
             for err in self._tool_error_buffer:
-                error_summaries.append(
-                    f"[turn {err['turn']}] {err['tool']}({err['args'][:80]}) -> {err['error'][:150]}"
-                )
+                error_summaries.append(f"[turn {err['turn']}] {err['tool']}({err['args'][:80]}) -> {err['error'][:150]}")
             wandb_metrics["train/tool_error_details"] = "\n".join(error_summaries)
 
             # Also print to stdout for immediate visibility
@@ -483,9 +480,7 @@ class HermesAgentBaseEnv(BaseEnv):
 
         await super().wandb_log(wandb_metrics)
 
-    async def collect_trajectory(
-        self, item: Item
-    ) -> Tuple[Optional[Union[ScoredDataItem, Any]], List[Item]]:
+    async def collect_trajectory(self, item: Item) -> Tuple[Optional[Union[ScoredDataItem, Any]], List[Item]]:
         """
         Run a single rollout: agent loop + reward computation.
 
@@ -533,10 +528,7 @@ class HermesAgentBaseEnv(BaseEnv):
                     result = await agent.run(messages)
             except NotImplementedError:
                 # DummyManagedServer not allowed -- fall back to Phase 1
-                logger.warning(
-                    "ManagedServer not available (OpenAI server?). "
-                    "Falling back to direct server mode."
-                )
+                logger.warning("ManagedServer not available (OpenAI server?). Falling back to direct server mode.")
                 agent = HermesAgentLoop(
                     server=self.server,
                     tool_schemas=tools,
@@ -567,13 +559,12 @@ class HermesAgentBaseEnv(BaseEnv):
         # Skip reward computation if the agent loop produced no meaningful work
         # (e.g., API call failed on turn 1). No point spinning up a Modal sandbox
         # just to verify files that were never created.
-        only_system_and_user = all(
-            msg.get("role") in ("system", "user") for msg in result.messages
-        )
+        only_system_and_user = all(msg.get("role") in ("system", "user") for msg in result.messages)
         if result.turns_used == 0 or only_system_and_user:
             logger.warning(
                 "Agent loop produced no output (turns=%d, msgs=%d). Skipping reward.",
-                result.turns_used, len(result.messages),
+                result.turns_used,
+                len(result.messages),
             )
             reward = 0.0
         else:
@@ -590,13 +581,15 @@ class HermesAgentBaseEnv(BaseEnv):
         # Track tool errors for wandb logging
         if result.tool_errors:
             for err in result.tool_errors:
-                self._tool_error_buffer.append({
-                    "turn": err.turn,
-                    "tool": err.tool_name,
-                    "args": err.arguments[:150],
-                    "error": err.error[:300],
-                    "result": err.tool_result[:300],
-                })
+                self._tool_error_buffer.append(
+                    {
+                        "turn": err.turn,
+                        "tool": err.tool_name,
+                        "args": err.arguments[:150],
+                        "error": err.error[:300],
+                        "result": err.tool_result[:300],
+                    }
+                )
 
         # Build ScoredDataItem from ManagedServer state
         # Phase 2: real tokens/masks/logprobs from SequenceNodes
@@ -621,9 +614,7 @@ class HermesAgentBaseEnv(BaseEnv):
             # so the data pipeline doesn't break. These are NOT suitable
             # for training but allow process mode (SFT data gen) to work.
             # Tokenize the full conversation to get approximate tokens.
-            full_text = "\n".join(
-                msg.get("content", "") for msg in result.messages if msg.get("content")
-            )
+            full_text = "\n".join(msg.get("content", "") for msg in result.messages if msg.get("content"))
             if self.tokenizer:
                 tokens = self.tokenizer.encode(full_text, add_special_tokens=True)
             else:
@@ -679,9 +670,7 @@ class HermesAgentBaseEnv(BaseEnv):
         raise NotImplementedError
 
     @abstractmethod
-    async def compute_reward(
-        self, item: Item, result: AgentResult, ctx: ToolContext
-    ) -> float:
+    async def compute_reward(self, item: Item, result: AgentResult, ctx: ToolContext) -> float:
         """
         Score the rollout. Has full access to:
         - item: the original dataset item (ground truth, test commands, etc.)

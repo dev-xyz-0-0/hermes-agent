@@ -1,4 +1,5 @@
 """Tests for Matrix platform adapter."""
+
 import asyncio
 import types
 import pytest
@@ -37,6 +38,7 @@ def _make_fake_nio():
     # Minimal Api stub for code that checks nio.Api.RoomPreset
     class _Api:
         pass
+
     mod.Api = _Api
 
     mod.RoomSendResponse = RoomSendResponse
@@ -50,6 +52,7 @@ def _make_fake_nio():
 # ---------------------------------------------------------------------------
 # Platform & Config
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixPlatformEnum:
     def test_matrix_enum_exists(self):
@@ -66,6 +69,7 @@ class TestMatrixConfigLoading:
         monkeypatch.setenv("MATRIX_HOMESERVER", "https://matrix.example.org")
 
         from gateway.config import GatewayConfig, _apply_env_overrides
+
         config = GatewayConfig()
         _apply_env_overrides(config)
 
@@ -82,6 +86,7 @@ class TestMatrixConfigLoading:
         monkeypatch.setenv("MATRIX_USER_ID", "@bot:example.org")
 
         from gateway.config import GatewayConfig, _apply_env_overrides
+
         config = GatewayConfig()
         _apply_env_overrides(config)
 
@@ -97,6 +102,7 @@ class TestMatrixConfigLoading:
         monkeypatch.delenv("MATRIX_HOMESERVER", raising=False)
 
         from gateway.config import GatewayConfig, _apply_env_overrides
+
         config = GatewayConfig()
         _apply_env_overrides(config)
 
@@ -108,6 +114,7 @@ class TestMatrixConfigLoading:
         monkeypatch.setenv("MATRIX_ENCRYPTION", "true")
 
         from gateway.config import GatewayConfig, _apply_env_overrides
+
         config = GatewayConfig()
         _apply_env_overrides(config)
 
@@ -120,6 +127,7 @@ class TestMatrixConfigLoading:
         monkeypatch.delenv("MATRIX_ENCRYPTION", raising=False)
 
         from gateway.config import GatewayConfig, _apply_env_overrides
+
         config = GatewayConfig()
         _apply_env_overrides(config)
 
@@ -133,6 +141,7 @@ class TestMatrixConfigLoading:
         monkeypatch.setenv("MATRIX_HOME_ROOM_NAME", "Bot Room")
 
         from gateway.config import GatewayConfig, _apply_env_overrides
+
         config = GatewayConfig()
         _apply_env_overrides(config)
 
@@ -147,6 +156,7 @@ class TestMatrixConfigLoading:
         monkeypatch.setenv("MATRIX_USER_ID", "@hermes:example.org")
 
         from gateway.config import GatewayConfig, _apply_env_overrides
+
         config = GatewayConfig()
         _apply_env_overrides(config)
 
@@ -158,9 +168,11 @@ class TestMatrixConfigLoading:
 # Adapter helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_adapter():
     """Create a MatrixAdapter with mocked config."""
     from gateway.platforms.matrix import MatrixAdapter
+
     config = PlatformConfig(
         enabled=True,
         token="syt_test_token",
@@ -176,6 +188,7 @@ def _make_adapter():
 # ---------------------------------------------------------------------------
 # mxc:// URL conversion
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixMxcToHttp:
     def setup_method(self):
@@ -210,6 +223,7 @@ class TestMatrixMxcToHttp:
 # ---------------------------------------------------------------------------
 # DM detection
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixDmDetection:
     def setup_method(self):
@@ -255,6 +269,7 @@ class TestMatrixDmDetection:
 # ---------------------------------------------------------------------------
 # Reply fallback stripping
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixReplyFallbackStripping:
     """Test that Matrix reply fallback lines ('> ' prefix) are stripped."""
@@ -322,6 +337,7 @@ class TestMatrixReplyFallbackStripping:
 # Thread detection
 # ---------------------------------------------------------------------------
 
+
 class TestMatrixThreadDetection:
     def test_thread_id_from_m_relates_to(self):
         """m.relates_to with rel_type=m.thread should extract the event_id."""
@@ -371,6 +387,7 @@ class TestMatrixThreadDetection:
 # Format message
 # ---------------------------------------------------------------------------
 
+
 class TestMatrixFormatMessage:
     def setup_method(self):
         self.adapter = _make_adapter()
@@ -401,6 +418,7 @@ class TestMatrixFormatMessage:
 # Markdown to HTML conversion
 # ---------------------------------------------------------------------------
 
+
 class TestMatrixMarkdownToHtml:
     def setup_method(self):
         self.adapter = _make_adapter()
@@ -430,6 +448,7 @@ class TestMatrixMarkdownToHtml:
 # ---------------------------------------------------------------------------
 # Helper: display name extraction
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixDisplayName:
     def setup_method(self):
@@ -463,14 +482,17 @@ class TestMatrixDisplayName:
 # Requirements check
 # ---------------------------------------------------------------------------
 
+
 class TestMatrixRequirements:
     def test_check_requirements_with_token(self, monkeypatch):
         monkeypatch.setenv("MATRIX_ACCESS_TOKEN", "syt_test")
         monkeypatch.setenv("MATRIX_HOMESERVER", "https://matrix.example.org")
         monkeypatch.delenv("MATRIX_ENCRYPTION", raising=False)
         from gateway.platforms.matrix import check_matrix_requirements
+
         try:
             import nio  # noqa: F401
+
             assert check_matrix_requirements() is True
         except ImportError:
             assert check_matrix_requirements() is False
@@ -480,12 +502,14 @@ class TestMatrixRequirements:
         monkeypatch.delenv("MATRIX_PASSWORD", raising=False)
         monkeypatch.delenv("MATRIX_HOMESERVER", raising=False)
         from gateway.platforms.matrix import check_matrix_requirements
+
         assert check_matrix_requirements() is False
 
     def test_check_requirements_without_homeserver(self, monkeypatch):
         monkeypatch.setenv("MATRIX_ACCESS_TOKEN", "syt_test")
         monkeypatch.delenv("MATRIX_HOMESERVER", raising=False)
         from gateway.platforms.matrix import check_matrix_requirements
+
         assert check_matrix_requirements() is False
 
     def test_check_requirements_encryption_true_no_e2ee_deps(self, monkeypatch):
@@ -495,6 +519,7 @@ class TestMatrixRequirements:
         monkeypatch.setenv("MATRIX_ENCRYPTION", "true")
 
         from gateway.platforms import matrix as matrix_mod
+
         with patch.object(matrix_mod, "_check_e2ee_deps", return_value=False):
             assert matrix_mod.check_matrix_requirements() is False
 
@@ -505,10 +530,12 @@ class TestMatrixRequirements:
         monkeypatch.delenv("MATRIX_ENCRYPTION", raising=False)
 
         from gateway.platforms import matrix as matrix_mod
+
         with patch.object(matrix_mod, "_check_e2ee_deps", return_value=False):
             # Still needs nio itself to be importable
             try:
                 import nio  # noqa: F401
+
                 assert matrix_mod.check_matrix_requirements() is True
             except ImportError:
                 assert matrix_mod.check_matrix_requirements() is False
@@ -520,9 +547,11 @@ class TestMatrixRequirements:
         monkeypatch.setenv("MATRIX_ENCRYPTION", "true")
 
         from gateway.platforms import matrix as matrix_mod
+
         with patch.object(matrix_mod, "_check_e2ee_deps", return_value=True):
             try:
                 import nio  # noqa: F401
+
                 assert matrix_mod.check_matrix_requirements() is True
             except ImportError:
                 assert matrix_mod.check_matrix_requirements() is False
@@ -531,6 +560,7 @@ class TestMatrixRequirements:
 # ---------------------------------------------------------------------------
 # Access-token auth / E2EE bootstrap
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixAccessTokenAuth:
     @pytest.mark.asyncio
@@ -596,15 +626,14 @@ class TestMatrixAccessTokenAuth:
         fake_nio.MegolmEvent = type("MegolmEvent", (), {})
 
         from gateway.platforms import matrix as matrix_mod
+
         with patch.object(matrix_mod, "_check_e2ee_deps", return_value=True):
             with patch.dict("sys.modules", {"nio": fake_nio}):
                 with patch.object(adapter, "_refresh_dm_cache", AsyncMock()):
                     with patch.object(adapter, "_sync_loop", AsyncMock(return_value=None)):
                         assert await adapter.connect() is True
 
-        fake_client.restore_login.assert_called_once_with(
-            "@bot:example.org", "DEV123", "syt_test_access_token"
-        )
+        fake_client.restore_login.assert_called_once_with("@bot:example.org", "DEV123", "syt_test_access_token")
         assert fake_client.access_token == "syt_test_access_token"
         assert fake_client.user_id == "@bot:example.org"
         assert fake_client.device_id == "DEV123"
@@ -635,6 +664,7 @@ class TestMatrixE2EEHardFail:
         fake_nio.AsyncClient = MagicMock()
 
         from gateway.platforms import matrix as matrix_mod
+
         with patch.object(matrix_mod, "_check_e2ee_deps", return_value=False):
             with patch.dict("sys.modules", {"nio": fake_nio}):
                 result = await adapter.connect()
@@ -681,6 +711,7 @@ class TestMatrixE2EEHardFail:
         fake_nio.WhoamiResponse = FakeWhoamiResponse
 
         from gateway.platforms import matrix as matrix_mod
+
         with patch.object(matrix_mod, "_check_e2ee_deps", return_value=True):
             with patch.dict("sys.modules", {"nio": fake_nio}):
                 result = await adapter.connect()
@@ -801,6 +832,7 @@ class TestMatrixDeviceId:
         fake_nio.MegolmEvent = type("MegolmEvent", (), {})
 
         from gateway.platforms import matrix as matrix_mod
+
         with patch.object(matrix_mod, "_check_e2ee_deps", return_value=True):
             with patch.dict("sys.modules", {"nio": fake_nio}):
                 with patch.object(adapter, "_refresh_dm_cache", AsyncMock()):
@@ -808,9 +840,7 @@ class TestMatrixDeviceId:
                         assert await adapter.connect() is True
 
         # The configured device_id should override the whoami device_id
-        fake_client.restore_login.assert_called_once_with(
-            "@bot:example.org", "MY_STABLE_DEVICE", "syt_test_access_token"
-        )
+        fake_client.restore_login.assert_called_once_with("@bot:example.org", "MY_STABLE_DEVICE", "syt_test_access_token")
         assert fake_client.device_id == "MY_STABLE_DEVICE"
 
         # Verify device_id was passed to nio.AsyncClient constructor
@@ -842,6 +872,7 @@ class TestMatrixE2EEClientConstructorFailure:
         fake_nio.AsyncClient = MagicMock(side_effect=Exception("olm init failed"))
 
         from gateway.platforms import matrix as matrix_mod
+
         with patch.object(matrix_mod, "_check_e2ee_deps", return_value=True):
             with patch.dict("sys.modules", {"nio": fake_nio}):
                 result = await adapter.connect()
@@ -914,6 +945,7 @@ class TestMatrixDeviceIdConfig:
         monkeypatch.setenv("MATRIX_DEVICE_ID", "HERMES_BOT")
 
         from gateway.config import GatewayConfig, _apply_env_overrides
+
         config = GatewayConfig()
         _apply_env_overrides(config)
 
@@ -926,6 +958,7 @@ class TestMatrixDeviceIdConfig:
         monkeypatch.delenv("MATRIX_DEVICE_ID", raising=False)
 
         from gateway.config import GatewayConfig, _apply_env_overrides
+
         config = GatewayConfig()
         _apply_env_overrides(config)
 
@@ -952,9 +985,7 @@ class TestMatrixE2EEMaintenance:
         fake_client.send_to_device_messages = AsyncMock(return_value=[])
         fake_client.keys_upload = AsyncMock()
         fake_client.keys_query = AsyncMock()
-        fake_client.get_users_for_key_claiming = MagicMock(
-            return_value={"@alice:example.org": ["DEVICE1"]}
-        )
+        fake_client.get_users_for_key_claiming = MagicMock(return_value={"@alice:example.org": ["DEVICE1"]})
         fake_client.keys_claim = AsyncMock()
         fake_client.olm = object()
         fake_client.should_upload_keys = True
@@ -973,9 +1004,7 @@ class TestMatrixE2EEMaintenance:
         fake_client.send_to_device_messages.assert_awaited_once()
         fake_client.keys_upload.assert_awaited_once()
         fake_client.keys_query.assert_awaited_once()
-        fake_client.keys_claim.assert_awaited_once_with(
-            {"@alice:example.org": ["DEVICE1"]}
-        )
+        fake_client.keys_claim.assert_awaited_once_with({"@alice:example.org": ["DEVICE1"]})
 
 
 class TestMatrixEncryptedSendFallback:
@@ -992,10 +1021,12 @@ class TestMatrixEncryptedSendFallback:
             pass
 
         fake_client = MagicMock()
-        fake_client.room_send = AsyncMock(side_effect=[
-            FakeOlmUnverifiedDeviceError("unverified"),
-            FakeRoomSendResponse("$event123"),
-        ])
+        fake_client.room_send = AsyncMock(
+            side_effect=[
+                FakeOlmUnverifiedDeviceError("unverified"),
+                FakeRoomSendResponse("$event123"),
+            ]
+        )
         adapter._client = fake_client
         adapter._run_e2ee_maintenance = AsyncMock()
 
@@ -1025,10 +1056,12 @@ class TestMatrixEncryptedSendFallback:
                 self.event_id = event_id
 
         fake_client = MagicMock()
-        fake_client.room_send = AsyncMock(side_effect=[
-            asyncio.TimeoutError(),
-            FakeRoomSendResponse("$event456"),
-        ])
+        fake_client.room_send = AsyncMock(
+            side_effect=[
+                asyncio.TimeoutError(),
+                FakeRoomSendResponse("$event456"),
+            ]
+        )
         adapter._client = fake_client
         adapter._run_e2ee_maintenance = AsyncMock()
 
@@ -1049,6 +1082,7 @@ class TestMatrixEncryptedSendFallback:
 # ---------------------------------------------------------------------------
 # E2EE: Auto-trust devices
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixAutoTrustDevices:
     def test_auto_trust_verifies_unverified_devices(self):
@@ -1071,9 +1105,7 @@ class TestMatrixAutoTrustDevices:
 
         # Simulate DeviceStore iteration (yields OlmDevice objects)
         fake_client.device_store = MagicMock()
-        fake_client.device_store.__iter__ = MagicMock(
-            return_value=iter([device_a, device_b, device_c])
-        )
+        fake_client.device_store.__iter__ = MagicMock(return_value=iter([device_a, device_b, device_c]))
 
         adapter._client = fake_client
         adapter._auto_trust_devices()
@@ -1097,9 +1129,7 @@ class TestMatrixAutoTrustDevices:
         fake_client.verify_device = MagicMock()
 
         fake_client.device_store = MagicMock()
-        fake_client.device_store.__iter__ = MagicMock(
-            return_value=iter([own_device])
-        )
+        fake_client.device_store.__iter__ = MagicMock(return_value=iter([own_device]))
 
         adapter._client = fake_client
         adapter._auto_trust_devices()
@@ -1117,6 +1147,7 @@ class TestMatrixAutoTrustDevices:
 # ---------------------------------------------------------------------------
 # E2EE: MegolmEvent key request + buffering
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixMegolmEventHandling:
     @pytest.mark.asyncio
@@ -1174,6 +1205,7 @@ class TestMatrixMegolmEventHandling:
 
         # Fill the buffer past max
         from gateway.platforms.matrix import _MAX_PENDING_EVENTS
+
         with patch.dict("sys.modules", {"nio": fake_nio}):
             for i in range(_MAX_PENDING_EVENTS + 10):
                 evt = MagicMock()
@@ -1192,6 +1224,7 @@ class TestMatrixMegolmEventHandling:
 # ---------------------------------------------------------------------------
 # E2EE: Retry pending decryptions
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixRetryPendingDecryptions:
     @pytest.mark.asyncio
@@ -1343,6 +1376,7 @@ class TestMatrixRetryPendingDecryptions:
 # E2EE: Key export / import
 # ---------------------------------------------------------------------------
 
+
 class TestMatrixKeyExportImport:
     @pytest.mark.asyncio
     async def test_disconnect_exports_keys(self):
@@ -1361,7 +1395,8 @@ class TestMatrixKeyExportImport:
         await adapter.disconnect()
 
         fake_client.export_keys.assert_awaited_once_with(
-            str(_KEY_EXPORT_FILE), _KEY_EXPORT_PASSPHRASE,
+            str(_KEY_EXPORT_FILE),
+            _KEY_EXPORT_PASSPHRASE,
         )
 
     @pytest.mark.asyncio
@@ -1392,13 +1427,13 @@ class TestMatrixKeyExportImport:
 
         await adapter.disconnect()
         # Should not have tried to export
-        assert not hasattr(fake_client, "export_keys") or \
-               not fake_client.export_keys.called
+        assert not hasattr(fake_client, "export_keys") or not fake_client.export_keys.called
 
 
 # ---------------------------------------------------------------------------
 # E2EE: Encrypted media
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixEncryptedMedia:
     @pytest.mark.asyncio
@@ -1426,15 +1461,25 @@ class TestMatrixEncryptedMedia:
                 self.rooms = MagicMock(join={})
 
         class FakeRoomMessageText: ...
+
         class FakeRoomMessageImage: ...
+
         class FakeRoomMessageAudio: ...
+
         class FakeRoomMessageVideo: ...
+
         class FakeRoomMessageFile: ...
+
         class FakeRoomEncryptedImage: ...
+
         class FakeRoomEncryptedAudio: ...
+
         class FakeRoomEncryptedVideo: ...
+
         class FakeRoomEncryptedFile: ...
+
         class FakeInviteMemberEvent: ...
+
         class FakeMegolmEvent: ...
 
         fake_client = MagicMock()
@@ -1473,6 +1518,7 @@ class TestMatrixEncryptedMedia:
         fake_nio.MegolmEvent = FakeMegolmEvent
 
         from gateway.platforms import matrix as matrix_mod
+
         with patch.object(matrix_mod, "_check_e2ee_deps", return_value=True):
             with patch.dict("sys.modules", {"nio": fake_nio}):
                 with patch.object(adapter, "_refresh_dm_cache", AsyncMock()):
@@ -1766,11 +1812,13 @@ class TestMatrixEncryptedMedia:
 # Markdown to HTML: security tests
 # ---------------------------------------------------------------------------
 
+
 class TestMatrixMarkdownHtmlSecurity:
     """Tests for HTML injection prevention in _markdown_to_html_fallback."""
 
     def setup_method(self):
         from gateway.platforms.matrix import MatrixAdapter
+
         self.convert = MatrixAdapter._markdown_to_html_fallback
 
     def test_script_injection_in_header(self):
@@ -1827,24 +1875,26 @@ class TestMatrixMarkdownHtmlSecurity:
 # Markdown to HTML: extended formatting tests
 # ---------------------------------------------------------------------------
 
+
 class TestMatrixMarkdownHtmlFormatting:
     """Tests for new formatting capabilities in _markdown_to_html_fallback."""
 
     def setup_method(self):
         from gateway.platforms.matrix import MatrixAdapter
+
         self.convert = MatrixAdapter._markdown_to_html_fallback
 
     def test_fenced_code_block(self):
-        result = self.convert('```python\ndef hello():\n    pass\n```')
+        result = self.convert("```python\ndef hello():\n    pass\n```")
         assert "<pre><code" in result
         assert "language-python" in result
 
     def test_fenced_code_block_no_lang(self):
-        result = self.convert('```\nsome code\n```')
+        result = self.convert("```\nsome code\n```")
         assert "<pre><code>" in result
 
     def test_code_block_html_escaped(self):
-        result = self.convert('```\n<script>alert(1)</script>\n```')
+        result = self.convert("```\n<script>alert(1)</script>\n```")
         assert "&lt;script&gt;" in result
         assert "<script>" not in result
 
@@ -1882,7 +1932,9 @@ class TestMatrixMarkdownHtmlFormatting:
 
     def test_complex_mixed_document(self):
         """A realistic agent response with multiple formatting types."""
-        text = "## Summary\n\nHere's what I found:\n\n- **Bold item**\n- `code` item\n\n```bash\necho hello\n```\n\n1. Step one\n2. Step two"
+        text = (
+            "## Summary\n\nHere's what I found:\n\n- **Bold item**\n- `code` item\n\n```bash\necho hello\n```\n\n1. Step one\n2. Step two"
+        )
         result = self.convert(text)
         assert "<h2>" in result
         assert "<strong>" in result
@@ -1896,25 +1948,31 @@ class TestMatrixMarkdownHtmlFormatting:
 # Link URL sanitization
 # ---------------------------------------------------------------------------
 
+
 class TestMatrixLinkSanitization:
     def test_safe_https_url(self):
         from gateway.platforms.matrix import MatrixAdapter
+
         assert MatrixAdapter._sanitize_link_url("https://example.com") == "https://example.com"
 
     def test_javascript_blocked(self):
         from gateway.platforms.matrix import MatrixAdapter
+
         assert MatrixAdapter._sanitize_link_url("javascript:alert(1)") == ""
 
     def test_data_blocked(self):
         from gateway.platforms.matrix import MatrixAdapter
+
         assert MatrixAdapter._sanitize_link_url("data:text/html,bad") == ""
 
     def test_vbscript_blocked(self):
         from gateway.platforms.matrix import MatrixAdapter
+
         assert MatrixAdapter._sanitize_link_url("vbscript:bad") == ""
 
     def test_quotes_escaped(self):
         from gateway.platforms.matrix import MatrixAdapter
+
         result = MatrixAdapter._sanitize_link_url('http://x"y')
         assert '"' not in result
         assert "&quot;" in result
@@ -1923,6 +1981,7 @@ class TestMatrixLinkSanitization:
 # ---------------------------------------------------------------------------
 # Reactions
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixReactions:
     def setup_method(self):
@@ -1933,9 +1992,7 @@ class TestMatrixReactions:
         """_send_reaction should call room_send with m.reaction."""
         fake_nio = _make_fake_nio()
         mock_client = MagicMock()
-        mock_client.room_send = AsyncMock(
-            return_value=fake_nio.RoomSendResponse("$reaction1")
-        )
+        mock_client.room_send = AsyncMock(return_value=fake_nio.RoomSendResponse("$reaction1"))
         self.adapter._client = mock_client
 
         with patch.dict("sys.modules", {"nio": fake_nio}):
@@ -2018,6 +2075,7 @@ class TestMatrixReactions:
 # Read receipts
 # ---------------------------------------------------------------------------
 
+
 class TestMatrixReadReceipts:
     def setup_method(self):
         self.adapter = _make_adapter()
@@ -2043,6 +2101,7 @@ class TestMatrixReadReceipts:
 # Message redaction
 # ---------------------------------------------------------------------------
 
+
 class TestMatrixRedaction:
     def setup_method(self):
         self.adapter = _make_adapter()
@@ -2051,9 +2110,7 @@ class TestMatrixRedaction:
     async def test_redact_message(self):
         fake_nio = _make_fake_nio()
         mock_client = MagicMock()
-        mock_client.room_redact = AsyncMock(
-            return_value=fake_nio.RoomRedactResponse()
-        )
+        mock_client.room_redact = AsyncMock(return_value=fake_nio.RoomRedactResponse())
         self.adapter._client = mock_client
 
         with patch.dict("sys.modules", {"nio": fake_nio}):
@@ -2072,6 +2129,7 @@ class TestMatrixRedaction:
 # ---------------------------------------------------------------------------
 # Room creation & invite
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixRoomManagement:
     def setup_method(self):
@@ -2094,9 +2152,7 @@ class TestMatrixRoomManagement:
     async def test_invite_user(self):
         fake_nio = _make_fake_nio()
         mock_client = MagicMock()
-        mock_client.room_invite = AsyncMock(
-            return_value=fake_nio.RoomInviteResponse()
-        )
+        mock_client.room_invite = AsyncMock(return_value=fake_nio.RoomInviteResponse())
         self.adapter._client = mock_client
 
         with patch.dict("sys.modules", {"nio": fake_nio}):
@@ -2114,6 +2170,7 @@ class TestMatrixRoomManagement:
 # ---------------------------------------------------------------------------
 # Presence
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixPresence:
     def setup_method(self):
@@ -2146,6 +2203,7 @@ class TestMatrixPresence:
 # ---------------------------------------------------------------------------
 # Emote & notice
 # ---------------------------------------------------------------------------
+
 
 class TestMatrixMessageTypes:
     def setup_method(self):

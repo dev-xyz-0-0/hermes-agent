@@ -1,6 +1,5 @@
 """Tests for agent/prompt_caching.py — Anthropic cache control injection."""
 
-
 from agent.prompt_caching import (
     _apply_cache_marker,
     apply_anthropic_cache_control,
@@ -123,10 +122,7 @@ class TestApplyAnthropicCacheControl:
     def test_max_4_breakpoints(self):
         msgs = [
             {"role": "system", "content": "System"},
-        ] + [
-            {"role": "user" if i % 2 == 0 else "assistant", "content": f"msg{i}"}
-            for i in range(10)
-        ]
+        ] + [{"role": "user" if i % 2 == 0 else "assistant", "content": f"msg{i}"} for i in range(10)]
         result = apply_anthropic_cache_control(msgs)
         # Count how many messages have cache_control
         count = 0

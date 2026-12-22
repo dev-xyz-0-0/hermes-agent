@@ -38,10 +38,10 @@ def _clear_provider_env(monkeypatch):
 
 
 def _stub_tts(monkeypatch):
-    monkeypatch.setattr("hermes_cli.setup.prompt_choice", lambda q, c, d=0: (
-        _maybe_keep_current_tts(q, c) if _maybe_keep_current_tts(q, c) is not None
-        else d
-    ))
+    monkeypatch.setattr(
+        "hermes_cli.setup.prompt_choice",
+        lambda q, c, d=0: _maybe_keep_current_tts(q, c) if _maybe_keep_current_tts(q, c) is not None else d,
+    )
     monkeypatch.setattr("hermes_cli.setup.prompt_yes_no", lambda *a, **kw: False)
 
 
@@ -89,9 +89,7 @@ def test_setup_keep_current_custom_from_config_does_not_fall_through(tmp_path, m
     assert reloaded["model"]["base_url"] == "http://localhost:8080/v1"
 
 
-def test_setup_keep_current_config_provider_uses_provider_specific_model_menu(
-    tmp_path, monkeypatch
-):
+def test_setup_keep_current_config_provider_uses_provider_specific_model_menu(tmp_path, monkeypatch):
     """Keeping current provider preserves the config on disk."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     _clear_provider_env(monkeypatch)
@@ -355,9 +353,7 @@ def test_setup_copilot_acp_uses_model_picker_and_saves_provider(tmp_path, monkey
     assert reloaded["model"]["provider"] == "copilot-acp"
 
 
-def test_setup_switch_custom_to_codex_clears_custom_endpoint_and_updates_config(
-    tmp_path, monkeypatch
-):
+def test_setup_switch_custom_to_codex_clears_custom_endpoint_and_updates_config(tmp_path, monkeypatch):
     """Switching from custom to codex updates config correctly."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     _clear_provider_env(monkeypatch)

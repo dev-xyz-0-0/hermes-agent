@@ -42,6 +42,7 @@ def test_setup_wizard_codex_import_resolves():
     # This mirrors the exact import used in hermes_cli/setup.py line 873.
     # A prior bug had 'get_codex_models' (wrong) instead of 'get_codex_model_ids'.
     from hermes_cli.codex_models import get_codex_model_ids as setup_import
+
     assert callable(setup_import)
 
 
@@ -205,6 +206,7 @@ class TestNormalizeModelForProvider:
     def test_default_model_replaced(self):
         """No model configured (empty default) gets swapped for codex."""
         import cli as _cli_mod
+
         _clean_config = {
             "model": {
                 "default": "",
@@ -222,6 +224,7 @@ class TestNormalizeModelForProvider:
             patch.dict(_cli_mod.__dict__, {"CLI_CONFIG": _clean_config}),
         ):
             from cli import HermesCLI
+
             cli = HermesCLI()
 
         assert cli._model_is_default is True
@@ -237,6 +240,7 @@ class TestNormalizeModelForProvider:
     def test_default_fallback_when_api_fails(self):
         """No model configured falls back to gpt-5.3-codex when API unreachable."""
         import cli as _cli_mod
+
         _clean_config = {
             "model": {
                 "default": "",
@@ -253,6 +257,7 @@ class TestNormalizeModelForProvider:
             patch.dict(_cli_mod.__dict__, {"CLI_CONFIG": _clean_config}),
         ):
             from cli import HermesCLI
+
             cli = HermesCLI()
 
         with patch(

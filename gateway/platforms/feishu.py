@@ -156,17 +156,17 @@ _DEFAULT_WEBHOOK_PATH = "/feishu/webhook"
 # TTL, rate-limit and webhook security constants
 # ---------------------------------------------------------------------------
 
-_FEISHU_DEDUP_TTL_SECONDS = 24 * 60 * 60          # 24 hours — matches openclaw
-_FEISHU_SENDER_NAME_TTL_SECONDS = 10 * 60          # 10 minutes sender-name cache
-_FEISHU_WEBHOOK_MAX_BODY_BYTES = 1 * 1024 * 1024   # 1 MB body limit
-_FEISHU_WEBHOOK_RATE_WINDOW_SECONDS = 60            # sliding window for rate limiter
-_FEISHU_WEBHOOK_RATE_LIMIT_MAX = 120               # max requests per window per IP — matches openclaw
-_FEISHU_WEBHOOK_RATE_MAX_KEYS = 4096               # max tracked keys (prevents unbounded growth)
-_FEISHU_WEBHOOK_BODY_TIMEOUT_SECONDS = 30          # max seconds to read request body
-_FEISHU_WEBHOOK_ANOMALY_THRESHOLD = 25             # consecutive error responses before WARNING log
+_FEISHU_DEDUP_TTL_SECONDS = 24 * 60 * 60  # 24 hours — matches openclaw
+_FEISHU_SENDER_NAME_TTL_SECONDS = 10 * 60  # 10 minutes sender-name cache
+_FEISHU_WEBHOOK_MAX_BODY_BYTES = 1 * 1024 * 1024  # 1 MB body limit
+_FEISHU_WEBHOOK_RATE_WINDOW_SECONDS = 60  # sliding window for rate limiter
+_FEISHU_WEBHOOK_RATE_LIMIT_MAX = 120  # max requests per window per IP — matches openclaw
+_FEISHU_WEBHOOK_RATE_MAX_KEYS = 4096  # max tracked keys (prevents unbounded growth)
+_FEISHU_WEBHOOK_BODY_TIMEOUT_SECONDS = 30  # max seconds to read request body
+_FEISHU_WEBHOOK_ANOMALY_THRESHOLD = 25  # consecutive error responses before WARNING log
 _FEISHU_WEBHOOK_ANOMALY_TTL_SECONDS = 6 * 60 * 60  # anomaly tracker TTL (6 hours) — matches openclaw
-_FEISHU_CARD_ACTION_DEDUP_TTL_SECONDS = 15 * 60    # card action token dedup window (15 min)
-_FEISHU_BOT_MSG_TRACK_SIZE = 512                   # LRU size for tracking sent message IDs
+_FEISHU_CARD_ACTION_DEDUP_TTL_SECONDS = 15 * 60  # card action token dedup window (15 min)
+_FEISHU_BOT_MSG_TRACK_SIZE = 512  # LRU size for tracking sent message IDs
 _FEISHU_REPLY_FALLBACK_CODES = frozenset({230011, 231003})  # reply target withdrawn/missing → create fallback
 _FEISHU_ACK_EMOJI = "OK"
 # ---------------------------------------------------------------------------
@@ -348,12 +348,8 @@ def _render_text_element(element: Dict[str, Any]) -> str:
 
 
 def _render_code_block_element(element: Dict[str, Any]) -> str:
-    language = _sanitize_fence_language(
-        str(element.get("language", "") or "") or str(element.get("lang", "") or "")
-    )
-    code = (
-        str(element.get("text", "") or "") or str(element.get("content", "") or "")
-    ).replace("\r\n", "\n")
+    language = _sanitize_fence_language(str(element.get("language", "") or "") or str(element.get("lang", "") or ""))
+    code = (str(element.get("text", "") or "") or str(element.get("content", "") or "")).replace("\r\n", "\n")
     trailing_newline = "" if code.endswith("\n") else "\n"
     return f"```{language}\n{code}{trailing_newline}```"
 
@@ -436,9 +432,7 @@ def parse_feishu_post_payload(payload: Any) -> FeishuPostParseResult:
     for row in resolved.get("content", []) or []:
         if not isinstance(row, list):
             continue
-        row_text = _normalize_feishu_text(
-            "".join(_render_post_element(item, image_keys, media_refs, mentioned_ids) for item in row)
-        )
+        row_text = _normalize_feishu_text("".join(_render_post_element(item, image_keys, media_refs, mentioned_ids) for item in row))
         if row_text:
             parts.append(row_text)
 
@@ -516,10 +510,7 @@ def _render_post_element(
         escaped_label = _escape_markdown_text(label)
         return f"[{escaped_label}]({href})" if href else escaped_label
     if tag == "at":
-        mentioned_id = (
-            str(element.get("open_id", "")).strip()
-            or str(element.get("user_id", "")).strip()
-        )
+        mentioned_id = str(element.get("open_id", "")).strip() or str(element.get("user_id", "")).strip()
         if mentioned_id and mentioned_id not in mentioned_ids:
             mentioned_ids.append(mentioned_id)
         display_name = (
@@ -538,9 +529,7 @@ def _render_post_element(
     if tag in {"media", "file", "audio", "video"}:
         file_key = str(element.get("file_key", "")).strip()
         file_name = (
-            str(element.get("file_name", "")).strip()
-            or str(element.get("title", "")).strip()
-            or str(element.get("text", "")).strip()
+            str(element.get("file_name", "")).strip() or str(element.get("title", "")).strip() or str(element.get("text", "")).strip()
         )
         if file_key:
             media_refs.append(
@@ -582,21 +571,13 @@ def _render_nested_post(
     if isinstance(value, str):
         return _escape_markdown_text(value)
     if isinstance(value, list):
-        return " ".join(
-            part
-            for item in value
-            for part in [_render_nested_post(item, image_keys, media_refs, mentioned_ids)]
-            if part
-        )
+        return " ".join(part for item in value for part in [_render_nested_post(item, image_keys, media_refs, mentioned_ids)] if part)
     if isinstance(value, dict):
         direct = _render_post_element(value, image_keys, media_refs, mentioned_ids)
         if direct:
             return direct
         return " ".join(
-            part
-            for item in value.values()
-            for part in [_render_nested_post(item, image_keys, media_refs, mentioned_ids)]
-            if part
+            part for item in value.values() for part in [_render_nested_post(item, image_keys, media_refs, mentioned_ids)] if part
         )
     return ""
 
@@ -627,11 +608,7 @@ def normalize_feishu_message(*, message_type: str, raw_content: str) -> FeishuNo
         )
     if normalized_type == "image":
         image_key = str(payload.get("image_key", "") or "").strip()
-        alt_text = _normalize_feishu_text(
-            str(payload.get("text", "") or "")
-            or str(payload.get("alt", "") or "")
-            or FALLBACK_IMAGE_TEXT
-        )
+        alt_text = _normalize_feishu_text(str(payload.get("text", "") or "") or str(payload.get("alt", "") or "") or FALLBACK_IMAGE_TEXT)
         return FeishuNormalizedMessage(
             raw_type=normalized_type,
             text_content=alt_text if alt_text != FALLBACK_IMAGE_TEXT else "",
@@ -1084,17 +1061,11 @@ class FeishuAdapter(BasePlatformAdapter):
             app_id=str(extra.get("app_id") or os.getenv("FEISHU_APP_ID", "")).strip(),
             app_secret=str(extra.get("app_secret") or os.getenv("FEISHU_APP_SECRET", "")).strip(),
             domain_name=str(extra.get("domain") or os.getenv("FEISHU_DOMAIN", "feishu")).strip().lower(),
-            connection_mode=str(
-                extra.get("connection_mode") or os.getenv("FEISHU_CONNECTION_MODE", "websocket")
-            ).strip().lower(),
+            connection_mode=str(extra.get("connection_mode") or os.getenv("FEISHU_CONNECTION_MODE", "websocket")).strip().lower(),
             encrypt_key=os.getenv("FEISHU_ENCRYPT_KEY", "").strip(),
             verification_token=os.getenv("FEISHU_VERIFICATION_TOKEN", "").strip(),
             group_policy=os.getenv("FEISHU_GROUP_POLICY", "allowlist").strip().lower(),
-            allowed_group_users=frozenset(
-                item.strip()
-                for item in os.getenv("FEISHU_ALLOWED_USERS", "").split(",")
-                if item.strip()
-            ),
+            allowed_group_users=frozenset(item.strip() for item in os.getenv("FEISHU_ALLOWED_USERS", "").split(",") if item.strip()),
             bot_open_id=os.getenv("FEISHU_BOT_OPEN_ID", "").strip(),
             bot_user_id=os.getenv("FEISHU_BOT_USER_ID", "").strip(),
             bot_name=os.getenv("FEISHU_BOT_NAME", "").strip(),
@@ -1102,9 +1073,7 @@ class FeishuAdapter(BasePlatformAdapter):
                 32,
                 int(os.getenv("HERMES_FEISHU_DEDUP_CACHE_SIZE", str(_DEFAULT_DEDUP_CACHE_SIZE))),
             ),
-            text_batch_delay_seconds=float(
-                os.getenv("HERMES_FEISHU_TEXT_BATCH_DELAY_SECONDS", str(_DEFAULT_TEXT_BATCH_DELAY_SECONDS))
-            ),
+            text_batch_delay_seconds=float(os.getenv("HERMES_FEISHU_TEXT_BATCH_DELAY_SECONDS", str(_DEFAULT_TEXT_BATCH_DELAY_SECONDS))),
             text_batch_max_messages=max(
                 1,
                 int(os.getenv("HERMES_FEISHU_TEXT_BATCH_MAX_MESSAGES", str(_DEFAULT_TEXT_BATCH_MAX_MESSAGES))),
@@ -1113,18 +1082,11 @@ class FeishuAdapter(BasePlatformAdapter):
                 1,
                 int(os.getenv("HERMES_FEISHU_TEXT_BATCH_MAX_CHARS", str(_DEFAULT_TEXT_BATCH_MAX_CHARS))),
             ),
-            media_batch_delay_seconds=float(
-                os.getenv("HERMES_FEISHU_MEDIA_BATCH_DELAY_SECONDS", str(_DEFAULT_MEDIA_BATCH_DELAY_SECONDS))
-            ),
-            webhook_host=str(
-                extra.get("webhook_host") or os.getenv("FEISHU_WEBHOOK_HOST", _DEFAULT_WEBHOOK_HOST)
-            ).strip(),
-            webhook_port=int(
-                extra.get("webhook_port") or os.getenv("FEISHU_WEBHOOK_PORT", str(_DEFAULT_WEBHOOK_PORT))
-            ),
+            media_batch_delay_seconds=float(os.getenv("HERMES_FEISHU_MEDIA_BATCH_DELAY_SECONDS", str(_DEFAULT_MEDIA_BATCH_DELAY_SECONDS))),
+            webhook_host=str(extra.get("webhook_host") or os.getenv("FEISHU_WEBHOOK_HOST", _DEFAULT_WEBHOOK_HOST)).strip(),
+            webhook_port=int(extra.get("webhook_port") or os.getenv("FEISHU_WEBHOOK_PORT", str(_DEFAULT_WEBHOOK_PORT))),
             webhook_path=(
-                str(extra.get("webhook_path") or os.getenv("FEISHU_WEBHOOK_PATH", _DEFAULT_WEBHOOK_PATH)).strip()
-                or _DEFAULT_WEBHOOK_PATH
+                str(extra.get("webhook_path") or os.getenv("FEISHU_WEBHOOK_PATH", _DEFAULT_WEBHOOK_PATH)).strip() or _DEFAULT_WEBHOOK_PATH
             ),
             ws_reconnect_nonce=_coerce_required_int(extra.get("ws_reconnect_nonce"), default=30, min_value=0),
             ws_reconnect_interval=_coerce_required_int(extra.get("ws_reconnect_interval"), default=120, min_value=1),
@@ -1173,12 +1135,8 @@ class FeishuAdapter(BasePlatformAdapter):
             )
             .register_p2_im_message_message_read_v1(self._on_message_read_event)
             .register_p2_im_message_receive_v1(self._on_message_event)
-            .register_p2_im_message_reaction_created_v1(
-                lambda data: self._on_reaction_event("im.message.reaction.created_v1", data)
-            )
-            .register_p2_im_message_reaction_deleted_v1(
-                lambda data: self._on_reaction_event("im.message.reaction.deleted_v1", data)
-            )
+            .register_p2_im_message_reaction_created_v1(lambda data: self._on_reaction_event("im.message.reaction.created_v1", data))
+            .register_p2_im_message_reaction_deleted_v1(lambda data: self._on_reaction_event("im.message.reaction.deleted_v1", data))
             .register_p2_card_action_trigger(self._on_card_action_trigger)
             .build()
         )
@@ -1399,7 +1357,10 @@ class FeishuAdapter(BasePlatformAdapter):
             return SendResult(success=False, error=str(exc))
 
     async def send_exec_approval(
-        self, chat_id: str, command: str, session_key: str,
+        self,
+        chat_id: str,
+        command: str,
+        session_key: str,
         description: str = "dangerous command",
         metadata: Optional[Dict[str, Any]] = None,
     ) -> SendResult:
@@ -1469,7 +1430,11 @@ class FeishuAdapter(BasePlatformAdapter):
             return SendResult(success=False, error=str(exc))
 
     async def _update_approval_card(
-        self, message_id: str, label: str, user_name: str, choice: str,
+        self,
+        message_id: str,
+        label: str,
+        user_name: str,
+        choice: str,
     ) -> None:
         """Replace the approval card with a resolved status card."""
         if not self._client or not message_id:
@@ -1956,10 +1921,14 @@ class FeishuAdapter(BasePlatformAdapter):
             # Resolve the approval — unblocks the agent thread
             try:
                 from tools.approval import resolve_gateway_approval
+
                 count = resolve_gateway_approval(state["session_key"], choice)
                 logger.info(
                     "Feishu button resolved %d approval(s) for session %s (choice=%s, user=%s)",
-                    count, state["session_key"], choice, user_name,
+                    count,
+                    state["session_key"],
+                    choice,
+                    user_name,
                 )
             except Exception as exc:
                 logger.error("Failed to resolve gateway approval from Feishu button: %s", exc)
@@ -2036,17 +2005,9 @@ class FeishuAdapter(BasePlatformAdapter):
                 CreateMessageReactionRequest,
                 CreateMessageReactionRequestBody,
             )
-            body = (
-                CreateMessageReactionRequestBody.builder()
-                .reaction_type({"emoji_type": _FEISHU_ACK_EMOJI})
-                .build()
-            )
-            request = (
-                CreateMessageReactionRequest.builder()
-                .message_id(message_id)
-                .request_body(body)
-                .build()
-            )
+
+            body = CreateMessageReactionRequestBody.builder().reaction_type({"emoji_type": _FEISHU_ACK_EMOJI}).build()
+            request = CreateMessageReactionRequest.builder().message_id(message_id).request_body(body).build()
             response = await asyncio.to_thread(self._client.im.v1.message_reaction.create, request)
             if response and getattr(response, "success", lambda: False)():
                 data = getattr(response, "data", None)
@@ -2079,8 +2040,7 @@ class FeishuAdapter(BasePlatformAdapter):
                 count += 1
                 if count % _FEISHU_WEBHOOK_ANOMALY_THRESHOLD == 0:
                     logger.warning(
-                        "[Feishu] Webhook anomaly: %d consecutive error responses (%s) from %s "
-                        "over the last %.0fs",
+                        "[Feishu] Webhook anomaly: %d consecutive error responses (%s) from %s over the last %.0fs",
                         count,
                         status,
                         remote_ip,
@@ -2116,11 +2076,7 @@ class FeishuAdapter(BasePlatformAdapter):
         if inbound_type == MessageType.TEXT and text.startswith("/"):
             inbound_type = MessageType.COMMAND
 
-        reply_to_message_id = (
-            getattr(message, "parent_id", None)
-            or getattr(message, "upper_message_id", None)
-            or None
-        )
+        reply_to_message_id = getattr(message, "parent_id", None) or getattr(message, "upper_message_id", None) or None
         reply_to_text = await self._fetch_message_text(reply_to_message_id) if reply_to_message_id else None
 
         logger.info(
@@ -2175,8 +2131,7 @@ class FeishuAdapter(BasePlatformAdapter):
 
     def _should_batch_media_event(self, event: MessageEvent) -> bool:
         return bool(
-            event.media_urls
-            and event.message_type in {MessageType.PHOTO, MessageType.VIDEO, MessageType.DOCUMENT, MessageType.AUDIO}
+            event.media_urls and event.message_type in {MessageType.PHOTO, MessageType.VIDEO, MessageType.DOCUMENT, MessageType.AUDIO}
         )
 
     def _media_batch_key(self, event: MessageEvent) -> str:
@@ -2258,6 +2213,7 @@ class FeishuAdapter(BasePlatformAdapter):
         preferred_name: str,
     ) -> tuple[str, str]:
         from tools.url_safety import is_safe_url
+
         if not is_safe_url(file_url):
             raise ValueError(f"Blocked unsafe URL (SSRF protection): {file_url[:80]}")
 
@@ -2304,7 +2260,7 @@ class FeishuAdapter(BasePlatformAdapter):
         return value
 
     async def _handle_webhook_request(self, request: Any) -> Any:
-        remote_ip = (getattr(request, "remote", None) or "unknown")
+        remote_ip = getattr(request, "remote", None) or "unknown"
 
         # Rate limiting — composite key: app_id:path:remote_ip (matches openclaw key structure).
         rate_key = f"{self._app_id}:{self._webhook_path}:{remote_ip}"
@@ -2440,10 +2396,7 @@ class FeishuAdapter(BasePlatformAdapter):
                 return True
         # New window for an existing key, or a brand-new key — prune stale entries first.
         if len(self._webhook_rate_counts) >= _FEISHU_WEBHOOK_RATE_MAX_KEYS:
-            stale_keys = [
-                k for k, (_, ws) in self._webhook_rate_counts.items()
-                if now - ws >= _FEISHU_WEBHOOK_RATE_WINDOW_SECONDS
-            ]
+            stale_keys = [k for k, (_, ws) in self._webhook_rate_counts.items() if now - ws >= _FEISHU_WEBHOOK_RATE_WINDOW_SECONDS]
             for k in stale_keys:
                 del self._webhook_rate_counts[k]
             # If still at capacity after pruning, allow through without tracking.
@@ -2880,6 +2833,7 @@ class FeishuAdapter(BasePlatformAdapter):
                 return name
         try:
             from lark_oapi.api.contact.v3 import GetUserRequest  # lazy import
+
             if trimmed.startswith("ou_"):
                 id_type = "open_id"
             elif trimmed.startswith("on_"):
@@ -3082,19 +3036,16 @@ class FeishuAdapter(BasePlatformAdapter):
             return
         # Filter out TTL-expired entries (entries saved with ts=0.0 are treated as immortal
         # for one migration cycle to avoid nuking old data on first upgrade).
-        valid: Dict[str, float] = {
-            msg_id: ts for msg_id, ts in entries.items()
-            if ts == 0.0 or ttl <= 0 or now - ts < ttl
-        }
+        valid: Dict[str, float] = {msg_id: ts for msg_id, ts in entries.items() if ts == 0.0 or ttl <= 0 or now - ts < ttl}
         # Apply size cap; keep the most recently seen IDs.
-        sorted_ids = sorted(valid, key=lambda k: valid[k], reverse=True)[:self._dedup_cache_size]
+        sorted_ids = sorted(valid, key=lambda k: valid[k], reverse=True)[: self._dedup_cache_size]
         self._seen_message_order = list(reversed(sorted_ids))
         self._seen_message_ids = {k: valid[k] for k in sorted_ids}
 
     def _persist_seen_message_ids(self) -> None:
         try:
             self._dedup_state_path.parent.mkdir(parents=True, exist_ok=True)
-            recent = self._seen_message_order[-self._dedup_cache_size:]
+            recent = self._seen_message_order[-self._dedup_cache_size :]
             # Save as {msg_id: timestamp} so TTL filtering works across restarts.
             payload = {"message_ids": {k: self._seen_message_ids[k] for k in recent if k in self._seen_message_ids}}
             self._dedup_state_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
@@ -3272,7 +3223,7 @@ class FeishuAdapter(BasePlatformAdapter):
                 await self._stop_webhook_server()
                 if attempt >= _FEISHU_CONNECT_ATTEMPTS - 1:
                     raise
-                wait_seconds = 2 ** attempt
+                wait_seconds = 2**attempt
                 logger.warning(
                     "[Feishu] Connect attempt %d/%d failed; retrying in %ds: %s",
                     attempt + 1,
@@ -3326,12 +3277,7 @@ class FeishuAdapter(BasePlatformAdapter):
 
     def _build_lark_client(self, domain: Any) -> Any:
         return (
-            lark.Client.builder()
-            .app_id(self._app_id)
-            .app_secret(self._app_secret)
-            .domain(domain)
-            .log_level(lark.LogLevel.WARNING)
-            .build()
+            lark.Client.builder().app_id(self._app_id).app_secret(self._app_secret).domain(domain).log_level(lark.LogLevel.WARNING).build()
         )
 
     async def _feishu_send_with_retry(
@@ -3360,8 +3306,7 @@ class FeishuAdapter(BasePlatformAdapter):
                     code = getattr(response, "code", None)
                     if code in _FEISHU_REPLY_FALLBACK_CODES:
                         logger.warning(
-                            "[Feishu] Reply to %s failed (code %s — message withdrawn/missing); "
-                            "falling back to new message in chat %s",
+                            "[Feishu] Reply to %s failed (code %s — message withdrawn/missing); falling back to new message in chat %s",
                             active_reply_to,
                             code,
                             chat_id,
@@ -3381,7 +3326,7 @@ class FeishuAdapter(BasePlatformAdapter):
                     raise
                 if attempt >= _FEISHU_SEND_ATTEMPTS - 1:
                     raise
-                wait_seconds = 2 ** attempt
+                wait_seconds = 2**attempt
                 logger.warning(
                     "[Feishu] Send attempt %d/%d failed for chat %s; retrying in %ds: %s",
                     attempt + 1,
@@ -3422,24 +3367,13 @@ class FeishuAdapter(BasePlatformAdapter):
     @staticmethod
     def _build_message_resource_request(*, message_id: str, file_key: str, resource_type: str) -> Any:
         if "GetMessageResourceRequest" in globals():
-            return (
-                GetMessageResourceRequest.builder()
-                .message_id(message_id)
-                .file_key(file_key)
-                .type(resource_type)
-                .build()
-            )
+            return GetMessageResourceRequest.builder().message_id(message_id).file_key(file_key).type(resource_type).build()
         return SimpleNamespace(message_id=message_id, file_key=file_key, type=resource_type)
 
     @staticmethod
     def _build_get_application_request(*, app_id: str, lang: str) -> Any:
         if "GetApplicationRequest" in globals():
-            return (
-                GetApplicationRequest.builder()
-                .app_id(app_id)
-                .lang(lang)
-                .build()
-            )
+            return GetApplicationRequest.builder().app_id(app_id).lang(lang).build()
         return SimpleNamespace(app_id=app_id, lang=lang)
 
     @staticmethod
@@ -3463,47 +3397,25 @@ class FeishuAdapter(BasePlatformAdapter):
     @staticmethod
     def _build_reply_message_request(message_id: str, request_body: Any) -> Any:
         if "ReplyMessageRequest" in globals():
-            return (
-                ReplyMessageRequest.builder()
-                .message_id(message_id)
-                .request_body(request_body)
-                .build()
-            )
+            return ReplyMessageRequest.builder().message_id(message_id).request_body(request_body).build()
         return SimpleNamespace(message_id=message_id, request_body=request_body)
 
     @staticmethod
     def _build_update_message_body(*, msg_type: str, content: str) -> Any:
         if "UpdateMessageRequestBody" in globals():
-            return (
-                UpdateMessageRequestBody.builder()
-                .msg_type(msg_type)
-                .content(content)
-                .build()
-            )
+            return UpdateMessageRequestBody.builder().msg_type(msg_type).content(content).build()
         return SimpleNamespace(msg_type=msg_type, content=content)
 
     @staticmethod
     def _build_update_message_request(message_id: str, request_body: Any) -> Any:
         if "UpdateMessageRequest" in globals():
-            return (
-                UpdateMessageRequest.builder()
-                .message_id(message_id)
-                .request_body(request_body)
-                .build()
-            )
+            return UpdateMessageRequest.builder().message_id(message_id).request_body(request_body).build()
         return SimpleNamespace(message_id=message_id, request_body=request_body)
 
     @staticmethod
     def _build_create_message_body(*, receive_id: str, msg_type: str, content: str, uuid_value: str) -> Any:
         if "CreateMessageRequestBody" in globals():
-            return (
-                CreateMessageRequestBody.builder()
-                .receive_id(receive_id)
-                .msg_type(msg_type)
-                .content(content)
-                .uuid(uuid_value)
-                .build()
-            )
+            return CreateMessageRequestBody.builder().receive_id(receive_id).msg_type(msg_type).content(content).uuid(uuid_value).build()
         return SimpleNamespace(
             receive_id=receive_id,
             msg_type=msg_type,
@@ -3514,23 +3426,13 @@ class FeishuAdapter(BasePlatformAdapter):
     @staticmethod
     def _build_create_message_request(receive_id_type: str, request_body: Any) -> Any:
         if "CreateMessageRequest" in globals():
-            return (
-                CreateMessageRequest.builder()
-                .receive_id_type(receive_id_type)
-                .request_body(request_body)
-                .build()
-            )
+            return CreateMessageRequest.builder().receive_id_type(receive_id_type).request_body(request_body).build()
         return SimpleNamespace(receive_id_type=receive_id_type, request_body=request_body)
 
     @staticmethod
     def _build_image_upload_body(*, image_type: str, image: Any) -> Any:
         if "CreateImageRequestBody" in globals():
-            return (
-                CreateImageRequestBody.builder()
-                .image_type(image_type)
-                .image(image)
-                .build()
-            )
+            return CreateImageRequestBody.builder().image_type(image_type).image(image).build()
         return SimpleNamespace(image_type=image_type, image=image)
 
     @staticmethod
@@ -3542,13 +3444,7 @@ class FeishuAdapter(BasePlatformAdapter):
     @staticmethod
     def _build_file_upload_body(*, file_type: str, file_name: str, file: Any) -> Any:
         if "CreateFileRequestBody" in globals():
-            return (
-                CreateFileRequestBody.builder()
-                .file_type(file_type)
-                .file_name(file_name)
-                .file(file)
-                .build()
-            )
+            return CreateFileRequestBody.builder().file_type(file_type).file_name(file_name).file(file).build()
         return SimpleNamespace(file_type=file_type, file_name=file_name, file=file)
 
     @staticmethod

@@ -28,6 +28,7 @@ from cron.jobs import (
 # parse_duration
 # =========================================================================
 
+
 class TestParseDuration:
     def test_minutes(self):
         assert parse_duration("30m") == 30
@@ -66,6 +67,7 @@ class TestParseDuration:
 # =========================================================================
 # parse_schedule
 # =========================================================================
+
 
 class TestParseSchedule:
     def test_duration_becomes_once(self):
@@ -114,6 +116,7 @@ class TestParseSchedule:
 # =========================================================================
 # compute_next_run
 # =========================================================================
+
 
 class TestComputeNextRun:
     def test_once_future_returns_time(self):
@@ -177,6 +180,7 @@ class TestComputeNextRun:
 # Job CRUD (with tmp file storage)
 # =========================================================================
 
+
 @pytest.fixture()
 def tmp_cron_dir(tmp_path, monkeypatch):
     """Redirect cron storage to a temp directory."""
@@ -205,16 +209,18 @@ class TestJobCRUD:
         assert len(jobs) == 2
 
     def test_list_jobs_normalizes_partial_legacy_records(self, tmp_cron_dir):
-        save_jobs([
-            {
-                "id": "abc123deadbe",
-                "name": None,
-                "prompt": None,
-                "schedule_display": None,
-                "schedule": {"kind": "interval", "minutes": 60, "display": "every 60m"},
-                "enabled": True,
-            }
-        ])
+        save_jobs(
+            [
+                {
+                    "id": "abc123deadbe",
+                    "name": None,
+                    "prompt": None,
+                    "schedule_display": None,
+                    "schedule": {"kind": "interval", "minutes": 60, "display": "every 60m"},
+                    "enabled": True,
+                }
+            ]
+        )
 
         jobs = list_jobs()
 
@@ -242,7 +248,8 @@ class TestJobCRUD:
 
     def test_default_delivery_origin(self, tmp_cron_dir):
         job = create_job(
-            prompt="Test", schedule="30m",
+            prompt="Test",
+            schedule="30m",
             origin={"platform": "telegram", "chat_id": "123"},
         )
         assert job["deliver"] == "origin"
@@ -467,8 +474,7 @@ class TestMarkJobRun:
     def test_both_agent_and_delivery_error(self, tmp_cron_dir):
         """Agent fails AND delivery fails — both errors recorded."""
         job = create_job(prompt="Report", schedule="every 1h")
-        mark_job_run(job["id"], success=False, error="model timeout",
-                     delivery_error="platform 'discord' not enabled")
+        mark_job_run(job["id"], success=False, error="model timeout", delivery_error="platform 'discord' not enabled")
         updated = get_job(job["id"])
         assert updated["last_status"] == "error"
         assert updated["last_error"] == "model timeout"
@@ -496,8 +502,7 @@ class TestMarkJobRun:
         updated = get_job(job["id"])
         assert updated is not None, "recurring cron job was deleted"
         assert updated["enabled"] is True, (
-            "recurring cron job was disabled despite croniter-missing being "
-            "a runtime dep issue, not a terminal completion"
+            "recurring cron job was disabled despite croniter-missing being a runtime dep issue, not a terminal completion"
         )
         assert updated["state"] == "error"
         assert updated["state"] != "completed"
@@ -532,20 +537,22 @@ class TestMarkJobRun:
         one-shot record directly so that the repeat-limit branch doesn't
         pop the job before we observe the terminal-completion branch.
         """
-        jobs = [{
-            "id": "oneshot-test",
-            "prompt": "Once",
-            "schedule": {"kind": "once", "run_at": "2020-01-01T00:00:00+00:00", "display": "once"},
-            "repeat": {"times": None, "completed": 0},
-            "enabled": True,
-            "state": "scheduled",
-            "next_run_at": "2020-01-01T00:00:00+00:00",
-            "last_run_at": None,
-            "last_status": None,
-            "last_error": None,
-            "last_delivery_error": None,
-            "created_at": "2020-01-01T00:00:00+00:00",
-        }]
+        jobs = [
+            {
+                "id": "oneshot-test",
+                "prompt": "Once",
+                "schedule": {"kind": "once", "run_at": "2020-01-01T00:00:00+00:00", "display": "once"},
+                "repeat": {"times": None, "completed": 0},
+                "enabled": True,
+                "state": "scheduled",
+                "next_run_at": "2020-01-01T00:00:00+00:00",
+                "last_run_at": None,
+                "last_status": None,
+                "last_error": None,
+                "last_delivery_error": None,
+                "created_at": "2020-01-01T00:00:00+00:00",
+            }
+        ]
         save_jobs(jobs)
 
         mark_job_run("oneshot-test", success=True)
@@ -574,6 +581,7 @@ class TestAdvanceNextRun:
 
         updated = get_job(job["id"])
         from cron.jobs import _ensure_aware, _hermes_now
+
         new_next_dt = _ensure_aware(datetime.fromisoformat(updated["next_run_at"]))
         assert new_next_dt > _hermes_now(), "next_run_at should be in the future after advance"
 
@@ -592,6 +600,7 @@ class TestAdvanceNextRun:
 
         updated = get_job(job["id"])
         from cron.jobs import _ensure_aware, _hermes_now
+
         new_next_dt = _ensure_aware(datetime.fromisoformat(updated["next_run_at"]))
         assert new_next_dt > _hermes_now(), "next_run_at should be in the future after advance"
 
@@ -618,6 +627,7 @@ class TestAdvanceNextRun:
         # Regardless of return value, the job should still be in the future
         updated = get_job(job["id"])
         from cron.jobs import _ensure_aware, _hermes_now
+
         new_next_dt = _ensure_aware(datetime.fromisoformat(updated["next_run_at"]))
         assert new_next_dt > _hermes_now(), "next_run_at should remain in the future"
 
@@ -673,6 +683,7 @@ class TestGetDueJobs:
         # next_run_at should be fast-forwarded to the future
         updated = get_job(job["id"])
         from cron.jobs import _ensure_aware, _hermes_now
+
         next_dt = _ensure_aware(datetime.fromisoformat(updated["next_run_at"]))
         assert next_dt > _hermes_now()
 
@@ -697,25 +708,27 @@ class TestGetDueJobs:
 
         run_at = "2026-03-18T04:22:00+00:00"
         save_jobs(
-            [{
-                "id": "oneshot-recover",
-                "name": "Recover me",
-                "prompt": "Word of the day",
-                "schedule": {"kind": "once", "run_at": run_at, "display": "once at 2026-03-18 04:22"},
-                "schedule_display": "once at 2026-03-18 04:22",
-                "repeat": {"times": 1, "completed": 0},
-                "enabled": True,
-                "state": "scheduled",
-                "paused_at": None,
-                "paused_reason": None,
-                "created_at": "2026-03-18T04:21:00+00:00",
-                "next_run_at": None,
-                "last_run_at": None,
-                "last_status": None,
-                "last_error": None,
-                "deliver": "local",
-                "origin": None,
-            }]
+            [
+                {
+                    "id": "oneshot-recover",
+                    "name": "Recover me",
+                    "prompt": "Word of the day",
+                    "schedule": {"kind": "once", "run_at": run_at, "display": "once at 2026-03-18 04:22"},
+                    "schedule_display": "once at 2026-03-18 04:22",
+                    "repeat": {"times": 1, "completed": 0},
+                    "enabled": True,
+                    "state": "scheduled",
+                    "paused_at": None,
+                    "paused_reason": None,
+                    "created_at": "2026-03-18T04:21:00+00:00",
+                    "next_run_at": None,
+                    "last_run_at": None,
+                    "last_status": None,
+                    "last_error": None,
+                    "deliver": "local",
+                    "origin": None,
+                }
+            ]
         )
 
         due = get_due_jobs()
@@ -728,25 +741,27 @@ class TestGetDueJobs:
         monkeypatch.setattr("cron.jobs._hermes_now", lambda: now)
 
         save_jobs(
-            [{
-                "id": "oneshot-stale",
-                "name": "Too old",
-                "prompt": "Word of the day",
-                "schedule": {"kind": "once", "run_at": "2026-03-18T04:22:00+00:00", "display": "once at 2026-03-18 04:22"},
-                "schedule_display": "once at 2026-03-18 04:22",
-                "repeat": {"times": 1, "completed": 0},
-                "enabled": True,
-                "state": "scheduled",
-                "paused_at": None,
-                "paused_reason": None,
-                "created_at": "2026-03-18T04:21:00+00:00",
-                "next_run_at": None,
-                "last_run_at": None,
-                "last_status": None,
-                "last_error": None,
-                "deliver": "local",
-                "origin": None,
-            }]
+            [
+                {
+                    "id": "oneshot-stale",
+                    "name": "Too old",
+                    "prompt": "Word of the day",
+                    "schedule": {"kind": "once", "run_at": "2026-03-18T04:22:00+00:00", "display": "once at 2026-03-18 04:22"},
+                    "schedule_display": "once at 2026-03-18 04:22",
+                    "repeat": {"times": 1, "completed": 0},
+                    "enabled": True,
+                    "state": "scheduled",
+                    "paused_at": None,
+                    "paused_reason": None,
+                    "created_at": "2026-03-18T04:21:00+00:00",
+                    "next_run_at": None,
+                    "last_run_at": None,
+                    "last_status": None,
+                    "last_error": None,
+                    "deliver": "local",
+                    "origin": None,
+                }
+            ]
         )
 
         assert get_due_jobs() == []
@@ -757,25 +772,27 @@ class TestGetDueJobs:
         monkeypatch.setattr("cron.jobs._hermes_now", lambda: now)
 
         save_jobs(
-            [{
-                "id": "cron-recover",
-                "name": "AI Daily Digest",
-                "prompt": "...",
-                "schedule": {"kind": "cron", "expr": "0 12 * * *", "display": "0 12 * * *"},
-                "schedule_display": "0 12 * * *",
-                "repeat": {"times": None, "completed": 0},
-                "enabled": True,
-                "state": "scheduled",
-                "paused_at": None,
-                "paused_reason": None,
-                "created_at": "2026-03-18T09:00:00+00:00",
-                "next_run_at": None,
-                "last_run_at": None,
-                "last_status": None,
-                "last_error": None,
-                "deliver": "local",
-                "origin": None,
-            }]
+            [
+                {
+                    "id": "cron-recover",
+                    "name": "AI Daily Digest",
+                    "prompt": "...",
+                    "schedule": {"kind": "cron", "expr": "0 12 * * *", "display": "0 12 * * *"},
+                    "schedule_display": "0 12 * * *",
+                    "repeat": {"times": None, "completed": 0},
+                    "enabled": True,
+                    "state": "scheduled",
+                    "paused_at": None,
+                    "paused_reason": None,
+                    "created_at": "2026-03-18T09:00:00+00:00",
+                    "next_run_at": None,
+                    "last_run_at": None,
+                    "last_status": None,
+                    "last_error": None,
+                    "deliver": "local",
+                    "origin": None,
+                }
+            ]
         )
 
         assert get_due_jobs() == []
@@ -791,25 +808,27 @@ class TestGetDueJobs:
         monkeypatch.setattr("cron.jobs._hermes_now", lambda: now)
 
         save_jobs(
-            [{
-                "id": "interval-recover",
-                "name": "Hourly heartbeat",
-                "prompt": "...",
-                "schedule": {"kind": "interval", "minutes": 60, "display": "every 60m"},
-                "schedule_display": "every 1h",
-                "repeat": {"times": None, "completed": 0},
-                "enabled": True,
-                "state": "scheduled",
-                "paused_at": None,
-                "paused_reason": None,
-                "created_at": "2026-03-18T09:00:00+00:00",
-                "next_run_at": None,
-                "last_run_at": None,
-                "last_status": None,
-                "last_error": None,
-                "deliver": "local",
-                "origin": None,
-            }]
+            [
+                {
+                    "id": "interval-recover",
+                    "name": "Hourly heartbeat",
+                    "prompt": "...",
+                    "schedule": {"kind": "interval", "minutes": 60, "display": "every 60m"},
+                    "schedule_display": "every 1h",
+                    "repeat": {"times": None, "completed": 0},
+                    "enabled": True,
+                    "state": "scheduled",
+                    "paused_at": None,
+                    "paused_reason": None,
+                    "created_at": "2026-03-18T09:00:00+00:00",
+                    "next_run_at": None,
+                    "last_run_at": None,
+                    "last_status": None,
+                    "last_error": None,
+                    "deliver": "local",
+                    "origin": None,
+                }
+            ]
         )
 
         assert get_due_jobs() == []
@@ -936,12 +955,8 @@ class TestMarkJobRunConcurrency:
         for job in jobs:
             updated = get_job(job["id"])
             assert updated is not None, f"Job {job['id']} was deleted"
-            assert updated["last_status"] == "ok", (
-                f"Job {job['id']} has wrong last_status: {updated['last_status']}"
-            )
-            assert updated["repeat"]["completed"] == 1, (
-                f"Job {job['id']} completed count is {updated['repeat']['completed']}, expected 1"
-            )
+            assert updated["last_status"] == "ok", f"Job {job['id']} has wrong last_status: {updated['last_status']}"
+            assert updated["repeat"]["completed"] == 1, f"Job {job['id']} completed count is {updated['repeat']['completed']}, expected 1"
 
 
 class TestSaveJobOutput:

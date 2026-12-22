@@ -88,9 +88,7 @@ class TestSessionResetPolicy:
         assert policy.idle_minutes == 1440
 
     def test_from_dict_treats_null_values_as_defaults(self):
-        restored = SessionResetPolicy.from_dict(
-            {"mode": None, "at_hour": None, "idle_minutes": None}
-        )
+        restored = SessionResetPolicy.from_dict({"mode": None, "at_hour": None, "idle_minutes": None})
         assert restored.mode == "both"
         assert restored.at_hour == 4
         assert restored.idle_minutes == 1440
@@ -144,10 +142,7 @@ class TestLoadGatewayConfig:
         hermes_home.mkdir()
         config_path = hermes_home / "config.yaml"
         config_path.write_text(
-            "quick_commands:\n"
-            "  limits:\n"
-            "    type: exec\n"
-            "    command: echo ok\n",
+            "quick_commands:\n  limits:\n    type: exec\n    command: echo ok\n",
             encoding="utf-8",
         )
 
@@ -210,9 +205,7 @@ class TestLoadGatewayConfig:
         hermes_home.mkdir()
         config_path = hermes_home / "config.yaml"
         config_path.write_text(
-            "unauthorized_dm_behavior: ignore\n"
-            "whatsapp:\n"
-            "  unauthorized_dm_behavior: pair\n",
+            "unauthorized_dm_behavior: ignore\nwhatsapp:\n  unauthorized_dm_behavior: pair\n",
             encoding="utf-8",
         )
 

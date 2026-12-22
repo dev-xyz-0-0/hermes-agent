@@ -34,6 +34,7 @@ from plugins.memory.holographic.store import MemoryStore
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_store(tmp_path, namespace: str = "") -> MemoryStore:
     store = MemoryStore(db_path=tmp_path / "store.db", hrr_dim=32)
     store.add_fact("alpha fact from namespace A", category="general", namespace=namespace)
@@ -54,6 +55,7 @@ def _scope(ns: str = "telegram:chat_A") -> RetrievalScope:
 # Missing scope / namespace=None resolution to default
 # ---------------------------------------------------------------------------
 
+
 def test_search_none_namespace_without_scope_rejected(tmp_path):
     """search() with namespace=None and no scope is rejected (fail closed).
 
@@ -71,8 +73,7 @@ def test_search_none_namespace_without_scope_rejected(tmp_path):
 
 
 def test_probe_none_namespace_without_scope_rejected(tmp_path):
-    """probe() with namespace=None and no scope is rejected (fail closed).
-    """
+    """probe() with namespace=None and no scope is rejected (fail closed)."""
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha probe target", category="general", namespace="")
     retriever = _make_retriever(store)
@@ -84,8 +85,7 @@ def test_probe_none_namespace_without_scope_rejected(tmp_path):
 
 
 def test_related_none_namespace_without_scope_rejected(tmp_path):
-    """related() with namespace=None and no scope is rejected (fail closed).
-    """
+    """related() with namespace=None and no scope is rejected (fail closed)."""
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha related target", category="general", namespace="")
     retriever = _make_retriever(store)
@@ -97,8 +97,7 @@ def test_related_none_namespace_without_scope_rejected(tmp_path):
 
 
 def test_reason_none_namespace_without_scope_rejected(tmp_path):
-    """reason() with namespace=None and no scope is rejected (fail closed).
-    """
+    """reason() with namespace=None and no scope is rejected (fail closed)."""
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha reason target", category="general", namespace="")
     retriever = _make_retriever(store)
@@ -110,8 +109,7 @@ def test_reason_none_namespace_without_scope_rejected(tmp_path):
 
 
 def test_contradict_none_namespace_without_scope_rejected(tmp_path):
-    """contradict() with namespace=None and no scope is rejected (fail closed).
-    """
+    """contradict() with namespace=None and no scope is rejected (fail closed)."""
     store = _make_store(tmp_path, "telegram:chat_A")
     store.add_fact("alpha contradict target A", category="general", namespace="telegram:chat_A")
     store.add_fact("alpha contradict target B", category="general", namespace="telegram:chat_A")
@@ -126,6 +124,7 @@ def test_contradict_none_namespace_without_scope_rejected(tmp_path):
 # ---------------------------------------------------------------------------
 # MaintenanceScope rejection
 # ---------------------------------------------------------------------------
+
 
 def test_search_rejects_maintenance_scope(tmp_path):
     """MaintenanceScope cannot be used for ordinary retrieval."""
@@ -186,6 +185,7 @@ def test_contradict_rejects_maintenance_scope(tmp_path):
 # Scope wins over legacy namespace
 # ---------------------------------------------------------------------------
 
+
 def test_scope_takes_precedence_over_namespace(tmp_path):
     """When both scope and namespace are given, scope.namespace wins."""
     store = _make_store(tmp_path, "telegram:chat_A")
@@ -194,7 +194,9 @@ def test_scope_takes_precedence_over_namespace(tmp_path):
     try:
         scope_a = _scope("telegram:chat_A")
         results = retriever.search(
-            "fact", namespace="telegram:chat_B", scope=scope_a,
+            "fact",
+            namespace="telegram:chat_B",
+            scope=scope_a,
         )
         contents = {r["content"] for r in results}
         assert "secret fact in chat B" not in contents
@@ -207,12 +209,14 @@ def test_scope_takes_precedence_over_namespace(tmp_path):
 # Legacy empty namespace "" (no warning — only None triggers warning)
 # ---------------------------------------------------------------------------
 
+
 def test_legacy_empty_namespace_works_without_warning(tmp_path):
     """namespace='' (legacy) resolves to default namespace without warning."""
     store = _make_store(tmp_path, "")
     retriever = _make_retriever(store)
     try:
         import warnings
+
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             results = retriever.search("alpha", namespace="")
@@ -224,8 +228,7 @@ def test_legacy_empty_namespace_works_without_warning(tmp_path):
 
 
 def test_none_namespace_without_scope_rejected(tmp_path):
-    """namespace=None without scope is rejected (fail closed, no default fallback).
-    """
+    """namespace=None without scope is rejected (fail closed, no default fallback)."""
     store = _make_store(tmp_path, "")
     store.add_fact("alpha default ns fact", category="general", namespace="")
     retriever = _make_retriever(store)
@@ -239,6 +242,7 @@ def test_none_namespace_without_scope_rejected(tmp_path):
 # ---------------------------------------------------------------------------
 # Cross-namespace isolation
 # ---------------------------------------------------------------------------
+
 
 def test_search_blocks_cross_namespace_facts(tmp_path):
     """Facts from another namespace never appear in search results."""
@@ -322,6 +326,7 @@ def test_contradict_blocks_cross_namespace(tmp_path):
 # Shared-category filtering
 # ---------------------------------------------------------------------------
 
+
 def test_search_shared_categories_filters_by_allowlist(tmp_path):
     """Shared-memory search only returns facts in allowed categories."""
     store = _make_store(tmp_path, "telegram:chat_A")
@@ -366,6 +371,7 @@ def test_search_shared_categories_empty_when_disabled(tmp_path):
 # Unauthorized candidates exceeding top_k
 # ---------------------------------------------------------------------------
 
+
 def test_search_top_k_excludes_unauthorized_candidates(tmp_path):
     """Even when many unauthorized candidates exist, top_k only returns authorized ones."""
     store = _make_store(tmp_path, "telegram:chat_A")
@@ -387,6 +393,7 @@ def test_search_top_k_excludes_unauthorized_candidates(tmp_path):
 # ---------------------------------------------------------------------------
 # Concurrent identity changes cannot mix scopes
 # ---------------------------------------------------------------------------
+
 
 def test_concurrent_search_identity_change_cannot_mix_scopes(tmp_path):
     """Concurrent searches with different scopes do not leak results."""
@@ -432,6 +439,7 @@ def test_concurrent_search_identity_change_cannot_mix_scopes(tmp_path):
 # Scope immutability per operation
 # ---------------------------------------------------------------------------
 
+
 def test_scope_immutability_captured_per_operation(tmp_path):
     """The scope captured at the start of an operation is preserved throughout."""
     store = _make_store(tmp_path, "telegram:chat_A")
@@ -439,6 +447,7 @@ def test_scope_immutability_captured_per_operation(tmp_path):
     try:
         scope = _scope("telegram:chat_A")
         from dataclasses import FrozenInstanceError
+
         with pytest.raises(FrozenInstanceError):
             scope.namespace = "telegram:chat_B"  # type: ignore[misc]
 
@@ -452,6 +461,7 @@ def test_scope_immutability_captured_per_operation(tmp_path):
 # ---------------------------------------------------------------------------
 # NumPy and non-NumPy consistency
 # ---------------------------------------------------------------------------
+
 
 def test_search_consistent_with_and_without_numpy(tmp_path):
     """search() works the same with and without numpy (FTS5 fallback)."""

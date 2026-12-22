@@ -261,18 +261,21 @@ class TestPersistence:
     def test_tool_calls_persisted(self, manager):
         """Messages with tool_calls should round-trip through the DB."""
         state = manager.create_session()
-        state.history.append({
-            "role": "assistant",
-            "content": None,
-            "tool_calls": [{"id": "tc_1", "type": "function",
-                            "function": {"name": "terminal", "arguments": "{}"}}],
-        })
-        state.history.append({
-            "role": "tool",
-            "content": "output here",
-            "tool_call_id": "tc_1",
-            "name": "terminal",
-        })
+        state.history.append(
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{"id": "tc_1", "type": "function", "function": {"name": "terminal", "arguments": "{}"}}],
+            }
+        )
+        state.history.append(
+            {
+                "role": "tool",
+                "content": "output here",
+                "tool_call_id": "tc_1",
+                "name": "terminal",
+            }
+        )
         manager.save_session(state.session_id)
 
         # Drop from memory, restore from DB.
@@ -308,9 +311,9 @@ class TestPersistence:
                 api_mode=kwargs.get("api_mode"),
             )
 
-        monkeypatch.setattr("hermes_cli.config.load_config", lambda: {
-            "model": {"provider": runtime_choice["provider"], "default": "test-model"}
-        })
+        monkeypatch.setattr(
+            "hermes_cli.config.load_config", lambda: {"model": {"provider": runtime_choice["provider"], "default": "test-model"}}
+        )
         monkeypatch.setattr(
             "hermes_cli.runtime_provider.resolve_runtime_provider",
             fake_resolve_runtime_provider,
@@ -348,9 +351,7 @@ class TestPersistence:
         def fake_agent(**kwargs):
             return SimpleNamespace(model=kwargs.get("model"), _print_fn=None)
 
-        monkeypatch.setattr("hermes_cli.config.load_config", lambda: {
-            "model": {"provider": "openrouter", "default": "test-model"}
-        })
+        monkeypatch.setattr("hermes_cli.config.load_config", lambda: {"model": {"provider": "openrouter", "default": "test-model"}})
         monkeypatch.setattr(
             "hermes_cli.runtime_provider.resolve_runtime_provider",
             fake_resolve_runtime_provider,

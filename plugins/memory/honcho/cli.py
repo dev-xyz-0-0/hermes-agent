@@ -41,10 +41,20 @@ def clone_honcho_for_profile(profile_name: str) -> bool:
 
     # Clone settings from default block, override identity fields
     new_block = {}
-    for key in ("recallMode", "writeFrequency", "sessionStrategy",
-                "sessionPeerPrefix", "contextTokens", "dialecticReasoningLevel",
-                "dialecticDynamic", "dialecticMaxChars", "messageMaxChars",
-                "dialecticMaxInputChars", "saveMessages", "observation"):
+    for key in (
+        "recallMode",
+        "writeFrequency",
+        "sessionStrategy",
+        "sessionPeerPrefix",
+        "contextTokens",
+        "dialecticReasoningLevel",
+        "dialecticDynamic",
+        "dialecticMaxChars",
+        "messageMaxChars",
+        "dialecticMaxInputChars",
+        "saveMessages",
+        "observation",
+    ):
         val = default_block.get(key)
         if val is not None:
             new_block[key] = val
@@ -78,6 +88,7 @@ def _ensure_peer_exists(host_key: str | None = None) -> bool:
     """
     try:
         from plugins.memory.honcho.client import HonchoClientConfig, get_honcho_client
+
         hcfg = HonchoClientConfig.from_global_config(host=host_key)
         if not hcfg.enabled or not (hcfg.api_key or hcfg.base_url):
             return False
@@ -107,10 +118,19 @@ def cmd_enable(args) -> None:
     # If this is a new profile host block with no settings, clone from default
     if not block.get("aiPeer"):
         default_block = cfg.get("hosts", {}).get(HOST, {})
-        for key in ("recallMode", "writeFrequency", "sessionStrategy",
-                    "contextTokens", "dialecticReasoningLevel", "dialecticDynamic",
-                    "dialecticMaxChars", "messageMaxChars", "dialecticMaxInputChars",
-                    "saveMessages", "observation"):
+        for key in (
+            "recallMode",
+            "writeFrequency",
+            "sessionStrategy",
+            "contextTokens",
+            "dialecticReasoningLevel",
+            "dialecticDynamic",
+            "dialecticMaxChars",
+            "messageMaxChars",
+            "dialecticMaxInputChars",
+            "saveMessages",
+            "observation",
+        ):
             val = default_block.get(key)
             if val is not None and key not in block:
                 block[key] = val
@@ -159,6 +179,7 @@ def cmd_sync(args) -> None:
     """
     try:
         from hermes_cli.profiles import list_profiles
+
         profiles = list_profiles()
     except Exception as e:
         print(f"  Could not list profiles: {e}\n")
@@ -204,6 +225,7 @@ def sync_honcho_profiles_quiet() -> int:
     """
     try:
         from hermes_cli.profiles import list_profiles
+
         profiles = list_profiles()
     except Exception:
         return 0
@@ -285,6 +307,7 @@ def _prompt(label: str, default: str | None = None, secret: bool = False) -> str
     if secret:
         if sys.stdin.isatty():
             import getpass
+
             val = getpass.getpass(prompt="")
         else:
             # Non-TTY (piped input, test runners) — read plaintext
@@ -298,6 +321,7 @@ def _ensure_sdk_installed() -> bool:
     """Check honcho-ai is importable; offer to install if not. Returns True if ready."""
     try:
         import honcho  # noqa: F401
+
         return True
     except ImportError:
         pass
@@ -309,6 +333,7 @@ def _ensure_sdk_installed() -> bool:
         return False
 
     import subprocess
+
     print("  Installing honcho-ai...", flush=True)
     result = subprocess.run(
         [sys.executable, "-m", "pip", "install", "honcho-ai>=2.0.1"],
@@ -347,10 +372,9 @@ def cmd_setup(args) -> None:
     print("  Deployment:")
     print("    cloud -- Honcho cloud (api.honcho.dev)")
     print("    local -- self-hosted Honcho server")
-    current_deploy = "local" if any(
-        h in (cfg.get("baseUrl") or cfg.get("base_url") or "")
-        for h in ("localhost", "127.0.0.1", "::1")
-    ) else "cloud"
+    current_deploy = (
+        "local" if any(h in (cfg.get("baseUrl") or cfg.get("base_url") or "") for h in ("localhost", "127.0.0.1", "::1")) else "cloud"
+    )
     deploy = _prompt("Cloud or local?", default=current_deploy)
     is_local = deploy.lower() in ("local", "l")
 
@@ -460,6 +484,7 @@ def cmd_setup(args) -> None:
     # --- Auto-enable Honcho as memory provider in config.yaml ---
     try:
         from hermes_cli.config import load_config, save_config
+
         hermes_config = load_config()
         hermes_config.setdefault("memory", {})["provider"] = "honcho"
         save_config(hermes_config)
@@ -472,6 +497,7 @@ def cmd_setup(args) -> None:
     print("  Testing connection... ", end="", flush=True)
     try:
         from plugins.memory.honcho.client import HonchoClientConfig, get_honcho_client, reset_honcho_client
+
         reset_honcho_client()
         hcfg = HonchoClientConfig.from_global_config(host=_host_key())
         get_honcho_client(hcfg)
@@ -508,6 +534,7 @@ def _active_profile_name() -> str:
         return _profile_override
     try:
         from hermes_cli.profiles import get_active_profile_name
+
         return get_active_profile_name()
     except Exception:
         return "default"
@@ -520,6 +547,7 @@ def _all_profile_host_configs() -> list[tuple[str, str, dict]]:
     """
     try:
         from hermes_cli.profiles import list_profiles
+
         profiles = list_profiles()
     except Exception:
         return [(_active_profile_name(), _host_key(), {})]
@@ -567,6 +595,7 @@ def cmd_status(args) -> None:
 
     try:
         from plugins.memory.honcho.client import HonchoClientConfig, get_honcho_client
+
         hcfg = HonchoClientConfig.from_global_config(host=_host_key())
     except Exception as e:
         print(f"  Config error: {e}\n")
@@ -592,7 +621,9 @@ def cmd_status(args) -> None:
     print(f"  User peer:      {hcfg.peer_name or 'not set'}")
     print(f"  Session key:    {hcfg.resolve_session_name()}")
     print(f"  Recall mode:    {hcfg.recall_mode}")
-    print(f"  Observation:    user(me={hcfg.user_observe_me},others={hcfg.user_observe_others}) ai(me={hcfg.ai_observe_me},others={hcfg.ai_observe_others})")
+    print(
+        f"  Observation:    user(me={hcfg.user_observe_me},others={hcfg.user_observe_others}) ai(me={hcfg.ai_observe_me},others={hcfg.ai_observe_others})"
+    )
     print(f"  Write freq:     {hcfg.write_frequency}")
 
     if hcfg.enabled and (hcfg.api_key or hcfg.base_url):
@@ -617,6 +648,7 @@ def _show_peer_cards(hcfg, client) -> None:
     """
     try:
         from plugins.memory.honcho.session import HonchoSessionManager
+
         mgr = HonchoSessionManager(honcho=client, config=hcfg)
         session_key = hcfg.resolve_session_name()
         mgr.get_or_create(session_key)
@@ -723,7 +755,8 @@ def cmd_map(args) -> None:
         return
 
     import re
-    sanitized = re.sub(r'[^a-zA-Z0-9_-]', '-', session_name).strip('-')
+
+    sanitized = re.sub(r"[^a-zA-Z0-9_-]", "-", session_name).strip("-")
     if sanitized != session_name:
         print(f"  Session name sanitized to: {sanitized}")
         session_name = sanitized
@@ -749,8 +782,8 @@ def cmd_peer(args) -> None:
         # Show current values
         hosts = cfg.get("hosts", {})
         hermes = hosts.get(_host_key(), {})
-        user = hermes.get('peerName') or cfg.get('peerName') or '(not set)'
-        ai = hermes.get('aiPeer') or cfg.get('aiPeer') or _host_key()
+        user = hermes.get("peerName") or cfg.get("peerName") or "(not set)"
+        ai = hermes.get("aiPeer") or cfg.get("aiPeer") or _host_key()
         lvl = hermes.get("dialecticReasoningLevel") or cfg.get("dialecticReasoningLevel") or "low"
         max_chars = hermes.get("dialecticMaxChars") or cfg.get("dialecticMaxChars") or 600
         print("\nHoncho peers\n" + "─" * 40)
@@ -801,11 +834,7 @@ def cmd_mode(args) -> None:
     mode_arg = getattr(args, "mode", None)
 
     if mode_arg is None:
-        current = (
-            (cfg.get("hosts") or {}).get(_host_key(), {}).get("recallMode")
-            or cfg.get("recallMode")
-            or "hybrid"
-        )
+        current = (cfg.get("hosts") or {}).get(_host_key(), {}).get("recallMode") or cfg.get("recallMode") or "hybrid"
         print("\nHoncho recall mode\n" + "─" * 40)
         for m, desc in MODES.items():
             marker = " <-" if m == current else ""
@@ -845,7 +874,7 @@ def cmd_tokens(args) -> None:
         print()
         print(f"  Dialectic   {d_chars} chars, reasoning: {d_level}")
         print("    AI-to-AI inference. Hermes asks Honcho's AI peer a question")
-        print("    (e.g. \"what were we working on?\") and Honcho runs its own model")
+        print('    (e.g. "what were we working on?") and Honcho runs its own model')
         print("    to synthesize an answer. Used for first-turn session continuity.")
         print("    Level controls how much reasoning Honcho spends on the answer.")
         print("\n  Set with: hermes honcho tokens [--context N] [--dialectic N]\n")
@@ -881,6 +910,7 @@ def cmd_identity(args) -> None:
     try:
         from plugins.memory.honcho.client import HonchoClientConfig, get_honcho_client
         from plugins.memory.honcho.session import HonchoSessionManager
+
         hcfg = HonchoClientConfig.from_global_config(host=_host_key())
         client = get_honcho_client(hcfg)
         mgr = HonchoSessionManager(honcho=client, config=hcfg)
@@ -923,6 +953,7 @@ def cmd_identity(args) -> None:
         return
 
     from pathlib import Path
+
     p = Path(file_path).expanduser()
     if not p.exists():
         print(f"  File not found: {p}\n")
@@ -1181,6 +1212,7 @@ def honcho_command(args) -> None:
         print("\n  Honcho is configured via the memory provider system.")
         print("  Running 'hermes memory setup'...\n")
         from hermes_cli.memory_setup import cmd_setup_provider
+
         cmd_setup_provider("honcho")
         return
     elif sub is None:
@@ -1222,7 +1254,9 @@ def register_cli(subparser) -> None:
     """
 
     subparser.add_argument(
-        "--target-profile", metavar="NAME", dest="target_profile",
+        "--target-profile",
+        metavar="NAME",
+        dest="target_profile",
         help="Target a specific profile's Honcho config without switching",
     )
     subs = subparser.add_subparsers(dest="honcho_command")
@@ -1233,64 +1267,84 @@ def register_cli(subparser) -> None:
     )
 
     status_parser = subs.add_parser(
-        "status", help="Show current Honcho config and connection status",
+        "status",
+        help="Show current Honcho config and connection status",
     )
     status_parser.add_argument(
-        "--all", action="store_true", help="Show config overview across all profiles",
+        "--all",
+        action="store_true",
+        help="Show config overview across all profiles",
     )
 
     subs.add_parser("peers", help="Show peer identities across all profiles")
     subs.add_parser("sessions", help="List known Honcho session mappings")
 
     map_parser = subs.add_parser(
-        "map", help="Map current directory to a Honcho session name (no arg = list mappings)",
+        "map",
+        help="Map current directory to a Honcho session name (no arg = list mappings)",
     )
     map_parser.add_argument(
-        "session_name", nargs="?", default=None,
+        "session_name",
+        nargs="?",
+        default=None,
         help="Session name to associate with this directory. Omit to list current mappings.",
     )
 
     peer_parser = subs.add_parser(
-        "peer", help="Show or update peer names and dialectic reasoning level",
+        "peer",
+        help="Show or update peer names and dialectic reasoning level",
     )
     peer_parser.add_argument("--user", metavar="NAME", help="Set user peer name")
     peer_parser.add_argument("--ai", metavar="NAME", help="Set AI peer name")
     peer_parser.add_argument(
-        "--reasoning", metavar="LEVEL",
+        "--reasoning",
+        metavar="LEVEL",
         choices=("minimal", "low", "medium", "high", "max"),
         help="Set default dialectic reasoning level (minimal/low/medium/high/max)",
     )
 
     mode_parser = subs.add_parser(
-        "mode", help="Show or set recall mode (hybrid/context/tools)",
+        "mode",
+        help="Show or set recall mode (hybrid/context/tools)",
     )
     mode_parser.add_argument(
-        "mode", nargs="?", metavar="MODE",
+        "mode",
+        nargs="?",
+        metavar="MODE",
         choices=("hybrid", "context", "tools"),
         help="Recall mode to set (hybrid/context/tools). Omit to show current.",
     )
 
     tokens_parser = subs.add_parser(
-        "tokens", help="Show or set token budget for context and dialectic",
+        "tokens",
+        help="Show or set token budget for context and dialectic",
     )
     tokens_parser.add_argument(
-        "--context", type=int, metavar="N",
+        "--context",
+        type=int,
+        metavar="N",
         help="Max tokens Honcho returns from session.context() per turn",
     )
     tokens_parser.add_argument(
-        "--dialectic", type=int, metavar="N",
+        "--dialectic",
+        type=int,
+        metavar="N",
         help="Max chars of dialectic result to inject into system prompt",
     )
 
     identity_parser = subs.add_parser(
-        "identity", help="Seed or show the AI peer's Honcho identity representation",
+        "identity",
+        help="Seed or show the AI peer's Honcho identity representation",
     )
     identity_parser.add_argument(
-        "file", nargs="?", default=None,
+        "file",
+        nargs="?",
+        default=None,
         help="Path to file to seed from (e.g. SOUL.md). Omit to show usage.",
     )
     identity_parser.add_argument(
-        "--show", action="store_true",
+        "--show",
+        action="store_true",
         help="Show current AI peer representation from Honcho",
     )
 

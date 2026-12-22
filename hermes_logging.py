@@ -113,12 +113,18 @@ def setup_logging(
         cfg_level, cfg_max_size, cfg_backup = _read_logging_config(home)
         level = _resolve_level(log_level, cfg_level)
         max_size = _resolve_integer(
-            "max_size_mb", max_size_mb, cfg_max_size,
-            default=_DEFAULT_MAX_SIZE_MB, minimum=1,
+            "max_size_mb",
+            max_size_mb,
+            cfg_max_size,
+            default=_DEFAULT_MAX_SIZE_MB,
+            minimum=1,
         )
         backups = _resolve_integer(
-            "backup_count", backup_count, cfg_backup,
-            default=_DEFAULT_BACKUP_COUNT, minimum=0,
+            "backup_count",
+            backup_count,
+            cfg_backup,
+            default=_DEFAULT_BACKUP_COUNT,
+            minimum=0,
         )
 
         from agent.redact import RedactingFormatter
@@ -215,10 +221,7 @@ def setup_logging(
                 previous.flush()
                 previous.close()
 
-        final_handlers = {
-            kind: replacements.get(kind) or updates.get(kind, (managed[kind],))[0]
-            for kind in desired
-        }
+        final_handlers = {kind: replacements.get(kind) or updates.get(kind, (managed[kind],))[0] for kind in desired}
         for handler in final_handlers.values():
             add_filter_once(handler, HermesLogContextFilter)
 
@@ -250,6 +253,7 @@ def setup_verbose_logging() -> None:
     handler.setLevel(logging.DEBUG)
     handler.setFormatter(RedactingFormatter(_LOG_FORMAT_VERBOSE, datefmt="%H:%M:%S"))
     from hermes_logging_context import HermesLogContextFilter, add_filter_once
+
     add_filter_once(handler, HermesLogContextFilter)
     handler._hermes_verbose = True  # type: ignore[attr-defined]
     handler._hermes_managed = True  # type: ignore[attr-defined]
@@ -271,6 +275,7 @@ def setup_verbose_logging() -> None:
 # Internal helpers
 # ---------------------------------------------------------------------------
 
+
 def _add_rotating_handler(
     logger: logging.Logger,
     path: Path,
@@ -291,22 +296,22 @@ def _add_rotating_handler(
             if not isinstance(existing, RotatingFileHandler):
                 continue
             same_kind = managed_kind and (
-                getattr(existing, "_hermes_managed", False)
-                and getattr(existing, "_hermes_log_kind", None) == managed_kind
+                getattr(existing, "_hermes_managed", False) and getattr(existing, "_hermes_log_kind", None) == managed_kind
             )
             same_path = _handler_path(existing) == resolved
             legacy_gateway = (
-                managed_kind == "gateway"
-                and same_path
-                and any(type(item).__name__ == "GatewayLogFilter" for item in existing.filters)
+                managed_kind == "gateway" and same_path and any(type(item).__name__ == "GatewayLogFilter" for item in existing.filters)
             )
             if same_path and managed_kind is None:
                 return existing
             if same_kind or legacy_gateway:
                 if reconfigure and same_kind and not same_path:
                     replacement = _create_rotating_handler(
-                        path=path, level=level, max_bytes=max_bytes,
-                        backup_count=backup_count, formatter=formatter,
+                        path=path,
+                        level=level,
+                        max_bytes=max_bytes,
+                        backup_count=backup_count,
+                        formatter=formatter,
                         managed_kind=managed_kind,
                     )
                     for item in existing.filters:
@@ -324,15 +329,21 @@ def _add_rotating_handler(
                     return replacement
                 if reconfigure:
                     _configure_rotating_handler(
-                        existing, level=level, max_bytes=max_bytes,
-                        backup_count=backup_count, formatter=formatter,
+                        existing,
+                        level=level,
+                        max_bytes=max_bytes,
+                        backup_count=backup_count,
+                        formatter=formatter,
                         managed_kind=managed_kind,
                     )
                 return existing
 
         handler = _create_rotating_handler(
-            path=path, level=level, max_bytes=max_bytes,
-            backup_count=backup_count, formatter=formatter,
+            path=path,
+            level=level,
+            max_bytes=max_bytes,
+            backup_count=backup_count,
+            formatter=formatter,
             managed_kind=managed_kind,
         )
         try:
@@ -350,24 +361,38 @@ def _handler_path(handler: RotatingFileHandler) -> Path:
 
 
 def _create_rotating_handler(
-    *, path: Path, level: int, max_bytes: int, backup_count: int,
-    formatter: logging.Formatter, managed_kind: Optional[str] = None,
+    *,
+    path: Path,
+    level: int,
+    max_bytes: int,
+    backup_count: int,
+    formatter: logging.Formatter,
+    managed_kind: Optional[str] = None,
 ) -> RotatingFileHandler:
     path.parent.mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(
-        str(path), maxBytes=max_bytes, backupCount=backup_count,
+        str(path),
+        maxBytes=max_bytes,
+        backupCount=backup_count,
     )
     _configure_rotating_handler(
-        handler, level=level, max_bytes=max_bytes,
-        backup_count=backup_count, formatter=formatter,
+        handler,
+        level=level,
+        max_bytes=max_bytes,
+        backup_count=backup_count,
+        formatter=formatter,
         managed_kind=managed_kind,
     )
     return handler
 
 
 def _configure_rotating_handler(
-    handler: RotatingFileHandler, *, level: int, max_bytes: int,
-    backup_count: int, formatter: logging.Formatter,
+    handler: RotatingFileHandler,
+    *,
+    level: int,
+    max_bytes: int,
+    backup_count: int,
+    formatter: logging.Formatter,
     managed_kind: Optional[str],
 ) -> None:
     handler.setLevel(level)
@@ -380,7 +405,8 @@ def _configure_rotating_handler(
 
 
 def _find_managed_handler(
-    logger: logging.Logger, kind: str,
+    logger: logging.Logger,
+    kind: str,
 ) -> Optional[RotatingFileHandler]:
     for handler in logger.handlers:
         if (
@@ -393,8 +419,13 @@ def _find_managed_handler(
 
 
 def _find_legacy_handler(
-    logger: logging.Logger, *, kind: str, path: Path, level: int,
-    max_bytes: int, backup_count: int,
+    logger: logging.Logger,
+    *,
+    kind: str,
+    path: Path,
+    level: int,
+    max_bytes: int,
+    backup_count: int,
 ) -> Optional[RotatingFileHandler]:
     for handler in logger.handlers:
         if (
@@ -456,6 +487,7 @@ def _read_logging_config(hermes_home: Optional[Path] = None):
     """
     try:
         import yaml
+
         config_path = (hermes_home or get_hermes_home()) / "config.yaml"
         if config_path.exists():
             with open(config_path, "r", encoding="utf-8") as f:

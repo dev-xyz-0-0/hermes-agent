@@ -25,6 +25,7 @@ from plugins.memory.honcho.session import (
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_session(**kwargs) -> HonchoSession:
     return HonchoSession(
         key=kwargs.get("key", "cli:test"),
@@ -49,6 +50,7 @@ def _make_manager(write_frequency="turn") -> HonchoSessionManager:
 # ---------------------------------------------------------------------------
 # write_frequency parsing from config file
 # ---------------------------------------------------------------------------
+
 
 class TestWriteFrequencyParsing:
     def test_string_async(self, tmp_path):
@@ -83,11 +85,15 @@ class TestWriteFrequencyParsing:
 
     def test_host_block_overrides_root(self, tmp_path):
         cfg_file = tmp_path / "config.json"
-        cfg_file.write_text(json.dumps({
-            "apiKey": "k",
-            "writeFrequency": "turn",
-            "hosts": {"hermes": {"writeFrequency": "session"}},
-        }))
+        cfg_file.write_text(
+            json.dumps(
+                {
+                    "apiKey": "k",
+                    "writeFrequency": "turn",
+                    "hosts": {"hermes": {"writeFrequency": "session"}},
+                }
+            )
+        )
         cfg = HonchoClientConfig.from_global_config(config_path=cfg_file)
         assert cfg.write_frequency == "session"
 
@@ -101,6 +107,7 @@ class TestWriteFrequencyParsing:
 # ---------------------------------------------------------------------------
 # resolve_session_name with session_title
 # ---------------------------------------------------------------------------
+
 
 class TestResolveSessionNameTitle:
     def test_manual_override_beats_title(self):
@@ -175,6 +182,7 @@ class TestResolveSessionNameTitle:
 # save() routing per write_frequency
 # ---------------------------------------------------------------------------
 
+
 class TestSaveRouting:
     def _make_session_with_message(self, mgr=None):
         sess = _make_session()
@@ -232,6 +240,7 @@ class TestSaveRouting:
 # flush_all()
 # ---------------------------------------------------------------------------
 
+
 class TestFlushAll:
     def test_flushes_all_cached_sessions(self):
         mgr = _make_manager(write_frequency="session")
@@ -268,6 +277,7 @@ class TestFlushAll:
 # ---------------------------------------------------------------------------
 # async writer thread lifecycle
 # ---------------------------------------------------------------------------
+
 
 class TestAsyncWriterThread:
     def test_thread_started_on_async_mode(self):
@@ -320,6 +330,7 @@ class TestAsyncWriterThread:
 # ---------------------------------------------------------------------------
 # async retry on failure
 # ---------------------------------------------------------------------------
+
 
 class TestAsyncWriterRetry:
     def test_retries_once_on_failure(self):
@@ -434,6 +445,7 @@ class TestMemoryFileMigrationTargets:
 # ---------------------------------------------------------------------------
 # HonchoClientConfig dataclass defaults for new fields
 # ---------------------------------------------------------------------------
+
 
 class TestNewConfigFieldDefaults:
     def test_write_frequency_default(self):

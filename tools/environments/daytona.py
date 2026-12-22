@@ -34,8 +34,8 @@ class DaytonaEnvironment(BaseEnvironment):
         cwd: str = "/home/daytona",
         timeout: int = 60,
         cpu: int = 1,
-        memory: int = 5120,       # MB (hermes convention)
-        disk: int = 10240,        # MB (Daytona platform max is 10GB)
+        memory: int = 5120,  # MB (hermes convention)
+        disk: int = 10240,  # MB (Daytona platform max is 10GB)
         persistent_filesystem: bool = True,
         task_id: str = "default",
     ):
@@ -77,13 +77,11 @@ class DaytonaEnvironment(BaseEnvironment):
             try:
                 self._sandbox = self._daytona.get(sandbox_name)
                 self._sandbox.start()
-                logger.info("Daytona: resumed sandbox %s for task %s",
-                            self._sandbox.id, task_id)
+                logger.info("Daytona: resumed sandbox %s for task %s", self._sandbox.id, task_id)
             except DaytonaError:
                 self._sandbox = None
             except Exception as e:
-                logger.warning("Daytona: failed to resume sandbox for task %s: %s",
-                               task_id, e)
+                logger.warning("Daytona: failed to resume sandbox for task %s: %s", task_id, e)
                 self._sandbox = None
 
             # 2. Legacy fallback: find sandbox created before the naming migration
@@ -93,11 +91,9 @@ class DaytonaEnvironment(BaseEnvironment):
                     if page.items:
                         self._sandbox = page.items[0]
                         self._sandbox.start()
-                        logger.info("Daytona: resumed legacy sandbox %s for task %s",
-                                    self._sandbox.id, task_id)
+                        logger.info("Daytona: resumed legacy sandbox %s for task %s", self._sandbox.id, task_id)
                 except Exception as e:
-                    logger.debug("Daytona: no legacy sandbox found for task %s: %s",
-                                 task_id, e)
+                    logger.debug("Daytona: no legacy sandbox found for task %s: %s", task_id, e)
                     self._sandbox = None
 
         # Create a fresh sandbox if we don't have one
@@ -111,8 +107,7 @@ class DaytonaEnvironment(BaseEnvironment):
                     resources=resources,
                 )
             )
-            logger.info("Daytona: created sandbox %s for task %s",
-                        self._sandbox.id, task_id)
+            logger.info("Daytona: created sandbox %s for task %s", self._sandbox.id, task_id)
 
         # Detect remote home dir first so mounts go to the right place.
         self._remote_home = "/root"
@@ -195,7 +190,8 @@ class DaytonaEnvironment(BaseEnvironment):
         def _run():
             try:
                 response = self._sandbox.process.exec(
-                    timed_command, cwd=cwd,
+                    timed_command,
+                    cwd=cwd,
                 )
                 result_holder["value"] = {
                     "output": response.result or "",
@@ -233,9 +229,7 @@ class DaytonaEnvironment(BaseEnvironment):
             return {"error": result_holder["error"]}
         return result_holder["value"]
 
-    def execute(self, command: str, cwd: str = "", *,
-                timeout: Optional[int] = None,
-                stdin_data: Optional[str] = None) -> dict:
+    def execute(self, command: str, cwd: str = "", *, timeout: Optional[int] = None, stdin_data: Optional[str] = None) -> dict:
         with self._lock:
             self._ensure_sandbox_ready()
         # Incremental sync before each command so mid-session credential
@@ -259,9 +253,8 @@ class DaytonaEnvironment(BaseEnvironment):
         # local machine — which is the primary threat being mitigated.
         if sudo_stdin is not None:
             import shlex
-            exec_command = (
-                f"printf '%s\\n' {shlex.quote(sudo_stdin.rstrip())} | {exec_command}"
-            )
+
+            exec_command = f"printf '%s\\n' {shlex.quote(sudo_stdin.rstrip())} | {exec_command}"
         effective_cwd = cwd or self.cwd or None
         effective_timeout = timeout or self.timeout
 
@@ -269,6 +262,7 @@ class DaytonaEnvironment(BaseEnvironment):
 
         if "error" in result:
             from daytona import DaytonaError
+
             err = result["error"]
             if isinstance(err, DaytonaError):
                 with self._lock:
@@ -290,8 +284,7 @@ class DaytonaEnvironment(BaseEnvironment):
             try:
                 if self._persistent:
                     self._sandbox.stop()
-                    logger.info("Daytona: stopped sandbox %s (filesystem preserved)",
-                                self._sandbox.id)
+                    logger.info("Daytona: stopped sandbox %s (filesystem preserved)", self._sandbox.id)
                 else:
                     self._daytona.delete(self._sandbox)
                     logger.info("Daytona: deleted sandbox %s", self._sandbox.id)

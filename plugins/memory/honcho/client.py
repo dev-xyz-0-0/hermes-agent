@@ -45,6 +45,7 @@ def resolve_active_host() -> str:
 
     try:
         from hermes_cli.profiles import get_active_profile_name
+
         profile = get_active_profile_name()
         if profile and profile not in ("default", "custom"):
             return f"{HOST}.{profile}"
@@ -108,12 +109,16 @@ def _normalize_observation_mode(val: str) -> str:
 # Explicit per-peer config always wins over presets.
 _OBSERVATION_PRESETS = {
     "directional": {
-        "user_observe_me": True, "user_observe_others": True,
-        "ai_observe_me": True, "ai_observe_others": True,
+        "user_observe_me": True,
+        "user_observe_others": True,
+        "ai_observe_me": True,
+        "ai_observe_others": True,
     },
     "unified": {
-        "user_observe_me": True, "user_observe_others": False,
-        "ai_observe_me": False, "ai_observe_others": True,
+        "user_observe_me": True,
+        "user_observe_others": False,
+        "ai_observe_me": False,
+        "ai_observe_others": True,
     },
 }
 
@@ -144,9 +149,6 @@ def _resolve_observation(
         "ai_observe_me": ai_block.get("observeMe", preset["ai_observe_me"]),
         "ai_observe_others": ai_block.get("observeOthers", preset["ai_observe_others"]),
     }
-
-
-
 
 
 @dataclass
@@ -258,33 +260,13 @@ class HonchoClientConfig:
         _explicitly_configured = bool(host_block) or raw.get("enabled") is True
 
         # Explicit host block fields win, then flat/global, then defaults
-        workspace = (
-            host_block.get("workspace")
-            or raw.get("workspace")
-            or resolved_host
-        )
-        ai_peer = (
-            host_block.get("aiPeer")
-            or raw.get("aiPeer")
-            or resolved_host
-        )
-        api_key = (
-            host_block.get("apiKey")
-            or raw.get("apiKey")
-            or os.environ.get("HONCHO_API_KEY")
-        )
+        workspace = host_block.get("workspace") or raw.get("workspace") or resolved_host
+        ai_peer = host_block.get("aiPeer") or raw.get("aiPeer") or resolved_host
+        api_key = host_block.get("apiKey") or raw.get("apiKey") or os.environ.get("HONCHO_API_KEY")
 
-        environment = (
-            host_block.get("environment")
-            or raw.get("environment", "production")
-        )
+        environment = host_block.get("environment") or raw.get("environment", "production")
 
-        base_url = (
-            raw.get("baseUrl")
-            or raw.get("base_url")
-            or os.environ.get("HONCHO_BASE_URL", "").strip()
-            or None
-        )
+        base_url = raw.get("baseUrl") or raw.get("base_url") or os.environ.get("HONCHO_BASE_URL", "").strip() or None
 
         # Auto-enable when API key or base_url is present (unless explicitly disabled)
         # Host-level enabled wins, then root-level, then auto-enable if key/url exists.
@@ -299,11 +281,7 @@ class HonchoClientConfig:
             enabled = bool(api_key or base_url)
 
         # write_frequency: accept int or string
-        raw_wf = (
-            host_block.get("writeFrequency")
-            or raw.get("writeFrequency")
-            or "async"
-        )
+        raw_wf = host_block.get("writeFrequency") or raw.get("writeFrequency") or "async"
         try:
             write_frequency: str | int = int(raw_wf)
         except (TypeError, ValueError):
@@ -314,15 +292,9 @@ class HonchoClientConfig:
         save_messages = host_save if host_save is not None else raw.get("saveMessages", True)
 
         # sessionStrategy / sessionPeerPrefix: host first, root fallback
-        session_strategy = (
-            host_block.get("sessionStrategy")
-            or raw.get("sessionStrategy", "per-directory")
-        )
+        session_strategy = host_block.get("sessionStrategy") or raw.get("sessionStrategy", "per-directory")
         host_prefix = host_block.get("sessionPeerPrefix")
-        session_peer_prefix = (
-            host_prefix if host_prefix is not None
-            else raw.get("sessionPeerPrefix", False)
-        )
+        session_peer_prefix = host_prefix if host_prefix is not None else raw.get("sessionPeerPrefix", False)
 
         return cls(
             host=resolved_host,
@@ -336,45 +308,23 @@ class HonchoClientConfig:
             save_messages=save_messages,
             write_frequency=write_frequency,
             context_tokens=host_block.get("contextTokens") or raw.get("contextTokens"),
-            dialectic_reasoning_level=(
-                host_block.get("dialecticReasoningLevel")
-                or raw.get("dialecticReasoningLevel")
-                or "low"
-            ),
+            dialectic_reasoning_level=(host_block.get("dialecticReasoningLevel") or raw.get("dialecticReasoningLevel") or "low"),
             dialectic_dynamic=_resolve_bool(
                 host_block.get("dialecticDynamic"),
                 raw.get("dialecticDynamic"),
                 default=True,
             ),
-            dialectic_max_chars=int(
-                host_block.get("dialecticMaxChars")
-                or raw.get("dialecticMaxChars")
-                or 600
-            ),
-            message_max_chars=int(
-                host_block.get("messageMaxChars")
-                or raw.get("messageMaxChars")
-                or 25000
-            ),
-            dialectic_max_input_chars=int(
-                host_block.get("dialecticMaxInputChars")
-                or raw.get("dialecticMaxInputChars")
-                or 10000
-            ),
-            recall_mode=_normalize_recall_mode(
-                host_block.get("recallMode")
-                or raw.get("recallMode")
-                or "hybrid"
-            ),
+            dialectic_max_chars=int(host_block.get("dialecticMaxChars") or raw.get("dialecticMaxChars") or 600),
+            message_max_chars=int(host_block.get("messageMaxChars") or raw.get("messageMaxChars") or 25000),
+            dialectic_max_input_chars=int(host_block.get("dialecticMaxInputChars") or raw.get("dialecticMaxInputChars") or 10000),
+            recall_mode=_normalize_recall_mode(host_block.get("recallMode") or raw.get("recallMode") or "hybrid"),
             # Migration guard: existing configs without an explicit
             # observationMode keep the old "unified" default so users
             # aren't silently switched to full bidirectional observation.
             # New installations (no host block, no credentials) get
             # "directional" (all observations on) as the new default.
             observation_mode=_normalize_observation_mode(
-                host_block.get("observationMode")
-                or raw.get("observationMode")
-                or ("unified" if _explicitly_configured else "directional")
+                host_block.get("observationMode") or raw.get("observationMode") or ("unified" if _explicitly_configured else "directional")
             ),
             **_resolve_observation(
                 _normalize_observation_mode(
@@ -399,7 +349,10 @@ class HonchoClientConfig:
         try:
             root = subprocess.run(
                 ["git", "rev-parse", "--show-toplevel"],
-                capture_output=True, text=True, cwd=cwd, timeout=5,
+                capture_output=True,
+                text=True,
+                cwd=cwd,
+                timeout=5,
             )
             if root.returncode == 0:
                 return Path(root.stdout.strip()).name
@@ -435,7 +388,7 @@ class HonchoClientConfig:
 
         # /title mid-session remap
         if session_title:
-            sanitized = re.sub(r'[^a-zA-Z0-9_-]', '-', session_title).strip('-')
+            sanitized = re.sub(r"[^a-zA-Z0-9_-]", "-", session_title).strip("-")
             if sanitized:
                 if self.session_peer_prefix and self.peer_name:
                     return f"{self.peer_name}-{sanitized}"
@@ -493,10 +446,7 @@ def get_honcho_client(config: HonchoClientConfig | None = None) -> Honcho:
     try:
         from honcho import Honcho
     except ImportError:
-        raise ImportError(
-            "honcho-ai is required for Honcho integration. "
-            "Install it with: pip install honcho-ai"
-        )
+        raise ImportError("honcho-ai is required for Honcho integration. Install it with: pip install honcho-ai")
 
     # Allow config.yaml honcho.base_url to override the SDK's environment
     # mapping, enabling remote self-hosted Honcho deployments without
@@ -505,6 +455,7 @@ def get_honcho_client(config: HonchoClientConfig | None = None) -> Honcho:
     if not resolved_base_url:
         try:
             from hermes_cli.config import load_config
+
             hermes_cfg = load_config()
             honcho_cfg = hermes_cfg.get("honcho", {})
             if isinstance(honcho_cfg, dict):
@@ -522,11 +473,7 @@ def get_honcho_client(config: HonchoClientConfig | None = None) -> Honcho:
     # For local: only use config.api_key if the host block explicitly
     # sets apiKey (meaning the user wants local auth). Otherwise skip
     # the stored key -- it's likely a cloud key that would break local.
-    _is_local = resolved_base_url and (
-        "localhost" in resolved_base_url
-        or "127.0.0.1" in resolved_base_url
-        or "::1" in resolved_base_url
-    )
+    _is_local = resolved_base_url and ("localhost" in resolved_base_url or "127.0.0.1" in resolved_base_url or "::1" in resolved_base_url)
     if _is_local:
         # Check if the host block has its own apiKey (explicit local auth)
         _raw = config.raw or {}

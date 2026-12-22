@@ -20,6 +20,7 @@ import pytest
 # Test: _flush_messages_to_session_db only writes new messages
 # ---------------------------------------------------------------------------
 
+
 class TestFlushDeduplication:
     """Verify _flush_messages_to_session_db tracks what it already wrote."""
 
@@ -27,6 +28,7 @@ class TestFlushDeduplication:
         """Create a minimal AIAgent with a real session DB."""
         with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}):
             from run_agent import AIAgent
+
             agent = AIAgent(
                 model="test/model",
                 quiet_mode=True,
@@ -166,6 +168,7 @@ class TestFlushDeduplication:
 # Test: append_to_transcript skip_db parameter
 # ---------------------------------------------------------------------------
 
+
 class TestAppendToTranscriptSkipDb:
     """Verify skip_db=True writes JSONL but not SQLite."""
 
@@ -173,6 +176,7 @@ class TestAppendToTranscriptSkipDb:
     def store(self, tmp_path):
         from gateway.config import GatewayConfig
         from gateway.session import SessionStore
+
         config = GatewayConfig()
         with patch("gateway.session.SessionStore._ensure_loaded"):
             s = SessionStore(sessions_dir=tmp_path, config=config)
@@ -262,6 +266,7 @@ class TestAppendToTranscriptSkipDb:
 # Test: _last_flushed_db_idx initialization
 # ---------------------------------------------------------------------------
 
+
 class TestFlushIdxInit:
     """Verify _last_flushed_db_idx is properly initialized."""
 
@@ -269,6 +274,7 @@ class TestFlushIdxInit:
         """Agent starts with _last_flushed_db_idx = 0."""
         with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}):
             from run_agent import AIAgent
+
             agent = AIAgent(
                 model="test/model",
                 quiet_mode=True,
@@ -281,6 +287,7 @@ class TestFlushIdxInit:
         """Without session_db, flush is a no-op and doesn't crash."""
         with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}):
             from run_agent import AIAgent
+
             agent = AIAgent(
                 model="test/model",
                 quiet_mode=True,

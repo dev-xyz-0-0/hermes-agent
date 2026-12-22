@@ -78,9 +78,7 @@ def _load_terminalbench_module(monkeypatch):
     stub_modules["atroposlib"].envs = stub_modules["atroposlib.envs"]
     stub_modules["atroposlib.envs"].base = stub_modules["atroposlib.envs.base"]
     stub_modules["atroposlib.envs"].server_handling = stub_modules["atroposlib.envs.server_handling"]
-    stub_modules["atroposlib.envs.server_handling"].server_manager = stub_modules[
-        "atroposlib.envs.server_handling.server_manager"
-    ]
+    stub_modules["atroposlib.envs.server_handling"].server_manager = stub_modules["atroposlib.envs.server_handling.server_manager"]
 
     for name, module in stub_modules.items():
         monkeypatch.setitem(sys.modules, name, module)

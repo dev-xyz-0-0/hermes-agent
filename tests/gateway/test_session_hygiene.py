@@ -27,6 +27,7 @@ from gateway.session import SessionEntry, SessionSource
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_history(n_messages: int, content_size: int = 100) -> list:
     """Build a fake transcript with n_messages user/assistant pairs."""
     history = []
@@ -81,6 +82,7 @@ class HygieneCaptureAdapter(BasePlatformAdapter):
 # Detection threshold tests (model-aware, unified with compression config)
 # ---------------------------------------------------------------------------
 
+
 class TestSessionHygieneThresholds:
     """Test that the threshold logic correctly identifies large sessions.
 
@@ -127,8 +129,7 @@ class TestSessionHygieneThresholds:
 
         needs_compress = approx_tokens >= compress_token_threshold
         assert not needs_compress, (
-            f"250 short messages (~{approx_tokens} tokens) should NOT trigger "
-            f"compression at {compress_token_threshold} token threshold"
+            f"250 short messages (~{approx_tokens} tokens) should NOT trigger compression at {compress_token_threshold} token threshold"
         )
 
     def test_message_count_alone_does_not_trigger(self):
@@ -212,9 +213,6 @@ class TestSessionHygieneWarnThreshold:
         assert post_compress_tokens < warn_threshold
 
 
-
-
-
 class TestEstimatedTokenThreshold:
     """Verify that hygiene thresholds are always below the model's context
     limit — for both actual and estimated token counts.
@@ -262,12 +260,8 @@ class TestEstimatedTokenThreshold:
         # If actual tokens = 113K, rough estimate = 113K * 1.5 = 170K
         # Hygiene fires when estimate hits 170K, actual is ~113K = 57% of ctx
         actual_when_fires = threshold / 1.5
-        assert actual_when_fires > context_length * 0.50, (
-            "Early fire should still be above agent's 50% threshold"
-        )
-        assert actual_when_fires < context_length, (
-            "Early fire must be well below model limit"
-        )
+        assert actual_when_fires > context_length * 0.50, "Early fire should still be above agent's 50% threshold"
+        assert actual_when_fires < context_length, "Early fire must be well below model limit"
 
 
 class TestTokenEstimation:
@@ -324,9 +318,7 @@ async def test_session_hygiene_messages_stay_in_originating_topic(monkeypatch, t
 
     adapter = HygieneCaptureAdapter()
     runner = object.__new__(GatewayRunner)
-    runner.config = GatewayConfig(
-        platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="fake-token")}
-    )
+    runner.config = GatewayConfig(platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="fake-token")})
     runner.adapters = {Platform.TELEGRAM: adapter}
     runner._voice_mode = {}
     runner.hooks = SimpleNamespace(emit=AsyncMock(), loaded_hooks=False)

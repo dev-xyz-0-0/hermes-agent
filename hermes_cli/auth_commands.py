@@ -217,13 +217,16 @@ def auth_add_command(args) -> None:
             creds.get("access_token", ""),
             _oauth_default_label(provider, len(pool.entries()) + 1),
         )
-        entry = PooledCredential.from_dict(provider, {
-            **creds,
-            "label": label,
-            "auth_type": AUTH_TYPE_OAUTH,
-            "source": f"{SOURCE_MANUAL}:device_code",
-            "base_url": creds.get("inference_base_url"),
-        })
+        entry = PooledCredential.from_dict(
+            provider,
+            {
+                **creds,
+                "label": label,
+                "auth_type": AUTH_TYPE_OAUTH,
+                "source": f"{SOURCE_MANUAL}:device_code",
+                "base_url": creds.get("inference_base_url"),
+            },
+        )
         pool.add_entry(entry)
         print(f'Added {provider} OAuth credential #{len(pool.entries())}: "{entry.label}"')
         return
@@ -258,11 +261,13 @@ def auth_list_command(args) -> None:
     if provider_filter:
         providers = [provider_filter]
     else:
-        providers = sorted({
-            *PROVIDER_REGISTRY.keys(),
-            "openrouter",
-            *list_custom_pool_providers(),
-        })
+        providers = sorted(
+            {
+                *PROVIDER_REGISTRY.keys(),
+                "openrouter",
+                *list_custom_pool_providers(),
+            }
+        )
     for provider in providers:
         pool = load_pool(provider)
         entries = pool.entries()
@@ -297,9 +302,10 @@ def auth_remove_command(args) -> None:
     # If this was an env-seeded credential, also clear the env var from .env
     # so it doesn't get re-seeded on the next load_pool() call.
     if removed.source.startswith("env:"):
-        env_var = removed.source[len("env:"):]
+        env_var = removed.source[len("env:") :]
         if env_var:
             from hermes_cli.config import remove_env_value
+
             cleared = remove_env_value(env_var)
             if cleared:
                 print(f"Cleared {env_var} from .env")
@@ -309,8 +315,11 @@ def auth_remove_command(args) -> None:
     # re-seeded on the next load_pool() call.
     elif removed.source == "device_code" and provider in ("openai-codex", "nous"):
         from hermes_cli.auth import (
-            _load_auth_store, _save_auth_store, _auth_store_lock,
+            _load_auth_store,
+            _save_auth_store,
+            _auth_store_lock,
         )
+
         with _auth_store_lock():
             auth_store = _load_auth_store()
             providers_dict = auth_store.get("providers")
@@ -321,6 +330,7 @@ def auth_remove_command(args) -> None:
 
     elif removed.source == "hermes_pkce" and provider == "anthropic":
         from hermes_constants import get_hermes_home
+
         oauth_file = get_hermes_home() / ".anthropic_oauth.json"
         if oauth_file.exists():
             oauth_file.unlink()
@@ -423,11 +433,22 @@ def _interactive_add() -> None:
     if typed_label:
         label = typed_label
 
-    auth_add_command(SimpleNamespace(
-        provider=provider, auth_type=auth_type, label=label, api_key=None,
-        portal_url=None, inference_url=None, client_id=None, scope=None,
-        no_browser=False, timeout=None, insecure=False, ca_bundle=None,
-    ))
+    auth_add_command(
+        SimpleNamespace(
+            provider=provider,
+            auth_type=auth_type,
+            label=label,
+            api_key=None,
+            portal_url=None,
+            inference_url=None,
+            client_id=None,
+            scope=None,
+            no_browser=False,
+            timeout=None,
+            insecure=False,
+            ca_bundle=None,
+        )
+    )
 
 
 def _interactive_remove() -> None:
@@ -490,6 +511,7 @@ def _interactive_strategy() -> None:
         return
 
     from hermes_cli.config import load_config, save_config
+
     cfg = load_config()
     pool_strategies = cfg.get("credential_pool_strategies") or {}
     if not isinstance(pool_strategies, dict):

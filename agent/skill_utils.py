@@ -145,15 +145,9 @@ def get_disabled_skill_names(platform: str | None = None) -> Set[str]:
     if not isinstance(skills_cfg, dict):
         return set()
 
-    resolved_platform = (
-        platform
-        or os.getenv("HERMES_PLATFORM")
-        or os.getenv("HERMES_SESSION_PLATFORM")
-    )
+    resolved_platform = platform or os.getenv("HERMES_PLATFORM") or os.getenv("HERMES_SESSION_PLATFORM")
     if resolved_platform:
-        platform_disabled = (skills_cfg.get("platform_disabled") or {}).get(
-            resolved_platform
-        )
+        platform_disabled = (skills_cfg.get("platform_disabled") or {}).get(resolved_platform)
         if platform_disabled is not None:
             return _normalize_string_set(platform_disabled)
     return _normalize_string_set(skills_cfg.get("disabled"))
@@ -234,6 +228,7 @@ def get_all_skills_dirs() -> List[Path]:
     local = get_hermes_home() / "skills"
     try:
         from agent.skill_paths import get_skill_discovery_dirs
+
         return get_skill_discovery_dirs(local)
     except Exception:
         logger.debug("Falling back to external-dirs-only skill discovery", exc_info=True)

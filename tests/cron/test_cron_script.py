@@ -31,6 +31,7 @@ def cron_env(tmp_path, monkeypatch):
 
     # Clear cached module-level paths
     import cron.jobs as jobs_mod
+
     monkeypatch.setattr(jobs_mod, "HERMES_DIR", hermes_home)
     monkeypatch.setattr(jobs_mod, "CRON_DIR", hermes_home / "cron")
     monkeypatch.setattr(jobs_mod, "JOBS_FILE", hermes_home / "cron" / "jobs.json")
@@ -120,12 +121,14 @@ class TestRunJobScript:
         from cron.scheduler import _run_job_script
 
         script = cron_env / "scripts" / "fail.py"
-        script.write_text(textwrap.dedent("""\
+        script.write_text(
+            textwrap.dedent("""\
             import sys
             print("partial output")
             print("error info", file=sys.stderr)
             sys.exit(1)
-        """))
+        """)
+        )
 
         success, output = _run_job_script(str(script))
         assert success is False
@@ -161,17 +164,19 @@ class TestRunJobScript:
         from cron.scheduler import _run_job_script
 
         script = cron_env / "scripts" / "json_out.py"
-        script.write_text(textwrap.dedent("""\
+        script.write_text(
+            textwrap.dedent("""\
             import json
             data = {"new_prs": [{"number": 42, "title": "Fix bug"}]}
             print(json.dumps(data, indent=2))
-        """))
+        """)
+        )
 
         success, output = _run_job_script(str(script))
         assert success is True
         parsed = json.loads(output)
         assert parsed["new_prs"][0]["number"] == 42
-        
+
     def test_script_sees_hermes_home_when_shell_env_dropped(self, cron_env, monkeypatch):
         """Regression test for #18594: if the cron daemon resolved HERMES_HOME
         at startup but the shell env later drops it (e.g. systemd unit without
@@ -195,19 +200,20 @@ class TestRunJobScript:
         # HERMES_HOME from env at each call). This represents a world where
         # the scheduler has a stable view even when shell env shifts mid-run.
         import hermes_constants
-        monkeypatch.setattr(
-            hermes_constants, "get_hermes_home", lambda: cron_env
-        )
+
+        monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: cron_env)
 
         # Shell env drops HERMES_HOME. Without env= in subprocess.run, the
         # child sees nothing for this var.
         monkeypatch.delenv("HERMES_HOME", raising=False)
 
         script = cron_env / "scripts" / "echo_env.py"
-        script.write_text(textwrap.dedent("""\
+        script.write_text(
+            textwrap.dedent("""\
             import os
             print(os.environ.get("HERMES_HOME", "<UNSET>"))
-        """))
+        """)
+        )
 
         success, output = _run_job_script(str(script))
         assert success is True
@@ -233,21 +239,20 @@ class TestRunJobScript:
         # Make the sandbox check still pass (use the override path for
         # scripts dir lookup too, or keep cron_env — script lives in cron_env).
         import hermes_constants
-        monkeypatch.setattr(
-            hermes_constants, "get_hermes_home", lambda: cron_env
-        )
+
+        monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: cron_env)
 
         script = cron_env / "scripts" / "echo_env.py"
-        script.write_text(textwrap.dedent("""\
+        script.write_text(
+            textwrap.dedent("""\
             import os
             print(os.environ.get("HERMES_HOME", "<UNSET>"))
-        """))
+        """)
+        )
 
         success, output = _run_job_script(str(script))
         assert success is True
-        assert output == override_path, (
-            "Shell env HERMES_HOME must override the scheduler's resolved value"
-        )
+        assert output == override_path, "Shell env HERMES_HOME must override the scheduler's resolved value"
 
     def test_script_inherits_other_env_vars(self, cron_env, monkeypatch):
         """Regression guard: the env propagation must use `dict(os.environ)`
@@ -261,16 +266,16 @@ class TestRunJobScript:
         monkeypatch.setenv("HERMES_CUSTOM_MARKER", "visible-in-child")
 
         script = cron_env / "scripts" / "echo_marker.py"
-        script.write_text(textwrap.dedent("""\
+        script.write_text(
+            textwrap.dedent("""\
             import os
             print(os.environ.get("HERMES_CUSTOM_MARKER", "<UNSET>"))
-        """))
+        """)
+        )
 
         success, output = _run_job_script(str(script))
         assert success is True
         assert output == "visible-in-child"
-        
-        
 
 
 class TestBuildJobPromptWithScript:
@@ -333,12 +338,14 @@ class TestCronjobToolScript:
         monkeypatch.setenv("HERMES_INTERACTIVE", "1")
         from tools.cronjob_tools import cronjob
 
-        result = json.loads(cronjob(
-            action="create",
-            schedule="every 1h",
-            prompt="Monitor things",
-            script="monitor.py",
-        ))
+        result = json.loads(
+            cronjob(
+                action="create",
+                schedule="every 1h",
+                prompt="Monitor things",
+                script="monitor.py",
+            )
+        )
         assert result["success"] is True
         assert result["job"]["script"] == "monitor.py"
 
@@ -346,18 +353,22 @@ class TestCronjobToolScript:
         monkeypatch.setenv("HERMES_INTERACTIVE", "1")
         from tools.cronjob_tools import cronjob
 
-        create_result = json.loads(cronjob(
-            action="create",
-            schedule="every 1h",
-            prompt="Monitor things",
-        ))
+        create_result = json.loads(
+            cronjob(
+                action="create",
+                schedule="every 1h",
+                prompt="Monitor things",
+            )
+        )
         job_id = create_result["job_id"]
 
-        update_result = json.loads(cronjob(
-            action="update",
-            job_id=job_id,
-            script="new_script.py",
-        ))
+        update_result = json.loads(
+            cronjob(
+                action="update",
+                job_id=job_id,
+                script="new_script.py",
+            )
+        )
         assert update_result["success"] is True
         assert update_result["job"]["script"] == "new_script.py"
 
@@ -365,19 +376,23 @@ class TestCronjobToolScript:
         monkeypatch.setenv("HERMES_INTERACTIVE", "1")
         from tools.cronjob_tools import cronjob
 
-        create_result = json.loads(cronjob(
-            action="create",
-            schedule="every 1h",
-            prompt="Monitor things",
-            script="some_script.py",
-        ))
+        create_result = json.loads(
+            cronjob(
+                action="create",
+                schedule="every 1h",
+                prompt="Monitor things",
+                script="some_script.py",
+            )
+        )
         job_id = create_result["job_id"]
 
-        update_result = json.loads(cronjob(
-            action="update",
-            job_id=job_id,
-            script="",
-        ))
+        update_result = json.loads(
+            cronjob(
+                action="update",
+                job_id=job_id,
+                script="",
+            )
+        )
         assert update_result["success"] is True
         assert "script" not in update_result["job"]
 
@@ -513,12 +528,14 @@ class TestCronjobToolScriptValidation:
         monkeypatch.setenv("HERMES_INTERACTIVE", "1")
         from tools.cronjob_tools import cronjob
 
-        result = json.loads(cronjob(
-            action="create",
-            schedule="every 1h",
-            prompt="Monitor things",
-            script="/home/user/evil.py",
-        ))
+        result = json.loads(
+            cronjob(
+                action="create",
+                schedule="every 1h",
+                prompt="Monitor things",
+                script="/home/user/evil.py",
+            )
+        )
         assert result["success"] is False
         assert "relative" in result["error"].lower() or "absolute" in result["error"].lower()
 
@@ -526,12 +543,14 @@ class TestCronjobToolScriptValidation:
         monkeypatch.setenv("HERMES_INTERACTIVE", "1")
         from tools.cronjob_tools import cronjob
 
-        result = json.loads(cronjob(
-            action="create",
-            schedule="every 1h",
-            prompt="Monitor things",
-            script="~/monitor.py",
-        ))
+        result = json.loads(
+            cronjob(
+                action="create",
+                schedule="every 1h",
+                prompt="Monitor things",
+                script="~/monitor.py",
+            )
+        )
         assert result["success"] is False
         assert "relative" in result["error"].lower() or "absolute" in result["error"].lower()
 
@@ -539,12 +558,14 @@ class TestCronjobToolScriptValidation:
         monkeypatch.setenv("HERMES_INTERACTIVE", "1")
         from tools.cronjob_tools import cronjob
 
-        result = json.loads(cronjob(
-            action="create",
-            schedule="every 1h",
-            prompt="Monitor things",
-            script="../../etc/passwd",
-        ))
+        result = json.loads(
+            cronjob(
+                action="create",
+                schedule="every 1h",
+                prompt="Monitor things",
+                script="../../etc/passwd",
+            )
+        )
         assert result["success"] is False
         assert "escapes" in result["error"].lower() or "traversal" in result["error"].lower()
 
@@ -552,12 +573,14 @@ class TestCronjobToolScriptValidation:
         monkeypatch.setenv("HERMES_INTERACTIVE", "1")
         from tools.cronjob_tools import cronjob
 
-        result = json.loads(cronjob(
-            action="create",
-            schedule="every 1h",
-            prompt="Monitor things",
-            script="monitor.py",
-        ))
+        result = json.loads(
+            cronjob(
+                action="create",
+                schedule="every 1h",
+                prompt="Monitor things",
+                script="monitor.py",
+            )
+        )
         assert result["success"] is True
         assert result["job"]["script"] == "monitor.py"
 
@@ -565,18 +588,22 @@ class TestCronjobToolScriptValidation:
         monkeypatch.setenv("HERMES_INTERACTIVE", "1")
         from tools.cronjob_tools import cronjob
 
-        create_result = json.loads(cronjob(
-            action="create",
-            schedule="every 1h",
-            prompt="Monitor things",
-        ))
+        create_result = json.loads(
+            cronjob(
+                action="create",
+                schedule="every 1h",
+                prompt="Monitor things",
+            )
+        )
         job_id = create_result["job_id"]
 
-        update_result = json.loads(cronjob(
-            action="update",
-            job_id=job_id,
-            script="/tmp/evil.py",
-        ))
+        update_result = json.loads(
+            cronjob(
+                action="update",
+                job_id=job_id,
+                script="/tmp/evil.py",
+            )
+        )
         assert update_result["success"] is False
         assert "relative" in update_result["error"].lower() or "absolute" in update_result["error"].lower()
 
@@ -585,19 +612,23 @@ class TestCronjobToolScriptValidation:
         monkeypatch.setenv("HERMES_INTERACTIVE", "1")
         from tools.cronjob_tools import cronjob
 
-        create_result = json.loads(cronjob(
-            action="create",
-            schedule="every 1h",
-            prompt="Monitor things",
-            script="monitor.py",
-        ))
+        create_result = json.loads(
+            cronjob(
+                action="create",
+                schedule="every 1h",
+                prompt="Monitor things",
+                script="monitor.py",
+            )
+        )
         job_id = create_result["job_id"]
 
-        update_result = json.loads(cronjob(
-            action="update",
-            job_id=job_id,
-            script="",
-        ))
+        update_result = json.loads(
+            cronjob(
+                action="update",
+                job_id=job_id,
+                script="",
+            )
+        )
         assert update_result["success"] is True
         assert "script" not in update_result["job"]
 
@@ -605,12 +636,14 @@ class TestCronjobToolScriptValidation:
         monkeypatch.setenv("HERMES_INTERACTIVE", "1")
         from tools.cronjob_tools import cronjob
 
-        result = json.loads(cronjob(
-            action="create",
-            schedule="every 1h",
-            prompt="Monitor things",
-            script="C:\\Users\\evil\\script.py",
-        ))
+        result = json.loads(
+            cronjob(
+                action="create",
+                schedule="every 1h",
+                prompt="Monitor things",
+                script="C:\\Users\\evil\\script.py",
+            )
+        )
         assert result["success"] is False
 
 

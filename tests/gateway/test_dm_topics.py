@@ -59,15 +59,17 @@ def _make_adapter(dm_topics_config=None, group_topics_config=None):
 @pytest.mark.asyncio
 async def test_setup_dm_topics_loads_persisted_thread_ids():
     """Topics with thread_id in config should be loaded into cache, not created."""
-    adapter = _make_adapter([
-        {
-            "chat_id": 111,
-            "topics": [
-                {"name": "General", "thread_id": 100},
-                {"name": "Work", "thread_id": 200},
-            ],
-        }
-    ])
+    adapter = _make_adapter(
+        [
+            {
+                "chat_id": 111,
+                "topics": [
+                    {"name": "General", "thread_id": 100},
+                    {"name": "Work", "thread_id": 200},
+                ],
+            }
+        ]
+    )
     adapter._bot = AsyncMock()
 
     await adapter._setup_dm_topics()
@@ -82,14 +84,16 @@ async def test_setup_dm_topics_loads_persisted_thread_ids():
 @pytest.mark.asyncio
 async def test_setup_dm_topics_creates_when_no_thread_id():
     """Topics without thread_id should be created via API."""
-    adapter = _make_adapter([
-        {
-            "chat_id": 222,
-            "topics": [
-                {"name": "NewTopic", "icon_color": 7322096},
-            ],
-        }
-    ])
+    adapter = _make_adapter(
+        [
+            {
+                "chat_id": 222,
+                "topics": [
+                    {"name": "NewTopic", "icon_color": 7322096},
+                ],
+            }
+        ]
+    )
     adapter._bot = AsyncMock()
     mock_topic = SimpleNamespace(message_thread_id=999)
     adapter._bot.create_forum_topic.return_value = mock_topic
@@ -101,7 +105,9 @@ async def test_setup_dm_topics_creates_when_no_thread_id():
 
     # Should have been created
     adapter._bot.create_forum_topic.assert_called_once_with(
-        chat_id=222, name="NewTopic", icon_color=7322096,
+        chat_id=222,
+        name="NewTopic",
+        icon_color=7322096,
     )
     # Should be in cache
     assert adapter._dm_topics["222:NewTopic"] == 999
@@ -112,15 +118,17 @@ async def test_setup_dm_topics_creates_when_no_thread_id():
 @pytest.mark.asyncio
 async def test_setup_dm_topics_mixed_persisted_and_new():
     """Mix of persisted and new topics should work correctly."""
-    adapter = _make_adapter([
-        {
-            "chat_id": 333,
-            "topics": [
-                {"name": "Existing", "thread_id": 50},
-                {"name": "New", "icon_color": 123},
-            ],
-        }
-    ])
+    adapter = _make_adapter(
+        [
+            {
+                "chat_id": 333,
+                "topics": [
+                    {"name": "Existing", "thread_id": 50},
+                    {"name": "New", "icon_color": 123},
+                ],
+            }
+        ]
+    )
     adapter._bot = AsyncMock()
     mock_topic = SimpleNamespace(message_thread_id=777)
     adapter._bot.create_forum_topic.return_value = mock_topic
@@ -229,8 +237,7 @@ def test_persist_dm_topic_thread_id_writes_config(tmp_path):
 
     adapter = _make_adapter()
 
-    with patch.object(Path, "home", return_value=tmp_path), \
-         patch.dict(os.environ, {"HERMES_HOME": str(tmp_path / ".hermes")}):
+    with patch.object(Path, "home", return_value=tmp_path), patch.dict(os.environ, {"HERMES_HOME": str(tmp_path / ".hermes")}):
         adapter._persist_dm_topic_thread_id(111, "General", 999)
 
     with open(config_file) as f:
@@ -284,14 +291,16 @@ def test_persist_dm_topic_thread_id_skips_if_already_set(tmp_path):
 
 def test_get_dm_topic_info_finds_cached_topic():
     """Should return topic config when thread_id is in cache."""
-    adapter = _make_adapter([
-        {
-            "chat_id": 111,
-            "topics": [
-                {"name": "General", "skill": "my-skill"},
-            ],
-        }
-    ])
+    adapter = _make_adapter(
+        [
+            {
+                "chat_id": 111,
+                "topics": [
+                    {"name": "General", "skill": "my-skill"},
+                ],
+            }
+        ]
+    )
     adapter._dm_topics["111:General"] = 100
 
     result = adapter._get_dm_topic_info("111", "100")
@@ -303,12 +312,14 @@ def test_get_dm_topic_info_finds_cached_topic():
 
 def test_get_dm_topic_info_returns_none_for_unknown():
     """Should return None for unknown thread_id."""
-    adapter = _make_adapter([
-        {
-            "chat_id": 111,
-            "topics": [{"name": "General"}],
-        }
-    ])
+    adapter = _make_adapter(
+        [
+            {
+                "chat_id": 111,
+                "topics": [{"name": "General"}],
+            }
+        ]
+    )
     # Mock reload to avoid filesystem access
     adapter._reload_dm_topics_from_config = lambda: None
 
@@ -329,9 +340,7 @@ def test_get_dm_topic_info_returns_none_without_config():
 
 def test_get_dm_topic_info_returns_none_for_none_thread():
     """Should return None if thread_id is None."""
-    adapter = _make_adapter([
-        {"chat_id": 111, "topics": [{"name": "General"}]}
-    ])
+    adapter = _make_adapter([{"chat_id": 111, "topics": [{"name": "General"}]}])
 
     result = adapter._get_dm_topic_info("111", None)
 
@@ -343,9 +352,7 @@ def test_get_dm_topic_info_hot_reloads_from_config(tmp_path):
     import yaml
 
     # Start with empty topics
-    adapter = _make_adapter([
-        {"chat_id": 111, "topics": []}
-    ])
+    adapter = _make_adapter([{"chat_id": 111, "topics": []}])
 
     # Write config with a new topic + thread_id
     config_data = {
@@ -369,8 +376,7 @@ def test_get_dm_topic_info_hot_reloads_from_config(tmp_path):
     with open(config_file, "w") as f:
         yaml.dump(config_data, f)
 
-    with patch.object(Path, "home", return_value=tmp_path), \
-         patch.dict(os.environ, {"HERMES_HOME": str(tmp_path / ".hermes")}):
+    with patch.object(Path, "home", return_value=tmp_path), patch.dict(os.environ, {"HERMES_HOME": str(tmp_path / ".hermes")}):
         result = adapter._get_dm_topic_info("111", "555")
 
     assert result is not None
@@ -404,8 +410,9 @@ def test_cache_dm_topic_from_message_no_overwrite():
 # ── _build_message_event: auto_skill binding ──
 
 
-def _make_mock_message(chat_id=111, chat_type="private", text="hello", thread_id=None,
-                       user_id=42, user_name="Test User", forum_topic_created=None):
+def _make_mock_message(
+    chat_id=111, chat_type="private", text="hello", thread_id=None, user_id=42, user_name="Test User", forum_topic_created=None
+):
     """Create a mock Telegram Message for _build_message_event tests."""
     chat = SimpleNamespace(
         id=chat_id,
@@ -438,14 +445,16 @@ def test_build_message_event_sets_auto_skill():
     """When topic has a skill binding, auto_skill should be set on the event."""
     from gateway.platforms.base import MessageType
 
-    adapter = _make_adapter([
-        {
-            "chat_id": 111,
-            "topics": [
-                {"name": "My Project", "skill": "accessibility-auditor", "thread_id": 100},
-            ],
-        }
-    ])
+    adapter = _make_adapter(
+        [
+            {
+                "chat_id": 111,
+                "topics": [
+                    {"name": "My Project", "skill": "accessibility-auditor", "thread_id": 100},
+                ],
+            }
+        ]
+    )
     adapter._dm_topics["111:My Project"] = 100
 
     msg = _make_mock_message(chat_id=111, thread_id=100, text="check this page")
@@ -460,14 +469,16 @@ def test_build_message_event_no_auto_skill_without_binding():
     """Topics without skill binding should have auto_skill=None."""
     from gateway.platforms.base import MessageType
 
-    adapter = _make_adapter([
-        {
-            "chat_id": 111,
-            "topics": [
-                {"name": "General", "thread_id": 200},
-            ],
-        }
-    ])
+    adapter = _make_adapter(
+        [
+            {
+                "chat_id": 111,
+                "topics": [
+                    {"name": "General", "thread_id": 200},
+                ],
+            }
+        ]
+    )
     adapter._dm_topics["111:General"] = 200
 
     msg = _make_mock_message(chat_id=111, thread_id=200)
@@ -501,19 +512,19 @@ def test_group_topic_skill_binding():
     """Group topic with skill config should set auto_skill on the event."""
     from gateway.platforms.base import MessageType
 
-    adapter = _make_adapter(group_topics_config=[
-        {
-            "chat_id": -1001234567890,
-            "topics": [
-                {"name": "Engineering", "thread_id": 5, "skill": "software-development"},
-                {"name": "Sales", "thread_id": 12, "skill": "sales-framework"},
-            ],
-        }
-    ])
-
-    msg = _make_mock_message(
-        chat_id=-1001234567890, chat_type=_ChatType.SUPERGROUP, thread_id=5, text="hello"
+    adapter = _make_adapter(
+        group_topics_config=[
+            {
+                "chat_id": -1001234567890,
+                "topics": [
+                    {"name": "Engineering", "thread_id": 5, "skill": "software-development"},
+                    {"name": "Sales", "thread_id": 12, "skill": "sales-framework"},
+                ],
+            }
+        ]
     )
+
+    msg = _make_mock_message(chat_id=-1001234567890, chat_type=_ChatType.SUPERGROUP, thread_id=5, text="hello")
     event = adapter._build_message_event(msg, MessageType.TEXT)
 
     assert event.auto_skill == "software-development"
@@ -524,19 +535,19 @@ def test_group_topic_skill_binding_second_topic():
     """A different thread_id in the same group should resolve its own skill."""
     from gateway.platforms.base import MessageType
 
-    adapter = _make_adapter(group_topics_config=[
-        {
-            "chat_id": -1001234567890,
-            "topics": [
-                {"name": "Engineering", "thread_id": 5, "skill": "software-development"},
-                {"name": "Sales", "thread_id": 12, "skill": "sales-framework"},
-            ],
-        }
-    ])
-
-    msg = _make_mock_message(
-        chat_id=-1001234567890, chat_type=_ChatType.SUPERGROUP, thread_id=12, text="deal update"
+    adapter = _make_adapter(
+        group_topics_config=[
+            {
+                "chat_id": -1001234567890,
+                "topics": [
+                    {"name": "Engineering", "thread_id": 5, "skill": "software-development"},
+                    {"name": "Sales", "thread_id": 12, "skill": "sales-framework"},
+                ],
+            }
+        ]
     )
+
+    msg = _make_mock_message(chat_id=-1001234567890, chat_type=_ChatType.SUPERGROUP, thread_id=12, text="deal update")
     event = adapter._build_message_event(msg, MessageType.TEXT)
 
     assert event.auto_skill == "sales-framework"
@@ -547,18 +558,18 @@ def test_group_topic_no_skill_binding():
     """Group topic without a skill key should have auto_skill=None but set chat_topic."""
     from gateway.platforms.base import MessageType
 
-    adapter = _make_adapter(group_topics_config=[
-        {
-            "chat_id": -1001234567890,
-            "topics": [
-                {"name": "General", "thread_id": 1},
-            ],
-        }
-    ])
-
-    msg = _make_mock_message(
-        chat_id=-1001234567890, chat_type=_ChatType.SUPERGROUP, thread_id=1, text="hey"
+    adapter = _make_adapter(
+        group_topics_config=[
+            {
+                "chat_id": -1001234567890,
+                "topics": [
+                    {"name": "General", "thread_id": 1},
+                ],
+            }
+        ]
     )
+
+    msg = _make_mock_message(chat_id=-1001234567890, chat_type=_ChatType.SUPERGROUP, thread_id=1, text="hey")
     event = adapter._build_message_event(msg, MessageType.TEXT)
 
     assert event.auto_skill is None
@@ -569,18 +580,18 @@ def test_group_topic_unmapped_thread_id():
     """Thread ID not in config should fall through — no skill, no topic name."""
     from gateway.platforms.base import MessageType
 
-    adapter = _make_adapter(group_topics_config=[
-        {
-            "chat_id": -1001234567890,
-            "topics": [
-                {"name": "Engineering", "thread_id": 5, "skill": "software-development"},
-            ],
-        }
-    ])
-
-    msg = _make_mock_message(
-        chat_id=-1001234567890, chat_type=_ChatType.SUPERGROUP, thread_id=999, text="random"
+    adapter = _make_adapter(
+        group_topics_config=[
+            {
+                "chat_id": -1001234567890,
+                "topics": [
+                    {"name": "Engineering", "thread_id": 5, "skill": "software-development"},
+                ],
+            }
+        ]
     )
+
+    msg = _make_mock_message(chat_id=-1001234567890, chat_type=_ChatType.SUPERGROUP, thread_id=999, text="random")
     event = adapter._build_message_event(msg, MessageType.TEXT)
 
     assert event.auto_skill is None
@@ -591,18 +602,18 @@ def test_group_topic_unmapped_chat_id():
     """Chat ID not in group_topics config should fall through silently."""
     from gateway.platforms.base import MessageType
 
-    adapter = _make_adapter(group_topics_config=[
-        {
-            "chat_id": -1001234567890,
-            "topics": [
-                {"name": "Engineering", "thread_id": 5, "skill": "software-development"},
-            ],
-        }
-    ])
-
-    msg = _make_mock_message(
-        chat_id=-1009999999999, chat_type=_ChatType.SUPERGROUP, thread_id=5, text="wrong group"
+    adapter = _make_adapter(
+        group_topics_config=[
+            {
+                "chat_id": -1001234567890,
+                "topics": [
+                    {"name": "Engineering", "thread_id": 5, "skill": "software-development"},
+                ],
+            }
+        ]
     )
+
+    msg = _make_mock_message(chat_id=-1009999999999, chat_type=_ChatType.SUPERGROUP, thread_id=5, text="wrong group")
     event = adapter._build_message_event(msg, MessageType.TEXT)
 
     assert event.auto_skill is None
@@ -615,9 +626,7 @@ def test_group_topic_no_config():
 
     adapter = _make_adapter()  # no group_topics_config
 
-    msg = _make_mock_message(
-        chat_id=-1001234567890, chat_type=_ChatType.GROUP, thread_id=5, text="hi"
-    )
+    msg = _make_mock_message(chat_id=-1001234567890, chat_type=_ChatType.GROUP, thread_id=5, text="hi")
     event = adapter._build_message_event(msg, MessageType.TEXT)
 
     assert event.auto_skill is None
@@ -628,18 +637,18 @@ def test_group_topic_chat_id_int_string_coercion():
     """chat_id as string in config should match integer chat.id via str() coercion."""
     from gateway.platforms.base import MessageType
 
-    adapter = _make_adapter(group_topics_config=[
-        {
-            "chat_id": "-1001234567890",  # string, not int
-            "topics": [
-                {"name": "Dev", "thread_id": "7", "skill": "hermes-agent-dev"},
-            ],
-        }
-    ])
-
-    msg = _make_mock_message(
-        chat_id=-1001234567890, chat_type=_ChatType.SUPERGROUP, thread_id=7, text="test"
+    adapter = _make_adapter(
+        group_topics_config=[
+            {
+                "chat_id": "-1001234567890",  # string, not int
+                "topics": [
+                    {"name": "Dev", "thread_id": "7", "skill": "hermes-agent-dev"},
+                ],
+            }
+        ]
     )
+
+    msg = _make_mock_message(chat_id=-1001234567890, chat_type=_ChatType.SUPERGROUP, thread_id=7, text="test")
     event = adapter._build_message_event(msg, MessageType.TEXT)
 
     assert event.auto_skill == "hermes-agent-dev"

@@ -64,9 +64,7 @@ def test_background_exception_tracebacks_are_redacted_in_persisted_output(tmp_pa
         try:
             raise ValueError("https://example.test/?access_token=async-secret-value")
         except ValueError as exc:
-            loop.call_exception_handler(
-                {"message": "synthetic detached task failure", "exception": exc}
-            )
+            loop.call_exception_handler({"message": "synthetic detached task failure", "exception": exc})
 
         handler.flush()
         content = path.read_text()
@@ -117,9 +115,7 @@ def test_asyncio_handler_logs_task_and_callback_failures_but_not_cancellation(ca
             raise ValueError("synthetic async failure")
         except ValueError as exc:
             with caplog.at_level(logging.ERROR, logger="hermes_exception_hooks"):
-                loop.call_exception_handler(
-                    {"message": "Task exception was never retrieved", "exception": exc, "task": task}
-                )
+                loop.call_exception_handler({"message": "Task exception was never retrieved", "exception": exc, "task": task})
 
         def bad_callback():
             raise LookupError("synthetic callback failure")
@@ -127,9 +123,7 @@ def test_asyncio_handler_logs_task_and_callback_failures_but_not_cancellation(ca
         with caplog.at_level(logging.ERROR, logger="hermes_exception_hooks"):
             loop.call_soon(bad_callback)
             loop.run_until_complete(asyncio.sleep(0))
-            loop.call_exception_handler(
-                {"message": "normal cancellation", "exception": asyncio.CancelledError()}
-            )
+            loop.call_exception_handler({"message": "normal cancellation", "exception": asyncio.CancelledError()})
 
         records = [r for r in caplog.records if "Unhandled asyncio exception" in r.message]
         assert len(records) == 2

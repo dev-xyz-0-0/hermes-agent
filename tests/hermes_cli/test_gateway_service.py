@@ -87,7 +87,9 @@ class TestGeneratedSystemdUnits:
         assert "TimeoutStopSec=60" in unit
 
     def test_user_unit_includes_resolved_node_directory_in_path(self, monkeypatch):
-        monkeypatch.setattr(gateway_cli.shutil, "which", lambda cmd: "/home/test/.nvm/versions/node/v24.14.0/bin/node" if cmd == "node" else None)
+        monkeypatch.setattr(
+            gateway_cli.shutil, "which", lambda cmd: "/home/test/.nvm/versions/node/v24.14.0/bin/node" if cmd == "node" else None
+        )
 
         unit = gateway_cli.generate_systemd_unit(system=False)
 
@@ -288,9 +290,7 @@ class TestGatewaySystemServiceRouting:
             lambda force=False, system=False, run_as_user=None: calls.append((force, system, run_as_user)),
         )
 
-        gateway_cli.gateway_command(
-            SimpleNamespace(gateway_command="install", force=True, system=True, run_as_user="alice")
-        )
+        gateway_cli.gateway_command(SimpleNamespace(gateway_command="install", force=True, system=True, run_as_user="alice"))
 
         assert calls == [(True, True, "alice")]
 
@@ -329,7 +329,9 @@ class TestGatewaySystemServiceRouting:
         )
 
         run_calls = []
-        monkeypatch.setattr(gateway_cli, "run_gateway", lambda verbose=0, quiet=False, replace=False: run_calls.append((verbose, quiet, replace)))
+        monkeypatch.setattr(
+            gateway_cli, "run_gateway", lambda verbose=0, quiet=False, replace=False: run_calls.append((verbose, quiet, replace))
+        )
         monkeypatch.setattr(gateway_cli, "kill_gateway_processes", lambda force=False: 0)
 
         try:
@@ -405,60 +407,66 @@ class TestSystemUnitHermesHome:
         monkeypatch.setattr(Path, "home", staticmethod(lambda: Path("/root")))
         monkeypatch.delenv("HERMES_HOME", raising=False)
         monkeypatch.setattr(
-            gateway_cli, "_system_service_identity",
+            gateway_cli,
+            "_system_service_identity",
             lambda run_as_user=None: ("alice", "alice", "/home/alice"),
         )
         monkeypatch.setattr(
-            gateway_cli, "_build_user_local_paths",
+            gateway_cli,
+            "_build_user_local_paths",
             lambda home, existing: [],
         )
 
         unit = gateway_cli.generate_systemd_unit(system=True, run_as_user="alice")
 
-        assert 'HERMES_HOME=/home/alice/.hermes' in unit
-        assert '/root/.hermes' not in unit
+        assert "HERMES_HOME=/home/alice/.hermes" in unit
+        assert "/root/.hermes" not in unit
 
     def test_system_unit_remaps_profile_to_target_user(self, monkeypatch):
         # Simulate sudo with a profile: HERMES_HOME was resolved under root
         monkeypatch.setattr(Path, "home", staticmethod(lambda: Path("/root")))
         monkeypatch.setenv("HERMES_HOME", "/root/.hermes/profiles/coder")
         monkeypatch.setattr(
-            gateway_cli, "_system_service_identity",
+            gateway_cli,
+            "_system_service_identity",
             lambda run_as_user=None: ("alice", "alice", "/home/alice"),
         )
         monkeypatch.setattr(
-            gateway_cli, "_build_user_local_paths",
+            gateway_cli,
+            "_build_user_local_paths",
             lambda home, existing: [],
         )
 
         unit = gateway_cli.generate_systemd_unit(system=True, run_as_user="alice")
 
-        assert 'HERMES_HOME=/home/alice/.hermes/profiles/coder' in unit
-        assert '/root/' not in unit
+        assert "HERMES_HOME=/home/alice/.hermes/profiles/coder" in unit
+        assert "/root/" not in unit
 
     def test_system_unit_preserves_custom_hermes_home(self, monkeypatch):
         # Custom HERMES_HOME not under any user's home — keep as-is
         monkeypatch.setattr(Path, "home", staticmethod(lambda: Path("/root")))
         monkeypatch.setenv("HERMES_HOME", "/opt/hermes-shared")
         monkeypatch.setattr(
-            gateway_cli, "_system_service_identity",
+            gateway_cli,
+            "_system_service_identity",
             lambda run_as_user=None: ("alice", "alice", "/home/alice"),
         )
         monkeypatch.setattr(
-            gateway_cli, "_build_user_local_paths",
+            gateway_cli,
+            "_build_user_local_paths",
             lambda home, existing: [],
         )
 
         unit = gateway_cli.generate_systemd_unit(system=True, run_as_user="alice")
 
-        assert 'HERMES_HOME=/opt/hermes-shared' in unit
+        assert "HERMES_HOME=/opt/hermes-shared" in unit
 
     def test_user_unit_unaffected_by_change(self):
         # User-scope units should still use the calling user's HERMES_HOME
         unit = gateway_cli.generate_systemd_unit(system=False)
 
         hermes_home = str(gateway_cli.get_hermes_home().resolve())
-        assert f'HERMES_HOME={hermes_home}' in unit
+        assert f"HERMES_HOME={hermes_home}" in unit
 
 
 class TestHermesHomeForTargetUser:
@@ -539,6 +547,7 @@ class TestSystemServiceIdentityRootHandling:
         monkeypatch.setenv("LOGNAME", "root")
 
         import pytest
+
         with pytest.raises(ValueError, match="pass --run-as-user root to override"):
             gateway_cli._system_service_identity(run_as_user=None)
 
@@ -583,7 +592,8 @@ class TestEnsureUserSystemdEnv:
         # PosixPath.__new__ ignores the redirected path argument.
         _orig_exists = gateway_cli.Path.exists
         monkeypatch.setattr(
-            gateway_cli.Path, "exists",
+            gateway_cli.Path,
+            "exists",
             lambda self: True if str(self) == "/run/user/42" else _orig_exists(self),
         )
 

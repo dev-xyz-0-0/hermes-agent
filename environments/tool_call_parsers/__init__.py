@@ -94,9 +94,7 @@ def get_parser(name: str) -> ToolCallParser:
     """
     if name not in PARSER_REGISTRY:
         available = sorted(PARSER_REGISTRY.keys())
-        raise KeyError(
-            f"Tool call parser '{name}' not found. Available parsers: {available}"
-        )
+        raise KeyError(f"Tool call parser '{name}' not found. Available parsers: {available}")
     return PARSER_REGISTRY[name]()
 
 

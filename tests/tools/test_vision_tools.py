@@ -32,22 +32,31 @@ class TestValidateImageUrl:
         assert _validate_image_url("https://example.com/image.jpg") is True
 
     def test_valid_http_url(self):
-        with patch("tools.url_safety.socket.getaddrinfo", return_value=[
-            (2, 1, 6, "", ("93.184.216.34", 0)),
-        ]):
+        with patch(
+            "tools.url_safety.socket.getaddrinfo",
+            return_value=[
+                (2, 1, 6, "", ("93.184.216.34", 0)),
+            ],
+        ):
             assert _validate_image_url("http://cdn.example.org/photo.png") is True
 
     def test_valid_url_without_extension(self):
         """CDN endpoints that redirect to images should still pass."""
-        with patch("tools.url_safety.socket.getaddrinfo", return_value=[
-            (2, 1, 6, "", ("93.184.216.34", 0)),
-        ]):
+        with patch(
+            "tools.url_safety.socket.getaddrinfo",
+            return_value=[
+                (2, 1, 6, "", ("93.184.216.34", 0)),
+            ],
+        ):
             assert _validate_image_url("https://cdn.example.com/abcdef123") is True
 
     def test_valid_url_with_query_params(self):
-        with patch("tools.url_safety.socket.getaddrinfo", return_value=[
-            (2, 1, 6, "", ("93.184.216.34", 0)),
-        ]):
+        with patch(
+            "tools.url_safety.socket.getaddrinfo",
+            return_value=[
+                (2, 1, 6, "", ("93.184.216.34", 0)),
+            ],
+        ):
             assert _validate_image_url("https://img.example.com/pic?w=200&h=200") is True
 
     def test_localhost_url_blocked_by_ssrf(self):
@@ -162,9 +171,7 @@ class TestHandleVisionAnalyze:
 
     def test_returns_awaitable(self):
         """The handler must return an Awaitable (coroutine) since it's registered as async."""
-        with patch(
-            "tools.vision_tools.vision_analyze_tool", new_callable=AsyncMock
-        ) as mock_tool:
+        with patch("tools.vision_tools.vision_analyze_tool", new_callable=AsyncMock) as mock_tool:
             mock_tool.return_value = json.dumps({"result": "ok"})
             result = _handle_vision_analyze(
                 {
@@ -179,9 +186,7 @@ class TestHandleVisionAnalyze:
 
     def test_prompt_contains_question(self):
         """The full prompt should incorporate the user's question."""
-        with patch(
-            "tools.vision_tools.vision_analyze_tool", new_callable=AsyncMock
-        ) as mock_tool:
+        with patch("tools.vision_tools.vision_analyze_tool", new_callable=AsyncMock) as mock_tool:
             mock_tool.return_value = json.dumps({"result": "ok"})
             coro = _handle_vision_analyze(
                 {
@@ -199,15 +204,11 @@ class TestHandleVisionAnalyze:
     def test_uses_auxiliary_vision_model_env(self):
         """AUXILIARY_VISION_MODEL env var should override DEFAULT_VISION_MODEL."""
         with (
-            patch(
-                "tools.vision_tools.vision_analyze_tool", new_callable=AsyncMock
-            ) as mock_tool,
+            patch("tools.vision_tools.vision_analyze_tool", new_callable=AsyncMock) as mock_tool,
             patch.dict(os.environ, {"AUXILIARY_VISION_MODEL": "custom/model-v1"}),
         ):
             mock_tool.return_value = json.dumps({"result": "ok"})
-            coro = _handle_vision_analyze(
-                {"image_url": "https://example.com/img.png", "question": "test"}
-            )
+            coro = _handle_vision_analyze({"image_url": "https://example.com/img.png", "question": "test"})
             coro.close()
             call_args = mock_tool.call_args
             model = call_args[0][2]  # third positional arg
@@ -216,17 +217,13 @@ class TestHandleVisionAnalyze:
     def test_falls_back_to_default_model(self):
         """Without AUXILIARY_VISION_MODEL, model should be None (let call_llm resolve default)."""
         with (
-            patch(
-                "tools.vision_tools.vision_analyze_tool", new_callable=AsyncMock
-            ) as mock_tool,
+            patch("tools.vision_tools.vision_analyze_tool", new_callable=AsyncMock) as mock_tool,
             patch.dict(os.environ, {}, clear=False),
         ):
             # Ensure AUXILIARY_VISION_MODEL is not set
             os.environ.pop("AUXILIARY_VISION_MODEL", None)
             mock_tool.return_value = json.dumps({"result": "ok"})
-            coro = _handle_vision_analyze(
-                {"image_url": "https://example.com/img.png", "question": "test"}
-            )
+            coro = _handle_vision_analyze({"image_url": "https://example.com/img.png", "question": "test"})
             coro.close()
             call_args = mock_tool.call_args
             model = call_args[0][2]
@@ -236,9 +233,7 @@ class TestHandleVisionAnalyze:
 
     def test_empty_args_graceful(self):
         """Missing keys should default to empty strings, not raise."""
-        with patch(
-            "tools.vision_tools.vision_analyze_tool", new_callable=AsyncMock
-        ) as mock_tool:
+        with patch("tools.vision_tools.vision_analyze_tool", new_callable=AsyncMock) as mock_tool:
             mock_tool.return_value = json.dumps({"result": "ok"})
             result = _handle_vision_analyze({})
             assert isinstance(result, Awaitable)
@@ -270,9 +265,7 @@ class TestErrorLoggingExcInfo:
                 caplog.at_level(logging.ERROR, logger="tools.vision_tools"),
                 pytest.raises(ConnectionError),
             ):
-                await _download_image(
-                    "https://example.com/img.jpg", dest, max_retries=1
-                )
+                await _download_image("https://example.com/img.jpg", dest, max_retries=1)
 
             # Should have logged with exc_info (traceback present)
             error_records = [r for r in caplog.records if r.levelno >= logging.ERROR]
@@ -291,9 +284,7 @@ class TestErrorLoggingExcInfo:
             ),
             caplog.at_level(logging.ERROR, logger="tools.vision_tools"),
         ):
-            result = await vision_analyze_tool(
-                "https://example.com/img.jpg", "describe this", "test/model"
-            )
+            result = await vision_analyze_tool("https://example.com/img.jpg", "describe this", "test/model")
             result_data = json.loads(result)
             # Error response uses "success": False, not an "error" key
             assert result_data["success"] is False
@@ -339,16 +330,9 @@ class TestErrorLoggingExcInfo:
                     raise PermissionError("no permission")
 
                 with patch.object(Path, "unlink", failing_unlink):
-                    result = await vision_analyze_tool(
-                        "https://example.com/tempimg.jpg", "describe", "test/model"
-                    )
+                    result = await vision_analyze_tool("https://example.com/tempimg.jpg", "describe", "test/model")
 
-            warning_records = [
-                r
-                for r in caplog.records
-                if r.levelno == logging.WARNING
-                and "temporary file" in r.getMessage().lower()
-            ]
+            warning_records = [r for r in caplog.records if r.levelno == logging.WARNING and "temporary file" in r.getMessage().lower()]
             assert len(warning_records) >= 1
             assert warning_records[0].exc_info is not None
 
@@ -497,9 +481,7 @@ class TestTildeExpansion:
                 return_value=mock_response,
             ),
         ):
-            result = await vision_analyze_tool(
-                "~/test_image.png", "describe this", "test/model"
-            )
+            result = await vision_analyze_tool("~/test_image.png", "describe this", "test/model")
             data = json.loads(result)
             assert data["success"] is True
             assert data["analysis"] == "A test image"
@@ -511,9 +493,7 @@ class TestTildeExpansion:
         fake_home.mkdir()
         monkeypatch.setenv("HOME", str(fake_home))
 
-        result = await vision_analyze_tool(
-            "~/nonexistent.png", "describe this", "test/model"
-        )
+        result = await vision_analyze_tool("~/nonexistent.png", "describe this", "test/model")
         data = json.loads(result)
         assert data["success"] is False
 

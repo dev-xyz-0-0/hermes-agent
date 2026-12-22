@@ -27,34 +27,35 @@ def validate_atomic_fact(content: str, *, field_name: str = "content") -> str:
     """
     if not isinstance(content, str):
         raise AtomicFactValidationError(
-            "invalid_type", f"{field_name} must be a string",
+            "invalid_type",
+            f"{field_name} must be a string",
         )
 
     value = content.strip()
     if not value:
         raise AtomicFactValidationError(
-            "empty", f"{field_name} must not be empty",
+            "empty",
+            f"{field_name} must not be empty",
         )
 
     try:
         byte_count = len(value.encode("utf-8"))
     except UnicodeEncodeError as exc:
         raise AtomicFactValidationError(
-            "invalid_utf8", f"{field_name} is not valid UTF-8 text",
+            "invalid_utf8",
+            f"{field_name} is not valid UTF-8 text",
         ) from exc
     if byte_count > MAX_ATOMIC_FACT_UTF8_BYTES:
         raise AtomicFactValidationError(
             "too_many_utf8_bytes",
-            f"{field_name} exceeds the atomic fact limit: "
-            f"{byte_count} UTF-8 bytes > {MAX_ATOMIC_FACT_UTF8_BYTES}",
+            f"{field_name} exceeds the atomic fact limit: {byte_count} UTF-8 bytes > {MAX_ATOMIC_FACT_UTF8_BYTES}",
         )
 
     char_count = len(value)
     if char_count > MAX_ATOMIC_FACT_CHARS:
         raise AtomicFactValidationError(
             "too_many_characters",
-            f"{field_name} exceeds the atomic fact limit: "
-            f"{char_count} characters > {MAX_ATOMIC_FACT_CHARS}",
+            f"{field_name} exceeds the atomic fact limit: {char_count} characters > {MAX_ATOMIC_FACT_CHARS}",
         )
 
     return value

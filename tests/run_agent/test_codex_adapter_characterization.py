@@ -35,9 +35,7 @@ class TestResponsesToolsCharacterization:
         ]
 
     def test_explicit_tools_overrides_self_tools_and_preserves_order(self):
-        agent = _make_bare_agent(
-            tools=[{"type": "function", "function": {"name": "ignored_tool"}}]
-        )
+        agent = _make_bare_agent(tools=[{"type": "function", "function": {"name": "ignored_tool"}}])
         explicit = [
             {"type": "function", "function": {"name": "first"}},
             {"type": "function", "function": {"name": "second", "description": "Second tool"}},
@@ -430,9 +428,7 @@ class TestPreflightCodexCharacterization:
         )
         assert out["model"] == "gpt-5.3-codex"
         assert out["instructions"] == DEFAULT_AGENT_IDENTITY
-        assert out["tools"] == [
-            {"type": "function", "name": "t", "description": "", "strict": True, "parameters": {}}
-        ]
+        assert out["tools"] == [{"type": "function", "name": "t", "description": "", "strict": True, "parameters": {}}]
         assert out["max_output_tokens"] == 100
         assert out["temperature"] == 0.0
         assert out["stream"] is True
@@ -463,25 +459,18 @@ class TestCodexStreamBackfillCharacterization:
         agent.model = "gpt-5.3-codex"
 
         # None response creates a new SimpleNamespace
-        created = agent._backfill_codex_stream_response(
-            None, [], ["hello ", "world"], has_tool_calls=False, source="test"
-        )
+        created = agent._backfill_codex_stream_response(None, [], ["hello ", "world"], has_tool_calls=False, source="test")
         assert created.output_text == "hello world"
         assert created.output[0].content[0].text == "hello world"
 
         # Existing response with output=None is mutated in-place
         existing = SimpleNamespace(status="completed", output=None)
         collected_item = SimpleNamespace(type="message", content=[])
-        returned = agent._backfill_codex_stream_response(
-            existing, [collected_item], ["ignored"], has_tool_calls=True, source="test"
-        )
+        returned = agent._backfill_codex_stream_response(existing, [collected_item], ["ignored"], has_tool_calls=True, source="test")
         assert returned is existing
         assert existing.output == [collected_item]
 
         # When has_tool_calls=True and no collected items, text deltas are NOT synthesized
         empty_tc = SimpleNamespace(status="completed", output=[])
-        agent._backfill_codex_stream_response(
-            empty_tc, [], ["commentary"], has_tool_calls=True, source="test"
-        )
+        agent._backfill_codex_stream_response(empty_tc, [], ["commentary"], has_tool_calls=True, source="test")
         assert empty_tc.output == []
-

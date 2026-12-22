@@ -43,11 +43,7 @@ def capture_recovery_checkpoint(
     todo_store: Any = None,
 ) -> _RecoveryCheckpoint:
     """Build a recovery checkpoint snapshot from the current conversation state."""
-    todo_state = (
-        todo_store.format_for_injection()
-        if todo_store is not None and hasattr(todo_store, "format_for_injection")
-        else None
-    )
+    todo_state = todo_store.format_for_injection() if todo_store is not None and hasattr(todo_store, "format_for_injection") else None
     return build_recovery_checkpoint(
         session_id=session_id or "",
         turn=turn,

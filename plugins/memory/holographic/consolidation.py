@@ -24,9 +24,9 @@ from .storage_policy import validate_atomic_fact
 # Token-overlap thresholds (Jaccard over stopword-stripped content tokens).
 # Tuned empirically against the PR 2 spec's worked examples — see the module
 # docstring above for where the numbers come from.
-_DUPLICATE_OVERLAP = 0.6   # "same fact, different words" -> ignore, don't re-insert
+_DUPLICATE_OVERLAP = 0.6  # "same fact, different words" -> ignore, don't re-insert
 _CORRECTION_OVERLAP = 0.3  # explicit correction -> supersede the best-matching active fact
-_FORGET_OVERLAP = 0.25     # forget request -> delete the best-matching active fact
+_FORGET_OVERLAP = 0.25  # forget request -> delete the best-matching active fact
 
 # --- Phase 3: deterministic character N-gram evidence (additional, NOT a
 # replacement for the token-overlap thresholds above) -----------------------
@@ -62,11 +62,11 @@ _FORGET_OVERLAP = 0.25     # forget request -> delete the best-matching active f
 #      silently absorbed into fuzzy-duplicate detection.
 # Only active, same-namespace, scope-compatible candidates are ever compared
 # (see `_fuzzy_duplicate_match`, which reuses `_scope_compatible`).
-_FUZZY_NGRAM_SIZE = 3           # character n-gram size
-_MAX_FUZZY_INPUT_LEN = 2000     # bound N-gram cost for oversized content
+_FUZZY_NGRAM_SIZE = 3  # character n-gram size
+_MAX_FUZZY_INPUT_LEN = 2000  # bound N-gram cost for oversized content
 _FUZZY_DUPLICATE_NGRAM_OVERLAP = 0.4  # calibrated against fuzzy_eval_corpus.json (precision=1.0, recall=1.0 there)
-_FUZZY_VALUE_SWAP_GUARD = 0.3         # below this, the differing tokens are a different VALUE, not a spelling variant
-_FUZZY_VALUE_SWAP_MAX_DIFF = 2        # only consult the guard for small (<=2 token) differences per side
+_FUZZY_VALUE_SWAP_GUARD = 0.3  # below this, the differing tokens are a different VALUE, not a spelling variant
+_FUZZY_VALUE_SWAP_MAX_DIFF = 2  # only consult the guard for small (<=2 token) differences per side
 
 # Stripped in addition to the plugin's generic stopwords: scaffolding verbs
 # that recur across every paraphrase of the same fact ("I use X" / "X uses"
@@ -75,13 +75,45 @@ _FUZZY_VALUE_SWAP_MAX_DIFF = 2        # only consult the guard for small (<=2 to
 # uv for MCP projects" match while "Project Alpha uses PostgreSQL" and
 # "Project Alpha uses MySQL" do NOT (they differ in the one word that
 # matters once scaffolding is removed).
-_SCAFFOLD_WORDS = frozenset({
-    "i", "my", "me", "mine", "we", "our", "you", "your",
-    "use", "uses", "used", "using",
-    "prefer", "prefers", "preferred", "preference",
-    "is", "are", "am", "the", "a", "an", "for", "to", "of", "on", "in",
-    "instead", "now", "then", "currently", "decided", "switch", "switched", "switching",
-})
+_SCAFFOLD_WORDS = frozenset(
+    {
+        "i",
+        "my",
+        "me",
+        "mine",
+        "we",
+        "our",
+        "you",
+        "your",
+        "use",
+        "uses",
+        "used",
+        "using",
+        "prefer",
+        "prefers",
+        "preferred",
+        "preference",
+        "is",
+        "are",
+        "am",
+        "the",
+        "a",
+        "an",
+        "for",
+        "to",
+        "of",
+        "on",
+        "in",
+        "instead",
+        "now",
+        "then",
+        "currently",
+        "decided",
+        "switch",
+        "switched",
+        "switching",
+    }
+)
 
 # Require 2+ chars so contraction debris ("i'm" -> "i", "m") doesn't survive
 # as a spurious token and dilute/inflate overlap scores.
@@ -130,7 +162,7 @@ def _char_ngrams(text: str, n: int = _FUZZY_NGRAM_SIZE) -> frozenset[str]:
     text = (text or "").strip()[:_MAX_FUZZY_INPUT_LEN]
     if len(text) < n:
         return frozenset({text}) if text else frozenset()
-    return frozenset(text[i:i + n] for i in range(len(text) - n + 1))
+    return frozenset(text[i : i + n] for i in range(len(text) - n + 1))
 
 
 def _ngram_overlap(a_tokens: set[str], b_tokens: set[str], n: int = _FUZZY_NGRAM_SIZE) -> float:
@@ -180,9 +212,9 @@ def _scope_compatible(scope: str, fact: dict) -> bool:
 def _rank_matches(rows: list[dict], compare_text: str, scope: str) -> tuple[dict | None, float, bool]:
     compare_tokens = _content_tokens(compare_text)
     ranked = sorted(
-        ((_overlap(compare_tokens, _content_tokens(row.get("content", ""))), row)
-         for row in rows if _scope_compatible(scope, row)),
-        key=lambda item: item[0], reverse=True,
+        ((_overlap(compare_tokens, _content_tokens(row.get("content", ""))), row) for row in rows if _scope_compatible(scope, row)),
+        key=lambda item: item[0],
+        reverse=True,
     )
     if not ranked or ranked[0][0] <= 0:
         return None, 0.0, False
@@ -192,7 +224,11 @@ def _rank_matches(rows: list[dict], compare_text: str, scope: str) -> tuple[dict
 
 
 def _fuzzy_duplicate_match(
-    compare_text: str, rows: list[dict], scope: str, *, ngram_threshold: float,
+    compare_text: str,
+    rows: list[dict],
+    scope: str,
+    *,
+    ngram_threshold: float,
 ) -> tuple[dict | None, float, float]:
     """The active, scope-compatible fact (if any) that clears the fuzzy
     N-gram duplicate bar for `compare_text`. Returns (row, token_overlap,
@@ -221,7 +257,11 @@ def _fuzzy_duplicate_match(
 
 
 def _best_match(
-    retriever, query_text: str, compare_text: str, limit: int = 8, namespace: str = "",
+    retriever,
+    query_text: str,
+    compare_text: str,
+    limit: int = 8,
+    namespace: str = "",
 ) -> tuple[dict | None, float]:
     """The active fact whose content best overlaps `compare_text`.
 
@@ -297,7 +337,9 @@ def plan_candidate(
         if best["content"].strip() == content:
             return ConsolidationResult(action="ignored", fact_id=best.get("fact_id"), reason="exact_duplicate")
         return ConsolidationResult(
-            action="superseded", related_id=best.get("fact_id"), reason=f"overlap={score:.2f}",
+            action="superseded",
+            related_id=best.get("fact_id"),
+            reason=f"overlap={score:.2f}",
         )
 
     if candidate.operation == "forget":
@@ -306,7 +348,9 @@ def plan_candidate(
             return ConsolidationResult(action="noop", reason="no_matching_fact_to_forget")
         if tied or score < _FORGET_OVERLAP:
             return ConsolidationResult(
-                action="noop", fact_id=best.get("fact_id"), reason="ambiguous_forget_target",
+                action="noop",
+                fact_id=best.get("fact_id"),
+                reason="ambiguous_forget_target",
             )
         return ConsolidationResult(action="forgotten", related_id=best.get("fact_id"), reason=f"overlap={score:.2f}")
 
@@ -314,12 +358,18 @@ def plan_candidate(
     if best is not None:
         if best["content"].strip() == content:
             return ConsolidationResult(
-                action="ignored", fact_id=best.get("fact_id"), reason="exact_duplicate", strategy="exact",
+                action="ignored",
+                fact_id=best.get("fact_id"),
+                reason="exact_duplicate",
+                strategy="exact",
             )
         if score >= _DUPLICATE_OVERLAP:
             return ConsolidationResult(
-                action="ignored", fact_id=best.get("fact_id"), reason=f"paraphrase_overlap={score:.2f}",
-                strategy="token_overlap", fuzzy_score=score,
+                action="ignored",
+                fact_id=best.get("fact_id"),
+                reason=f"paraphrase_overlap={score:.2f}",
+                strategy="token_overlap",
+                fuzzy_score=score,
             )
 
     if fuzzy_enabled:
@@ -327,13 +377,18 @@ def plan_candidate(
         if fuzzy_ngram_threshold is not None:
             threshold = max(0.0, min(1.0, fuzzy_ngram_threshold))
         fuzzy_best, fuzzy_tok, fuzzy_ngram = _fuzzy_duplicate_match(
-            content, existing_facts, scope, ngram_threshold=threshold,
+            content,
+            existing_facts,
+            scope,
+            ngram_threshold=threshold,
         )
         if fuzzy_best is not None:
             return ConsolidationResult(
-                action="ignored", fact_id=fuzzy_best.get("fact_id"),
+                action="ignored",
+                fact_id=fuzzy_best.get("fact_id"),
                 reason=f"fuzzy_duplicate token={fuzzy_tok:.2f} ngram={fuzzy_ngram:.2f}",
-                strategy="fuzzy_ngram", fuzzy_score=round((fuzzy_tok + fuzzy_ngram) / 2, 3),
+                strategy="fuzzy_ngram",
+                fuzzy_score=round((fuzzy_tok + fuzzy_ngram) / 2, 3),
             )
 
     return ConsolidationResult(action="inserted", reason="new_fact", strategy="none")
@@ -385,19 +440,26 @@ def classify_and_apply(
         plan = plan_candidate(
             normalized_candidate,
             _search_existing(retriever, normalized_candidate, namespace),
-            fuzzy_enabled=fuzzy_enabled, fuzzy_ngram_threshold=fuzzy_ngram_threshold,
+            fuzzy_enabled=fuzzy_enabled,
+            fuzzy_ngram_threshold=fuzzy_ngram_threshold,
         )
         if plan.action == "superseded":
             new_id = store.supersede_fact(
-                plan.related_id, content, category=category,
-                namespace=namespace, **fact_kwargs,
+                plan.related_id,
+                content,
+                category=category,
+                namespace=namespace,
+                **fact_kwargs,
             )
             plan.fact_id = new_id
         elif plan.action == "forgotten":
             store.remove_fact(plan.related_id, namespace=namespace, tombstone=True)
         elif plan.action == "inserted":
             plan.fact_id = store.add_fact(
-                content, category=category, namespace=namespace, **fact_kwargs,
+                content,
+                category=category,
+                namespace=namespace,
+                **fact_kwargs,
             )
         return plan
 

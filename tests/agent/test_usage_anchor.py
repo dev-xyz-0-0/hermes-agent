@@ -16,15 +16,25 @@ from hermes_state import SessionDB
 
 def _agent(session_id="s1", model="model-a", db=None):
     return SimpleNamespace(
-        session_id=session_id, model=model, provider="provider", api_mode="chat",
-        base_url="https://example.invalid/v1", _session_db=db,
-        _usage_anchor=None, _turn_base_usage_anchor=None,
+        session_id=session_id,
+        model=model,
+        provider="provider",
+        api_mode="chat",
+        base_url="https://example.invalid/v1",
+        _session_db=db,
+        _usage_anchor=None,
+        _turn_base_usage_anchor=None,
         context_compressor=SimpleNamespace(
-            context_length=100_000, threshold_tokens=80_000, threshold_percent=.8,
-            last_prompt_tokens=9_000, last_prompt_tokens_source="provider_usage",
-            last_prompt_tokens_observed_at=1.0, compression_count=0,
+            context_length=100_000,
+            threshold_tokens=80_000,
+            threshold_percent=0.8,
+            last_prompt_tokens=9_000,
+            last_prompt_tokens_source="provider_usage",
+            last_prompt_tokens_observed_at=1.0,
+            compression_count=0,
         ),
-        _cached_system_prompt="", tools=[],
+        _cached_system_prompt="",
+        tools=[],
     )
 
 
@@ -42,7 +52,11 @@ def test_capture_binds_provider_usage_identity_and_exact_boundary():
     response = {"role": "assistant", "content": "done", "reasoning": "hidden"}
     request = [{"role": "system", "content": "system"}] + messages
     anchor = capture_usage_anchor(
-        agent, 1000, 40, messages, response_message=response,
+        agent,
+        1000,
+        40,
+        messages,
+        response_message=response,
         request_messages=request,
     )
     assert anchor["provenance"] == "provider_usage"

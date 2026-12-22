@@ -48,6 +48,7 @@ logger = logging.getLogger(__name__)
 # community hub installs.
 try:
     from tools.skills_guard import scan_skill, should_allow_install, format_scan_report
+
     _GUARD_AVAILABLE = True
 except ImportError:
     _GUARD_AVAILABLE = False
@@ -73,6 +74,7 @@ def _security_scan_skill(skill_dir: Path) -> Optional[str]:
         logger.warning("Security scan failed for %s: %s", skill_dir, e, exc_info=True)
     return None
 
+
 import yaml
 
 
@@ -82,11 +84,11 @@ SKILLS_DIR = HERMES_HOME / "skills"
 
 MAX_NAME_LENGTH = 64
 MAX_DESCRIPTION_LENGTH = 1024
-MAX_SKILL_CONTENT_CHARS = 100_000   # ~36k tokens at 2.75 chars/token
-MAX_SKILL_FILE_BYTES = 1_048_576    # 1 MiB per supporting file
+MAX_SKILL_CONTENT_CHARS = 100_000  # ~36k tokens at 2.75 chars/token
+MAX_SKILL_FILE_BYTES = 1_048_576  # 1 MiB per supporting file
 
 # Characters allowed in skill names (filesystem-safe, URL-friendly)
-VALID_NAME_RE = re.compile(r'^[a-z0-9][a-z0-9._-]*$')
+VALID_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 # Subdirectories allowed for write_file/remove_file
 ALLOWED_SUBDIRS = {"references", "templates", "scripts", "assets"}
@@ -95,6 +97,7 @@ ALLOWED_SUBDIRS = {"references", "templates", "scripts", "assets"}
 # =============================================================================
 # Validation helpers
 # =============================================================================
+
 
 def _validate_name(name: str) -> Optional[str]:
     """Validate a skill name. Returns error message or None if valid."""
@@ -146,11 +149,11 @@ def _validate_frontmatter(content: str) -> Optional[str]:
     if not content.startswith("---"):
         return "SKILL.md must start with YAML frontmatter (---). See existing skills for format."
 
-    end_match = re.search(r'\n---\s*\n', content[3:])
+    end_match = re.search(r"\n---\s*\n", content[3:])
     if not end_match:
         return "SKILL.md frontmatter is not closed. Ensure you have a closing '---' line."
 
-    yaml_content = content[3:end_match.start() + 3]
+    yaml_content = content[3 : end_match.start() + 3]
 
     try:
         parsed = yaml.safe_load(yaml_content)
@@ -167,7 +170,7 @@ def _validate_frontmatter(content: str) -> Optional[str]:
     if len(str(parsed["description"])) > MAX_DESCRIPTION_LENGTH:
         return f"Description exceeds {MAX_DESCRIPTION_LENGTH} characters."
 
-    body = content[end_match.end() + 3:].strip()
+    body = content[end_match.end() + 3 :].strip()
     if not body:
         return "SKILL.md must have content after the frontmatter (instructions, procedures, etc.)."
 
@@ -197,6 +200,7 @@ def _resolve_skill_dir(name: str, category: str = None) -> Path:
     without a stale import-time path.
     """
     from agent.skill_paths import resolve_new_skill_path
+
     return resolve_new_skill_path(name, category, legacy_default=SKILLS_DIR)
 
 
@@ -209,6 +213,7 @@ def _find_skill(name: str) -> Optional[Dict[str, Any]]:
     {"path": Path} or None.
     """
     from agent.skill_utils import get_all_skills_dirs
+
     for skills_dir in get_all_skills_dirs():
         if not skills_dir.exists():
             continue
@@ -247,11 +252,11 @@ def _validate_file_path(file_path: str) -> Optional[str]:
 def _atomic_write_text(file_path: Path, content: str, encoding: str = "utf-8") -> None:
     """
     Atomically write text content to a file.
-    
+
     Uses a temporary file in the same directory and os.replace() to ensure
     the target file is never left in a partially-written state if the process
     crashes or is interrupted.
-    
+
     Args:
         file_path: Target file path
         content: Content to write
@@ -280,6 +285,7 @@ def _atomic_write_text(file_path: Path, content: str, encoding: str = "utf-8") -
 # Core actions
 # =============================================================================
 
+
 def _create_skill(name: str, content: str, category: str = None) -> Dict[str, Any]:
     """Create a new user skill with SKILL.md content."""
     # Validate name
@@ -303,13 +309,11 @@ def _create_skill(name: str, content: str, category: str = None) -> Dict[str, An
     # Check for name collisions across all directories
     existing = _find_skill(name)
     if existing:
-        return {
-            "success": False,
-            "error": f"A skill named '{name}' already exists at {existing['path']}."
-        }
+        return {"success": False, "error": f"A skill named '{name}' already exists at {existing['path']}."}
 
     # Create the skill directory
     from agent.skill_paths import get_skill_create_dir, validate_skill_destination
+
     create_dir = get_skill_create_dir(legacy_default=SKILLS_DIR)
     skill_dir = _resolve_skill_dir(name, category)
 
@@ -433,9 +437,7 @@ def _patch_skill(
     # from exact-match failures on minor formatting mismatches.
     from tools.fuzzy_match import fuzzy_find_and_replace
 
-    new_content, match_count, match_error = fuzzy_find_and_replace(
-        content, old_string, new_string, replace_all
-    )
+    new_content, match_count, match_error = fuzzy_find_and_replace(content, old_string, new_string, replace_all)
     if match_error:
         # Show a short preview of the file so the model can self-correct
         preview = content[:500] + ("..." if len(content) > 500 else "")
@@ -487,6 +489,7 @@ def _delete_skill(name: str) -> Dict[str, Any]:
     # Clean up empty category directories (don't remove SKILLS_DIR or the
     # configured create_dir root itself).
     from agent.skill_paths import get_skill_create_dir
+
     protected_roots = {SKILLS_DIR, get_skill_create_dir(legacy_default=SKILLS_DIR)}
     parent = skill_dir.parent
     if parent not in protected_roots and parent.exists() and not any(parent.iterdir()):
@@ -592,6 +595,7 @@ def _remove_file(name: str, file_path: str) -> Dict[str, Any]:
 # Draft actions (Phase 2 — see agent/skill_creation/)
 # =============================================================================
 
+
 def _manifest_summary(manifest) -> Dict[str, Any]:
     """JSON-serializable summary of a DraftManifest, without the full report."""
     return {
@@ -686,6 +690,7 @@ def _drafts_list_action() -> Dict[str, Any]:
 # Draft actions (Phase 3 — approval, publication, Git)
 # =============================================================================
 
+
 def _approve_draft_action(draft_id: str, ttl_seconds: int = 900) -> Dict[str, Any]:
     """Bind an authorization to a validated draft's content + destination."""
     from agent.skill_creation import approve_draft
@@ -731,6 +736,7 @@ def _publish_git_draft_action(draft_id: str, push: bool = False) -> Dict[str, An
 # Main entry point
 # =============================================================================
 
+
 def skill_manage(
     action: str,
     name: str = None,
@@ -761,6 +767,7 @@ def skill_manage(
     _GATED_LEGACY_ACTIONS = {"create", "edit", "patch", "write_file", "remove_file"}
     if action in _GATED_LEGACY_ACTIONS:
         from agent.skill_paths import get_skill_creation_policy
+
         if get_skill_creation_policy() == "approval_required":
             target = name or file_path or "<no name/file_path given>"
             return tool_error(
@@ -841,11 +848,14 @@ def skill_manage(
         result = _remove_file(name, file_path)
 
     else:
-        result = {"success": False, "error": (
-            f"Unknown action '{action}'. Use: create, edit, patch, delete, write_file, "
-            "remove_file, draft, validate, preview, discard, drafts_list, "
-            "approve, publish, publish_git"
-        )}
+        result = {
+            "success": False,
+            "error": (
+                f"Unknown action '{action}'. Use: create, edit, patch, delete, write_file, "
+                "remove_file, draft, validate, preview, discard, drafts_list, "
+                "approve, publish, publish_git"
+            ),
+        }
 
     # Drafts never touch a published skill or the system prompt's skill
     # index -- clearing the prompt cache for draft/validate/preview/discard/
@@ -860,6 +870,7 @@ def skill_manage(
     if result.get("success") and action in _PUBLISHED_SKILL_ACTIONS:
         try:
             from agent.prompt_builder import clear_skills_system_prompt_cache
+
             clear_skills_system_prompt_cache(clear_snapshot=True)
         except Exception:
             pass
@@ -916,11 +927,22 @@ SKILL_MANAGE_SCHEMA = {
             "action": {
                 "type": "string",
                 "enum": [
-                    "create", "patch", "edit", "delete", "write_file", "remove_file",
-                    "draft", "validate", "preview", "discard", "drafts_list",
-                    "approve", "publish", "publish_git",
+                    "create",
+                    "patch",
+                    "edit",
+                    "delete",
+                    "write_file",
+                    "remove_file",
+                    "draft",
+                    "validate",
+                    "preview",
+                    "discard",
+                    "drafts_list",
+                    "approve",
+                    "publish",
+                    "publish_git",
                 ],
-                "description": "The action to perform."
+                "description": "The action to perform.",
             },
             "name": {
                 "type": "string",
@@ -929,7 +951,7 @@ SKILL_MANAGE_SCHEMA = {
                     "Must match an existing skill for patch/edit/delete/write_file/remove_file. "
                     "Required for 'create' and 'draft'. Not used by validate/preview/"
                     "discard/drafts_list/approve/publish/publish_git — those use draft_id instead."
-                )
+                ),
             },
             "draft_id": {
                 "type": "string",
@@ -937,7 +959,7 @@ SKILL_MANAGE_SCHEMA = {
                     "Identifies a draft created via 'draft'. Required for "
                     "validate/preview/discard/approve/publish/publish_git. "
                     "Not used by other actions."
-                )
+                ),
             },
             "ttl_seconds": {
                 "type": "integer",
@@ -945,7 +967,7 @@ SKILL_MANAGE_SCHEMA = {
                     "How long an 'approve' authorization stays valid, in seconds "
                     "(default 900 = 15 minutes). Only used by 'approve'. If "
                     "'publish' isn't called before this expires, approve again."
-                )
+                ),
             },
             "push": {
                 "type": "boolean",
@@ -954,7 +976,7 @@ SKILL_MANAGE_SCHEMA = {
                     "committing it. Requires skills.publishing.auto_push=true "
                     "in config as a second, independent authorization — this "
                     "flag alone is not enough. Default false."
-                )
+                ),
             },
             "content": {
                 "type": "string",
@@ -962,7 +984,7 @@ SKILL_MANAGE_SCHEMA = {
                     "Full SKILL.md content (YAML frontmatter + markdown body). "
                     "Required for 'create' and 'edit'. For 'edit', read the skill "
                     "first with skill_view() and provide the complete updated text."
-                )
+                ),
             },
             "old_string": {
                 "type": "string",
@@ -970,18 +992,15 @@ SKILL_MANAGE_SCHEMA = {
                     "Text to find in the file (required for 'patch'). Must be unique "
                     "unless replace_all=true. Include enough surrounding context to "
                     "ensure uniqueness."
-                )
+                ),
             },
             "new_string": {
                 "type": "string",
-                "description": (
-                    "Replacement text (required for 'patch'). Can be empty string "
-                    "to delete the matched text."
-                )
+                "description": ("Replacement text (required for 'patch'). Can be empty string to delete the matched text."),
             },
             "replace_all": {
                 "type": "boolean",
-                "description": "For 'patch': replace all occurrences instead of requiring a unique match (default: false)."
+                "description": "For 'patch': replace all occurrences instead of requiring a unique match (default: false).",
             },
             "category": {
                 "type": "string",
@@ -989,7 +1008,7 @@ SKILL_MANAGE_SCHEMA = {
                     "Optional category/domain for organizing the skill (e.g., 'devops', "
                     "'data-science', 'mlops'). Creates a subdirectory grouping. "
                     "Only used with 'create'."
-                )
+                ),
             },
             "file_path": {
                 "type": "string",
@@ -998,12 +1017,9 @@ SKILL_MANAGE_SCHEMA = {
                     "For 'write_file'/'remove_file': required, must be under references/, "
                     "templates/, scripts/, or assets/. "
                     "For 'patch': optional, defaults to SKILL.md if omitted."
-                )
+                ),
             },
-            "file_content": {
-                "type": "string",
-                "description": "Content for the file. Required for 'write_file'."
-            },
+            "file_content": {"type": "string", "description": "Content for the file. Required for 'write_file'."},
         },
         "required": ["action"],
     },
@@ -1029,6 +1045,7 @@ registry.register(
         replace_all=args.get("replace_all", False),
         draft_id=args.get("draft_id"),
         ttl_seconds=args.get("ttl_seconds", 900),
-        push=args.get("push", False)),
+        push=args.get("push", False),
+    ),
     emoji="📝",
 )

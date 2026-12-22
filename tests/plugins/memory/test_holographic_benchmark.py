@@ -71,11 +71,22 @@ class TestRunBenchmark:
         serialized = json.dumps(report)  # must be JSON-serializable
         parsed = json.loads(serialized)
         for key in (
-            "algorithm_version", "schema_version", "database", "gold_set",
-            "numpy_available", "top_k", "query_count", "recall_at_1",
-            "recall_at_5", "mean_reciprocal_rank", "empty_result_rate",
-            "query_error_rate", "namespace_leakage_count", "latency_ms",
-            "strategy_breakdown", "temporal_decay",
+            "algorithm_version",
+            "schema_version",
+            "database",
+            "gold_set",
+            "numpy_available",
+            "top_k",
+            "query_count",
+            "recall_at_1",
+            "recall_at_5",
+            "mean_reciprocal_rank",
+            "empty_result_rate",
+            "query_error_rate",
+            "namespace_leakage_count",
+            "latency_ms",
+            "strategy_breakdown",
+            "temporal_decay",
         ):
             assert key in parsed
 
@@ -95,10 +106,15 @@ class TestRunBenchmark:
         store.close()
 
         gold_set_path = tmp_path / "gold.json"
-        gold_set_path.write_text(json.dumps({
-            "corpus": [],
-            "cases": [{"query": "current answer forty", "expected_fact_id": active_id}],
-        }), encoding="utf-8")
+        gold_set_path.write_text(
+            json.dumps(
+                {
+                    "corpus": [],
+                    "cases": [{"query": "current answer forty", "expected_fact_id": active_id}],
+                }
+            ),
+            encoding="utf-8",
+        )
         report = benchmark.run_benchmark(tmp_path / "db.sqlite", gold_set_path, hrr_dim=32)
         # The superseded fact (active_id) must not be returned at all.
         assert report["recall_at_5"] == 0.0
@@ -107,8 +123,7 @@ class TestRunBenchmark:
     def test_does_not_increment_retrieval_counters(self, fixture_db):
         store = MemoryStore(db_path=fixture_db, hrr_dim=32)
         before = {
-            row["fact_id"]: row["retrieval_count"]
-            for row in store._conn.execute("SELECT fact_id, retrieval_count FROM facts").fetchall()
+            row["fact_id"]: row["retrieval_count"] for row in store._conn.execute("SELECT fact_id, retrieval_count FROM facts").fetchall()
         }
         store.close()
 
@@ -116,8 +131,7 @@ class TestRunBenchmark:
 
         store = MemoryStore(db_path=fixture_db, hrr_dim=32)
         after = {
-            row["fact_id"]: row["retrieval_count"]
-            for row in store._conn.execute("SELECT fact_id, retrieval_count FROM facts").fetchall()
+            row["fact_id"]: row["retrieval_count"] for row in store._conn.execute("SELECT fact_id, retrieval_count FROM facts").fetchall()
         }
         store.close()
         assert before == after
@@ -142,6 +156,7 @@ class TestRunBenchmark:
 
     def test_numpy_capability_is_reported_accurately(self, fixture_db):
         from plugins.memory.holographic import holographic as hrr
+
         report = benchmark.run_benchmark(fixture_db, GOLD_SET_PATH, hrr_dim=32)
         assert report["numpy_available"] == hrr._HAS_NUMPY
 

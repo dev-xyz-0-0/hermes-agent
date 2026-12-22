@@ -31,9 +31,7 @@ class _FakeAdapter:
 
 def _make_runner():
     runner = object.__new__(GatewayRunner)
-    runner.config = GatewayConfig(
-        platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="***")}
-    )
+    runner.config = GatewayConfig(platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="***")})
     runner.adapters = {Platform.TELEGRAM: _FakeAdapter()}
     runner._running_agents = {}
     runner._running_agents_ts = {}
@@ -50,9 +48,7 @@ def _make_runner():
 
 
 def _make_event(text="hello", chat_id="12345"):
-    source = SessionSource(
-        platform=Platform.TELEGRAM, chat_id=chat_id, chat_type="dm"
-    )
+    source = SessionSource(platform=Platform.TELEGRAM, chat_id=chat_id, chat_type="dm")
     return MessageEvent(text=text, message_type=MessageType.TEXT, source=source)
 
 
@@ -79,9 +75,7 @@ async def test_sentinel_placed_before_agent_setup():
     with patch.object(GatewayRunner, "_handle_message_with_agent", mock_inner):
         await runner._handle_message(event)
 
-    assert sentinel_was_set, (
-        "Sentinel must be in _running_agents when _handle_message_with_agent starts"
-    )
+    assert sentinel_was_set, "Sentinel must be in _running_agents when _handle_message_with_agent starts"
 
 
 # ------------------------------------------------------------------
@@ -101,9 +95,7 @@ async def test_sentinel_cleaned_up_after_handler_returns():
     with patch.object(GatewayRunner, "_handle_message_with_agent", mock_inner):
         await runner._handle_message(event)
 
-    assert session_key not in runner._running_agents, (
-        "Sentinel must be removed after handler completes"
-    )
+    assert session_key not in runner._running_agents, "Sentinel must be removed after handler completes"
 
 
 # ------------------------------------------------------------------
@@ -124,9 +116,7 @@ async def test_sentinel_cleaned_up_on_exception():
         with pytest.raises(RuntimeError, match="boom"):
             await runner._handle_message(event)
 
-    assert session_key not in runner._running_agents, (
-        "Sentinel must be removed even if handler raises"
-    )
+    assert session_key not in runner._running_agents, "Sentinel must be removed even if handler raises"
 
 
 # ------------------------------------------------------------------
@@ -164,9 +154,7 @@ async def test_second_message_during_sentinel_queued_not_duplicate():
 
         # The second message should have been queued in adapter pending
         adapter = runner.adapters[Platform.TELEGRAM]
-        assert session_key in adapter._pending_messages, (
-            "Second message should be queued as pending"
-        )
+        assert session_key in adapter._pending_messages, "Second message should be queued as pending"
         assert adapter._pending_messages[session_key] is event2
 
         # Let first message complete
@@ -182,12 +170,8 @@ async def test_command_messages_do_not_leave_sentinel():
     """Slash commands (/help, /status, etc.) return early from
     _handle_message.  They must NOT leave a sentinel behind."""
     runner = _make_runner()
-    source = SessionSource(
-        platform=Platform.TELEGRAM, chat_id="12345", chat_type="dm"
-    )
-    event = MessageEvent(
-        text="/help", message_type=MessageType.TEXT, source=source
-    )
+    source = SessionSource(platform=Platform.TELEGRAM, chat_id="12345", chat_type="dm")
+    event = MessageEvent(text="/help", message_type=MessageType.TEXT, source=source)
     session_key = build_session_key(source)
 
     # Mock the help handler to avoid needing full runner setup
@@ -198,9 +182,7 @@ async def test_command_messages_do_not_leave_sentinel():
 
     await runner._handle_message(event)
 
-    assert session_key not in runner._running_agents, (
-        "Command handlers must not leave sentinel in _running_agents"
-    )
+    assert session_key not in runner._running_agents, "Command handlers must not leave sentinel in _running_agents"
 
 
 # ------------------------------------------------------------------
@@ -234,9 +216,7 @@ async def test_stop_during_sentinel_force_cleans_session():
         assert "force-stopped" in result.lower() or "unlocked" in result.lower()
 
         # Sentinel must be cleaned up
-        assert session_key not in runner._running_agents, (
-            "/stop must remove sentinel so the session is unlocked"
-        )
+        assert session_key not in runner._running_agents, "/stop must remove sentinel so the session is unlocked"
 
         # Should NOT be queued as pending
         adapter = runner.adapters[Platform.TELEGRAM]
@@ -258,9 +238,7 @@ async def test_stop_hard_kills_running_agent():
     This fixes the bug where a hung agent kept the session locked
     forever — showing 'writing...' but never producing output."""
     runner = _make_runner()
-    session_key = build_session_key(
-        SessionSource(platform=Platform.TELEGRAM, chat_id="12345", chat_type="dm")
-    )
+    session_key = build_session_key(SessionSource(platform=Platform.TELEGRAM, chat_id="12345", chat_type="dm"))
 
     # Simulate a running (possibly hung) agent
     fake_agent = MagicMock()
@@ -274,9 +252,7 @@ async def test_stop_hard_kills_running_agent():
     fake_agent.interrupt.assert_called_once_with("Stop requested")
 
     # Session must be unlocked
-    assert session_key not in runner._running_agents, (
-        "/stop must remove the agent from _running_agents so the session is unlocked"
-    )
+    assert session_key not in runner._running_agents, "/stop must remove the agent from _running_agents so the session is unlocked"
 
     # Must return a confirmation
     assert result is not None
@@ -291,9 +267,7 @@ async def test_stop_clears_pending_messages():
     """When /stop hard-kills a running agent, any pending messages
     queued during the run must be discarded."""
     runner = _make_runner()
-    session_key = build_session_key(
-        SessionSource(platform=Platform.TELEGRAM, chat_id="12345", chat_type="dm")
-    )
+    session_key = build_session_key(SessionSource(platform=Platform.TELEGRAM, chat_id="12345", chat_type="dm"))
 
     fake_agent = MagicMock()
     runner._running_agents[session_key] = fake_agent
@@ -337,8 +311,7 @@ async def test_shutdown_skips_sentinel():
     runner._exit_reason = None
     runner._shutdown_all_gateway_honcho = lambda: None
 
-    with patch("gateway.status.remove_pid_file"), \
-         patch("gateway.status.write_runtime_status"):
+    with patch("gateway.status.remove_pid_file"), patch("gateway.status.write_runtime_status"):
         await runner.stop()
 
     # Real agent should have been interrupted

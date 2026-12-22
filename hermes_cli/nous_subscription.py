@@ -121,9 +121,7 @@ def _has_agent_browser() -> bool:
     import shutil
 
     agent_browser_bin = shutil.which("agent-browser")
-    local_bin = (
-        Path(__file__).parent.parent / "node_modules" / ".bin" / "agent-browser"
-    )
+    local_bin = Path(__file__).parent.parent / "node_modules" / ".bin" / "agent-browser"
     return bool(agent_browser_bin or local_bin.exists())
 
 
@@ -173,12 +171,7 @@ def _resolve_browser_feature_state(
         if current_provider == "browser-use":
             provider_available = managed_browser_available or direct_browser_use
             available = bool(browser_local_available and provider_available)
-            managed = bool(
-                browser_tool_enabled
-                and browser_local_available
-                and managed_browser_available
-                and not direct_browser_use
-            )
+            managed = bool(browser_tool_enabled and browser_local_available and managed_browser_available and not direct_browser_use)
             active = bool(browser_tool_enabled and available)
             return current_provider, available, active, managed
         if current_provider == "firecrawl":
@@ -195,12 +188,7 @@ def _resolve_browser_feature_state(
 
     if managed_browser_available or direct_browser_use:
         available = bool(browser_local_available)
-        managed = bool(
-            browser_tool_enabled
-            and browser_local_available
-            and managed_browser_available
-            and not direct_browser_use
-        )
+        managed = bool(browser_tool_enabled and browser_local_available and managed_browser_available and not direct_browser_use)
         active = bool(browser_tool_enabled and available)
         return "browser-use", available, active, managed
 
@@ -246,15 +234,9 @@ def get_nous_subscription_features(
     web_backend = str(web_cfg.get("backend") or "").strip().lower()
     tts_provider = str(tts_cfg.get("provider") or "edge").strip().lower()
     browser_provider_explicit = "cloud_provider" in browser_cfg
-    browser_provider = normalize_browser_cloud_provider(
-        browser_cfg.get("cloud_provider") if browser_provider_explicit else None
-    )
-    terminal_backend = (
-        str(terminal_cfg.get("backend") or "local").strip().lower()
-    )
-    modal_mode = normalize_modal_mode(
-        terminal_cfg.get("modal_mode")
-    )
+    browser_provider = normalize_browser_cloud_provider(browser_cfg.get("cloud_provider") if browser_provider_explicit else None)
+    terminal_backend = str(terminal_cfg.get("backend") or "local").strip().lower()
+    modal_mode = normalize_modal_mode(terminal_cfg.get("modal_mode"))
 
     direct_exa = bool(get_env_value("EXA_API_KEY"))
     direct_firecrawl = bool(get_env_value("FIRECRAWL_API_KEY") or get_env_value("FIRECRAWL_API_URL"))
@@ -290,21 +272,14 @@ def get_nous_subscription_features(
             or (web_backend == "tavily" and direct_tavily)
         )
     )
-    web_available = bool(
-        managed_web_available or direct_exa or direct_firecrawl or direct_parallel or direct_tavily
-    )
+    web_available = bool(managed_web_available or direct_exa or direct_firecrawl or direct_parallel or direct_tavily)
 
     image_managed = image_tool_enabled and managed_image_available and not direct_fal
     image_active = bool(image_tool_enabled and (image_managed or direct_fal))
     image_available = bool(managed_image_available or direct_fal)
 
     tts_current_provider = tts_provider or "edge"
-    tts_managed = (
-        tts_tool_enabled
-        and tts_current_provider == "openai"
-        and managed_tts_available
-        and not direct_openai_tts
-    )
+    tts_managed = tts_tool_enabled and tts_current_provider == "openai" and managed_tts_available and not direct_openai_tts
     tts_available = bool(
         tts_current_provider in {"edge", "neutts"}
         or (tts_current_provider == "openai" and (managed_tts_available or direct_openai_tts))
@@ -500,25 +475,31 @@ def apply_nous_managed_defaults(
         browser_cfg = {}
         config["browser"] = browser_cfg
 
-    if "web" in selected_toolsets and not features.web.explicit_configured and not (
-        get_env_value("PARALLEL_API_KEY")
-        or get_env_value("TAVILY_API_KEY")
-        or get_env_value("FIRECRAWL_API_KEY")
-        or get_env_value("FIRECRAWL_API_URL")
+    if (
+        "web" in selected_toolsets
+        and not features.web.explicit_configured
+        and not (
+            get_env_value("PARALLEL_API_KEY")
+            or get_env_value("TAVILY_API_KEY")
+            or get_env_value("FIRECRAWL_API_KEY")
+            or get_env_value("FIRECRAWL_API_URL")
+        )
     ):
         web_cfg["backend"] = "firecrawl"
         changed.add("web")
 
-    if "tts" in selected_toolsets and not features.tts.explicit_configured and not (
-        resolve_openai_audio_api_key()
-        or get_env_value("ELEVENLABS_API_KEY")
+    if (
+        "tts" in selected_toolsets
+        and not features.tts.explicit_configured
+        and not (resolve_openai_audio_api_key() or get_env_value("ELEVENLABS_API_KEY"))
     ):
         tts_cfg["provider"] = "openai"
         changed.add("tts")
 
-    if "browser" in selected_toolsets and not features.browser.explicit_configured and not (
-        get_env_value("BROWSER_USE_API_KEY")
-        or get_env_value("BROWSERBASE_API_KEY")
+    if (
+        "browser" in selected_toolsets
+        and not features.browser.explicit_configured
+        and not (get_env_value("BROWSER_USE_API_KEY") or get_env_value("BROWSERBASE_API_KEY"))
     ):
         browser_cfg["cloud_provider"] = "browser-use"
         changed.add("browser")

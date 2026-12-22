@@ -22,13 +22,7 @@ def _create_skill(tmp_path, name, frontmatter_extra=""):
     skill_dir = tmp_path / name
     skill_dir.mkdir(parents=True, exist_ok=True)
     (skill_dir / "SKILL.md").write_text(
-        f"---\n"
-        f"name: {name}\n"
-        f"description: Test skill\n"
-        f"{frontmatter_extra}"
-        f"---\n\n"
-        f"# {name}\n\n"
-        f"Test content.\n"
+        f"---\nname: {name}\ndescription: Test skill\n{frontmatter_extra}---\n\n# {name}\n\nTest content.\n"
     )
     return skill_dir
 
@@ -40,15 +34,9 @@ class TestSkillViewRegistersPassthrough:
         _create_skill(
             tmp_path,
             "test-skill",
-            frontmatter_extra=(
-                "required_environment_variables:\n"
-                "  - name: TENOR_API_KEY\n"
-                "    prompt: Enter your Tenor API key\n"
-            ),
+            frontmatter_extra=("required_environment_variables:\n  - name: TENOR_API_KEY\n    prompt: Enter your Tenor API key\n"),
         )
-        monkeypatch.setattr(
-            "tools.skills_tool.SKILLS_DIR", tmp_path
-        )
+        monkeypatch.setattr("tools.skills_tool.SKILLS_DIR", tmp_path)
         # Set the env var so it's "available"
         monkeypatch.setenv("TENOR_API_KEY", "test-value-123")
 
@@ -67,11 +55,7 @@ class TestSkillViewRegistersPassthrough:
         _create_skill(
             tmp_path,
             "test-skill",
-            frontmatter_extra=(
-                "required_environment_variables:\n"
-                "  - name: TENOR_API_KEY\n"
-                "    prompt: Enter your Tenor API key\n"
-            ),
+            frontmatter_extra=("required_environment_variables:\n  - name: TENOR_API_KEY\n    prompt: Enter your Tenor API key\n"),
         )
         monkeypatch.setattr("tools.skills_tool.SKILLS_DIR", tmp_path)
 
@@ -96,15 +80,9 @@ class TestSkillViewRegistersPassthrough:
         _create_skill(
             tmp_path,
             "test-skill",
-            frontmatter_extra=(
-                "required_environment_variables:\n"
-                "  - name: NONEXISTENT_SKILL_KEY_XYZ\n"
-                "    prompt: Enter your key\n"
-            ),
+            frontmatter_extra=("required_environment_variables:\n  - name: NONEXISTENT_SKILL_KEY_XYZ\n    prompt: Enter your key\n"),
         )
-        monkeypatch.setattr(
-            "tools.skills_tool.SKILLS_DIR", tmp_path
-        )
+        monkeypatch.setattr("tools.skills_tool.SKILLS_DIR", tmp_path)
         monkeypatch.delenv("NONEXISTENT_SKILL_KEY_XYZ", raising=False)
 
         with patch("tools.skills_tool._secret_capture_callback", None):
@@ -118,9 +96,7 @@ class TestSkillViewRegistersPassthrough:
     def test_no_env_vars_skill_no_registration(self, tmp_path, monkeypatch):
         """Skills without required_environment_variables shouldn't register anything."""
         _create_skill(tmp_path, "simple-skill")
-        monkeypatch.setattr(
-            "tools.skills_tool.SKILLS_DIR", tmp_path
-        )
+        monkeypatch.setattr("tools.skills_tool.SKILLS_DIR", tmp_path)
 
         with patch("tools.skills_tool._secret_capture_callback", None):
             from tools.skills_tool import skill_view
@@ -129,4 +105,5 @@ class TestSkillViewRegistersPassthrough:
 
         assert result["success"] is True
         from tools.env_passthrough import get_all_passthrough
+
         assert len(get_all_passthrough()) == 0

@@ -31,12 +31,7 @@ def _is_registry_register_call(node: ast.AST) -> bool:
     if not isinstance(node, ast.Expr) or not isinstance(node.value, ast.Call):
         return False
     func = node.value.func
-    return (
-        isinstance(func, ast.Attribute)
-        and func.attr == "register"
-        and isinstance(func.value, ast.Name)
-        and func.value.id == "registry"
-    )
+    return isinstance(func, ast.Attribute) and func.attr == "register" and isinstance(func.value, ast.Name) and func.value.id == "registry"
 
 
 def _module_registers_tools(module_path: Path) -> bool:
@@ -60,8 +55,7 @@ def discover_builtin_tools(tools_dir: Optional[Path] = None) -> List[str]:
     module_names = [
         f"tools.{path.stem}"
         for path in sorted(tools_path.glob("*.py"))
-        if path.name not in {"__init__.py", "registry.py", "mcp_tool.py"}
-        and _module_registers_tools(path)
+        if path.name not in {"__init__.py", "registry.py", "mcp_tool.py"} and _module_registers_tools(path)
     ]
 
     imported: List[str] = []
@@ -78,14 +72,19 @@ class ToolEntry:
     """Metadata for a single registered tool."""
 
     __slots__ = (
-        "name", "toolset", "schema", "handler", "check_fn",
-        "requires_env", "is_async", "description", "emoji",
+        "name",
+        "toolset",
+        "schema",
+        "handler",
+        "check_fn",
+        "requires_env",
+        "is_async",
+        "description",
+        "emoji",
         "max_result_size_chars",
     )
 
-    def __init__(self, name, toolset, schema, handler, check_fn,
-                 requires_env, is_async, description, emoji,
-                 max_result_size_chars=None):
+    def __init__(self, name, toolset, schema, handler, check_fn, requires_env, is_async, description, emoji, max_result_size_chars=None):
         self.name = name
         self.toolset = toolset
         self.schema = schema
@@ -192,10 +191,7 @@ class ToolRegistry:
 
     def get_tool_names_for_toolset(self, toolset: str) -> List[str]:
         """Return sorted tool names registered under a given toolset."""
-        return sorted(
-            entry.name for entry in self._snapshot_entries()
-            if entry.toolset == toolset
-        )
+        return sorted(entry.name for entry in self._snapshot_entries() if entry.toolset == toolset)
 
     def register_toolset_alias(self, alias: str, toolset: str) -> None:
         """Register an explicit alias for a canonical toolset name."""
@@ -204,7 +200,9 @@ class ToolRegistry:
             if existing and existing != toolset:
                 logger.warning(
                     "Toolset alias collision: '%s' (%s) overwritten by %s",
-                    alias, existing, toolset,
+                    alias,
+                    existing,
+                    toolset,
                 )
             self._toolset_aliases[alias] = toolset
             self._generation += 1
@@ -240,17 +238,21 @@ class ToolRegistry:
         with self._lock:
             existing = self._tools.get(name)
             if existing and existing.toolset != toolset:
-                logger.warning("Tool collision: '%s' (%s) overwritten by %s", name, existing.toolset, toolset, )
+                logger.warning(
+                    "Tool collision: '%s' (%s) overwritten by %s",
+                    name,
+                    existing.toolset,
+                    toolset,
+                )
                 # Allow MCP-to-MCP overwrites (legitimate: server refresh,
                 # or two MCP servers with overlapping tool names).
-                both_mcp = (
-                    existing.toolset.startswith("mcp-")
-                    and toolset.startswith("mcp-")
-                )
+                both_mcp = existing.toolset.startswith("mcp-") and toolset.startswith("mcp-")
                 if both_mcp:
                     logger.debug(
                         "Tool '%s': MCP toolset '%s' overwriting MCP toolset '%s'",
-                        name, toolset, existing.toolset,
+                        name,
+                        toolset,
+                        existing.toolset,
                     )
                 else:
                     # Reject shadowing — prevent plugins/MCP from overwriting
@@ -259,7 +261,9 @@ class ToolRegistry:
                         "Tool registration REJECTED: '%s' (toolset '%s') would "
                         "shadow existing tool from toolset '%s'. Deregister the "
                         "existing tool first if this is intentional.",
-                        name, toolset, existing.toolset,
+                        name,
+                        toolset,
+                        existing.toolset,
                     )
                     return
             self._tools[name] = ToolEntry(
@@ -291,16 +295,10 @@ class ToolRegistry:
                 return
             # Drop the toolset check and aliases if this was the last tool in
             # that toolset.
-            toolset_still_exists = any(
-                e.toolset == entry.toolset for e in self._tools.values()
-            )
+            toolset_still_exists = any(e.toolset == entry.toolset for e in self._tools.values())
             if not toolset_still_exists:
                 self._toolset_checks.pop(entry.toolset, None)
-                self._toolset_aliases = {
-                    alias: target
-                    for alias, target in self._toolset_aliases.items()
-                    if target != entry.toolset
-                }
+                self._toolset_aliases = {alias: target for alias, target in self._toolset_aliases.items() if target != entry.toolset}
             self._generation += 1
         logger.debug("Deregistered tool: %s", name)
 
@@ -366,6 +364,7 @@ class ToolRegistry:
         try:
             if entry.is_async:
                 from model_tools import _run_async
+
                 return _run_async(entry.handler(args, **kwargs))
             return entry.handler(args, **kwargs)
         except Exception as e:
@@ -384,6 +383,7 @@ class ToolRegistry:
         if default is not None:
             return default
         from tools.budget_config import DEFAULT_RESULT_SIZE_CHARS
+
         return DEFAULT_RESULT_SIZE_CHARS
 
     def get_all_tool_names(self) -> List[str]:
@@ -407,7 +407,7 @@ class ToolRegistry:
     def get_emoji(self, name: str, default: str = "⚡") -> str:
         """Return the emoji for a tool, or *default* if unset."""
         entry = self.get_entry(name)
-        return (entry.emoji if entry and entry.emoji else default)
+        return entry.emoji if entry and entry.emoji else default
 
     def get_tool_to_toolset_map(self) -> Dict[str, str]:
         """Return ``{tool_name: toolset_name}`` for every registered tool."""
@@ -427,10 +427,7 @@ class ToolRegistry:
         """Return ``{toolset: available_bool}`` for every toolset."""
         entries, toolset_checks = self._snapshot_state()
         toolsets = sorted({entry.toolset for entry in entries})
-        return {
-            toolset: self._evaluate_toolset_check(toolset, toolset_checks.get(toolset))
-            for toolset in toolsets
-        }
+        return {toolset: self._evaluate_toolset_check(toolset, toolset_checks.get(toolset)) for toolset in toolsets}
 
     def get_available_toolsets(self) -> Dict[str, dict]:
         """Return toolset metadata for UI display."""
@@ -440,9 +437,7 @@ class ToolRegistry:
             ts = entry.toolset
             if ts not in toolsets:
                 toolsets[ts] = {
-                    "available": self._evaluate_toolset_check(
-                        ts, toolset_checks.get(ts)
-                    ),
+                    "available": self._evaluate_toolset_check(ts, toolset_checks.get(ts)),
                     "tools": [],
                     "description": "",
                     "requirements": [],
@@ -489,11 +484,13 @@ class ToolRegistry:
             if self._evaluate_toolset_check(ts, toolset_checks.get(ts)):
                 available.append(ts)
             else:
-                unavailable.append({
-                    "name": ts,
-                    "env_vars": entry.requires_env,
-                    "tools": [e.name for e in entries if e.toolset == ts],
-                })
+                unavailable.append(
+                    {
+                        "name": ts,
+                        "env_vars": entry.requires_env,
+                        "tools": [e.name for e in entries if e.toolset == ts],
+                    }
+                )
         return available, unavailable
 
 

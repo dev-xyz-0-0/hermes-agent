@@ -11,9 +11,7 @@ class TestDetectCodexCLI:
         codex_dir = tmp_path / ".codex"
         codex_dir.mkdir()
         auth = codex_dir / "auth.json"
-        auth.write_text(json.dumps({
-            "tokens": {"access_token": "tok-123", "refresh_token": "ref-456"}
-        }))
+        auth.write_text(json.dumps({"tokens": {"access_token": "tok-123", "refresh_token": "ref-456"}}))
         monkeypatch.setenv("CODEX_HOME", str(codex_dir))
         result = detect_external_credentials()
         codex_hits = [c for c in result if c["provider"] == "openai-codex"]

@@ -22,6 +22,7 @@ from hermes_cli.logs import (
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def log_dir(tmp_path, monkeypatch):
     """Create a fake HERMES_HOME with a logs/ directory."""
@@ -67,6 +68,7 @@ def sample_errors_log(log_dir):
 # _parse_since
 # ---------------------------------------------------------------------------
 
+
 class TestParseSince:
     def test_hours(self):
         cutoff = _parse_since("2h")
@@ -102,6 +104,7 @@ class TestParseSince:
 # _parse_line_timestamp
 # ---------------------------------------------------------------------------
 
+
 class TestParseLineTimestamp:
     def test_standard_format(self):
         ts = _parse_line_timestamp("2026-04-05 10:00:00,123 INFO something")
@@ -119,6 +122,7 @@ class TestParseLineTimestamp:
 # ---------------------------------------------------------------------------
 # _extract_level
 # ---------------------------------------------------------------------------
+
 
 class TestExtractLevel:
     def test_info(self):
@@ -141,62 +145,92 @@ class TestExtractLevel:
 # _matches_filters
 # ---------------------------------------------------------------------------
 
+
 class TestMatchesFilters:
     def test_no_filters_always_matches(self):
         assert _matches_filters("any line") is True
 
     def test_level_filter_passes(self):
-        assert _matches_filters(
-            "2026-04-05 10:00:00 WARNING something",
-            min_level="WARNING",
-        ) is True
+        assert (
+            _matches_filters(
+                "2026-04-05 10:00:00 WARNING something",
+                min_level="WARNING",
+            )
+            is True
+        )
 
     def test_level_filter_rejects(self):
-        assert _matches_filters(
-            "2026-04-05 10:00:00 INFO something",
-            min_level="WARNING",
-        ) is False
+        assert (
+            _matches_filters(
+                "2026-04-05 10:00:00 INFO something",
+                min_level="WARNING",
+            )
+            is False
+        )
 
     def test_session_filter_passes(self):
-        assert _matches_filters(
-            "session=sess_aaa model=claude",
-            session_filter="sess_aaa",
-        ) is True
+        assert (
+            _matches_filters(
+                "session=sess_aaa model=claude",
+                session_filter="sess_aaa",
+            )
+            is True
+        )
 
     def test_session_filter_rejects(self):
-        assert _matches_filters(
-            "session=sess_aaa model=claude",
-            session_filter="sess_bbb",
-        ) is False
+        assert (
+            _matches_filters(
+                "session=sess_aaa model=claude",
+                session_filter="sess_bbb",
+            )
+            is False
+        )
 
     def test_since_filter_passes(self):
         # Line from the future should always pass
-        assert _matches_filters(
-            "2099-01-01 00:00:00 INFO future",
-            since=datetime.now(),
-        ) is True
+        assert (
+            _matches_filters(
+                "2099-01-01 00:00:00 INFO future",
+                since=datetime.now(),
+            )
+            is True
+        )
 
     def test_since_filter_rejects(self):
-        assert _matches_filters(
-            "2020-01-01 00:00:00 INFO past",
-            since=datetime.now(),
-        ) is False
+        assert (
+            _matches_filters(
+                "2020-01-01 00:00:00 INFO past",
+                since=datetime.now(),
+            )
+            is False
+        )
 
     def test_combined_filters(self):
         line = "2099-01-01 00:00:00 WARNING run_agent: session=abc error"
-        assert _matches_filters(
-            line, min_level="WARNING", session_filter="abc",
-            since=datetime.now(),
-        ) is True
+        assert (
+            _matches_filters(
+                line,
+                min_level="WARNING",
+                session_filter="abc",
+                since=datetime.now(),
+            )
+            is True
+        )
         # Fails session filter
-        assert _matches_filters(
-            line, min_level="WARNING", session_filter="xyz",
-        ) is False
+        assert (
+            _matches_filters(
+                line,
+                min_level="WARNING",
+                session_filter="xyz",
+            )
+            is False
+        )
 
 
 # ---------------------------------------------------------------------------
 # _read_last_n_lines
 # ---------------------------------------------------------------------------
+
 
 class TestReadLastNLines:
     def test_reads_correct_count(self, sample_agent_log):
@@ -221,6 +255,7 @@ class TestReadLastNLines:
 # ---------------------------------------------------------------------------
 # tail_log
 # ---------------------------------------------------------------------------
+
 
 class TestTailLog:
     def test_basic_tail(self, sample_agent_log, capsys):
@@ -265,6 +300,7 @@ class TestTailLog:
 # ---------------------------------------------------------------------------
 # list_logs
 # ---------------------------------------------------------------------------
+
 
 class TestListLogs:
     def test_lists_files(self, sample_agent_log, sample_errors_log, capsys):

@@ -14,7 +14,6 @@ import os
 import sqlite3
 
 
-
 from plugins.memory.holographic import backup as backup_module
 from plugins.memory.holographic import diagnostics, maintenance
 from plugins.memory.holographic.store import MemoryStore, bank_name, content_hash
@@ -54,9 +53,7 @@ def _fact_pairs(db_path: str) -> list[tuple[str, str]]:
     """
     conn = sqlite3.connect(db_path)
     try:
-        return [(row[0], row[1] or "") for row in conn.execute(
-            "SELECT content, namespace FROM facts WHERE status = 'active'"
-        ).fetchall()]
+        return [(row[0], row[1] or "") for row in conn.execute("SELECT content, namespace FROM facts WHERE status = 'active'").fetchall()]
     finally:
         conn.close()
 
@@ -82,18 +79,25 @@ def _seed_live(db_path, facts):
 # Task 1 — dry-run plan is read-only and reports a correct diff/gates
 # ---------------------------------------------------------------------------
 
+
 class TestRestoreDryRun:
     def test_dry_run_is_read_only_and_reports_diff(self, tmp_path):
-        live_path = _make_live(tmp_path, facts=[
-            ("live fact one", "general", ""),
-            ("live fact two", "general", ""),
-        ])
+        live_path = _make_live(
+            tmp_path,
+            facts=[
+                ("live fact one", "general", ""),
+                ("live fact two", "general", ""),
+            ],
+        )
         info = _make_backup(tmp_path, "clean", facts=[("backup fact", "general", "")])
 
         before_hash = _file_hash(live_path)
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=True,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=True,
         )
 
         after_hash = _file_hash(live_path)
@@ -119,7 +123,10 @@ class TestRestoreDryRun:
         info = _make_backup(tmp_path, "clean", facts=[("backup fact", "general", "")])
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=True,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=True,
         )
         assert result.to_dict()["tombstones_live_count"] == 1
         assert result.to_dict()["would_block_reactivation"] is True
@@ -131,7 +138,10 @@ class TestRestoreDryRun:
         info = _make_backup(tmp_path, "clean", facts=[("backup fact", "general", "")])
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=True,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=True,
         )
         assert result.dry_run is True
         assert result.to_dict()["live_health"] is None
@@ -142,13 +152,17 @@ class TestRestoreDryRun:
 # Task 3 — apply refuses invalid/unhealthy backups
 # ---------------------------------------------------------------------------
 
+
 class TestRestoreGatesRefuseInvalidBackups:
     def test_missing_backup_path_refused(self, tmp_path):
         live_path = _make_live(tmp_path, facts=[("live fact", "general", "")])
         before_hash = _file_hash(live_path)
 
         result = maintenance.restore(
-            live_path, backup_path=tmp_path / "nope.db", hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=tmp_path / "nope.db",
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is False
         assert result.exit_code == maintenance.EXIT_CANNOT_RUN
@@ -161,7 +175,10 @@ class TestRestoreGatesRefuseInvalidBackups:
         before_hash = _file_hash(live_path)
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is False
         assert result.exit_code == maintenance.EXIT_ERRORS
@@ -176,7 +193,10 @@ class TestRestoreGatesRefuseInvalidBackups:
         before_hash = _file_hash(live_path)
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is False
         assert result.exit_code == maintenance.EXIT_ERRORS
@@ -188,16 +208,17 @@ class TestRestoreGatesRefuseInvalidBackups:
         src_path = tmp_path / "bad_source.sqlite"
         store = MemoryStore(db_path=src_path, hrr_dim=32)
         store.add_fact("bad fact", category="general")
-        store._conn.execute(
-            "UPDATE facts SET superseded_by = 999999 WHERE content = 'bad fact'"
-        )
+        store._conn.execute("UPDATE facts SET superseded_by = 999999 WHERE content = 'bad fact'")
         store._conn.commit()
         store.close()
         info = backup_module.create_backup(str(src_path), str(tmp_path / "bad_backups"))
 
         before_hash = _file_hash(live_path)
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is False
         assert result.exit_code == maintenance.EXIT_ERRORS
@@ -209,7 +230,10 @@ class TestRestoreGatesRefuseInvalidBackups:
 
         before_hash = _file_hash(live_path)
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
             allow_backup_warnings=False,
         )
         assert result.ok is False
@@ -217,7 +241,10 @@ class TestRestoreGatesRefuseInvalidBackups:
         assert _file_hash(live_path) == before_hash
 
         dry = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=True,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=True,
         )
         assert dry.to_dict()["gates"]["apply_allowed"] is False
         assert dry.to_dict()["gates"]["backup_health_warnings"] >= 1
@@ -227,7 +254,10 @@ class TestRestoreGatesRefuseInvalidBackups:
         info = _make_backup(tmp_path, "warn", facts=[("backup fact", "general", "")], bank_warning=True)
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
             allow_backup_warnings=True,
         )
         assert result.ok is True
@@ -238,13 +268,17 @@ class TestRestoreGatesRefuseInvalidBackups:
 # Task 4 — apply actually restores, tombstones respected, idempotent-ish
 # ---------------------------------------------------------------------------
 
+
 class TestRestoreApply:
     def test_apply_restores_facts_and_returns_safety_copy(self, tmp_path):
         live_path = _make_live(tmp_path, facts=[("old live fact", "general", "")])
         info = _make_backup(tmp_path, "clean", facts=[("restored fact", "general", "")])
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is True
         d = result.to_dict()
@@ -259,24 +293,32 @@ class TestRestoreApply:
         assert "old live fact" not in contents
 
     def test_apply_does_not_reactivate_tombstoned_fact(self, tmp_path):
-        live_path = _make_live(tmp_path, facts=[
-            ("keep this fact", "general", ""),
-            ("forget this fact", "general", ""),
-        ])
-        info = _make_backup(tmp_path, "clean", facts=[
-            ("keep this fact", "general", ""),
-            ("forget this fact", "general", ""),
-        ])
+        live_path = _make_live(
+            tmp_path,
+            facts=[
+                ("keep this fact", "general", ""),
+                ("forget this fact", "general", ""),
+            ],
+        )
+        info = _make_backup(
+            tmp_path,
+            "clean",
+            facts=[
+                ("keep this fact", "general", ""),
+                ("forget this fact", "general", ""),
+            ],
+        )
 
         store = MemoryStore(db_path=live_path, hrr_dim=32)
-        row = store._conn.execute(
-            "SELECT fact_id FROM facts WHERE content = 'forget this fact'"
-        ).fetchone()
+        row = store._conn.execute("SELECT fact_id FROM facts WHERE content = 'forget this fact'").fetchone()
         store.remove_fact(row[0])
         store.close()
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is True
         assert result.to_dict()["reactivated_blocked"] == 1
@@ -292,7 +334,10 @@ class TestRestoreApply:
         info = _make_backup(tmp_path, "clean", facts=[("fresh fact", "general", "")])
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is True
         assert result.to_dict()["safety_copy_path"] == ""
@@ -307,6 +352,7 @@ class TestRestoreApply:
 # P1b — .enc refusal + gateway advisory warning
 # ---------------------------------------------------------------------------
 
+
 class TestRestoreP1bGuards:
     def test_enc_input_is_refused_without_touching_live(self, tmp_path):
         live_path = _make_live(tmp_path, facts=[("live fact", "general", "")])
@@ -315,7 +361,10 @@ class TestRestoreP1bGuards:
         enc_path.write_bytes(b"not-a-sqlite-db")
 
         result = maintenance.restore(
-            live_path, backup_path=enc_path, hermes_home=tmp_path, dry_run=True,
+            live_path,
+            backup_path=enc_path,
+            hermes_home=tmp_path,
+            dry_run=True,
         )
         assert result.ok is False
         assert result.exit_code == maintenance.EXIT_CANNOT_RUN
@@ -333,7 +382,10 @@ class TestRestoreP1bGuards:
         monkeypatch.setattr(maintenance, "_gateway_running_for_home", lambda _home: True)
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=True,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=True,
         )
         d = result.to_dict()
         assert d["gates"]["gateway_running"] is True
@@ -348,6 +400,7 @@ class TestRestoreP1bGuards:
 # Objectives 1-12. All databases are synthetic (tmp_path).
 # ---------------------------------------------------------------------------
 
+
 class TestP03C2NamespaceSafeRestore:
     # --- Objective 3 & 4: namespace-scoped matching; no cross-namespace deletion ---
 
@@ -358,27 +411,32 @@ class TestP03C2NamespaceSafeRestore:
         # Live target carries the tombstone for ns_a only.
         store = MemoryStore(db_path=live_path, hrr_dim=32)
         store.add_fact("unrelated survivor", category="general", namespace="ns_a")
-        row = store._conn.execute(
-            "SELECT fact_id FROM facts WHERE content = 'unrelated survivor'"
-        ).fetchone()
+        row = store._conn.execute("SELECT fact_id FROM facts WHERE content = 'unrelated survivor'").fetchone()
         store.remove_fact(row[0], namespace="ns_a", tombstone=True)
         store.close()
 
         # Backup contains identical content in both namespaces.
-        info = _make_backup(tmp_path, "src", facts=[
-            ("shared secret", "general", "ns_a"),
-            ("shared secret", "general", "ns_b"),
-        ])
+        info = _make_backup(
+            tmp_path,
+            "src",
+            facts=[
+                ("shared secret", "general", "ns_a"),
+                ("shared secret", "general", "ns_b"),
+            ],
+        )
 
         tombstones = frozenset({(content_hash("shared secret"), "ns_a")})
         result = backup_module.restore_backup(
-            info.path, str(live_path), tombstones=tombstones, hrr_dim=32,
+            info.path,
+            str(live_path),
+            tombstones=tombstones,
+            hrr_dim=32,
         )
         assert result.ok is True, result.reason
 
         pairs = _fact_pairs(str(live_path))
         assert ("shared secret", "ns_a") not in pairs  # forgotten in ns_a
-        assert ("shared secret", "ns_b") in pairs      # identical content, other ns, kept
+        assert ("shared secret", "ns_b") in pairs  # identical content, other ns, kept
 
     # --- Objective 2: merge current + backup tombstones, no forgetting record lost ---
 
@@ -389,9 +447,7 @@ class TestP03C2NamespaceSafeRestore:
         live_path = tmp_path / "live.sqlite"
         store = MemoryStore(db_path=live_path, hrr_dim=32)
         store.add_fact("live-forgotten", category="general", namespace="live_ns")
-        row = store._conn.execute(
-            "SELECT fact_id FROM facts WHERE content = 'live-forgotten'"
-        ).fetchone()
+        row = store._conn.execute("SELECT fact_id FROM facts WHERE content = 'live-forgotten'").fetchone()
         store.remove_fact(row[0], namespace="live_ns", tombstone=True)
         store.close()
 
@@ -399,15 +455,16 @@ class TestP03C2NamespaceSafeRestore:
         src_path = tmp_path / "src.sqlite"
         s2 = MemoryStore(db_path=src_path, hrr_dim=32)
         s2.add_fact("backup-forgotten", category="general", namespace="backup_ns")
-        row = s2._conn.execute(
-            "SELECT fact_id FROM facts WHERE content = 'backup-forgotten'"
-        ).fetchone()
+        row = s2._conn.execute("SELECT fact_id FROM facts WHERE content = 'backup-forgotten'").fetchone()
         s2.remove_fact(row[0], namespace="backup_ns", tombstone=True)
         s2.close()
         info = backup_module.create_backup(str(src_path), str(tmp_path / "backups"))
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is True, result.reason
 
@@ -425,9 +482,7 @@ class TestP03C2NamespaceSafeRestore:
         live_path = tmp_path / "live.sqlite"
         store = MemoryStore(db_path=live_path, hrr_dim=32)
         store.add_fact("to forget", category="general", namespace="ns1")
-        row = store._conn.execute(
-            "SELECT fact_id FROM facts WHERE content = 'to forget'"
-        ).fetchone()
+        row = store._conn.execute("SELECT fact_id FROM facts WHERE content = 'to forget'").fetchone()
         store.remove_fact(row[0], namespace="ns1", tombstone=True)
         store.close()
 
@@ -440,14 +495,17 @@ class TestP03C2NamespaceSafeRestore:
         info = backup_module.create_backup(str(src_path), str(tmp_path / "backups"))
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is True, result.reason
         assert result.to_dict()["reactivated_blocked"] >= 1
 
         pairs = _fact_pairs(str(live_path))
         assert ("to forget", "ns1") not in pairs  # still forgotten after restore
-        assert ("other fact", "ns1") in pairs     # from the backup
+        assert ("other fact", "ns1") in pairs  # from the backup
 
     # --- Objective 2: repeated restoration of progressively older backups ---
 
@@ -457,9 +515,7 @@ class TestP03C2NamespaceSafeRestore:
         live_path = tmp_path / "live.sqlite"
         store = MemoryStore(db_path=live_path, hrr_dim=32)
         store.add_fact("doomed", category="general", namespace="ns1")
-        row = store._conn.execute(
-            "SELECT fact_id FROM facts WHERE content = 'doomed'"
-        ).fetchone()
+        row = store._conn.execute("SELECT fact_id FROM facts WHERE content = 'doomed'").fetchone()
         store.remove_fact(row[0], namespace="ns1", tombstone=True)
         store.close()
 
@@ -473,12 +529,15 @@ class TestP03C2NamespaceSafeRestore:
             return backup_module.create_backup(str(src), str(tmp_path / f"{name}_backups"))
 
         newest = _mk_backup("newest", ["doomed", "kept"])
-        middle = _mk_backup("middle", ["kept"])        # 'doomed' already removed pre-backup
+        middle = _mk_backup("middle", ["kept"])  # 'doomed' already removed pre-backup
         oldest = _mk_backup("oldest", ["kept"])
 
         for info in (newest, middle, oldest):
             result = maintenance.restore(
-                live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+                live_path,
+                backup_path=info.path,
+                hermes_home=tmp_path,
+                dry_run=False,
             )
             assert result.ok is True, f"{info.path}: {result.reason}"
             pairs = _fact_pairs(str(live_path))
@@ -495,15 +554,15 @@ class TestP03C2NamespaceSafeRestore:
         store = MemoryStore(db_path=src_path, hrr_dim=32)
         f1 = store.add_fact("Alice Smith knows Bob Jones", category="general", namespace="ns1")
         f2 = store.add_fact("Bob Jones likes Carol White", category="general", namespace="ns1")
-        alice = store._conn.execute(
-            "SELECT entity_id FROM entities WHERE name = 'Alice Smith'"
-        ).fetchone()["entity_id"]
-        bob = store._conn.execute(
-            "SELECT entity_id FROM entities WHERE name = 'Bob Jones'"
-        ).fetchone()["entity_id"]
+        alice = store._conn.execute("SELECT entity_id FROM entities WHERE name = 'Alice Smith'").fetchone()["entity_id"]
+        bob = store._conn.execute("SELECT entity_id FROM entities WHERE name = 'Bob Jones'").fetchone()["entity_id"]
         store.upsert_relationship(
-            alice, bob, "knows", namespace="ns1",
-            source_fact_id=f1, target_fact_id=f2,
+            alice,
+            bob,
+            "knows",
+            namespace="ns1",
+            source_fact_id=f1,
+            target_fact_id=f2,
         )
         store.close()
         info = backup_module.create_backup(str(src_path), str(tmp_path / "backups"))
@@ -513,15 +572,16 @@ class TestP03C2NamespaceSafeRestore:
         store = MemoryStore(db_path=live_path, hrr_dim=32)
         store.add_fact("Alice Smith knows Bob Jones", category="general", namespace="ns1")
         store.add_fact("Bob Jones likes Carol White", category="general", namespace="ns1")
-        row = store._conn.execute(
-            "SELECT fact_id FROM facts WHERE content = 'Alice Smith knows Bob Jones'"
-        ).fetchone()
+        row = store._conn.execute("SELECT fact_id FROM facts WHERE content = 'Alice Smith knows Bob Jones'").fetchone()
         store.remove_fact(row[0], namespace="ns1", tombstone=True)
         tombstones = store.get_tombstone_pairs()
         store.close()
 
         result = backup_module.restore_backup(
-            info.path, str(live_path), tombstones=tombstones, hrr_dim=32,
+            info.path,
+            str(live_path),
+            tombstones=tombstones,
+            hrr_dim=32,
         )
         assert result.ok is True, result.reason
 
@@ -574,7 +634,10 @@ class TestP03C2NamespaceSafeRestore:
             json.dump(sidecar, f)
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is False
         assert _file_hash(live_path) == before
@@ -594,14 +657,13 @@ class TestP03C2NamespaceSafeRestore:
         live_path = tmp_path / "live.sqlite"
         store = MemoryStore(db_path=live_path, hrr_dim=32)
         store.add_fact("alpha fact one", category="general", namespace="ns1")
-        row = store._conn.execute(
-            "SELECT fact_id FROM facts WHERE content = 'alpha fact one'"
-        ).fetchone()
+        row = store._conn.execute("SELECT fact_id FROM facts WHERE content = 'alpha fact one'").fetchone()
         store.remove_fact(row[0], namespace="ns1", tombstone=True)
         store.close()
 
         result = backup_module.restore_backup(
-            info.path, str(live_path),
+            info.path,
+            str(live_path),
             tombstones=frozenset({(content_hash("alpha fact one"), "ns1")}),
             hrr_dim=32,
         )
@@ -617,7 +679,7 @@ class TestP03C2NamespaceSafeRestore:
                 (bank_name("ns1", "general"),),
             ).fetchone()
             assert bank is not None
-            assert bank["fact_count"] == 1   # only 'alpha fact two' survived
+            assert bank["fact_count"] == 1  # only 'alpha fact two' survived
             assert len(bank["vector"]) == bank["dim"] * 8
         finally:
             conn.close()
@@ -637,7 +699,10 @@ class TestP03C2NamespaceSafeRestore:
             f.write(b"\xff" * 16)
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is False
         assert _file_hash(live_path) == before
@@ -654,12 +719,16 @@ class TestP03C2NamespaceSafeRestore:
         info = _make_backup(tmp_path, "clean", facts=[("backup fact", "general", "")])
 
         monkeypatch.setattr(
-            backup_module, "_run_staging_validation",
+            backup_module,
+            "_run_staging_validation",
             lambda conn: (False, "injected staging failure"),
         )
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is False
         assert any("injected staging failure" in issue for issue in result.issues)
@@ -677,12 +746,16 @@ class TestP03C2NamespaceSafeRestore:
         info = _make_backup(tmp_path, "clean", facts=[("backup fact", "general", "")])
 
         monkeypatch.setattr(
-            backup_module.os, "replace",
+            backup_module.os,
+            "replace",
             lambda *a, **k: (_ for _ in ()).throw(OSError("injected swap failure")),
         )
 
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is False
         assert _file_hash(live_path) == before
@@ -704,7 +777,10 @@ class TestP03C2NamespaceSafeRestore:
 
         try:
             result = backup_module.restore_backup(
-                info.path, str(live_path), tombstones=frozenset(), hrr_dim=32,
+                info.path,
+                str(live_path),
+                tombstones=frozenset(),
+                hrr_dim=32,
             )
             assert result.ok is False
             reason = (result.reason or "").lower()
@@ -717,7 +793,10 @@ class TestP03C2NamespaceSafeRestore:
 
         # With the writer gone, the same restore succeeds.
         result = backup_module.restore_backup(
-            info.path, str(live_path), tombstones=frozenset(), hrr_dim=32,
+            info.path,
+            str(live_path),
+            tombstones=frozenset(),
+            hrr_dim=32,
         )
         assert result.ok is True, result.reason
         assert _fact_pairs(str(live_path)) == [("backup fact", "")]
@@ -737,7 +816,10 @@ class TestP03C2NamespaceSafeRestore:
             f.seek(50)
             f.write(b"\xff" * 16)
         result = maintenance.restore(
-            live_path, backup_path=info.path, hermes_home=tmp_path, dry_run=False,
+            live_path,
+            backup_path=info.path,
+            hermes_home=tmp_path,
+            dry_run=False,
         )
         assert result.ok is False
         assert _file_hash(live_path) == before
@@ -745,9 +827,7 @@ class TestP03C2NamespaceSafeRestore:
         # Normal mutation still works on the untouched live DB.
         store = MemoryStore(db_path=live_path, hrr_dim=32)
         store.add_fact("new fact after failed restore", category="general", namespace="")
-        row = store._conn.execute(
-            "SELECT fact_id FROM facts WHERE content = 'new fact after failed restore'"
-        ).fetchone()
+        row = store._conn.execute("SELECT fact_id FROM facts WHERE content = 'new fact after failed restore'").fetchone()
         store.remove_fact(row[0], tombstone=True)
         store.close()
 

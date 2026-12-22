@@ -21,11 +21,7 @@ def test_moa_defaults_track_current_openrouter_frontier_models():
 @pytest.mark.asyncio
 async def test_reference_model_retry_warnings_avoid_exc_info_until_terminal_failure(monkeypatch):
     fake_client = SimpleNamespace(
-        chat=SimpleNamespace(
-            completions=SimpleNamespace(
-                create=AsyncMock(side_effect=RuntimeError("rate limited"))
-            )
-        )
+        chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(side_effect=RuntimeError("rate limited"))))
     )
     warn = MagicMock()
     err = MagicMock()
@@ -34,9 +30,7 @@ async def test_reference_model_retry_warnings_avoid_exc_info_until_terminal_fail
     monkeypatch.setattr(moa.logger, "warning", warn)
     monkeypatch.setattr(moa.logger, "error", err)
 
-    model, message, success = await moa._run_reference_model_safe(
-        "openai/gpt-5.4-pro", "hello", max_retries=2
-    )
+    model, message, success = await moa._run_reference_model_safe("openai/gpt-5.4-pro", "hello", max_retries=2)
 
     assert model == "openai/gpt-5.4-pro"
     assert success is False

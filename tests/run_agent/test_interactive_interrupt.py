@@ -16,8 +16,7 @@ import time
 import os
 
 # Force stderr logging so redirect_stdout doesn't swallow it
-logging.basicConfig(level=logging.DEBUG, stream=sys.stderr,
-                    format="%(asctime)s [%(threadName)s] %(message)s")
+logging.basicConfig(level=logging.DEBUG, stream=sys.stderr, format="%(asctime)s [%(threadName)s] %(message)s")
 log = logging.getLogger("interrupt_test")
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -26,8 +25,10 @@ from unittest.mock import MagicMock, patch
 from run_agent import AIAgent, IterationBudget
 from tools.interrupt import set_interrupt
 
+
 def make_slow_response(delay=2.0):
     """API response that takes a while."""
+
     def create(**kwargs):
         log.info(f"   🌐 Mock API call starting (will take {delay}s)...")
         time.sleep(delay)
@@ -43,6 +44,7 @@ def make_slow_response(delay=2.0):
         resp.usage.total_tokens = 110
         resp.usage.prompt_tokens_details = None
         return resp
+
     return create
 
 
@@ -114,9 +116,7 @@ def main() -> int:
                 log.info("🟡 Child AIAgent.__init__ called")
                 original_init(self_agent, *a, **kw)
                 child_running.set()
-                log.info(
-                    f"🟡 Child started, parent._active_children = {len(parent._active_children)}"
-                )
+                log.info(f"🟡 Child started, parent._active_children = {len(parent._active_children)}")
 
             with patch.object(AIAgent, "__init__", patched_init):
                 result = _run_single_child(

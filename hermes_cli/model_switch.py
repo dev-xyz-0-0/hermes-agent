@@ -69,61 +69,50 @@ def _check_hermes_model_warning(model_name: str) -> str:
 # Resolved dynamically against the live models.dev catalog.
 # ---------------------------------------------------------------------------
 
+
 class ModelIdentity(NamedTuple):
     """Vendor slug and family prefix used for catalog resolution."""
+
     vendor: str
     family: str
 
 
 MODEL_ALIASES: dict[str, ModelIdentity] = {
     # Anthropic
-    "sonnet":    ModelIdentity("anthropic", "claude-sonnet"),
-    "opus":      ModelIdentity("anthropic", "claude-opus"),
-    "haiku":     ModelIdentity("anthropic", "claude-haiku"),
-    "claude":    ModelIdentity("anthropic", "claude"),
-
+    "sonnet": ModelIdentity("anthropic", "claude-sonnet"),
+    "opus": ModelIdentity("anthropic", "claude-opus"),
+    "haiku": ModelIdentity("anthropic", "claude-haiku"),
+    "claude": ModelIdentity("anthropic", "claude"),
     # OpenAI
-    "gpt5":      ModelIdentity("openai", "gpt-5"),
-    "gpt":       ModelIdentity("openai", "gpt"),
-    "codex":     ModelIdentity("openai", "codex"),
-    "o3":        ModelIdentity("openai", "o3"),
-    "o4":        ModelIdentity("openai", "o4"),
-
+    "gpt5": ModelIdentity("openai", "gpt-5"),
+    "gpt": ModelIdentity("openai", "gpt"),
+    "codex": ModelIdentity("openai", "codex"),
+    "o3": ModelIdentity("openai", "o3"),
+    "o4": ModelIdentity("openai", "o4"),
     # Google
-    "gemini":    ModelIdentity("google", "gemini"),
-
+    "gemini": ModelIdentity("google", "gemini"),
     # DeepSeek
-    "deepseek":  ModelIdentity("deepseek", "deepseek-chat"),
-
+    "deepseek": ModelIdentity("deepseek", "deepseek-chat"),
     # X.AI
-    "grok":      ModelIdentity("x-ai", "grok"),
-
+    "grok": ModelIdentity("x-ai", "grok"),
     # Meta
-    "llama":     ModelIdentity("meta-llama", "llama"),
-
+    "llama": ModelIdentity("meta-llama", "llama"),
     # Qwen / Alibaba
-    "qwen":      ModelIdentity("qwen", "qwen"),
-
+    "qwen": ModelIdentity("qwen", "qwen"),
     # MiniMax
-    "minimax":   ModelIdentity("minimax", "minimax"),
-
+    "minimax": ModelIdentity("minimax", "minimax"),
     # Nvidia
-    "nemotron":  ModelIdentity("nvidia", "nemotron"),
-
+    "nemotron": ModelIdentity("nvidia", "nemotron"),
     # Moonshot / Kimi
-    "kimi":      ModelIdentity("moonshotai", "kimi"),
-
+    "kimi": ModelIdentity("moonshotai", "kimi"),
     # Z.AI / GLM
-    "glm":       ModelIdentity("z-ai", "glm"),
-
+    "glm": ModelIdentity("z-ai", "glm"),
     # StepFun
-    "step":      ModelIdentity("stepfun", "step"),
-
+    "step": ModelIdentity("stepfun", "step"),
     # Xiaomi
-    "mimo":      ModelIdentity("xiaomi", "mimo"),
-
+    "mimo": ModelIdentity("xiaomi", "mimo"),
     # Arcee
-    "trinity":   ModelIdentity("arcee-ai", "trinity"),
+    "trinity": ModelIdentity("arcee-ai", "trinity"),
 }
 
 
@@ -135,8 +124,10 @@ MODEL_ALIASES: dict[str, ModelIdentity] = {
 # These can also be loaded from config.yaml ``model_aliases:`` section.
 # ---------------------------------------------------------------------------
 
+
 class DirectAlias(NamedTuple):
     """Exact model mapping that bypasses catalog resolution."""
+
     model: str
     provider: str
     base_url: str
@@ -167,6 +158,7 @@ def _load_direct_aliases() -> dict[str, DirectAlias]:
     merged = dict(_BUILTIN_DIRECT_ALIASES)
     try:
         from hermes_cli.config import load_config
+
         cfg = load_config()
         user_aliases = cfg.get("model_aliases")
         if isinstance(user_aliases, dict):
@@ -178,7 +170,9 @@ def _load_direct_aliases() -> dict[str, DirectAlias]:
                 base_url = entry.get("base_url", "")
                 if model:
                     merged[name.strip().lower()] = DirectAlias(
-                        model=model, provider=provider, base_url=base_url,
+                        model=model,
+                        provider=provider,
+                        base_url=base_url,
                     )
     except Exception:
         pass
@@ -195,6 +189,7 @@ def _ensure_direct_aliases() -> None:
 # ---------------------------------------------------------------------------
 # Result dataclasses
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class ModelSwitchResult:
@@ -230,6 +225,7 @@ class CustomAutoResult:
 # ---------------------------------------------------------------------------
 # Flag parsing
 # ---------------------------------------------------------------------------
+
 
 def parse_model_flags(raw_args: str) -> tuple[str, str, bool]:
     """Parse --provider and --global flags from /model command args.
@@ -271,6 +267,7 @@ def parse_model_flags(raw_args: str) -> tuple[str, str, bool]:
 # ---------------------------------------------------------------------------
 # Alias resolution
 # ---------------------------------------------------------------------------
+
 
 def resolve_alias(
     raw_input: str,
@@ -374,6 +371,7 @@ def _resolve_alias_fallback(
 # Core model-switching pipeline
 # ---------------------------------------------------------------------------
 
+
 def switch_model(
     raw_input: str,
     current_provider: str,
@@ -446,6 +444,7 @@ def switch_model(
             # Check for common config issues that cause provider resolution failures
             try:
                 from hermes_cli.config import validate_config_structure
+
                 _cfg_issues = validate_config_structure()
                 if _cfg_issues:
                     _switch_err += "\n\nRun 'hermes doctor' — config issues detected:"
@@ -465,6 +464,7 @@ def switch_model(
         if not new_model:
             if pdef.base_url:
                 from hermes_cli.runtime_provider import _auto_detect_local_model
+
                 detected = _auto_detect_local_model(pdef.base_url)
                 if detected:
                     new_model = detected
@@ -507,7 +507,9 @@ def switch_model(
             target_provider, new_model, resolved_alias = alias_result
             logger.debug(
                 "Alias '%s' resolved to %s on %s",
-                resolved_alias, new_model, target_provider,
+                resolved_alias,
+                new_model,
+                target_provider,
             )
         else:
             # --- Step b: Alias exists but not on current provider -> fallback ---
@@ -522,7 +524,9 @@ def switch_model(
                     target_provider, new_model, resolved_alias = fallback_result
                     logger.debug(
                         "Alias '%s' resolved via fallback to %s on %s",
-                        resolved_alias, new_model, target_provider,
+                        resolved_alias,
+                        new_model,
+                        target_provider,
                     )
                 else:
                     identity = MODEL_ALIASES[key]
@@ -540,13 +544,14 @@ def switch_model(
                 colon_pos = raw_input.find(":")
                 if colon_pos > 0 and is_aggregator(current_provider):
                     left = raw_input[:colon_pos].strip().lower()
-                    right = raw_input[colon_pos + 1:].strip()
+                    right = raw_input[colon_pos + 1 :].strip()
                     if left and right:
                         # Colons become slashes for aggregator slugs
                         new_model = f"{left}/{right}"
                         logger.debug(
                             "Converted vendor:model '%s' to aggregator slug '%s'",
-                            raw_input, new_model,
+                            raw_input,
+                            new_model,
                         )
 
         # --- Step d: Aggregator catalog search ---
@@ -568,15 +573,9 @@ def switch_model(
 
         # --- Step e: detect_provider_for_model() as last resort ---
         _base = current_base_url or ""
-        is_custom = current_provider in ("custom", "local") or (
-            "localhost" in _base or "127.0.0.1" in _base
-        )
+        is_custom = current_provider in ("custom", "local") or ("localhost" in _base or "127.0.0.1" in _base)
 
-        if (
-            target_provider == current_provider
-            and not is_custom
-            and not resolved_alias
-        ):
+        if target_provider == current_provider and not is_custom and not resolved_alias:
             detected = detect_provider_for_model(new_model, current_provider)
             if detected:
                 target_provider, new_model = detected
@@ -605,10 +604,7 @@ def switch_model(
                 target_provider=target_provider,
                 provider_label=provider_label,
                 is_global=is_global,
-                error_message=(
-                    f"Could not resolve credentials for provider "
-                    f"'{provider_label}': {e}"
-                ),
+                error_message=(f"Could not resolve credentials for provider '{provider_label}': {e}"),
             )
     else:
         try:
@@ -702,6 +698,7 @@ def switch_model(
 # Authenticated providers listing (for /model no-args display)
 # ---------------------------------------------------------------------------
 
+
 def list_authenticated_providers(
     current_provider: str = "",
     user_providers: dict = None,
@@ -768,19 +765,22 @@ def list_authenticated_providers(
         pinfo = _mdev_pinfo(mdev_id)
         display_name = pinfo.name if pinfo else mdev_id
 
-        results.append({
-            "slug": slug,
-            "name": display_name,
-            "is_current": slug == current_provider or mdev_id == current_provider,
-            "is_user_defined": False,
-            "models": top,
-            "total_models": total,
-            "source": "built-in",
-        })
+        results.append(
+            {
+                "slug": slug,
+                "name": display_name,
+                "is_current": slug == current_provider or mdev_id == current_provider,
+                "is_user_defined": False,
+                "models": top,
+                "total_models": total,
+                "source": "built-in",
+            }
+        )
         seen_slugs.add(slug)
 
     # --- 2. Check Hermes-only providers (nous, openai-codex, copilot) ---
     from hermes_cli.providers import HERMES_OVERLAYS
+
     for pid, overlay in HERMES_OVERLAYS.items():
         if pid in seen_slugs:
             continue
@@ -792,6 +792,7 @@ def list_authenticated_providers(
             # These use auth stores, not env vars — check for auth.json entries
             try:
                 from hermes_cli.auth import _load_auth_store
+
                 store = _load_auth_store()
                 if store and (pid in store.get("providers", {}) or pid in store.get("credential_pool", {})):
                     has_creds = True
@@ -805,15 +806,17 @@ def list_authenticated_providers(
         total = len(model_ids)
         top = model_ids[:max_models]
 
-        results.append({
-            "slug": pid,
-            "name": get_label(pid),
-            "is_current": pid == current_provider,
-            "is_user_defined": False,
-            "models": top,
-            "total_models": total,
-            "source": "hermes",
-        })
+        results.append(
+            {
+                "slug": pid,
+                "name": get_label(pid),
+                "is_current": pid == current_provider,
+                "is_user_defined": False,
+                "models": top,
+                "total_models": total,
+                "source": "hermes",
+            }
+        )
         seen_slugs.add(pid)
 
     # --- 3. User-defined endpoints from config ---
@@ -831,16 +834,18 @@ def list_authenticated_providers(
 
             # Try to probe /v1/models if URL is set (but don't block on it)
             # For now just show what we know from config
-            results.append({
-                "slug": ep_name,
-                "name": display_name,
-                "is_current": ep_name == current_provider,
-                "is_user_defined": True,
-                "models": models_list,
-                "total_models": len(models_list) if models_list else 0,
-                "source": "user-config",
-                "api_url": api_url,
-            })
+            results.append(
+                {
+                    "slug": ep_name,
+                    "name": display_name,
+                    "is_current": ep_name == current_provider,
+                    "is_user_defined": True,
+                    "models": models_list,
+                    "total_models": len(models_list) if models_list else 0,
+                    "source": "user-config",
+                    "api_url": api_url,
+                }
+            )
 
     # Sort: current provider first, then by model count descending
     results.sort(key=lambda r: (not r["is_current"], -r["total_models"]))
@@ -851,6 +856,7 @@ def list_authenticated_providers(
 # ---------------------------------------------------------------------------
 # Fuzzy suggestions
 # ---------------------------------------------------------------------------
+
 
 def suggest_models(raw_input: str, limit: int = 3) -> List[str]:
     """Return fuzzy model suggestions for a (possibly misspelled) input."""
@@ -871,6 +877,7 @@ def suggest_models(raw_input: str, limit: int = 3) -> List[str]:
 # ---------------------------------------------------------------------------
 # Custom provider switch
 # ---------------------------------------------------------------------------
+
 
 def switch_to_custom_provider() -> CustomAutoResult:
     """Handle bare '/model --provider custom' — resolve endpoint and auto-detect model."""

@@ -1,5 +1,6 @@
 """Tests for setup_model_provider — verifies the delegation to
 select_provider_and_model() and config dict sync."""
+
 import sys
 import types
 
@@ -27,10 +28,10 @@ def _clear_provider_env(monkeypatch):
 
 def _stub_tts(monkeypatch):
     """Stub out TTS prompts so setup_model_provider doesn't block."""
-    monkeypatch.setattr("hermes_cli.setup.prompt_choice", lambda q, c, d=0: (
-        _maybe_keep_current_tts(q, c) if _maybe_keep_current_tts(q, c) is not None
-        else d
-    ))
+    monkeypatch.setattr(
+        "hermes_cli.setup.prompt_choice",
+        lambda q, c, d=0: _maybe_keep_current_tts(q, c) if _maybe_keep_current_tts(q, c) is not None else d,
+    )
     monkeypatch.setattr("hermes_cli.setup.prompt_yes_no", lambda *a, **kw: False)
 
 

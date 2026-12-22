@@ -48,6 +48,7 @@ _COSIGN_ISSUER = "https://token.actions.githubusercontent.com"
 # Config helpers
 # ---------------------------------------------------------------------------
 
+
 def _env_bool(key: str, default: bool) -> bool:
     val = os.getenv(key)
     if val is None:
@@ -75,6 +76,7 @@ def _load_security_config() -> dict:
     }
     try:
         from hermes_cli.config import load_config
+
         cfg = load_config().get("security", {}) or {}
     except Exception:
         cfg = {}
@@ -231,12 +233,19 @@ def _verify_cosign(checksums_path: str, sig_path: str, cert_path: str) -> bool |
 
     try:
         result = subprocess.run(
-            [cosign, "verify-blob",
-             "--certificate", cert_path,
-             "--signature", sig_path,
-             "--certificate-identity-regexp", _COSIGN_IDENTITY_REGEXP,
-             "--certificate-oidc-issuer", _COSIGN_ISSUER,
-             checksums_path],
+            [
+                cosign,
+                "verify-blob",
+                "--certificate",
+                cert_path,
+                "--signature",
+                sig_path,
+                "--certificate-identity-regexp",
+                _COSIGN_IDENTITY_REGEXP,
+                "--certificate-oidc-issuer",
+                _COSIGN_ISSUER,
+                checksums_path,
+            ],
             capture_output=True,
             text=True,
             timeout=15,
@@ -245,8 +254,7 @@ def _verify_cosign(checksums_path: str, sig_path: str, cert_path: str) -> bool |
             logger.info("cosign provenance verification passed")
             return True
         else:
-            logger.warning("cosign verification failed (exit %d): %s",
-                          result.returncode, result.stderr.strip())
+            logger.warning("cosign verification failed (exit %d): %s", result.returncode, result.stderr.strip())
             return False
     except (OSError, subprocess.TimeoutExpired) as exc:
         logger.warning("cosign execution failed: %s", exc)
@@ -290,8 +298,7 @@ def _install_tirith(*, log_failures: bool = True) -> tuple[str | None, str]:
 
     target = _detect_target()
     if not target:
-        logger.info("tirith auto-install: unsupported platform %s/%s",
-                     platform.system(), platform.machine())
+        logger.info("tirith auto-install: unsupported platform %s/%s", platform.system(), platform.machine())
         return None, "unsupported_platform"
 
     archive_name = f"tirith-{target}.tar.gz"
@@ -339,8 +346,9 @@ def _install_tirith(*, log_failures: bool = True) -> tuple[str | None, str]:
                     # with SHA-256 only since cosign itself is broken.
                     logger.info("cosign execution failed, proceeding with SHA-256 only")
         else:
-            logger.info("cosign not on PATH — installing tirith with SHA-256 verification only "
-                        "(install cosign for full supply chain verification)")
+            logger.info(
+                "cosign not on PATH — installing tirith with SHA-256 verification only (install cosign for full supply chain verification)"
+            )
 
         if not _verify_checksum(archive_path, checksums_path, archive_name):
             return None, "checksum_failed"
@@ -618,8 +626,7 @@ def check_command_security(command: str) -> dict:
 
     try:
         result = subprocess.run(
-            [tirith_path, "check", "--json", "--non-interactive",
-             "--shell", "posix", "--", command],
+            [tirith_path, "check", "--json", "--non-interactive", "--shell", "posix", "--", command],
             capture_output=True,
             text=True,
             timeout=timeout,

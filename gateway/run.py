@@ -5648,7 +5648,8 @@ class GatewayRunner:
             from run_agent import AIAgent
 
             model, runtime_kwargs = self._resolve_session_agent_runtime(
-                source=source, session_key=session_key,
+                source=source,
+                session_key=session_key,
             )
             if not runtime_kwargs.get("api_key"):
                 return "No provider configured -- cannot compress."

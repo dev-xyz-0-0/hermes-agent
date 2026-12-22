@@ -36,9 +36,7 @@ class BaseEnvironment(ABC):
         self.env = env or {}
 
     @abstractmethod
-    def execute(self, command: str, cwd: str = "", *,
-                timeout: int | None = None,
-                stdin_data: str | None = None) -> dict:
+    def execute(self, command: str, cwd: str = "", *, timeout: int | None = None, stdin_data: str | None = None) -> dict:
         """Execute a command, return {"output": str, "returncode": int}."""
         ...
 
@@ -72,10 +70,10 @@ class BaseEnvironment(ABC):
             daytona) handle sudo_stdin in their own execute() method.
         """
         from tools.terminal_tool import _transform_sudo_command
+
         return _transform_sudo_command(command)
 
-    def _build_run_kwargs(self, timeout: int | None,
-                          stdin_data: str | None = None) -> dict:
+    def _build_run_kwargs(self, timeout: int | None, stdin_data: str | None = None) -> dict:
         """Build common subprocess.run kwargs for non-interactive execution."""
         kw = {
             "text": True,
@@ -91,9 +89,7 @@ class BaseEnvironment(ABC):
             kw["stdin"] = subprocess.DEVNULL
         return kw
 
-    def execute_oneshot(self, command: str, cwd: str = "", *,
-                        timeout: int | None = None,
-                        stdin_data: str | None = None) -> dict:
+    def execute_oneshot(self, command: str, cwd: str = "", *, timeout: int | None = None, stdin_data: str | None = None) -> dict:
         """Execute a command bypassing any persistent shell.
 
         Safe for concurrent use alongside a long-running execute() call.
@@ -101,8 +97,7 @@ class BaseEnvironment(ABC):
         to route through their oneshot path, avoiding the shell lock.
         Non-persistent backends delegate to execute().
         """
-        return self.execute(command, cwd=cwd, timeout=timeout,
-                            stdin_data=stdin_data)
+        return self.execute(command, cwd=cwd, timeout=timeout, stdin_data=stdin_data)
 
     def _timeout_result(self, timeout: int | None) -> dict:
         """Standard return dict when a command times out."""

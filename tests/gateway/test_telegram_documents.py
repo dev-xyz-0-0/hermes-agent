@@ -28,6 +28,7 @@ from gateway.platforms.base import (
 # Mock the telegram package if it's not installed
 # ---------------------------------------------------------------------------
 
+
 def _ensure_telegram_mock():
     """Install mock telegram modules so TelegramAdapter can be imported."""
     if "telegram" in sys.modules and hasattr(sys.modules["telegram"], "__file__"):
@@ -56,6 +57,7 @@ from gateway.platforms.telegram import TelegramAdapter  # noqa: E402
 # ---------------------------------------------------------------------------
 # Helpers to build mock Telegram objects
 # ---------------------------------------------------------------------------
+
 
 def _make_file_obj(data: bytes = b"hello"):
     """Create a mock Telegram File with download_as_bytearray."""
@@ -119,6 +121,7 @@ def _make_update(msg):
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture()
 def adapter():
     config = PlatformConfig(enabled=True, token="fake-token")
@@ -131,14 +134,13 @@ def adapter():
 @pytest.fixture(autouse=True)
 def _redirect_cache(tmp_path, monkeypatch):
     """Point document cache to tmp_path so tests don't touch ~/.hermes."""
-    monkeypatch.setattr(
-        "gateway.platforms.base.DOCUMENT_CACHE_DIR", tmp_path / "doc_cache"
-    )
+    monkeypatch.setattr("gateway.platforms.base.DOCUMENT_CACHE_DIR", tmp_path / "doc_cache")
 
 
 # ---------------------------------------------------------------------------
 # TestDocumentTypeDetection
 # ---------------------------------------------------------------------------
+
 
 class TestDocumentTypeDetection:
     @pytest.mark.asyncio
@@ -164,6 +166,7 @@ class TestDocumentTypeDetection:
 # ---------------------------------------------------------------------------
 # TestDocumentDownloadBlock
 # ---------------------------------------------------------------------------
+
 
 def _make_photo(file_obj=None):
     photo = MagicMock()
@@ -191,8 +194,10 @@ class TestDocumentDownloadBlock:
         content = b"Hello from a text file"
         file_obj = _make_file_obj(content)
         doc = _make_document(
-            file_name="notes.txt", mime_type="text/plain",
-            file_size=len(content), file_obj=file_obj,
+            file_name="notes.txt",
+            mime_type="text/plain",
+            file_size=len(content),
+            file_obj=file_obj,
         )
         msg = _make_message(document=doc)
         update = _make_update(msg)
@@ -207,8 +212,10 @@ class TestDocumentDownloadBlock:
         content = b"# Title\nSome markdown"
         file_obj = _make_file_obj(content)
         doc = _make_document(
-            file_name="readme.md", mime_type="text/markdown",
-            file_size=len(content), file_obj=file_obj,
+            file_name="readme.md",
+            mime_type="text/markdown",
+            file_size=len(content),
+            file_obj=file_obj,
         )
         msg = _make_message(document=doc)
         update = _make_update(msg)
@@ -222,8 +229,10 @@ class TestDocumentDownloadBlock:
         content = b"file text"
         file_obj = _make_file_obj(content)
         doc = _make_document(
-            file_name="doc.txt", mime_type="text/plain",
-            file_size=len(content), file_obj=file_obj,
+            file_name="doc.txt",
+            mime_type="text/plain",
+            file_size=len(content),
+            file_obj=file_obj,
         )
         msg = _make_message(document=doc, caption="Please summarize")
         update = _make_update(msg)
@@ -272,8 +281,10 @@ class TestDocumentDownloadBlock:
         content = b"some pdf bytes"
         file_obj = _make_file_obj(content)
         doc = _make_document(
-            file_name=None, mime_type="application/pdf",
-            file_size=len(content), file_obj=file_obj,
+            file_name=None,
+            mime_type="application/pdf",
+            file_size=len(content),
+            file_obj=file_obj,
         )
         msg = _make_message(document=doc)
         update = _make_update(msg)
@@ -299,8 +310,10 @@ class TestDocumentDownloadBlock:
         binary = bytes(range(128, 256))  # not valid UTF-8
         file_obj = _make_file_obj(binary)
         doc = _make_document(
-            file_name="binary.txt", mime_type="text/plain",
-            file_size=len(binary), file_obj=file_obj,
+            file_name="binary.txt",
+            mime_type="text/plain",
+            file_size=len(binary),
+            file_obj=file_obj,
         )
         msg = _make_message(document=doc)
         update = _make_update(msg)
@@ -319,8 +332,10 @@ class TestDocumentDownloadBlock:
         large = b"x" * (200 * 1024)  # 200 KB
         file_obj = _make_file_obj(large)
         doc = _make_document(
-            file_name="big.txt", mime_type="text/plain",
-            file_size=len(large), file_obj=file_obj,
+            file_name="big.txt",
+            mime_type="text/plain",
+            file_size=len(large),
+            file_obj=file_obj,
         )
         msg = _make_message(document=doc)
         update = _make_update(msg)
@@ -349,6 +364,7 @@ class TestDocumentDownloadBlock:
 # ---------------------------------------------------------------------------
 # TestMediaGroups — media group (album) buffering
 # ---------------------------------------------------------------------------
+
 
 class TestMediaGroups:
     @pytest.mark.asyncio
@@ -413,6 +429,7 @@ class TestMediaGroups:
 # ---------------------------------------------------------------------------
 # TestSendDocument — outbound file attachment delivery
 # ---------------------------------------------------------------------------
+
 
 class TestSendDocument:
     """Tests for TelegramAdapter.send_document() — sending files to users."""
@@ -518,15 +535,11 @@ class TestSendDocument:
         test_file = tmp_path / "file.pdf"
         test_file.write_bytes(b"data")
 
-        connected_adapter._bot.send_document = AsyncMock(
-            side_effect=RuntimeError("Telegram API error")
-        )
+        connected_adapter._bot.send_document = AsyncMock(side_effect=RuntimeError("Telegram API error"))
 
         # The base fallback calls self.send() which is also on _bot, so mock it
         # to avoid cascading errors.
-        connected_adapter.send = AsyncMock(
-            return_value=SendResult(success=True, message_id="fallback")
-        )
+        connected_adapter.send = AsyncMock(return_value=SendResult(success=True, message_id="fallback"))
 
         result = await connected_adapter.send_document(
             chat_id="12345",
@@ -624,6 +637,7 @@ class TestTelegramPhotoBatching:
 # ---------------------------------------------------------------------------
 # TestSendVideo — outbound video delivery
 # ---------------------------------------------------------------------------
+
 
 class TestSendVideo:
     """Tests for TelegramAdapter.send_video() — sending videos to users."""

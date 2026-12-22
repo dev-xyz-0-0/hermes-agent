@@ -23,10 +23,23 @@ class TestGetDistribution:
 
     def test_all_named_distributions_exist(self):
         expected = [
-            "default", "image_gen", "research", "science", "development",
-            "safe", "balanced", "minimal", "terminal_only", "terminal_web",
-            "creative", "reasoning", "browser_use", "browser_only",
-            "browser_tasks", "terminal_tasks", "mixed_tasks",
+            "default",
+            "image_gen",
+            "research",
+            "science",
+            "development",
+            "safe",
+            "balanced",
+            "minimal",
+            "terminal_only",
+            "terminal_web",
+            "creative",
+            "reasoning",
+            "browser_use",
+            "browser_only",
+            "browser_tasks",
+            "terminal_tasks",
+            "mixed_tasks",
         ]
         for name in expected:
             assert get_distribution(name) is not None, f"{name} missing"

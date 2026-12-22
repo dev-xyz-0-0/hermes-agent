@@ -1,4 +1,5 @@
 """Tests for subprocess.run() timeout coverage in CLI utilities."""
+
 import ast
 from pathlib import Path
 
@@ -23,9 +24,7 @@ def _subprocess_run_calls(filepath: str) -> list[dict]:
         if not isinstance(node, ast.Call):
             continue
         func = node.func
-        if (isinstance(func, ast.Attribute) and func.attr == "run"
-                and isinstance(func.value, ast.Name)
-                and func.value.id == "subprocess"):
+        if isinstance(func, ast.Attribute) and func.attr == "run" and isinstance(func.value, ast.Name) and func.value.id == "subprocess":
             has_timeout = any(kw.arg == "timeout" for kw in node.keywords)
             calls.append({"line": node.lineno, "has_timeout": has_timeout})
     return calls
@@ -38,7 +37,4 @@ def test_all_subprocess_run_calls_have_timeout(filepath):
         pytest.skip(f"{filepath} not found")
     calls = _subprocess_run_calls(filepath)
     missing = [c for c in calls if not c["has_timeout"]]
-    assert not missing, (
-        f"{filepath} has subprocess.run() without timeout at "
-        f"line(s): {[c['line'] for c in missing]}"
-    )
+    assert not missing, f"{filepath} has subprocess.run() without timeout at line(s): {[c['line'] for c in missing]}"

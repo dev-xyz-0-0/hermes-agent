@@ -36,12 +36,8 @@ _TRIVIAL_RE = re.compile(
     r"^(ok|okay|thanks|thank you|got it|sure|yes|no|yep|nope|k|ty|thx|np)\.?$",
     re.IGNORECASE,
 )
-_CONTEXT_STRIP_RE = re.compile(
-    r"<supermemory-context>[\s\S]*?</supermemory-context>\s*", re.DOTALL
-)
-_CONTAINERS_STRIP_RE = re.compile(
-    r"<supermemory-containers>[\s\S]*?</supermemory-containers>\s*", re.DOTALL
-)
+_CONTEXT_STRIP_RE = re.compile(r"<supermemory-context>[\s\S]*?</supermemory-context>\s*", re.DOTALL)
+_CONTAINERS_STRIP_RE = re.compile(r"<supermemory-containers>[\s\S]*?</supermemory-containers>\s*", re.DOTALL)
 _DEFAULT_ENTITY_CONTEXT = (
     "User-assistant conversation. Format: [role: user]...[user:end] and "
     "[role: assistant]...[assistant:end].\n\n"
@@ -270,9 +266,15 @@ class _SupermemoryClient:
         self._timeout = timeout
         self._client = Supermemory(api_key=api_key, timeout=timeout, max_retries=0)
 
-    def add_memory(self, content: str, metadata: Optional[dict] = None, *,
-                   entity_context: str = "", container_tag: Optional[str] = None,
-                   custom_id: Optional[str] = None) -> dict:
+    def add_memory(
+        self,
+        content: str,
+        metadata: Optional[dict] = None,
+        *,
+        entity_context: str = "",
+        container_tag: Optional[str] = None,
+        custom_id: Optional[str] = None,
+    ) -> dict:
         tag = container_tag or self._container_tag
         kwargs: dict[str, Any] = {
             "content": content.strip(),
@@ -287,9 +289,9 @@ class _SupermemoryClient:
         result = self._client.documents.add(**kwargs)
         return {"id": getattr(result, "id", "")}
 
-    def search_memories(self, query: str, *, limit: int = 5,
-                        container_tag: Optional[str] = None,
-                        search_mode: Optional[str] = None) -> list[dict]:
+    def search_memories(
+        self, query: str, *, limit: int = 5, container_tag: Optional[str] = None, search_mode: Optional[str] = None
+    ) -> list[dict]:
         tag = container_tag or self._container_tag
         mode = search_mode or self._search_mode
         kwargs: dict[str, Any] = {"q": query, "container_tag": tag, "limit": limit}
@@ -297,18 +299,19 @@ class _SupermemoryClient:
             kwargs["search_mode"] = mode
         response = self._client.search.memories(**kwargs)
         results = []
-        for item in (getattr(response, "results", None) or []):
-            results.append({
-                "id": getattr(item, "id", ""),
-                "memory": getattr(item, "memory", "") or "",
-                "similarity": getattr(item, "similarity", None),
-                "updated_at": getattr(item, "updated_at", None) or getattr(item, "updatedAt", None),
-                "metadata": getattr(item, "metadata", None),
-            })
+        for item in getattr(response, "results", None) or []:
+            results.append(
+                {
+                    "id": getattr(item, "id", ""),
+                    "memory": getattr(item, "memory", "") or "",
+                    "similarity": getattr(item, "similarity", None),
+                    "updated_at": getattr(item, "updated_at", None) or getattr(item, "updatedAt", None),
+                    "metadata": getattr(item, "metadata", None),
+                }
+            )
         return results
 
-    def get_profile(self, query: Optional[str] = None, *,
-                    container_tag: Optional[str] = None) -> dict:
+    def get_profile(self, query: Optional[str] = None, *, container_tag: Optional[str] = None) -> dict:
         tag = container_tag or self._container_tag
         kwargs: dict[str, Any] = {"container_tag": tag}
         if query:
@@ -325,11 +328,13 @@ class _SupermemoryClient:
                 if isinstance(item, dict):
                     search_results.append(item)
                 else:
-                    search_results.append({
-                        "memory": getattr(item, "memory", ""),
-                        "updated_at": getattr(item, "updated_at", None) or getattr(item, "updatedAt", None),
-                        "similarity": getattr(item, "similarity", None),
-                    })
+                    search_results.append(
+                        {
+                            "memory": getattr(item, "memory", ""),
+                            "updated_at": getattr(item, "updated_at", None) or getattr(item, "updatedAt", None),
+                            "similarity": getattr(item, "similarity", None),
+                        }
+                    )
         return {"static": static, "dynamic": dynamic, "search_results": search_results}
 
     def forget_memory(self, memory_id: str, *, container_tag: Optional[str] = None) -> None:
@@ -349,11 +354,13 @@ class _SupermemoryClient:
         return {"success": True, "message": f'Forgot: "{preview}"', "id": memory_id}
 
     def ingest_conversation(self, session_id: str, messages: list[dict]) -> None:
-        payload = json.dumps({
-            "conversationId": session_id,
-            "messages": messages,
-            "containerTags": [self._container_tag],
-        }).encode("utf-8")
+        payload = json.dumps(
+            {
+                "conversationId": session_id,
+                "messages": messages,
+                "containerTags": [self._container_tag],
+            }
+        ).encode("utf-8")
         req = urllib.request.Request(
             _CONVERSATIONS_URL,
             data=payload,
@@ -466,7 +473,14 @@ class SupermemoryMemoryProvider(MemoryProvider):
         # All other options are documented for $HERMES_HOME/supermemory.json
         # or the SUPERMEMORY_CONTAINER_TAG env var.
         return [
-            {"key": "api_key", "description": "Supermemory API key", "secret": True, "required": True, "env_var": "SUPERMEMORY_API_KEY", "url": "https://supermemory.ai"},
+            {
+                "key": "api_key",
+                "description": "Supermemory API key",
+                "secret": True,
+                "required": True,
+                "env_var": "SUPERMEMORY_API_KEY",
+                "url": "https://supermemory.ai",
+            },
         ]
 
     def save_config(self, values, hermes_home):
@@ -479,6 +493,7 @@ class SupermemoryMemoryProvider(MemoryProvider):
 
     def initialize(self, session_id: str, **kwargs) -> None:
         from hermes_constants import get_hermes_home
+
         self._hermes_home = kwargs.get("hermes_home") or str(get_hermes_home())
         self._session_id = session_id
         self._turn_count = 0
@@ -538,7 +553,9 @@ class SupermemoryMemoryProvider(MemoryProvider):
         if self._enable_custom_containers and self._custom_containers:
             tags_str = ", ".join(self._allowed_containers)
             lines.append(f"\nMulti-container mode enabled. Available containers: {tags_str}.")
-            lines.append("Pass an optional container_tag to supermemory_search, supermemory_store, supermemory_forget, and supermemory_profile to target a specific container.")
+            lines.append(
+                "Pass an optional container_tag to supermemory_search, supermemory_store, supermemory_forget, and supermemory_profile to target a specific container."
+            )
             if self._custom_container_instructions:
                 lines.append(f"\n{self._custom_container_instructions}")
         return "\n".join(lines)
@@ -574,10 +591,7 @@ class SupermemoryMemoryProvider(MemoryProvider):
             if _is_trivial_message(clean_user):
                 return
 
-        content = (
-            f"[role: user]\n{clean_user}\n[user:end]\n\n"
-            f"[role: assistant]\n{clean_assistant}\n[assistant:end]"
-        )
+        content = f"[role: user]\n{clean_user}\n[user:end]\n\n[role: assistant]\n{clean_assistant}\n[assistant:end]"
         metadata = {"source": "hermes", "type": "conversation_turn"}
 
         def _run():
@@ -614,9 +628,7 @@ class SupermemoryMemoryProvider(MemoryProvider):
         except Exception:
             logger.warning("Supermemory session ingest failed", exc_info=True)
 
-    def on_memory_write(
-        self, action: str, target: str, content: str, metadata: dict | None = None
-    ) -> None:
+    def on_memory_write(self, action: str, target: str, content: str, metadata: dict | None = None) -> None:
         if not self._active or not self._write_enabled or not self._client:
             return
         if action != "add" or not (content or "").strip():
@@ -659,10 +671,7 @@ class SupermemoryMemoryProvider(MemoryProvider):
             return None
         sanitized = _sanitize_tag(tag)
         if sanitized not in self._allowed_containers:
-            raise ValueError(
-                f"Container tag '{sanitized}' is not allowed. "
-                f"Allowed: {', '.join(self._allowed_containers)}"
-            )
+            raise ValueError(f"Container tag '{sanitized}' is not allowed. Allowed: {', '.join(self._allowed_containers)}")
         return sanitized
 
     def get_tool_schemas(self) -> List[Dict[str, Any]]:

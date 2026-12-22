@@ -52,6 +52,7 @@ MAX_MESSAGE_LENGTH = 4000
 # Store directory for E2EE keys and sync state.
 # Uses get_hermes_home() so each profile gets its own Matrix store.
 from hermes_constants import get_hermes_dir as _get_hermes_dir
+
 _STORE_DIR = _get_hermes_dir("platforms/matrix/store", "matrix/store")
 
 # Grace period: ignore messages older than this many seconds before startup.
@@ -66,16 +67,14 @@ _MAX_PENDING_EVENTS = 100
 _PENDING_EVENT_TTL = 300  # seconds — stop retrying after 5 min
 
 
-_E2EE_INSTALL_HINT = (
-    "Install with: pip install 'matrix-nio[e2e]'  "
-    "(requires libolm C library)"
-)
+_E2EE_INSTALL_HINT = "Install with: pip install 'matrix-nio[e2e]'  (requires libolm C library)"
 
 
 def _check_e2ee_deps() -> bool:
     """Return True if matrix-nio E2EE dependencies (python-olm) are available."""
     try:
         from nio.crypto import ENCRYPTION_ENABLED
+
         return bool(ENCRYPTION_ENABLED)
     except (ImportError, AttributeError):
         return False
@@ -96,10 +95,7 @@ def check_matrix_requirements() -> bool:
     try:
         import nio  # noqa: F401
     except ImportError:
-        logger.warning(
-            "Matrix: matrix-nio not installed. "
-            "Run: pip install 'matrix-nio[e2e]'"
-        )
+        logger.warning("Matrix: matrix-nio not installed. Run: pip install 'matrix-nio[e2e]'")
         return False
 
     # If encryption is requested, verify E2EE deps are available at startup
@@ -123,27 +119,15 @@ class MatrixAdapter(BasePlatformAdapter):
     def __init__(self, config: PlatformConfig):
         super().__init__(config, Platform.MATRIX)
 
-        self._homeserver: str = (
-            config.extra.get("homeserver", "")
-            or os.getenv("MATRIX_HOMESERVER", "")
-        ).rstrip("/")
+        self._homeserver: str = (config.extra.get("homeserver", "") or os.getenv("MATRIX_HOMESERVER", "")).rstrip("/")
         self._access_token: str = config.token or os.getenv("MATRIX_ACCESS_TOKEN", "")
-        self._user_id: str = (
-            config.extra.get("user_id", "")
-            or os.getenv("MATRIX_USER_ID", "")
-        )
-        self._password: str = (
-            config.extra.get("password", "")
-            or os.getenv("MATRIX_PASSWORD", "")
-        )
+        self._user_id: str = config.extra.get("user_id", "") or os.getenv("MATRIX_USER_ID", "")
+        self._password: str = config.extra.get("password", "") or os.getenv("MATRIX_PASSWORD", "")
         self._encryption: bool = config.extra.get(
             "encryption",
             os.getenv("MATRIX_ENCRYPTION", "").lower() in ("true", "1", "yes"),
         )
-        self._device_id: str = (
-            config.extra.get("device_id", "")
-            or os.getenv("MATRIX_DEVICE_ID", "")
-        )
+        self._device_id: str = config.extra.get("device_id", "") or os.getenv("MATRIX_DEVICE_ID", "")
 
         self._client: Any = None  # nio.AsyncClient
         self._sync_task: Optional[asyncio.Task] = None
@@ -156,6 +140,7 @@ class MatrixAdapter(BasePlatformAdapter):
         self._joined_rooms: Set[str] = set()
         # Event deduplication (bounded deque keeps newest entries)
         from collections import deque
+
         self._processed_events: deque = deque(maxlen=1000)
         self._processed_events_set: set = set()
 
@@ -168,9 +153,7 @@ class MatrixAdapter(BasePlatformAdapter):
         self._MAX_TRACKED_THREADS = 500
 
         # Reactions: configurable via MATRIX_REACTIONS (default: true).
-        self._reactions_enabled: bool = os.getenv(
-            "MATRIX_REACTIONS", "true"
-        ).lower() not in ("false", "0", "no")
+        self._reactions_enabled: bool = os.getenv("MATRIX_REACTIONS", "true").lower() not in ("false", "0", "no")
 
     def _is_duplicate_event(self, event_id) -> bool:
         """Return True if this event was already processed. Tracks the ID otherwise."""
@@ -229,7 +212,8 @@ class MatrixAdapter(BasePlatformAdapter):
             except Exception as exc:
                 logger.error(
                     "Matrix: failed to create E2EE client: %s. %s",
-                    exc, _E2EE_INSTALL_HINT,
+                    exc,
+                    _E2EE_INSTALL_HINT,
                 )
                 return False
         else:
@@ -288,9 +272,7 @@ class MatrixAdapter(BasePlatformAdapter):
                     f" (device {effective_device_id})" if effective_device_id else "",
                 )
             else:
-                logger.error(
-                    "Matrix: whoami failed — check MATRIX_ACCESS_TOKEN and MATRIX_HOMESERVER"
-                )
+                logger.error("Matrix: whoami failed — check MATRIX_ACCESS_TOKEN and MATRIX_HOMESERVER")
                 await client.close()
                 return False
         elif self._password and self._user_id:
@@ -322,7 +304,8 @@ class MatrixAdapter(BasePlatformAdapter):
             if _KEY_EXPORT_FILE.exists():
                 try:
                     await client.import_keys(
-                        str(_KEY_EXPORT_FILE), _KEY_EXPORT_PASSPHRASE,
+                        str(_KEY_EXPORT_FILE),
+                        _KEY_EXPORT_PASSPHRASE,
                     )
                     logger.info("Matrix: imported Megolm keys from backup")
                 except Exception as exc:
@@ -331,8 +314,7 @@ class MatrixAdapter(BasePlatformAdapter):
             # E2EE was requested but the crypto store failed to load —
             # this means encrypted rooms will silently not work.  Hard-fail.
             logger.error(
-                "Matrix: E2EE requested but crypto store is not loaded — "
-                "cannot decrypt or encrypt messages. %s",
+                "Matrix: E2EE requested but crypto store is not loaded — cannot decrypt or encrypt messages. %s",
                 _E2EE_INSTALL_HINT,
             )
             await client.close()
@@ -363,9 +345,7 @@ class MatrixAdapter(BasePlatformAdapter):
 
         # If E2EE: handle encrypted events.
         if self._encryption and hasattr(client, "olm"):
-            client.add_event_callback(
-                self._on_room_message, nio.MegolmEvent
-            )
+            client.add_event_callback(self._on_room_message, nio.MegolmEvent)
 
         # Initial sync to catch up, then start background sync.
         self._startup_ts = time.time()
@@ -407,7 +387,8 @@ class MatrixAdapter(BasePlatformAdapter):
             try:
                 _STORE_DIR.mkdir(parents=True, exist_ok=True)
                 await self._client.export_keys(
-                    str(_KEY_EXPORT_FILE), _KEY_EXPORT_PASSPHRASE,
+                    str(_KEY_EXPORT_FILE),
+                    _KEY_EXPORT_PASSPHRASE,
                 )
                 logger.info("Matrix: exported Megolm keys for next restart")
             except Exception as exc:
@@ -450,9 +431,7 @@ class MatrixAdapter(BasePlatformAdapter):
 
             # Reply-to support.
             if reply_to:
-                msg_content["m.relates_to"] = {
-                    "m.in_reply_to": {"event_id": reply_to}
-                }
+                msg_content["m.relates_to"] = {"m.in_reply_to": {"event_id": reply_to}}
 
             # Thread support: if metadata has thread_id, send as threaded reply.
             thread_id = (metadata or {}).get("thread_id")
@@ -492,8 +471,7 @@ class MatrixAdapter(BasePlatformAdapter):
                     return SendResult(success=False, error=str(exc))
 
                 logger.warning(
-                    "Matrix: initial encrypted send to %s failed (%s); "
-                    "retrying after E2EE maintenance with ignored unverified devices",
+                    "Matrix: initial encrypted send to %s failed (%s); retrying after E2EE maintenance with ignored unverified devices",
                     chat_id,
                     exc,
                 )
@@ -535,9 +513,7 @@ class MatrixAdapter(BasePlatformAdapter):
     # Optional overrides
     # ------------------------------------------------------------------
 
-    async def send_typing(
-        self, chat_id: str, metadata: Optional[Dict[str, Any]] = None
-    ) -> None:
+    async def send_typing(self, chat_id: str, metadata: Optional[Dict[str, Any]] = None) -> None:
         """Send a typing indicator."""
         if self._client:
             try:
@@ -545,9 +521,7 @@ class MatrixAdapter(BasePlatformAdapter):
             except Exception:
                 pass
 
-    async def edit_message(
-        self, chat_id: str, message_id: str, content: str
-    ) -> SendResult:
+    async def edit_message(self, chat_id: str, message_id: str, content: str) -> SendResult:
         """Edit an existing message (via m.replace)."""
         import nio
 
@@ -587,6 +561,7 @@ class MatrixAdapter(BasePlatformAdapter):
     ) -> SendResult:
         """Download an image URL and upload it to Matrix."""
         from tools.url_safety import is_safe_url
+
         if not is_safe_url(image_url):
             logger.warning("Matrix: blocked unsafe image URL (SSRF protection)")
             return await super().send_image(chat_id, image_url, caption, reply_to, metadata=metadata)
@@ -595,6 +570,7 @@ class MatrixAdapter(BasePlatformAdapter):
             # Try aiohttp first (always available), fall back to httpx
             try:
                 import aiohttp as _aiohttp
+
                 async with _aiohttp.ClientSession() as http:
                     async with http.get(image_url, timeout=_aiohttp.ClientTimeout(total=30)) as resp:
                         resp.raise_for_status()
@@ -603,6 +579,7 @@ class MatrixAdapter(BasePlatformAdapter):
                         fname = image_url.rsplit("/", 1)[-1].split("?")[0] or "image.png"
             except ImportError:
                 import httpx
+
                 async with httpx.AsyncClient() as http:
                     resp = await http.get(image_url, follow_redirects=True, timeout=30)
                     resp.raise_for_status()
@@ -647,10 +624,7 @@ class MatrixAdapter(BasePlatformAdapter):
         metadata: Optional[Dict[str, Any]] = None,
     ) -> SendResult:
         """Upload an audio file as a voice message (MSC3245 native voice)."""
-        return await self._send_local_file(
-            chat_id, audio_path, "m.audio", caption, reply_to, 
-            metadata=metadata, is_voice=True
-        )
+        return await self._send_local_file(chat_id, audio_path, "m.audio", caption, reply_to, metadata=metadata, is_voice=True)
 
     async def send_video(
         self,
@@ -720,9 +694,7 @@ class MatrixAdapter(BasePlatformAdapter):
             msg_content["org.matrix.msc3245.voice"] = {}
 
         if reply_to:
-            msg_content["m.relates_to"] = {
-                "m.in_reply_to": {"event_id": reply_to}
-            }
+            msg_content["m.relates_to"] = {"m.in_reply_to": {"event_id": reply_to}}
 
         thread_id = (metadata or {}).get("thread_id")
         if thread_id:
@@ -751,9 +723,7 @@ class MatrixAdapter(BasePlatformAdapter):
         """Read a local file and upload it."""
         p = Path(file_path)
         if not p.exists():
-            return await self.send(
-                room_id, f"{caption or ''}\n(file not found: {file_path})", reply_to
-            )
+            return await self.send(room_id, f"{caption or ''}\n(file not found: {file_path})", reply_to)
 
         fname = file_name or p.name
         ct = mimetypes.guess_type(fname)[0] or "application/octet-stream"
@@ -901,7 +871,8 @@ class MatrixAdapter(BasePlatformAdapter):
             if now - ts > _PENDING_EVENT_TTL:
                 logger.debug(
                     "Matrix: dropping expired pending event %s (age %.0fs)",
-                    getattr(event, "event_id", "?"), now - ts,
+                    getattr(event, "event_id", "?"),
+                    now - ts,
                 )
                 continue
 
@@ -929,8 +900,7 @@ class MatrixAdapter(BasePlatformAdapter):
                     await self._on_room_message(room, decrypted)
                 elif isinstance(
                     decrypted,
-                    (nio.RoomMessageImage, nio.RoomMessageAudio,
-                     nio.RoomMessageVideo, nio.RoomMessageFile),
+                    (nio.RoomMessageImage, nio.RoomMessageAudio, nio.RoomMessageVideo, nio.RoomMessageFile),
                 ):
                     await self._on_room_message_media(room, decrypted)
                 else:
@@ -942,7 +912,8 @@ class MatrixAdapter(BasePlatformAdapter):
             except Exception as exc:
                 logger.warning(
                     "Matrix: error processing decrypted event %s: %s",
-                    getattr(event, "event_id", "?"), exc,
+                    getattr(event, "event_id", "?"),
+                    exc,
                 )
 
         self._pending_megolm = still_pending
@@ -973,7 +944,8 @@ class MatrixAdapter(BasePlatformAdapter):
         if isinstance(event, nio.MegolmEvent):
             logger.warning(
                 "Matrix: could not decrypt event %s in %s — requesting key",
-                event.event_id, room.room_id,
+                event.event_id,
+                room.room_id,
             )
 
             # Ask other devices in the room to forward the session key.
@@ -1128,11 +1100,7 @@ class MatrixAdapter(BasePlatformAdapter):
         content_info = event_content.get("info") if isinstance(event_content, dict) else {}
         if not isinstance(content_info, dict) or not content_info:
             content_info = source_content.get("info", {}) if isinstance(source_content, dict) else {}
-        event_mimetype = (
-            (content_info.get("mimetype") if isinstance(content_info, dict) else None)
-            or getattr(event, "mimetype", "")
-            or ""
-        )
+        event_mimetype = (content_info.get("mimetype") if isinstance(content_info, dict) else None) or getattr(event, "mimetype", "") or ""
         # For encrypted media, the URL may be in file.url instead of event.url.
         file_content = source_content.get("file", {}) if isinstance(source_content, dict) else {}
         if not url and isinstance(file_content, dict):
@@ -1180,9 +1148,7 @@ class MatrixAdapter(BasePlatformAdapter):
         # - voice messages (transcription tools need local files)
         # - any encrypted media (HTTP fallback would point at ciphertext)
         cached_path = None
-        should_cache_locally = (
-            msg_type == MessageType.PHOTO or is_voice_message or is_encrypted_media
-        )
+        should_cache_locally = msg_type == MessageType.PHOTO or is_voice_message or is_encrypted_media
         if should_cache_locally and url:
             try:
                 if is_voice_message:
@@ -1239,9 +1205,7 @@ class MatrixAdapter(BasePlatformAdapter):
                             ext = Path(body or ("voice.ogg" if is_voice_message else "audio.ogg")).suffix or ".ogg"
                             cached_path = cache_audio_from_bytes(file_bytes, ext=ext)
                         else:
-                            filename = body or (
-                                "video.mp4" if msg_type == MessageType.VIDEO else "document"
-                            )
+                            filename = body or ("video.mp4" if msg_type == MessageType.VIDEO else "document")
                             cached_path = cache_document_from_bytes(file_bytes, filename)
             except Exception as e:
                 logger.warning("[Matrix] Failed to cache media: %s", e)
@@ -1327,7 +1291,8 @@ class MatrixAdapter(BasePlatformAdapter):
 
         logger.info(
             "Matrix: invited to %s by %s — joining",
-            room.room_id, event.sender,
+            room.room_id,
+            event.sender,
         )
         try:
             resp = await self._client.join(room.room_id)
@@ -1339,7 +1304,8 @@ class MatrixAdapter(BasePlatformAdapter):
             else:
                 logger.warning(
                     "Matrix: failed to join %s: %s",
-                    room.room_id, getattr(resp, "message", resp),
+                    room.room_id,
+                    getattr(resp, "message", resp),
                 )
         except Exception as exc:
             logger.warning("Matrix: error joining %s: %s", room.room_id, exc)
@@ -1349,7 +1315,10 @@ class MatrixAdapter(BasePlatformAdapter):
     # ------------------------------------------------------------------
 
     async def _send_reaction(
-        self, room_id: str, event_id: str, emoji: str,
+        self,
+        room_id: str,
+        event_id: str,
+        emoji: str,
     ) -> bool:
         """Send an emoji reaction to a message in a room."""
         import nio
@@ -1365,7 +1334,9 @@ class MatrixAdapter(BasePlatformAdapter):
         }
         try:
             resp = await self._client.room_send(
-                room_id, "m.reaction", content,
+                room_id,
+                "m.reaction",
+                content,
                 ignore_unverified_devices=True,
             )
             if isinstance(resp, nio.RoomSendResponse):
@@ -1378,7 +1349,10 @@ class MatrixAdapter(BasePlatformAdapter):
             return False
 
     async def _redact_reaction(
-        self, room_id: str, reaction_event_id: str, reason: str = "",
+        self,
+        room_id: str,
+        reaction_event_id: str,
+        reason: str = "",
     ) -> bool:
         """Remove a reaction by redacting its event."""
         return await self.redact_message(room_id, reaction_event_id, reason)
@@ -1393,7 +1367,9 @@ class MatrixAdapter(BasePlatformAdapter):
             await self._send_reaction(room_id, msg_id, "\U0001f440")
 
     async def on_processing_complete(
-        self, event: MessageEvent, success: bool,
+        self,
+        event: MessageEvent,
+        success: bool,
     ) -> None:
         """Replace eyes with checkmark (success) or cross (failure)."""
         if not self._reactions_enabled:
@@ -1406,7 +1382,9 @@ class MatrixAdapter(BasePlatformAdapter):
         # without tracking the reaction event_id. We send the new reaction;
         # the eyes stays (acceptable UX — both are visible).
         await self._send_reaction(
-            room_id, msg_id, "\u2705" if success else "\u274c",
+            room_id,
+            msg_id,
+            "\u2705" if success else "\u274c",
         )
 
     async def _on_reaction(self, room: Any, event: Any) -> None:
@@ -1420,7 +1398,10 @@ class MatrixAdapter(BasePlatformAdapter):
         key = getattr(event, "key", "")
         logger.info(
             "Matrix: reaction %s from %s on %s in %s",
-            key, event.sender, reacts_to, room.room_id,
+            key,
+            event.sender,
+            reacts_to,
+            room.room_id,
         )
 
     async def _on_unknown_event(self, room: Any, event: Any) -> None:
@@ -1451,11 +1432,13 @@ class MatrixAdapter(BasePlatformAdapter):
 
     def _background_read_receipt(self, room_id: str, event_id: str) -> None:
         """Fire-and-forget read receipt with error logging."""
+
         async def _send() -> None:
             try:
                 await self.send_read_receipt(room_id, event_id)
             except Exception as exc:  # pragma: no cover — defensive
                 logger.debug("Matrix: background read receipt failed: %s", exc)
+
         asyncio.ensure_future(_send())
 
     async def send_read_receipt(self, room_id: str, event_id: str) -> bool:
@@ -1476,7 +1459,9 @@ class MatrixAdapter(BasePlatformAdapter):
             else:
                 # Fallback for older matrix-nio.
                 await self._client.room_send(
-                    room_id, "m.receipt", {"event_id": event_id},
+                    room_id,
+                    "m.receipt",
+                    {"event_id": event_id},
                 )
             logger.debug("Matrix: sent read receipt for %s in %s", event_id, room_id)
             return True
@@ -1489,7 +1474,10 @@ class MatrixAdapter(BasePlatformAdapter):
     # ------------------------------------------------------------------
 
     async def redact_message(
-        self, room_id: str, event_id: str, reason: str = "",
+        self,
+        room_id: str,
+        event_id: str,
+        reason: str = "",
     ) -> bool:
         """Redact (delete) a message or event from a room."""
         import nio
@@ -1498,7 +1486,9 @@ class MatrixAdapter(BasePlatformAdapter):
             return False
         try:
             resp = await self._client.room_redact(
-                room_id, event_id, reason=reason,
+                room_id,
+                event_id,
+                reason=reason,
             )
             if isinstance(resp, nio.RoomRedactResponse):
                 logger.info("Matrix: redacted %s in %s", event_id, room_id)
@@ -1533,9 +1523,7 @@ class MatrixAdapter(BasePlatformAdapter):
                 room_id,
                 start=start or "",
                 limit=limit,
-                direction=nio.Api.MessageDirection.back
-                if hasattr(nio.Api, "MessageDirection")
-                else "b",
+                direction=nio.Api.MessageDirection.back if hasattr(nio.Api, "MessageDirection") else "b",
             )
         except Exception as exc:
             logger.warning("Matrix: room_messages failed for %s: %s", room_id, exc)
@@ -1548,13 +1536,15 @@ class MatrixAdapter(BasePlatformAdapter):
         messages = []
         for event in reversed(resp.chunk):
             body = getattr(event, "body", "") or ""
-            messages.append({
-                "event_id": getattr(event, "event_id", ""),
-                "sender": getattr(event, "sender", ""),
-                "body": body,
-                "timestamp": getattr(event, "server_timestamp", 0),
-                "type": type(event).__name__,
-            })
+            messages.append(
+                {
+                    "event_id": getattr(event, "event_id", ""),
+                    "sender": getattr(event, "sender", ""),
+                    "body": body,
+                    "timestamp": getattr(event, "server_timestamp", 0),
+                    "type": type(event).__name__,
+                }
+            )
         return messages
 
     # ------------------------------------------------------------------
@@ -1592,8 +1582,10 @@ class MatrixAdapter(BasePlatformAdapter):
                 is_direct=is_direct,
                 preset=getattr(
                     nio.Api.RoomPreset if hasattr(nio.Api, "RoomPreset") else type("", (), {}),
-                    preset, None,
-                ) or preset,
+                    preset,
+                    None,
+                )
+                or preset,
             )
             if isinstance(resp, nio.RoomCreateResponse):
                 room_id = resp.room_id
@@ -1650,7 +1642,10 @@ class MatrixAdapter(BasePlatformAdapter):
     # ------------------------------------------------------------------
 
     async def send_emote(
-        self, chat_id: str, text: str, metadata: Optional[Dict[str, Any]] = None,
+        self,
+        chat_id: str,
+        text: str,
+        metadata: Optional[Dict[str, Any]] = None,
     ) -> SendResult:
         """Send an emote message (/me style action)."""
         import nio
@@ -1669,7 +1664,9 @@ class MatrixAdapter(BasePlatformAdapter):
 
         try:
             resp = await self._client.room_send(
-                chat_id, "m.room.message", msg_content,
+                chat_id,
+                "m.room.message",
+                msg_content,
                 ignore_unverified_devices=True,
             )
             if isinstance(resp, nio.RoomSendResponse):
@@ -1679,7 +1676,10 @@ class MatrixAdapter(BasePlatformAdapter):
             return SendResult(success=False, error=str(exc))
 
     async def send_notice(
-        self, chat_id: str, text: str, metadata: Optional[Dict[str, Any]] = None,
+        self,
+        chat_id: str,
+        text: str,
+        metadata: Optional[Dict[str, Any]] = None,
     ) -> SendResult:
         """Send a notice message (bot-appropriate, non-alerting)."""
         import nio
@@ -1698,7 +1698,9 @@ class MatrixAdapter(BasePlatformAdapter):
 
         try:
             resp = await self._client.room_send(
-                chat_id, "m.room.message", msg_content,
+                chat_id,
+                "m.room.message",
+                msg_content,
                 ignore_unverified_devices=True,
             )
             if isinstance(resp, nio.RoomSendResponse):
@@ -1754,10 +1756,7 @@ class MatrixAdapter(BasePlatformAdapter):
             if isinstance(rooms, list):
                 dm_room_ids.update(rooms)
 
-        self._dm_rooms = {
-            rid: (rid in dm_room_ids)
-            for rid in self._joined_rooms
-        }
+        self._dm_rooms = {rid: (rid in dm_room_ids) for rid in self._joined_rooms}
 
     # ------------------------------------------------------------------
     # Thread participation tracking
@@ -1767,6 +1766,7 @@ class MatrixAdapter(BasePlatformAdapter):
     def _thread_state_path() -> Path:
         """Path to the persisted thread participation set."""
         from hermes_cli.config import get_hermes_home
+
         return get_hermes_home() / "matrix_threads.json"
 
     @classmethod
@@ -1788,7 +1788,7 @@ class MatrixAdapter(BasePlatformAdapter):
         try:
             thread_list = list(self._bot_participated_threads)
             if len(thread_list) > self._MAX_TRACKED_THREADS:
-                thread_list = thread_list[-self._MAX_TRACKED_THREADS:]
+                thread_list = thread_list[-self._MAX_TRACKED_THREADS :]
                 self._bot_participated_threads = set(thread_list)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(thread_list), encoding="utf-8")
@@ -1815,7 +1815,7 @@ class MatrixAdapter(BasePlatformAdapter):
         # Check for localpart with word boundaries (case-insensitive)
         if self._user_id and ":" in self._user_id:
             localpart = self._user_id.split(":")[0].lstrip("@")
-            if localpart and re.search(r'\b' + re.escape(localpart) + r'\b', body, re.IGNORECASE):
+            if localpart and re.search(r"\b" + re.escape(localpart) + r"\b", body, re.IGNORECASE):
                 return True
         # Check formatted_body for Matrix pill
         if formatted_body and self._user_id:
@@ -1832,7 +1832,7 @@ class MatrixAdapter(BasePlatformAdapter):
         if self._user_id and ":" in self._user_id:
             localpart = self._user_id.split(":")[0].lstrip("@")
             if localpart:
-                body = re.sub(r'\b' + re.escape(localpart) + r'\b', '', body, flags=re.IGNORECASE)
+                body = re.sub(r"\b" + re.escape(localpart) + r"\b", "", body, flags=re.IGNORECASE)
         return body.strip()
 
     def _get_display_name(self, room: Any, user_id: str) -> str:
@@ -1932,8 +1932,7 @@ class MatrixAdapter(BasePlatformAdapter):
         result = re.sub(
             r"```(\w*)\n(.*?)```",
             lambda m: _protect_html(
-                f'<pre><code class="language-{_html_escape(m.group(1))}">'
-                f"{_html_escape(m.group(2))}</code></pre>"
+                f'<pre><code class="language-{_html_escape(m.group(1))}">{_html_escape(m.group(2))}</code></pre>'
                 if m.group(1)
                 else f"<pre><code>{_html_escape(m.group(2))}</code></pre>"
             ),
@@ -1944,9 +1943,7 @@ class MatrixAdapter(BasePlatformAdapter):
         # Inline code: `code`
         result = re.sub(
             r"`([^`\n]+)`",
-            lambda m: _protect_html(
-                f"<code>{_html_escape(m.group(1))}</code>"
-            ),
+            lambda m: _protect_html(f"<code>{_html_escape(m.group(1))}</code>"),
             result,
         )
 
@@ -1994,8 +1991,7 @@ class MatrixAdapter(BasePlatformAdapter):
             if line.startswith("&gt; ") or line == "&gt;" or line.startswith("> ") or line == ">":
                 bq_lines = []
                 while i < len(lines) and (
-                    lines[i].startswith("&gt; ") or lines[i] == "&gt;"
-                    or lines[i].startswith("> ") or lines[i] == ">"
+                    lines[i].startswith("&gt; ") or lines[i] == "&gt;" or lines[i].startswith("> ") or lines[i] == ">"
                 ):
                     ln = lines[i]
                     if ln.startswith("&gt; "):

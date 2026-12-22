@@ -42,9 +42,7 @@ class TestClientLifecycleCharacterization:
         ok = agent._replace_primary_openai_client(reason="refresh")
         assert ok is True
         assert agent.client is new_client
-        agent._close_openai_client.assert_called_once_with(
-            old_client, reason="replace:refresh", shared=True
-        )
+        agent._close_openai_client.assert_called_once_with(old_client, reason="replace:refresh", shared=True)
 
     def test_cleanup_dead_connections_no_client_returns_false(self):
         agent = _make_minimal_agent(client=None)

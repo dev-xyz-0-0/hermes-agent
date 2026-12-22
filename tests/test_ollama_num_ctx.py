@@ -42,6 +42,7 @@ class TestQueryOllamaNumCtx:
         with patch("agent.model_metadata.detect_local_server_type", return_value="ollama"):
             # httpx is imported inside the function — patch the module import
             import httpx
+
             with patch.object(httpx, "Client", return_value=mock_ctx):
                 result = query_ollama_num_ctx("llama3.1:8b", "http://localhost:11434/v1")
 
@@ -57,6 +58,7 @@ class TestQueryOllamaNumCtx:
 
         with patch("agent.model_metadata.detect_local_server_type", return_value="ollama"):
             import httpx
+
             with patch.object(httpx, "Client", return_value=mock_ctx):
                 result = query_ollama_num_ctx("custom-model", "http://localhost:11434")
 
@@ -80,6 +82,7 @@ class TestQueryOllamaNumCtx:
 
         with patch("agent.model_metadata.detect_local_server_type", return_value="ollama"):
             import httpx
+
             with patch.object(httpx, "Client", return_value=mock_ctx):
                 result = query_ollama_num_ctx("nonexistent", "http://localhost:11434")
 
@@ -95,6 +98,7 @@ class TestQueryOllamaNumCtx:
 
         with patch("agent.model_metadata.detect_local_server_type", return_value="ollama"):
             import httpx
+
             with patch.object(httpx, "Client", return_value=mock_ctx):
                 result = query_ollama_num_ctx("local:qwen2.5:7b", "http://localhost:11434/v1")
 
@@ -113,6 +117,7 @@ class TestQueryOllamaNumCtx:
 
         with patch("agent.model_metadata.detect_local_server_type", return_value="ollama"):
             import httpx
+
             with patch.object(httpx, "Client", return_value=mock_ctx):
                 result = query_ollama_num_ctx("qwen2.5:32b", "http://localhost:11434")
 
@@ -128,6 +133,7 @@ class TestQueryOllamaNumCtx:
 
         with patch("agent.model_metadata.detect_local_server_type", return_value="ollama"):
             import httpx
+
             with patch.object(httpx, "Client", return_value=mock_ctx):
                 result = query_ollama_num_ctx("model", "http://localhost:11434")
 

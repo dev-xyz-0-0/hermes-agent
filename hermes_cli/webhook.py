@@ -26,6 +26,7 @@ _SUBSCRIPTIONS_FILENAME = "webhook_subscriptions.json"
 
 def _hermes_home() -> Path:
     from hermes_constants import get_hermes_home
+
     return get_hermes_home()
 
 
@@ -59,6 +60,7 @@ def _get_webhook_config() -> dict:
     """Load webhook platform config. Returns {} if not configured."""
     try:
         from hermes_cli.config import load_config
+
         cfg = load_config()
         return cfg.get("platforms", {}).get("webhook", {})
     except Exception:
@@ -135,7 +137,7 @@ def webhook_command(args):
 
 def _cmd_subscribe(args):
     name = args.name.strip().lower().replace(" ", "-")
-    if not re.match(r'^[a-z0-9][a-z0-9_-]*$', name):
+    if not re.match(r"^[a-z0-9][a-z0-9_-]*$", name):
         print(f"Error: Invalid name '{name}'. Use lowercase alphanumeric with hyphens/underscores.")
         return
 
@@ -234,13 +236,13 @@ def _cmd_test(args):
 
     import hmac
     import hashlib
-    sig = "sha256=" + hmac.new(
-        secret.encode(), payload.encode(), hashlib.sha256
-    ).hexdigest()
+
+    sig = "sha256=" + hmac.new(secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
 
     print(f"  Sending test POST to {url}")
     try:
         import urllib.request
+
         req = urllib.request.Request(
             url,
             data=payload.encode(),

@@ -1,4 +1,5 @@
 """Tests for agent.models_dev — models.dev registry integration."""
+
 from unittest.mock import patch, MagicMock
 
 from agent.models_dev import (
@@ -185,6 +186,7 @@ class TestFetchModelsDev:
 
         # Clear caches
         import agent.models_dev as md
+
         md._models_dev_cache = {}
         md._models_dev_cache_time = 0
 
@@ -199,6 +201,7 @@ class TestFetchModelsDev:
         mock_get.side_effect = Exception("network error")
 
         import agent.models_dev as md
+
         md._models_dev_cache = SAMPLE_REGISTRY
         md._models_dev_cache_time = 0  # expired
 
@@ -211,6 +214,7 @@ class TestFetchModelsDev:
     def test_in_memory_cache_used(self, mock_get):
         import agent.models_dev as md
         import time
+
         md._models_dev_cache = SAMPLE_REGISTRY
         md._models_dev_cache_time = time.time()  # fresh
 

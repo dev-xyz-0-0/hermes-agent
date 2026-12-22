@@ -95,13 +95,10 @@ class BrowserUseProvider(CloudBrowserProvider):
     def _get_config(self) -> Dict[str, Any]:
         config = self._get_config_or_none()
         if config is None:
-            message = (
-                "Browser Use requires a direct BROWSER_USE_API_KEY credential."
-            )
+            message = "Browser Use requires a direct BROWSER_USE_API_KEY credential."
             if managed_nous_tools_enabled():
                 message = (
-                    "Browser Use requires either a direct BROWSER_USE_API_KEY "
-                    "credential or a managed Browser Use gateway configuration."
+                    "Browser Use requires either a direct BROWSER_USE_API_KEY credential or a managed Browser Use gateway configuration."
                 )
             raise ValueError(message)
         return config
@@ -147,10 +144,7 @@ class BrowserUseProvider(CloudBrowserProvider):
         if not response.ok:
             if managed_mode and not _should_preserve_pending_create_key(response):
                 _clear_pending_create_key(task_id)
-            raise RuntimeError(
-                f"Failed to create Browser Use session: "
-                f"{response.status_code} {response.text}"
-            )
+            raise RuntimeError(f"Failed to create Browser Use session: {response.status_code} {response.text}")
 
         session_data = response.json()
         if managed_mode:

@@ -61,6 +61,7 @@ def _mock_resolve(base_url="https://openrouter.ai/api/v1", api_key="fallback-key
 # _primary_runtime snapshot
 # =============================================================================
 
+
 class TestPrimaryRuntimeSnapshot:
     def test_snapshot_created_at_init(self):
         agent = _make_agent()
@@ -113,6 +114,7 @@ class TestPrimaryRuntimeSnapshot:
 # =============================================================================
 # _restore_primary_runtime()
 # =============================================================================
+
 
 class TestRestorePrimaryRuntime:
     def test_noop_when_not_fallback(self):
@@ -215,6 +217,7 @@ class TestRestorePrimaryRuntime:
 # _try_recover_primary_transport()
 # =============================================================================
 
+
 def _make_transport_error(error_type="ReadTimeout"):
     """Create an exception whose type().__name__ matches the given name."""
     cls = type(error_type, (Exception,), {})
@@ -222,15 +225,15 @@ def _make_transport_error(error_type="ReadTimeout"):
 
 
 class TestTryRecoverPrimaryTransport:
-
     def test_recovers_on_read_timeout(self):
         agent = _make_agent(provider="custom")
         error = _make_transport_error("ReadTimeout")
 
-        with patch("run_agent.OpenAI", return_value=MagicMock()), \
-             patch("time.sleep"):
+        with patch("run_agent.OpenAI", return_value=MagicMock()), patch("time.sleep"):
             result = agent._try_recover_primary_transport(
-                error, retry_count=3, max_retries=3,
+                error,
+                retry_count=3,
+                max_retries=3,
             )
 
         assert result is True
@@ -239,10 +242,11 @@ class TestTryRecoverPrimaryTransport:
         agent = _make_agent(provider="custom")
         error = _make_transport_error("ConnectTimeout")
 
-        with patch("run_agent.OpenAI", return_value=MagicMock()), \
-             patch("time.sleep"):
+        with patch("run_agent.OpenAI", return_value=MagicMock()), patch("time.sleep"):
             result = agent._try_recover_primary_transport(
-                error, retry_count=3, max_retries=3,
+                error,
+                retry_count=3,
+                max_retries=3,
             )
 
         assert result is True
@@ -251,10 +255,11 @@ class TestTryRecoverPrimaryTransport:
         agent = _make_agent(provider="zai")
         error = _make_transport_error("PoolTimeout")
 
-        with patch("run_agent.OpenAI", return_value=MagicMock()), \
-             patch("time.sleep"):
+        with patch("run_agent.OpenAI", return_value=MagicMock()), patch("time.sleep"):
             result = agent._try_recover_primary_transport(
-                error, retry_count=3, max_retries=3,
+                error,
+                retry_count=3,
+                max_retries=3,
             )
 
         assert result is True
@@ -263,10 +268,11 @@ class TestTryRecoverPrimaryTransport:
         agent = _make_agent(provider="custom")
         error = _make_transport_error("APIConnectionError")
 
-        with patch("run_agent.OpenAI", return_value=MagicMock()), \
-             patch("time.sleep"):
+        with patch("run_agent.OpenAI", return_value=MagicMock()), patch("time.sleep"):
             result = agent._try_recover_primary_transport(
-                error, retry_count=3, max_retries=3,
+                error,
+                retry_count=3,
+                max_retries=3,
             )
 
         assert result is True
@@ -275,21 +281,24 @@ class TestTryRecoverPrimaryTransport:
         agent = _make_agent(provider="custom")
         error = _make_transport_error("APITimeoutError")
 
-        with patch("run_agent.OpenAI", return_value=MagicMock()), \
-             patch("time.sleep"):
+        with patch("run_agent.OpenAI", return_value=MagicMock()), patch("time.sleep"):
             result = agent._try_recover_primary_transport(
-                error, retry_count=3, max_retries=3,
+                error,
+                retry_count=3,
+                max_retries=3,
             )
 
         assert result is True
-        
+
     def test_skipped_when_already_on_fallback(self):
         agent = _make_agent(provider="custom")
         agent._fallback_activated = True
         error = _make_transport_error("ReadTimeout")
 
         result = agent._try_recover_primary_transport(
-            error, retry_count=3, max_retries=3,
+            error,
+            retry_count=3,
+            max_retries=3,
         )
         assert result is False
 
@@ -299,7 +308,9 @@ class TestTryRecoverPrimaryTransport:
         error = ValueError("invalid model")
 
         result = agent._try_recover_primary_transport(
-            error, retry_count=3, max_retries=3,
+            error,
+            retry_count=3,
+            max_retries=3,
         )
         assert result is False
 
@@ -308,7 +319,9 @@ class TestTryRecoverPrimaryTransport:
         error = _make_transport_error("ReadTimeout")
 
         result = agent._try_recover_primary_transport(
-            error, retry_count=3, max_retries=3,
+            error,
+            retry_count=3,
+            max_retries=3,
         )
         assert result is False
 
@@ -317,7 +330,9 @@ class TestTryRecoverPrimaryTransport:
         error = _make_transport_error("ReadTimeout")
 
         result = agent._try_recover_primary_transport(
-            error, retry_count=3, max_retries=3,
+            error,
+            retry_count=3,
+            max_retries=3,
         )
         assert result is False
 
@@ -327,10 +342,11 @@ class TestTryRecoverPrimaryTransport:
         # For non-anthropic_messages api_mode, it will use OpenAI client
         error = _make_transport_error("ConnectError")
 
-        with patch("run_agent.OpenAI", return_value=MagicMock()), \
-             patch("time.sleep"):
+        with patch("run_agent.OpenAI", return_value=MagicMock()), patch("time.sleep"):
             result = agent._try_recover_primary_transport(
-                error, retry_count=3, max_retries=3,
+                error,
+                retry_count=3,
+                max_retries=3,
             )
 
         assert result is True
@@ -339,10 +355,11 @@ class TestTryRecoverPrimaryTransport:
         agent = _make_agent(provider="ollama", base_url="http://localhost:11434/v1")
         error = _make_transport_error("ConnectTimeout")
 
-        with patch("run_agent.OpenAI", return_value=MagicMock()), \
-             patch("time.sleep"):
+        with patch("run_agent.OpenAI", return_value=MagicMock()), patch("time.sleep"):
             result = agent._try_recover_primary_transport(
-                error, retry_count=3, max_retries=3,
+                error,
+                retry_count=3,
+                max_retries=3,
             )
 
         assert result is True
@@ -351,10 +368,11 @@ class TestTryRecoverPrimaryTransport:
         agent = _make_agent(provider="custom")
         error = _make_transport_error("ReadTimeout")
 
-        with patch("run_agent.OpenAI", return_value=MagicMock()), \
-             patch("time.sleep") as mock_sleep:
+        with patch("run_agent.OpenAI", return_value=MagicMock()), patch("time.sleep") as mock_sleep:
             agent._try_recover_primary_transport(
-                error, retry_count=3, max_retries=3,
+                error,
+                retry_count=3,
+                max_retries=3,
             )
             # wait_time = min(3 + retry_count, 8) = min(6, 8) = 6
             mock_sleep.assert_called_once_with(6)
@@ -363,10 +381,11 @@ class TestTryRecoverPrimaryTransport:
         agent = _make_agent(provider="custom")
         error = _make_transport_error("ReadTimeout")
 
-        with patch("run_agent.OpenAI", return_value=MagicMock()), \
-             patch("time.sleep") as mock_sleep:
+        with patch("run_agent.OpenAI", return_value=MagicMock()), patch("time.sleep") as mock_sleep:
             agent._try_recover_primary_transport(
-                error, retry_count=10, max_retries=3,
+                error,
+                retry_count=10,
+                max_retries=3,
             )
             # wait_time = min(3 + 10, 8) = 8
             mock_sleep.assert_called_once_with(8)
@@ -376,14 +395,20 @@ class TestTryRecoverPrimaryTransport:
         old_client = agent.client
         error = _make_transport_error("ReadTimeout")
 
-        with patch("run_agent.OpenAI", return_value=MagicMock()), \
-             patch("time.sleep"), \
-             patch.object(agent, "_close_openai_client") as mock_close:
+        with (
+            patch("run_agent.OpenAI", return_value=MagicMock()),
+            patch("time.sleep"),
+            patch.object(agent, "_close_openai_client") as mock_close,
+        ):
             agent._try_recover_primary_transport(
-                error, retry_count=3, max_retries=3,
+                error,
+                retry_count=3,
+                max_retries=3,
             )
             mock_close.assert_called_once_with(
-                old_client, reason="primary_recovery", shared=True,
+                old_client,
+                reason="primary_recovery",
+                shared=True,
             )
 
     def test_survives_rebuild_failure(self):
@@ -391,10 +416,11 @@ class TestTryRecoverPrimaryTransport:
         agent = _make_agent(provider="custom")
         error = _make_transport_error("ReadTimeout")
 
-        with patch("run_agent.OpenAI", side_effect=Exception("socket error")), \
-             patch("time.sleep"):
+        with patch("run_agent.OpenAI", side_effect=Exception("socket error")), patch("time.sleep"):
             result = agent._try_recover_primary_transport(
-                error, retry_count=3, max_retries=3,
+                error,
+                retry_count=3,
+                max_retries=3,
             )
 
         assert result is False
@@ -404,6 +430,7 @@ class TestTryRecoverPrimaryTransport:
 # Integration: restore_primary_runtime called from run_conversation
 # =============================================================================
 
+
 class TestRestoreInRunConversation:
     """Verify the hook in run_conversation() calls _restore_primary_runtime."""
 
@@ -411,8 +438,10 @@ class TestRestoreInRunConversation:
         agent = _make_agent()
         agent._fallback_activated = True
 
-        with patch.object(agent, "_restore_primary_runtime", return_value=True) as mock_restore, \
-             patch.object(agent, "run_conversation", wraps=None) as _:
+        with (
+            patch.object(agent, "_restore_primary_runtime", return_value=True) as mock_restore,
+            patch.object(agent, "run_conversation", wraps=None) as _,
+        ):
             # We can't easily run the full conversation, but we can verify
             # the method exists and is callable
             agent._restore_primary_runtime()

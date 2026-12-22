@@ -26,7 +26,8 @@ def _gateway_provider(tmp_path, chat_id, platform="telegram", **config):
     provider = HolographicMemoryProvider(
         config={
             "db_path": str(tmp_path / "memory_store.db"),
-            "hrr_dim": 32, "hrr_weight": 0.0,
+            "hrr_dim": 32,
+            "hrr_weight": 0.0,
             "prefetch_min_coverage": 0.1,
             **config,
         }
@@ -46,6 +47,7 @@ def _cli_provider(tmp_path, **config):
 # ---------------------------------------------------------------------------
 # A. Profile/chat isolation (P3-P*)
 # ---------------------------------------------------------------------------
+
 
 class TestNamespaceIsolation:
     def test_two_chats_share_one_db_file_but_not_facts(self, tmp_path):
@@ -184,26 +186,21 @@ class TestNamespaceIsolation:
 # they must succeed together (chat_id present) or fail together (missing).
 # ---------------------------------------------------------------------------
 
+
 class TestFactStoreActionParityUnderIsolation:
     def test_add_search_list_all_succeed_with_chat_id(self, tmp_path):
         p = _gateway_provider(tmp_path, "chat_A")
         assert p._isolation_blocked is False
 
-        add_result = json.loads(p.handle_tool_call(
-            "fact_store", {"action": "add", "content": "The deploy key rotates every 90 days"}
-        ))
+        add_result = json.loads(p.handle_tool_call("fact_store", {"action": "add", "content": "The deploy key rotates every 90 days"}))
         assert "error" not in add_result
         assert add_result["status"] == "added"
 
-        search_result = json.loads(p.handle_tool_call(
-            "fact_store", {"action": "search", "query": "deploy key"}
-        ))
+        search_result = json.loads(p.handle_tool_call("fact_store", {"action": "search", "query": "deploy key"}))
         assert "error" not in search_result
         assert search_result["count"] == 1
 
-        list_result = json.loads(p.handle_tool_call(
-            "fact_store", {"action": "list"}
-        ))
+        list_result = json.loads(p.handle_tool_call("fact_store", {"action": "list"}))
         assert "error" not in list_result
         assert list_result["count"] == 1
         p.shutdown()
@@ -214,10 +211,7 @@ class TestFactStoreActionParityUnderIsolation:
         p = HolographicMemoryProvider(config={"db_path": str(tmp_path / "memory_store.db"), "hrr_dim": 32})
         p.initialize(session_id="s", platform="telegram", hermes_home=str(tmp_path))  # no chat_id
 
-        expected_error = (
-            "Holographic memory is unavailable for this session: no chat identity "
-            "could be resolved to scope memory to"
-        )
+        expected_error = "Holographic memory is unavailable for this session: no chat identity could be resolved to scope memory to"
         for action, extra in [
             ("add", {"content": "should never be written"}),
             ("search", {"query": "anything"}),
@@ -234,13 +228,15 @@ class TestFactStoreActionParityUnderIsolation:
 
     def test_thread_id_further_scopes_namespace(self, tmp_path):
         """Two threads within the same chat_id must not share facts."""
+
         def _threaded_provider(thread_id):
-            provider = HolographicMemoryProvider(
-                config={"db_path": str(tmp_path / "memory_store.db"), "hrr_dim": 32, "hrr_weight": 0.0}
-            )
+            provider = HolographicMemoryProvider(config={"db_path": str(tmp_path / "memory_store.db"), "hrr_dim": 32, "hrr_weight": 0.0})
             provider.initialize(
-                session_id=f"sess-{thread_id}", platform="telegram",
-                chat_id="chat_A", thread_id=thread_id, hermes_home=str(tmp_path),
+                session_id=f"sess-{thread_id}",
+                platform="telegram",
+                chat_id="chat_A",
+                thread_id=thread_id,
+                hermes_home=str(tmp_path),
             )
             return provider
 
@@ -261,6 +257,7 @@ class TestFactStoreActionParityUnderIsolation:
 # B. Shared memory (P3-S*)
 # ---------------------------------------------------------------------------
 
+
 class TestSharedMemory:
     def test_disabled_by_default_no_cross_profile_access(self, tmp_path):
         """P3-S01."""
@@ -272,7 +269,9 @@ class TestSharedMemory:
         """P3-S02."""
         shared_cfg = {"shared_memory_enabled": "true", "shared_memory_categories": "public_docs"}
         a = _gateway_provider(tmp_path, "chat_A", **shared_cfg)
-        added = json.loads(a.handle_tool_call("fact_store", {"action": "add", "content": "Runbook at docs/deploy.md", "category": "public_docs"}))
+        added = json.loads(
+            a.handle_tool_call("fact_store", {"action": "add", "content": "Runbook at docs/deploy.md", "category": "public_docs"})
+        )
         share_result = json.loads(a.handle_tool_call("fact_store", {"action": "share", "fact_id": added["fact_id"]}))
         assert "shared_fact_id" in share_result
 
@@ -300,9 +299,8 @@ class TestSharedMemory:
         a.handle_tool_call("fact_store", {"action": "add", "content": "Ordinary fact", "category": "public_docs"})
 
         from plugins.memory.holographic import _DEFAULT_SHARED_NAMESPACE
-        rows = a._store._conn.execute(
-            "SELECT content FROM facts WHERE namespace = ?", (_DEFAULT_SHARED_NAMESPACE,)
-        ).fetchall()
+
+        rows = a._store._conn.execute("SELECT content FROM facts WHERE namespace = ?", (_DEFAULT_SHARED_NAMESPACE,)).fetchall()
         assert rows == []  # nothing reached the shared namespace without an explicit share
         a.shutdown()
 
@@ -312,7 +310,9 @@ class TestSharedMemory:
         READ path is denied, which is what matters for 'sharing revoked'."""
         shared_cfg = {"shared_memory_enabled": "true", "shared_memory_categories": "public_docs"}
         a = _gateway_provider(tmp_path, "chat_A", **shared_cfg)
-        added = json.loads(a.handle_tool_call("fact_store", {"action": "add", "content": "Runbook at docs/deploy.md", "category": "public_docs"}))
+        added = json.loads(
+            a.handle_tool_call("fact_store", {"action": "add", "content": "Runbook at docs/deploy.md", "category": "public_docs"})
+        )
         a.handle_tool_call("fact_store", {"action": "share", "fact_id": added["fact_id"]})
         a.shutdown()
 
@@ -348,6 +348,7 @@ class TestSharedMemory:
 # ---------------------------------------------------------------------------
 # C. Diagnostics (P3-O*)
 # ---------------------------------------------------------------------------
+
 
 class TestDiagnostics:
     def test_successful_recall_updates_metrics(self, tmp_path):
@@ -448,6 +449,7 @@ class TestDiagnostics:
     def test_secret_input_never_appears_in_diagnostics_or_logs(self, tmp_path, caplog):
         """P3-O05."""
         import logging
+
         p = _cli_provider(tmp_path, auto_capture="true", capture_debug="true")
         with caplog.at_level(logging.INFO, logger="plugins.memory.holographic"):
             p.sync_turn("My password is hunter2hunter2hunter2.", "ok")
@@ -468,6 +470,7 @@ class TestDiagnostics:
     def test_profile_resolution_failure_is_logged_sanitized(self, tmp_path, caplog):
         """P3-O08."""
         import logging
+
         with caplog.at_level(logging.WARNING, logger="plugins.memory.holographic"):
             blocked = HolographicMemoryProvider(config={"db_path": str(tmp_path / "memory_store.db"), "hrr_dim": 32})
             blocked.initialize(session_id="s", platform="discord", hermes_home=str(tmp_path))
@@ -556,7 +559,7 @@ class TestFactFeedback:
         assert unchanged[0]["trust_score"] == 0.5
         a.shutdown()
         b.shutdown()
-        
+
     def test_feedback_metrics_form_complete_outcome_partition(self, tmp_path):
         p = _cli_provider(tmp_path)
 
@@ -600,11 +603,7 @@ class TestFactFeedback:
         assert metrics["feedback_unhelpful"] == 1
         assert metrics["feedback_errors"] == 1
 
-        assert metrics["feedback_attempts"] == (
-            metrics["feedback_helpful"]
-            + metrics["feedback_unhelpful"]
-            + metrics["feedback_errors"]
-        )
+        assert metrics["feedback_attempts"] == (metrics["feedback_helpful"] + metrics["feedback_unhelpful"] + metrics["feedback_errors"])
 
         p.shutdown()
 
@@ -612,6 +611,7 @@ class TestFactFeedback:
 # ---------------------------------------------------------------------------
 # D. Backup and restore (P3-B*)
 # ---------------------------------------------------------------------------
+
 
 class TestBackupRestore:
     def test_backup_healthy_database(self, tmp_path):
@@ -724,6 +724,7 @@ class TestBackupRestore:
 # E. Fault tolerance (P3-F*)
 # ---------------------------------------------------------------------------
 
+
 class TestFaultTolerance:
     def test_database_unavailable_conversation_continues(self, tmp_path):
         """P3-F02."""
@@ -738,6 +739,7 @@ class TestFaultTolerance:
     def test_concurrent_reads_and_writes_no_corruption(self, tmp_path):
         """P3-F06."""
         import threading
+
         p = _cli_provider(tmp_path, auto_capture="true")
         errors = []
 

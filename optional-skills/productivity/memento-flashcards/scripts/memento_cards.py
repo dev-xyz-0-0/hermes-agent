@@ -74,6 +74,7 @@ def _out(obj: object) -> None:
 
 # ── Subcommands ──────────────────────────────────────────────────────────────
 
+
 def cmd_add(args: argparse.Namespace) -> None:
     data = _load()
     now = _now()
@@ -210,14 +211,16 @@ def cmd_stats(args: argparse.Namespace) -> None:
         name = c["collection"]
         collections[name] = collections.get(name, 0) + 1
 
-    _out({
-        "ok": True,
-        "total": total,
-        "learning": learning,
-        "retired": retired,
-        "due_now": due_now,
-        "collections": collections,
-    })
+    _out(
+        {
+            "ok": True,
+            "total": total,
+            "learning": learning,
+            "retired": retired,
+            "due_now": due_now,
+            "collections": collections,
+        }
+    )
 
 
 def cmd_export(args: argparse.Namespace) -> None:
@@ -291,6 +294,7 @@ def cmd_delete_collection(args: argparse.Namespace) -> None:
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────────
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Memento flashcard manager")

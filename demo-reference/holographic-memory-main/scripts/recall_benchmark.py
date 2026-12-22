@@ -6,7 +6,8 @@ Usage:
 """
 
 import os, sys
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 QUERIES = [  # (query, expected_content_substring)
     ("PyCharm Python IDE", "PyCharm"),
@@ -20,6 +21,7 @@ QUERIES = [  # (query, expected_content_substring)
     ("privacy filter API keys", "privacy"),
     ("MCP server configuration", "MCP"),
 ]
+
 
 class RecallBenchmark:
     """Fixed query set to measure recall@5 over time."""
@@ -40,12 +42,14 @@ class RecallBenchmark:
             found = any(expected.lower() in r.get("content", "").lower() for r in results)
             if found:
                 hits += 1
-            details.append({
-                "query": query,
-                "expected": expected,
-                "found": found,
-                "result_count": len(results),
-            })
+            details.append(
+                {
+                    "query": query,
+                    "expected": expected,
+                    "found": found,
+                    "result_count": len(results),
+                }
+            )
             if verbose:
                 status = "✓" if found else "✗"
                 print(f"  {status} query='{query}' → expected='{expected}' found={found}")
@@ -55,14 +59,15 @@ class RecallBenchmark:
 
     def report(self, result):
         """Pretty-print benchmark result."""
-        print(f"\n{'='*50}")
+        print(f"\n{'=' * 50}")
         print(f"Recall@{result['total']}: {result['recall']:.1%} ({result['hits']}/{result['total']})")
-        print(f"{'='*50}")
+        print(f"{'=' * 50}")
         return result
 
 
 if __name__ == "__main__":
     from holographic_memory import FactRetriever, MemoryStore
+
     store = MemoryStore()
     retriever = FactRetriever(store)
     bench = RecallBenchmark(store, retriever)

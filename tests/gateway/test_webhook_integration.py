@@ -30,6 +30,7 @@ from gateway.platforms.webhook import WebhookAdapter, _INSECURE_NO_AUTH
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_adapter(routes, **extra_kw) -> WebhookAdapter:
     """Create a WebhookAdapter with the given routes."""
     extra = {"host": "0.0.0.0", "port": 0, "routes": routes}
@@ -48,9 +49,7 @@ def _create_app(adapter: WebhookAdapter) -> web.Application:
 
 def _github_signature(body: bytes, secret: str) -> str:
     """Compute X-Hub-Signature-256 for *body* using *secret*."""
-    return "sha256=" + hmac.new(
-        secret.encode(), body, hashlib.sha256
-    ).hexdigest()
+    return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
 
 # A realistic GitHub pull_request event payload (trimmed)
@@ -77,8 +76,8 @@ GITHUB_PR_PAYLOAD = {
 # Test 1: GitHub PR webhook triggers agent
 # ===================================================================
 
-class TestGitHubPRWebhook:
 
+class TestGitHubPRWebhook:
     @pytest.mark.asyncio
     async def test_github_pr_webhook_triggers_agent(self):
         """POST with a realistic GitHub PR payload should:
@@ -92,10 +91,7 @@ class TestGitHubPRWebhook:
             "github-pr": {
                 "secret": secret,
                 "events": ["pull_request"],
-                "prompt": (
-                    "Review PR #{number} by {sender.login}: "
-                    "{pull_request.title}\n\n{pull_request.body}"
-                ),
+                "prompt": ("Review PR #{number} by {sender.login}: {pull_request.title}\n\n{pull_request.body}"),
                 "deliver": "log",
             }
         }
@@ -147,8 +143,8 @@ class TestGitHubPRWebhook:
 # Test 2: Skills injected into prompt
 # ===================================================================
 
-class TestSkillsInjection:
 
+class TestSkillsInjection:
     @pytest.mark.asyncio
     async def test_skills_injected_into_prompt(self):
         """When a route has skills: [code-review], the adapter should
@@ -171,18 +167,18 @@ class TestSkillsInjection:
 
         adapter.handle_message = _capture
 
-        skill_content = (
-            "You are a code reviewer. Review the following:\n"
-            "Review this PR: Add webhook adapter"
-        )
+        skill_content = "You are a code reviewer. Review the following:\nReview this PR: Add webhook adapter"
 
         # The imports are lazy (inside the handler), so patch the source module
-        with patch(
-            "agent.skill_commands.build_skill_invocation_message",
-            return_value=skill_content,
-        ) as mock_build, patch(
-            "agent.skill_commands.get_skill_commands",
-            return_value={"/code-review": {"name": "code-review"}},
+        with (
+            patch(
+                "agent.skill_commands.build_skill_invocation_message",
+                return_value=skill_content,
+            ) as mock_build,
+            patch(
+                "agent.skill_commands.get_skill_commands",
+                return_value={"/code-review": {"name": "code-review"}},
+            ),
         ):
             app = _create_app(adapter)
             async with TestClient(TestServer(app)) as cli:
@@ -209,8 +205,8 @@ class TestSkillsInjection:
 # Test 3: Cross-platform delivery (webhook → Telegram)
 # ===================================================================
 
-class TestCrossPlatformDelivery:
 
+class TestCrossPlatformDelivery:
     @pytest.mark.asyncio
     async def test_cross_platform_delivery(self):
         """When deliver='telegram', the response is routed to the
@@ -232,9 +228,7 @@ class TestCrossPlatformDelivery:
 
         mock_runner = MagicMock()
         mock_runner.adapters = {Platform.TELEGRAM: mock_tg_adapter}
-        mock_runner.config = GatewayConfig(
-            platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="fake")}
-        )
+        mock_runner.config = GatewayConfig(platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="fake")})
         adapter.gateway_runner = mock_runner
 
         # First, simulate a webhook POST to set up delivery_info
@@ -255,9 +249,7 @@ class TestCrossPlatformDelivery:
         result = await adapter.send(chat_id, "I've acknowledged the alert.")
 
         assert result.success is True
-        mock_tg_adapter.send.assert_awaited_once_with(
-            "12345", "I've acknowledged the alert.", metadata=None
-        )
+        mock_tg_adapter.send.assert_awaited_once_with("12345", "I've acknowledged the alert.", metadata=None)
         # Delivery info is retained after send() so interim status messages
         # don't strand the final response (TTL-based cleanup happens on POST).
         assert chat_id in adapter._delivery_info
@@ -267,8 +259,8 @@ class TestCrossPlatformDelivery:
 # Test 4: GitHub comment delivery via gh CLI
 # ===================================================================
 
-class TestGitHubCommentDelivery:
 
+class TestGitHubCommentDelivery:
     @pytest.mark.asyncio
     async def test_github_comment_delivery(self):
         """When deliver='github_comment', the adapter invokes
@@ -318,16 +310,19 @@ class TestGitHubCommentDelivery:
             "gateway.platforms.webhook.subprocess.run",
             return_value=mock_result,
         ) as mock_run:
-            result = await adapter.send(
-                chat_id, "LGTM! The code looks great."
-            )
+            result = await adapter.send(chat_id, "LGTM! The code looks great.")
 
         assert result.success is True
         mock_run.assert_called_once_with(
             [
-                "gh", "pr", "comment", "42",
-                "--repo", "org/repo",
-                "--body", "LGTM! The code looks great.",
+                "gh",
+                "pr",
+                "comment",
+                "42",
+                "--repo",
+                "org/repo",
+                "--body",
+                "LGTM! The code looks great.",
             ],
             capture_output=True,
             text=True,

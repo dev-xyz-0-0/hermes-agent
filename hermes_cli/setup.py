@@ -101,9 +101,14 @@ _DEFAULT_PROVIDER_MODELS = {
         "grok-code-fast-1",
     ],
     "gemini": [
-        "gemini-3.1-pro-preview", "gemini-3-flash-preview", "gemini-3.1-flash-lite-preview",
-        "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite",
-        "gemma-4-31b-it", "gemma-4-26b-it",
+        "gemini-3.1-pro-preview",
+        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-2.5-pro",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemma-4-31b-it",
+        "gemma-4-26b-it",
     ],
     "zai": ["glm-5", "glm-4.7", "glm-4.5", "glm-4.5-flash"],
     "kimi-coding": ["kimi-k2.5", "kimi-k2-thinking", "kimi-k2-turbo-preview"],
@@ -111,13 +116,22 @@ _DEFAULT_PROVIDER_MODELS = {
     "minimax-cn": ["MiniMax-M1", "MiniMax-M1-40k", "MiniMax-M1-80k", "MiniMax-M1-128k", "MiniMax-M1-256k", "MiniMax-M2.5", "MiniMax-M2.7"],
     "deepseek": ["deepseek-chat", "deepseek-reasoner", "deepseek-flash", "deepseek-v4-pro"],
     "ai-gateway": ["anthropic/claude-opus-4.6", "anthropic/claude-sonnet-4.6", "openai/gpt-5", "google/gemini-3-flash"],
-    "kilocode": ["anthropic/claude-opus-4.6", "anthropic/claude-sonnet-4.6", "openai/gpt-5.4", "google/gemini-3-pro-preview", "google/gemini-3-flash-preview"],
+    "kilocode": [
+        "anthropic/claude-opus-4.6",
+        "anthropic/claude-sonnet-4.6",
+        "openai/gpt-5.4",
+        "google/gemini-3-pro-preview",
+        "google/gemini-3-flash-preview",
+    ],
     "opencode-zen": ["gpt-5.4", "gpt-5.3-codex", "claude-sonnet-4-6", "gemini-3-flash", "glm-5", "kimi-k2.5", "minimax-m2.7"],
     "opencode-go": ["glm-5", "kimi-k2.5", "mimo-v2-pro", "mimo-v2-omni", "minimax-m2.5", "minimax-m2.7"],
     "huggingface": [
-        "Qwen/Qwen3.5-397B-A17B", "Qwen/Qwen3-235B-A22B-Thinking-2507",
-        "Qwen/Qwen3-Coder-480B-A35B-Instruct", "deepseek-ai/DeepSeek-R1-0528",
-        "deepseek-ai/DeepSeek-V3.2", "moonshotai/Kimi-K2.5",
+        "Qwen/Qwen3.5-397B-A17B",
+        "Qwen/Qwen3-235B-A22B-Thinking-2507",
+        "Qwen/Qwen3-Coder-480B-A35B-Instruct",
+        "deepseek-ai/DeepSeek-R1-0528",
+        "deepseek-ai/DeepSeek-V3.2",
+        "moonshotai/Kimi-K2.5",
     ],
     "xai": list(DEFAULT_XAI_MODELS),
     "xai-oauth": list(DEFAULT_XAI_MODELS),
@@ -149,11 +163,14 @@ def _setup_copilot_reasoning_selection(
 ) -> None:
     from hermes_cli.models import github_model_reasoning_efforts, normalize_copilot_model_id
 
-    normalized_model = normalize_copilot_model_id(
-        model_id,
-        catalog=catalog,
-        api_key=api_key,
-    ) or model_id
+    normalized_model = (
+        normalize_copilot_model_id(
+            model_id,
+            catalog=catalog,
+            api_key=api_key,
+        )
+        or model_id
+    )
     efforts = github_model_reasoning_efforts(normalized_model, catalog=catalog, api_key=api_key)
     if not efforts:
         return
@@ -213,11 +230,14 @@ def _setup_provider_model_selection(config, provider_id, current_model, prompt_c
                 pass
             base_url = pconfig.inference_base_url
         catalog = fetch_github_model_catalog(api_key)
-        current_model = normalize_copilot_model_id(
-            current_model,
-            catalog=catalog,
-            api_key=api_key,
-        ) or current_model
+        current_model = (
+            normalize_copilot_model_id(
+                current_model,
+                catalog=catalog,
+                api_key=api_key,
+            )
+            or current_model
+        )
     else:
         api_key = ""
         for ev in pconfig.api_key_env_vars:
@@ -245,7 +265,7 @@ def _setup_provider_model_selection(config, provider_id, current_model, prompt_c
         if provider_models and provider_id not in {"xai", "xai-oauth"}:
             print_warning(
                 f"Could not auto-detect models from {pconfig.name} API — showing defaults.\n"
-                f"    Use \"Custom model\" if the model you expect isn't listed."
+                f'    Use "Custom model" if the model you expect isn\'t listed.'
             )
 
     if provider_id in {"opencode-zen", "opencode-go"}:
@@ -265,11 +285,14 @@ def _setup_provider_model_selection(config, provider_id, current_model, prompt_c
     if model_idx < len(provider_models):
         selected_model = provider_models[model_idx]
         if is_copilot_catalog_provider:
-            selected_model = normalize_copilot_model_id(
-                selected_model,
-                catalog=catalog,
-                api_key=api_key,
-            ) or selected_model
+            selected_model = (
+                normalize_copilot_model_id(
+                    selected_model,
+                    catalog=catalog,
+                    api_key=api_key,
+                )
+                or selected_model
+            )
         elif provider_id in {"opencode-zen", "opencode-go"}:
             selected_model = normalize_opencode_model_id(provider_id, selected_model)
         _set_default_model(config, selected_model)
@@ -277,11 +300,14 @@ def _setup_provider_model_selection(config, provider_id, current_model, prompt_c
         custom = prompt_fn("Enter model name")
         if custom:
             if is_copilot_catalog_provider:
-                selected_model = normalize_copilot_model_id(
-                    custom,
-                    catalog=catalog,
-                    api_key=api_key,
-                ) or custom
+                selected_model = (
+                    normalize_copilot_model_id(
+                        custom,
+                        catalog=catalog,
+                        api_key=api_key,
+                    )
+                    or custom
+                )
             elif provider_id in {"opencode-zen", "opencode-go"}:
                 selected_model = normalize_opencode_model_id(provider_id, custom)
             elif provider_id in {"xai", "xai-oauth"}:
@@ -295,7 +321,7 @@ def _setup_provider_model_selection(config, provider_id, current_model, prompt_c
         # on direct-API providers and would silently break the gateway.
         if "/" in (current_model or "") and provider_models:
             print_warning(
-                f"Current model \"{current_model}\" looks like an OpenRouter model "
+                f'Current model "{current_model}" looks like an OpenRouter model '
                 f"and won't work with {pconfig.name}. "
                 f"Switching to {provider_models[0]}."
             )
@@ -420,6 +446,7 @@ def _curses_prompt_choice(question: str, choices: list, default: int = 0) -> int
     """Single-select menu using curses to avoid simple_term_menu rendering bugs."""
     try:
         import curses
+
         result_holder = [default]
 
         def _curses_menu(stdscr):
@@ -491,7 +518,6 @@ def _curses_prompt_choice(question: str, choices: list, default: int = 0) -> int
         return -1
 
 
-
 def prompt_choice(question: str, choices: list, default: int = 0) -> int:
     """Prompt for a choice from a list with arrow key navigation.
 
@@ -519,9 +545,7 @@ def prompt_choice(question: str, choices: list, default: int = 0) -> int:
 
     while True:
         try:
-            value = input(
-                color(f"  Select [1-{len(choices)}] ({default + 1}): ", Colors.DIM)
-            )
+            value = input(color(f"  Select [1-{len(choices)}] ({default + 1}): ", Colors.DIM))
             if not value:
                 return default
             idx = int(value) - 1
@@ -541,11 +565,7 @@ def prompt_yes_no(question: str, default: bool = True) -> bool:
 
     while True:
         try:
-            value = (
-                input(color(f"{question} [{default_str}]: ", Colors.YELLOW))
-                .strip()
-                .lower()
-            )
+            value = input(color(f"{question} [{default_str}]: ", Colors.YELLOW)).strip().lower()
         except (KeyboardInterrupt, EOFError):
             print()
             sys.exit(1)
@@ -653,7 +673,9 @@ def _print_setup_summary(config: dict, hermes_home):
             label = f"Web Search & Extract ({subscription_features.web.current_provider})"
         tool_status.append((label, True, None))
     else:
-        tool_status.append(("Web Search & Extract", False, "EXA_API_KEY, PARALLEL_API_KEY, FIRECRAWL_API_KEY/FIRECRAWL_API_URL, or TAVILY_API_KEY"))
+        tool_status.append(
+            ("Web Search & Extract", False, "EXA_API_KEY, PARALLEL_API_KEY, FIRECRAWL_API_KEY/FIRECRAWL_API_URL, or TAVILY_API_KEY")
+        )
 
     # Browser tools (local Chromium, Camofox, Browserbase, Browser Use, or Firecrawl)
     browser_provider = subscription_features.browser.current_provider
@@ -667,21 +689,14 @@ def _print_setup_summary(config: dict, hermes_home):
     else:
         missing_browser_hint = "npm install -g agent-browser, set CAMOFOX_URL, or configure Browser Use or Browserbase"
         if browser_provider == "Browserbase":
-            missing_browser_hint = (
-                "npm install -g agent-browser and set "
-                "BROWSERBASE_API_KEY/BROWSERBASE_PROJECT_ID"
-            )
+            missing_browser_hint = "npm install -g agent-browser and set BROWSERBASE_API_KEY/BROWSERBASE_PROJECT_ID"
         elif browser_provider == "Browser Use":
-            missing_browser_hint = (
-                "npm install -g agent-browser and set BROWSER_USE_API_KEY"
-            )
+            missing_browser_hint = "npm install -g agent-browser and set BROWSER_USE_API_KEY"
         elif browser_provider == "Camofox":
             missing_browser_hint = "CAMOFOX_URL"
         elif browser_provider == "Local browser":
             missing_browser_hint = "npm install -g agent-browser"
-        tool_status.append(
-            ("Browser Automation", False, missing_browser_hint)
-        )
+        tool_status.append(("Browser Automation", False, missing_browser_hint))
 
     # FAL (image generation)
     if subscription_features.image_gen.managed_by_nous:
@@ -697,15 +712,14 @@ def _print_setup_summary(config: dict, hermes_home):
         tool_status.append(("Text-to-Speech (OpenAI via Nous subscription)", True, None))
     elif tts_provider == "elevenlabs" and get_env_value("ELEVENLABS_API_KEY"):
         tool_status.append(("Text-to-Speech (ElevenLabs)", True, None))
-    elif tts_provider == "openai" and (
-        get_env_value("VOICE_TOOLS_OPENAI_KEY") or get_env_value("OPENAI_API_KEY")
-    ):
+    elif tts_provider == "openai" and (get_env_value("VOICE_TOOLS_OPENAI_KEY") or get_env_value("OPENAI_API_KEY")):
         tool_status.append(("Text-to-Speech (OpenAI)", True, None))
     elif tts_provider == "minimax" and get_env_value("MINIMAX_API_KEY"):
         tool_status.append(("Text-to-Speech (MiniMax)", True, None))
     elif tts_provider == "neutts":
         try:
             import importlib.util
+
             neutts_ok = importlib.util.find_spec("neutts") is not None
         except Exception:
             neutts_ok = False
@@ -764,49 +778,33 @@ def _print_setup_summary(config: dict, hermes_home):
         if available:
             print(f"   {color('✓', Colors.GREEN)} {name}")
         else:
-            print(
-                f"   {color('✗', Colors.RED)} {name} {color(f'(missing {missing_var})', Colors.DIM)}"
-            )
+            print(f"   {color('✗', Colors.RED)} {name} {color(f'(missing {missing_var})', Colors.DIM)}")
 
     print()
 
     disabled_tools = [(name, var) for name, avail, var in tool_status if not avail]
     if disabled_tools:
-        print_warning(
-            "Some tools are disabled. Run 'hermes setup tools' to configure them,"
-        )
+        print_warning("Some tools are disabled. Run 'hermes setup tools' to configure them,")
         from hermes_constants import display_hermes_home as _dhh
+
         print_warning(f"or edit {_dhh()}/.env directly to add the missing API keys.")
         print()
 
     # Done banner
     print()
-    print(
-        color(
-            "┌─────────────────────────────────────────────────────────┐", Colors.GREEN
-        )
-    )
-    print(
-        color(
-            "│              ✓ Setup Complete!                          │", Colors.GREEN
-        )
-    )
-    print(
-        color(
-            "└─────────────────────────────────────────────────────────┘", Colors.GREEN
-        )
-    )
+    print(color("┌─────────────────────────────────────────────────────────┐", Colors.GREEN))
+    print(color("│              ✓ Setup Complete!                          │", Colors.GREEN))
+    print(color("└─────────────────────────────────────────────────────────┘", Colors.GREEN))
     print()
 
     # Show file locations prominently
     from hermes_constants import display_hermes_home as _dhh
+
     print(color(f"📁 All your files are in {_dhh()}/:", Colors.CYAN, Colors.BOLD))
     print()
     print(f"   {color('Settings:', Colors.YELLOW)}  {get_config_path()}")
     print(f"   {color('API Keys:', Colors.YELLOW)}  {get_env_path()}")
-    print(
-        f"   {color('Data:', Colors.YELLOW)}      {hermes_home}/cron/, sessions/, logs/"
-    )
+    print(f"   {color('Data:', Colors.YELLOW)}      {hermes_home}/cron/, sessions/, logs/")
     print()
 
     print(color("─" * 60, Colors.DIM))
@@ -820,9 +818,7 @@ def _print_setup_summary(config: dict, hermes_home):
     print(f"   {color('hermes setup tools', Colors.GREEN)}    Configure tool providers")
     print()
     print(f"   {color('hermes config', Colors.GREEN)}         View current settings")
-    print(
-        f"   {color('hermes config edit', Colors.GREEN)}    Open config in your editor"
-    )
+    print(f"   {color('hermes config edit', Colors.GREEN)}    Open config in your editor")
     print(f"   {color('hermes config set <key> <value>', Colors.GREEN)}")
     print("                          Set a specific value")
     print()
@@ -853,9 +849,7 @@ def _prompt_container_resources(config: dict):
     persist_label = "yes" if current_persist else "no"
     print_info("  Persistent filesystem keeps files between sessions.")
     print_info("  Set to 'no' for ephemeral sandboxes that reset each time.")
-    persist_str = prompt(
-        "  Persist filesystem across sessions? (yes/no)", persist_label
-    )
+    persist_str = prompt("  Persist filesystem across sessions? (yes/no)", persist_label)
     terminal["container_persistent"] = persist_str.lower() in ("yes", "true", "y", "1")
 
     # CPU
@@ -892,7 +886,6 @@ def _prompt_container_resources(config: dict):
 # =============================================================================
 
 
-
 def setup_model_provider(config: dict, *, quick: bool = False):
     """Configure the inference provider and default model.
 
@@ -914,6 +907,7 @@ def setup_model_provider(config: dict, *, quick: bool = False):
     # Delegate to the shared hermes model flow — handles provider picker,
     # credential prompting, model selection, and config persistence.
     from hermes_cli.main import select_provider_and_model
+
     try:
         select_provider_and_model()
     except (SystemExit, KeyboardInterrupt):
@@ -955,15 +949,9 @@ def setup_model_provider(config: dict, *, quick: bool = False):
             auto_count = entry_count - manual_count
             print()
             print_header("Same-Provider Fallback & Rotation")
-            print_info(
-                "Hermes can keep multiple credentials for one provider and rotate between"
-            )
-            print_info(
-                "them when a credential is exhausted or rate-limited. This preserves"
-            )
-            print_info(
-                "your primary provider while reducing interruptions from quota issues."
-            )
+            print_info("Hermes can keep multiple credentials for one provider and rotate between")
+            print_info("them when a credential is exhausted or rate-limited. This preserves")
+            print_info("your primary provider while reducing interruptions from quota issues.")
             print()
             if auto_count > 0:
                 print_info(
@@ -1026,6 +1014,7 @@ def setup_model_provider(config: dict, *, quick: bool = False):
     else:
         try:
             from agent.auxiliary_client import get_available_vision_backends
+
             _vision_backends = set(get_available_vision_backends())
         except Exception:
             _vision_backends = set()
@@ -1086,23 +1075,15 @@ def setup_model_provider(config: dict, *, quick: bool = False):
                     _oai_vision_models = ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano"]
                     _vm_choices = _oai_vision_models + ["Use default (gpt-4o-mini)"]
                     _vm_idx = prompt_choice("Select vision model:", _vm_choices, 0)
-                    _selected_vision_model = (
-                        _oai_vision_models[_vm_idx]
-                        if _vm_idx < len(_oai_vision_models)
-                        else "gpt-4o-mini"
-                    )
+                    _selected_vision_model = _oai_vision_models[_vm_idx] if _vm_idx < len(_oai_vision_models) else "gpt-4o-mini"
                 else:
                     _selected_vision_model = prompt("  Vision model (blank = use main/custom default)").strip()
                 save_env_value("AUXILIARY_VISION_MODEL", _selected_vision_model)
-                print_success(
-                    f"Vision configured with {_base_url}"
-                    + (f" ({_selected_vision_model})" if _selected_vision_model else "")
-                )
+                print_success(f"Vision configured with {_base_url}" + (f" ({_selected_vision_model})" if _selected_vision_model else ""))
             else:
                 print_info("Skipped — vision won't be available")
         else:
             print_info("Skipped — add later with 'hermes setup' or configure AUXILIARY_VISION_* settings")
-
 
     if selected_provider == "nous" and nous_subscription_selected:
         changed_defaults = apply_nous_provider_defaults(config)
@@ -1126,6 +1107,7 @@ def setup_model_provider(config: dict, *, quick: bool = False):
 def _check_espeak_ng() -> bool:
     """Check if espeak-ng is installed."""
     import shutil
+
     return shutil.which("espeak-ng") is not None or shutil.which("espeak") is not None
 
 
@@ -1169,7 +1151,8 @@ def _install_neutts_deps() -> bool:
     try:
         subprocess.run(
             [sys.executable, "-m", "pip", "install", "-U", "neutts[all]", "--quiet"],
-            check=True, timeout=300,
+            check=True,
+            timeout=300,
         )
         print_success("neutts installed successfully")
         return True
@@ -1229,14 +1212,13 @@ def _setup_tts_provider(config: dict):
         selected = "openai"
         print_info("OpenAI TTS will use the managed Nous gateway and bill to your subscription.")
         if get_env_value("VOICE_TOOLS_OPENAI_KEY") or get_env_value("OPENAI_API_KEY"):
-            print_warning(
-                "Direct OpenAI credentials are still configured and may take precedence until removed from ~/.hermes/.env."
-            )
+            print_warning("Direct OpenAI credentials are still configured and may take precedence until removed from ~/.hermes/.env.")
 
     if selected == "neutts":
         # Check if already installed
         try:
             import importlib.util
+
             already_installed = importlib.util.find_spec("neutts") is not None
         except Exception:
             already_installed = False
@@ -1348,9 +1330,7 @@ def setup_terminal_backend(config: dict):
     terminal_choices.append(f"Keep current ({current_backend})")
     idx_to_backend[keep_current_idx] = current_backend
 
-    terminal_idx = prompt_choice(
-        "Select terminal backend:", terminal_choices, keep_current_idx
-    )
+    terminal_idx = prompt_choice("Select terminal backend:", terminal_choices, keep_current_idx)
 
     selected_backend = idx_to_backend.get(terminal_idx)
 
@@ -1368,9 +1348,7 @@ def setup_terminal_backend(config: dict):
         print()
         print_info("Working directory for messaging sessions:")
         print_info("  When using Hermes via Telegram/Discord, this is where")
-        print_info(
-            "  the agent starts. CLI mode always starts in the current directory."
-        )
+        print_info("  the agent starts. CLI mode always starts in the current directory.")
         current_cwd = config.get("terminal", {}).get("cwd", "")
         cwd = prompt("  Messaging working directory", current_cwd or str(Path.home()))
         if cwd:
@@ -1382,9 +1360,7 @@ def setup_terminal_backend(config: dict):
         if existing_sudo:
             print_info("Sudo password: configured")
         else:
-            if prompt_yes_no(
-                "Enable sudo support? (stores password for apt install, etc.)", False
-            ):
+            if prompt_yes_no("Enable sudo support? (stores password for apt install, etc.)", False):
                 sudo_pass = prompt("  Sudo password", password=True)
                 if sudo_pass:
                     save_env_value("SUDO_PASSWORD", sudo_pass)
@@ -1402,9 +1378,7 @@ def setup_terminal_backend(config: dict):
             print_info(f"Docker found: {docker_bin}")
 
         # Docker image
-        current_image = config.get("terminal", {}).get(
-            "docker_image", "nikolaik/python-nodejs:python3.11-nodejs20"
-        )
+        current_image = config.get("terminal", {}).get("docker_image", "nikolaik/python-nodejs:python3.11-nodejs20")
         image = prompt("  Docker image", current_image)
         config["terminal"]["docker_image"] = image
         save_env_value("TERMINAL_DOCKER_IMAGE", image)
@@ -1418,15 +1392,11 @@ def setup_terminal_backend(config: dict):
         sing_bin = shutil.which("apptainer") or shutil.which("singularity")
         if not sing_bin:
             print_warning("Singularity/Apptainer not found in PATH!")
-            print_info(
-                "Install: https://apptainer.org/docs/admin/main/installation.html"
-            )
+            print_info("Install: https://apptainer.org/docs/admin/main/installation.html")
         else:
             print_info(f"Found: {sing_bin}")
 
-        current_image = config.get("terminal", {}).get(
-            "singularity_image", "docker://nikolaik/python-nodejs:python3.11-nodejs20"
-        )
+        current_image = config.get("terminal", {}).get("singularity_image", "docker://nikolaik/python-nodejs:python3.11-nodejs20")
         image = prompt("  Container image", current_image)
         config["terminal"]["singularity_image"] = image
         save_env_value("TERMINAL_SINGULARITY_IMAGE", image)
@@ -1441,8 +1411,7 @@ def setup_terminal_backend(config: dict):
 
         managed_modal_available = bool(
             managed_nous_tools_enabled()
-            and
-            get_nous_subscription_features(config).nous_auth_present
+            and get_nous_subscription_features(config).nous_auth_present
             and is_managed_tool_gateway_ready("modal")
         )
         modal_mode = normalize_modal_mode(config.get("terminal", {}).get("modal_mode"))
@@ -1469,9 +1438,7 @@ def setup_terminal_backend(config: dict):
             config["terminal"]["modal_mode"] = "managed"
             print_info("Modal execution will use the managed Nous gateway and bill to your subscription.")
             if get_env_value("MODAL_TOKEN_ID") or get_env_value("MODAL_TOKEN_SECRET"):
-                print_info(
-                    "Direct Modal credentials are still configured, but this backend is pinned to managed mode."
-                )
+                print_info("Direct Modal credentials are still configured, but this backend is pinned to managed mode.")
         else:
             config["terminal"]["modal_mode"] = "direct"
             print_info("Requires a Modal account: https://modal.com")
@@ -1582,9 +1549,7 @@ def setup_terminal_backend(config: dict):
                 print_success("    Configured")
 
         # Daytona image
-        current_image = config.get("terminal", {}).get(
-            "daytona_image", "nikolaik/python-nodejs:python3.11-nodejs20"
-        )
+        current_image = config.get("terminal", {}).get("daytona_image", "nikolaik/python-nodejs:python3.11-nodejs20")
         image = prompt("  Sandbox image", current_image)
         config["terminal"]["daytona_image"] = image
         save_env_value("TERMINAL_DAYTONA_IMAGE", image)
@@ -1664,11 +1629,13 @@ def _apply_default_agent_settings(config: dict):
     config.setdefault("compression", {})["enabled"] = True
     config["compression"]["threshold"] = 0.50
 
-    config.setdefault("session_reset", {}).update({
-        "mode": "both",
-        "idle_minutes": 1440,
-        "at_hour": 4,
-    })
+    config.setdefault("session_reset", {}).update(
+        {
+            "mode": "both",
+            "idle_minutes": 1440,
+            "at_hour": 4,
+        }
+    )
 
     save_config(config)
     print_success("Applied recommended defaults:")
@@ -1687,9 +1654,7 @@ def setup_agent_settings(config: dict):
     print()
 
     # ── Max Iterations ──
-    current_max = get_env_value("HERMES_MAX_ITERATIONS") or str(
-        config.get("agent", {}).get("max_turns", 90)
-    )
+    current_max = get_env_value("HERMES_MAX_ITERATIONS") or str(config.get("agent", {}).get("max_turns", 90))
     print_info("Maximum tool-calling iterations per conversation.")
     print_info("Higher = more complex tasks, but costs more tokens.")
     print_info("Default is 90, which works for most tasks. Use 150+ for open exploration.")
@@ -1728,9 +1693,7 @@ def setup_agent_settings(config: dict):
     # ── Context Compression ──
     print_header("Context Compression")
     print_info("Automatically summarizes old messages when context gets too long.")
-    print_info(
-        "Higher threshold = compress later (use more context). Lower = compress sooner."
-    )
+    print_info("Higher threshold = compress later (use more context). Lower = compress sooner.")
 
     config.setdefault("compression", {})["enabled"] = True
 
@@ -1743,28 +1706,16 @@ def setup_agent_settings(config: dict):
     except ValueError:
         pass
 
-    print_success(
-        f"Context compression threshold set to {config['compression'].get('threshold', 0.50)}"
-    )
+    print_success(f"Context compression threshold set to {config['compression'].get('threshold', 0.50)}")
 
     # ── Session Reset Policy ──
     print_header("Session Reset Policy")
-    print_info(
-        "Messaging sessions (Telegram, Discord, etc.) accumulate context over time."
-    )
-    print_info(
-        "Each message adds to the conversation history, which means growing API costs."
-    )
+    print_info("Messaging sessions (Telegram, Discord, etc.) accumulate context over time.")
+    print_info("Each message adds to the conversation history, which means growing API costs.")
     print_info("")
-    print_info(
-        "To manage this, sessions can automatically reset after a period of inactivity"
-    )
-    print_info(
-        "or at a fixed time each day. When a reset happens, the agent saves important"
-    )
-    print_info(
-        "things to its persistent memory first — but the conversation context is cleared."
-    )
+    print_info("To manage this, sessions can automatically reset after a period of inactivity")
+    print_info("or at a fixed time each day. When a reset happens, the agent saves important")
+    print_info("things to its persistent memory first — but the conversation context is cleared.")
     print_info("")
     print_info("You can also manually reset anytime by typing /reset in chat.")
     print_info("")
@@ -1816,9 +1767,7 @@ def setup_agent_settings(config: dict):
                 config["session_reset"]["idle_minutes"] = idle_val
         except ValueError:
             pass
-        print_success(
-            f"Sessions reset after {config['session_reset'].get('idle_minutes', 1440)} min of inactivity"
-        )
+        print_success(f"Sessions reset after {config['session_reset'].get('idle_minutes', 1440)} min of inactivity")
     elif reset_idx == 2:  # Daily only
         config["session_reset"]["mode"] = "daily"
         hour_str = prompt("  Daily reset hour (0-23, local time)", str(current_hour))
@@ -1828,17 +1777,11 @@ def setup_agent_settings(config: dict):
                 config["session_reset"]["at_hour"] = hour_val
         except ValueError:
             pass
-        print_success(
-            f"Sessions reset daily at {config['session_reset'].get('at_hour', 4)}:00"
-        )
+        print_success(f"Sessions reset daily at {config['session_reset'].get('at_hour', 4)}:00")
     elif reset_idx == 3:  # None
         config["session_reset"]["mode"] = "none"
-        print_info(
-            "Sessions will never auto-reset. Context is managed only by compression."
-        )
-        print_warning(
-            "Long conversations will grow in cost. Use /reset manually when needed."
-        )
+        print_info("Sessions will never auto-reset. Context is managed only by compression.")
+        print_warning("Long conversations will grow in cost. Use /reset manually when needed.")
     # else: keep current (idx == 4)
 
     save_config(config)
@@ -1880,9 +1823,7 @@ def _setup_telegram():
     print_info("   1. Message @userinfobot on Telegram")
     print_info("   2. It will reply with your numeric ID (e.g., 123456789)")
     print()
-    allowed_users = prompt(
-        "Allowed user IDs (comma-separated, leave empty for open access)"
-    )
+    allowed_users = prompt("Allowed user IDs (comma-separated, leave empty for open access)")
     if allowed_users:
         save_env_value("TELEGRAM_ALLOWED_USERS", allowed_users.replace(" ", ""))
         print_success("Telegram allowlist configured - only listed users can use the bot")
@@ -1943,9 +1884,7 @@ def _setup_discord():
     print()
     print_info("   You can also use Discord usernames (resolved on gateway start).")
     print()
-    allowed_users = prompt(
-        "Allowed user IDs or usernames (comma-separated, leave empty for open access)"
-    )
+    allowed_users = prompt("Allowed user IDs or usernames (comma-separated, leave empty for open access)")
     if allowed_users:
         cleaned_ids = _clean_discord_user_ids(allowed_users)
         save_env_value("DISCORD_ALLOWED_USERS", ",".join(cleaned_ids))
@@ -2020,15 +1959,15 @@ def _setup_slack():
     print_info("🔒 Security: Restrict who can use your bot")
     print_info("   To find a Member ID: click a user's name → View full profile → ⋮ → Copy member ID")
     print()
-    allowed_users = prompt(
-        "Allowed user IDs (comma-separated, leave empty to deny everyone except paired users)"
-    )
+    allowed_users = prompt("Allowed user IDs (comma-separated, leave empty to deny everyone except paired users)")
     if allowed_users:
         save_env_value("SLACK_ALLOWED_USERS", allowed_users.replace(" ", ""))
         print_success("Slack allowlist configured")
     else:
         print_warning("⚠️  No Slack allowlist set - unpaired users will be denied by default.")
-        print_info("   Set SLACK_ALLOW_ALL_USERS=true or GATEWAY_ALLOW_ALL_USERS=true only if you intentionally want open workspace access.")
+        print_info(
+            "   Set SLACK_ALLOW_ALL_USERS=true or GATEWAY_ALLOW_ALL_USERS=true only if you intentionally want open workspace access."
+        )
 
 
 def _setup_matrix():
@@ -2079,16 +2018,19 @@ def _setup_matrix():
         except ImportError:
             print_info(f"Installing {matrix_pkg}...")
             import subprocess
+
             uv_bin = shutil.which("uv")
             if uv_bin:
                 result = subprocess.run(
                     [uv_bin, "pip", "install", "--python", sys.executable, matrix_pkg],
-                    capture_output=True, text=True,
+                    capture_output=True,
+                    text=True,
                 )
             else:
                 result = subprocess.run(
                     [sys.executable, "-m", "pip", "install", matrix_pkg],
-                    capture_output=True, text=True,
+                    capture_output=True,
+                    text=True,
                 )
             if result.returncode == 0:
                 print_success(f"{matrix_pkg} installed")
@@ -2214,6 +2156,7 @@ def _setup_webhooks():
     print()
     print_success("Webhooks enabled! Next steps:")
     from hermes_constants import display_hermes_home as _dhh
+
     print_info(f"   1. Define webhook routes in {_dhh()}/config.yaml")
     print_info("   2. Point your service (GitHub, GitLab, etc.) at:")
     print_info("      http://your-server:8644/webhooks/<route-name>")
@@ -2284,13 +2227,9 @@ def setup_gateway(config: dict):
 
         # Check if any home channels are missing
         missing_home = []
-        if get_env_value("TELEGRAM_BOT_TOKEN") and not get_env_value(
-            "TELEGRAM_HOME_CHANNEL"
-        ):
+        if get_env_value("TELEGRAM_BOT_TOKEN") and not get_env_value("TELEGRAM_HOME_CHANNEL"):
             missing_home.append("Telegram")
-        if get_env_value("DISCORD_BOT_TOKEN") and not get_env_value(
-            "DISCORD_HOME_CHANNEL"
-        ):
+        if get_env_value("DISCORD_BOT_TOKEN") and not get_env_value("DISCORD_HOME_CHANNEL"):
             missing_home.append("Discord")
         if get_env_value("SLACK_BOT_TOKEN") and not get_env_value("SLACK_HOME_CHANNEL"):
             missing_home.append("Slack")
@@ -2302,9 +2241,7 @@ def setup_gateway(config: dict):
             print_info("   messages can't be delivered to those platforms.")
             print_info("   Set one later with /set-home in your chat, or:")
             for plat in missing_home:
-                print_info(
-                    f"     hermes config set {plat.upper()}_HOME_CHANNEL <channel_id>"
-                )
+                print_info(f"     hermes config set {plat.upper()}_HOME_CHANNEL <channel_id>")
 
         # Offer to install the gateway as a system service
         import platform as _platform
@@ -2422,15 +2359,12 @@ def _get_section_config_summary(config: dict, section_key: str) -> Optional[str]
     so that test patches on ``setup_mod.get_env_value`` take effect.
     """
     if section_key == "model":
-        has_key = bool(
-            get_env_value("OPENROUTER_API_KEY")
-            or get_env_value("OPENAI_API_KEY")
-            or get_env_value("ANTHROPIC_API_KEY")
-        )
+        has_key = bool(get_env_value("OPENROUTER_API_KEY") or get_env_value("OPENAI_API_KEY") or get_env_value("ANTHROPIC_API_KEY"))
         if not has_key:
             # Check for OAuth providers
             try:
                 from hermes_cli.auth import get_active_provider
+
                 if get_active_provider():
                     has_key = True
             except Exception:
@@ -2483,9 +2417,7 @@ def _get_section_config_summary(config: dict, section_key: str) -> Optional[str]
     return None
 
 
-def _skip_configured_section(
-    config: dict, section_key: str, label: str
-) -> bool:
+def _skip_configured_section(config: dict, section_key: str, label: str) -> bool:
     """Show an already-configured section summary and offer to skip.
 
     Returns True if the user chose to skip, False if the section should run.
@@ -2504,11 +2436,7 @@ def _skip_configured_section(
 
 
 _OPENCLAW_SCRIPT = (
-    get_optional_skills_dir(PROJECT_ROOT / "optional-skills")
-    / "migration"
-    / "openclaw-migration"
-    / "scripts"
-    / "openclaw_to_hermes.py"
+    get_optional_skills_dir(PROJECT_ROOT / "optional-skills") / "migration" / "openclaw-migration" / "scripts" / "openclaw_to_hermes.py"
 )
 
 
@@ -2531,9 +2459,7 @@ def _offer_openclaw_migration(hermes_home: Path) -> bool:
     print()
 
     if not prompt_yes_no("Would you like to import from OpenClaw?", default=True):
-        print_info(
-            "Skipping migration. You can run it later via the openclaw-migration skill."
-        )
+        print_info("Skipping migration. You can run it later via the openclaw-migration skill.")
         return False
 
     # Ensure config.yaml exists before migration tries to read it
@@ -2543,9 +2469,7 @@ def _offer_openclaw_migration(hermes_home: Path) -> bool:
 
     # Dynamically load the migration script
     try:
-        spec = importlib.util.spec_from_file_location(
-            "openclaw_to_hermes", _OPENCLAW_SCRIPT
-        )
+        spec = importlib.util.spec_from_file_location("openclaw_to_hermes", _OPENCLAW_SCRIPT)
         if spec is None or spec.loader is None:
             print_warning("Could not load migration script.")
             return False
@@ -2554,6 +2478,7 @@ def _offer_openclaw_migration(hermes_home: Path) -> bool:
         # Register in sys.modules so @dataclass can resolve the module
         # (Python 3.11+ requires this for dynamically loaded modules)
         import sys as _sys
+
         _sys.modules[spec.name] = mod
         try:
             spec.loader.exec_module(mod)
@@ -2642,6 +2567,7 @@ def run_setup_wizard(args):
       hermes setup agent     — just agent settings
     """
     from hermes_cli.config import is_managed, managed_error
+
     if is_managed():
         managed_error("run setup wizard")
         return
@@ -2651,14 +2577,12 @@ def run_setup_wizard(args):
     hermes_home = get_hermes_home()
 
     # Detect non-interactive environments (headless SSH, Docker, CI/CD)
-    non_interactive = getattr(args, 'non_interactive', False)
+    non_interactive = getattr(args, "non_interactive", False)
     if not non_interactive and not is_interactive_stdin():
         non_interactive = True
 
     if non_interactive:
-        print_noninteractive_setup_guidance(
-            "Running in a non-interactive environment (no TTY detected)."
-        )
+        print_noninteractive_setup_guidance("Running in a non-interactive environment (no TTY detected).")
         return
 
     # Check if a specific section was requested
@@ -2694,11 +2618,7 @@ def run_setup_wizard(args):
     from hermes_cli.auth import get_active_provider
 
     active_provider = get_active_provider()
-    is_existing = (
-        bool(get_env_value("OPENROUTER_API_KEY"))
-        or bool(get_env_value("OPENAI_BASE_URL"))
-        or active_provider is not None
-    )
+    is_existing = bool(get_env_value("OPENROUTER_API_KEY")) or bool(get_env_value("OPENAI_BASE_URL")) or active_provider is not None
 
     print()
     print(
@@ -2707,27 +2627,15 @@ def run_setup_wizard(args):
             Colors.MAGENTA,
         )
     )
-    print(
-        color(
-            "│             ⚕ Hermes Agent Setup Wizard                │", Colors.MAGENTA
-        )
-    )
+    print(color("│             ⚕ Hermes Agent Setup Wizard                │", Colors.MAGENTA))
     print(
         color(
             "├─────────────────────────────────────────────────────────┤",
             Colors.MAGENTA,
         )
     )
-    print(
-        color(
-            "│  Let's configure your Hermes Agent installation.       │", Colors.MAGENTA
-        )
-    )
-    print(
-        color(
-            "│  Press Ctrl+C at any time to exit.                     │", Colors.MAGENTA
-        )
-    )
+    print(color("│  Let's configure your Hermes Agent installation.       │", Colors.MAGENTA))
+    print(color("│  Press Ctrl+C at any time to exit.                     │", Colors.MAGENTA))
     print(
         color(
             "└─────────────────────────────────────────────────────────┘",
@@ -2796,10 +2704,14 @@ def run_setup_wizard(args):
         if migration_ran:
             config = load_config()
 
-        setup_mode = prompt_choice("How would you like to set up Hermes?", [
-            "Quick setup — provider, model & messaging (recommended)",
-            "Full setup — configure everything",
-        ], 0)
+        setup_mode = prompt_choice(
+            "How would you like to set up Hermes?",
+            [
+                "Quick setup — provider, model & messaging (recommended)",
+                "Full setup — configure everything",
+            ],
+            0,
+        )
 
         if setup_mode == 0:
             _run_first_time_quick_setup(config, hermes_home, is_existing)
@@ -2853,13 +2765,29 @@ def _offer_launch_chat():
     if prompt_yes_no("Launch hermes chat now?", True):
         from hermes_cli.main import cmd_chat
         from types import SimpleNamespace
-        cmd_chat(SimpleNamespace(
-            query=None, resume=None, continue_last=None, model=None,
-            provider=None, effort=None, skin=None, oneshot=False,
-            quiet=False, verbose=False, toolsets=None, skills=None,
-            yolo=False, source=None, worktree=False, checkpoints=False,
-            pass_session_id=False, max_turns=None,
-        ))
+
+        cmd_chat(
+            SimpleNamespace(
+                query=None,
+                resume=None,
+                continue_last=None,
+                model=None,
+                provider=None,
+                effort=None,
+                skin=None,
+                oneshot=False,
+                quiet=False,
+                verbose=False,
+                toolsets=None,
+                skills=None,
+                yolo=False,
+                source=None,
+                worktree=False,
+                checkpoints=False,
+                pass_session_id=False,
+                max_turns=None,
+            )
+        )
 
 
 def _run_first_time_quick_setup(config: dict, hermes_home, is_existing: bool):
@@ -2918,21 +2846,12 @@ def _run_quick_setup(config: dict, hermes_home):
     print_header("Quick Setup — Missing Items Only")
 
     # Check what's missing
-    missing_required = [
-        v for v in get_missing_env_vars(required_only=False) if v.get("is_required")
-    ]
-    missing_optional = [
-        v for v in get_missing_env_vars(required_only=False) if not v.get("is_required")
-    ]
+    missing_required = [v for v in get_missing_env_vars(required_only=False) if v.get("is_required")]
+    missing_optional = [v for v in get_missing_env_vars(required_only=False) if not v.get("is_required")]
     missing_config = get_missing_config_fields()
     current_ver, latest_ver = check_config_version()
 
-    has_anything_missing = (
-        missing_required
-        or missing_optional
-        or missing_config
-        or current_ver < latest_ver
-    )
+    has_anything_missing = missing_required or missing_optional or missing_config or current_ver < latest_ver
 
     if not has_anything_missing:
         print_success("Everything is configured! Nothing to do.")
@@ -2969,11 +2888,7 @@ def _run_quick_setup(config: dict, hermes_home):
 
     # Split missing optional vars by category
     missing_tools = [v for v in missing_optional if v.get("category") == "tool"]
-    missing_messaging = [
-        v
-        for v in missing_optional
-        if v.get("category") == "messaging" and not v.get("advanced")
-    ]
+    missing_messaging = [v for v in missing_optional if v.get("category") == "messaging" and not v.get("advanced")]
 
     # ── Tool API keys (checklist) ──
     if missing_tools:
@@ -3058,9 +2973,7 @@ def _run_quick_setup(config: dict, hermes_home):
     # Handle missing config fields
     if missing_config:
         print()
-        print_info(
-            f"Adding {len(missing_config)} new config option(s) with defaults..."
-        )
+        print_info(f"Adding {len(missing_config)} new config option(s) with defaults...")
         for field in missing_config:
             print_success(f"  Added {field['key']} = {field['default']}")
 

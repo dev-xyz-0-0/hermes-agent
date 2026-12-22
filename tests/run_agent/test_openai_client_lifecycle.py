@@ -18,9 +18,7 @@ class FakeRequestClient:
     def __init__(self, responder):
         self._responder = responder
         self._client = SimpleNamespace(is_closed=False)
-        self.chat = SimpleNamespace(
-            completions=SimpleNamespace(create=self._create)
-        )
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
         self.responses = SimpleNamespace()
         self.close_calls = 0
 
@@ -154,18 +152,19 @@ def test_concurrent_requests_do_not_break_each_other_when_one_client_closes(monk
     assert len(factory.calls) == 2
 
 
-
 def test_streaming_call_recreates_closed_shared_client_before_request(monkeypatch):
-    chunks = iter([
-        SimpleNamespace(
-            model="gpt-5-codex",
-            choices=[SimpleNamespace(delta=SimpleNamespace(content="Hello", tool_calls=None), finish_reason=None)],
-        ),
-        SimpleNamespace(
-            model="gpt-5-codex",
-            choices=[SimpleNamespace(delta=SimpleNamespace(content=" world", tool_calls=None), finish_reason="stop")],
-        ),
-    ])
+    chunks = iter(
+        [
+            SimpleNamespace(
+                model="gpt-5-codex",
+                choices=[SimpleNamespace(delta=SimpleNamespace(content="Hello", tool_calls=None), finish_reason=None)],
+            ),
+            SimpleNamespace(
+                model="gpt-5-codex",
+                choices=[SimpleNamespace(delta=SimpleNamespace(content=" world", tool_calls=None), finish_reason="stop")],
+            ),
+        ]
+    )
 
     stale_shared = FakeSharedClient(lambda **kwargs: (_ for _ in ()).throw(AssertionError("stale shared client used")))
     stale_shared._client.is_closed = True

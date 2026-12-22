@@ -24,8 +24,10 @@ def _ensure_feishu_mocks():
     if "lark_oapi" not in sys.modules:
         mod = MagicMock()
         for name in (
-            "lark_oapi", "lark_oapi.api.im.v1",
-            "lark_oapi.event", "lark_oapi.event.callback_type",
+            "lark_oapi",
+            "lark_oapi.api.im.v1",
+            "lark_oapi.event",
+            "lark_oapi.event.callback_type",
         ):
             sys.modules.setdefault(name, mod)
     if "aiohttp" not in sys.modules:
@@ -43,6 +45,7 @@ from gateway.platforms.feishu import FeishuAdapter
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _make_adapter() -> FeishuAdapter:
     """Create a FeishuAdapter with mocked internals."""
@@ -76,6 +79,7 @@ def _make_card_action_data(
 # send_exec_approval — interactive card with buttons
 # ===========================================================================
 
+
 class TestFeishuExecApproval:
     """Test send_exec_approval sends an interactive card."""
 
@@ -88,7 +92,9 @@ class TestFeishuExecApproval:
             data=SimpleNamespace(message_id="msg_001"),
         )
         with patch.object(
-            adapter, "_feishu_send_with_retry", new_callable=AsyncMock,
+            adapter,
+            "_feishu_send_with_retry",
+            new_callable=AsyncMock,
             return_value=mock_response,
         ) as mock_send:
             result = await adapter.send_exec_approval(
@@ -116,9 +122,7 @@ class TestFeishuExecApproval:
         actions = card["elements"][1]["actions"]
         assert len(actions) == 4
         action_names = [a["value"]["hermes_action"] for a in actions]
-        assert action_names == [
-            "approve_once", "approve_session", "approve_always", "deny"
-        ]
+        assert action_names == ["approve_once", "approve_session", "approve_always", "deny"]
 
     @pytest.mark.asyncio
     async def test_stores_approval_state(self):
@@ -129,7 +133,9 @@ class TestFeishuExecApproval:
             data=SimpleNamespace(message_id="msg_002"),
         )
         with patch.object(
-            adapter, "_feishu_send_with_retry", new_callable=AsyncMock,
+            adapter,
+            "_feishu_send_with_retry",
+            new_callable=AsyncMock,
             return_value=mock_response,
         ):
             await adapter.send_exec_approval(
@@ -149,9 +155,7 @@ class TestFeishuExecApproval:
     async def test_not_connected(self):
         adapter = _make_adapter()
         adapter._client = None
-        result = await adapter.send_exec_approval(
-            chat_id="oc_12345", command="ls", session_key="s"
-        )
+        result = await adapter.send_exec_approval(chat_id="oc_12345", command="ls", session_key="s")
         assert result.success is False
 
     @pytest.mark.asyncio
@@ -163,13 +167,13 @@ class TestFeishuExecApproval:
             data=SimpleNamespace(message_id="msg_003"),
         )
         with patch.object(
-            adapter, "_feishu_send_with_retry", new_callable=AsyncMock,
+            adapter,
+            "_feishu_send_with_retry",
+            new_callable=AsyncMock,
             return_value=mock_response,
         ) as mock_send:
             long_cmd = "x" * 5000
-            await adapter.send_exec_approval(
-                chat_id="oc_12345", command=long_cmd, session_key="s"
-            )
+            await adapter.send_exec_approval(chat_id="oc_12345", command=long_cmd, session_key="s")
 
         card = json.loads(mock_send.call_args[1]["payload"])
         content = card["elements"][0]["content"]
@@ -185,15 +189,13 @@ class TestFeishuExecApproval:
             data=SimpleNamespace(message_id="msg_x"),
         )
         with patch.object(
-            adapter, "_feishu_send_with_retry", new_callable=AsyncMock,
+            adapter,
+            "_feishu_send_with_retry",
+            new_callable=AsyncMock,
             return_value=mock_response,
         ):
-            await adapter.send_exec_approval(
-                chat_id="oc_1", command="cmd1", session_key="s1"
-            )
-            await adapter.send_exec_approval(
-                chat_id="oc_2", command="cmd2", session_key="s2"
-            )
+            await adapter.send_exec_approval(chat_id="oc_1", command="cmd1", session_key="s1")
+            await adapter.send_exec_approval(chat_id="oc_2", command="cmd2", session_key="s2")
 
         assert len(adapter._approval_state) == 2
         ids = list(adapter._approval_state.keys())
@@ -203,6 +205,7 @@ class TestFeishuExecApproval:
 # ===========================================================================
 # _handle_card_action_event — approval button clicks
 # ===========================================================================
+
 
 class TestFeishuApprovalCallback:
     """Test the approval intercept in _handle_card_action_event."""
@@ -222,7 +225,9 @@ class TestFeishuApprovalCallback:
 
         with (
             patch.object(
-                adapter, "_resolve_sender_profile", new_callable=AsyncMock,
+                adapter,
+                "_resolve_sender_profile",
+                new_callable=AsyncMock,
                 return_value={"user_id": "ou_user1", "user_name": "Norbert", "user_id_alt": None},
             ),
             patch.object(adapter, "_update_approval_card", new_callable=AsyncMock) as mock_update,
@@ -252,7 +257,9 @@ class TestFeishuApprovalCallback:
 
         with (
             patch.object(
-                adapter, "_resolve_sender_profile", new_callable=AsyncMock,
+                adapter,
+                "_resolve_sender_profile",
+                new_callable=AsyncMock,
                 return_value={"user_id": "ou_alice", "user_name": "Alice", "user_id_alt": None},
             ),
             patch.object(adapter, "_update_approval_card", new_callable=AsyncMock) as mock_update,
@@ -279,7 +286,9 @@ class TestFeishuApprovalCallback:
 
         with (
             patch.object(
-                adapter, "_resolve_sender_profile", new_callable=AsyncMock,
+                adapter,
+                "_resolve_sender_profile",
+                new_callable=AsyncMock,
                 return_value={"user_id": "ou_u", "user_name": "Bob", "user_id_alt": None},
             ),
             patch.object(adapter, "_update_approval_card", new_callable=AsyncMock) as mock_update,
@@ -306,7 +315,9 @@ class TestFeishuApprovalCallback:
 
         with (
             patch.object(
-                adapter, "_resolve_sender_profile", new_callable=AsyncMock,
+                adapter,
+                "_resolve_sender_profile",
+                new_callable=AsyncMock,
                 return_value={"user_id": "ou_u", "user_name": "Carol", "user_id_alt": None},
             ),
             patch.object(adapter, "_update_approval_card", new_callable=AsyncMock),
@@ -344,7 +355,9 @@ class TestFeishuApprovalCallback:
 
         with (
             patch.object(
-                adapter, "_resolve_sender_profile", new_callable=AsyncMock,
+                adapter,
+                "_resolve_sender_profile",
+                new_callable=AsyncMock,
                 return_value={"user_id": "ou_u", "user_name": "Dave", "user_id_alt": None},
             ),
             patch.object(adapter, "get_chat_info", new_callable=AsyncMock, return_value={"name": "Test Chat"}),
@@ -365,6 +378,7 @@ class TestFeishuApprovalCallback:
 # _update_approval_card — card replacement after resolution
 # ===========================================================================
 
+
 class TestFeishuUpdateApprovalCard:
     """Test the card update after approval resolution."""
 
@@ -376,9 +390,7 @@ class TestFeishuUpdateApprovalCard:
         adapter._client.im.v1.message.update = MagicMock()
 
         with patch("asyncio.to_thread", new_callable=AsyncMock) as mock_thread:
-            await adapter._update_approval_card(
-                "msg_001", "Approved once", "Norbert", "once"
-            )
+            await adapter._update_approval_card("msg_001", "Approved once", "Norbert", "once")
 
         mock_thread.assert_called_once()
         # Verify the update request was built
@@ -390,9 +402,7 @@ class TestFeishuUpdateApprovalCard:
         adapter = _make_adapter()
 
         with patch("asyncio.to_thread", new_callable=AsyncMock) as mock_thread:
-            await adapter._update_approval_card(
-                "msg_002", "Denied", "Alice", "deny"
-            )
+            await adapter._update_approval_card("msg_002", "Denied", "Alice", "deny")
 
         mock_thread.assert_called_once()
 
@@ -402,9 +412,7 @@ class TestFeishuUpdateApprovalCard:
         adapter._client = None
 
         with patch("asyncio.to_thread", new_callable=AsyncMock) as mock_thread:
-            await adapter._update_approval_card(
-                "msg_001", "Approved", "Bob", "once"
-            )
+            await adapter._update_approval_card("msg_001", "Approved", "Bob", "once")
 
         mock_thread.assert_not_called()
 
@@ -413,9 +421,7 @@ class TestFeishuUpdateApprovalCard:
         adapter = _make_adapter()
 
         with patch("asyncio.to_thread", new_callable=AsyncMock) as mock_thread:
-            await adapter._update_approval_card(
-                "", "Approved", "Bob", "once"
-            )
+            await adapter._update_approval_card("", "Approved", "Bob", "once")
 
         mock_thread.assert_not_called()
 
@@ -425,6 +431,4 @@ class TestFeishuUpdateApprovalCard:
 
         with patch("asyncio.to_thread", new_callable=AsyncMock, side_effect=Exception("API error")):
             # Should not raise
-            await adapter._update_approval_card(
-                "msg_001", "Approved", "Bob", "once"
-            )
+            await adapter._update_approval_card("msg_001", "Approved", "Bob", "once")

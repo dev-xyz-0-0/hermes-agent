@@ -35,10 +35,7 @@ def _long_fact() -> str:
         "finding": "The storage layer must preserve every code point and newline.",
     }
     header = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-    research = "\n".join(
-        f"finding-{index:04d}: exact technical observation {index:04d}"
-        for index in range(90)
-    )
+    research = "\n".join(f"finding-{index:04d}: exact technical observation {index:04d}" for index in range(90))
     content = f"roundtripsentinel\n{header}\n{research}\nfinal-marker: END-OF-FACT"
     assert len(content) > 4_000
     return content
@@ -62,7 +59,10 @@ def test_long_multiline_unicode_json_fact_survives_sqlite_reopen_and_fts(tmp_pat
         assert listed[0]["content"] == content
 
         results = FactRetriever(reopened, hrr_weight=0.0).search(
-            "roundtripsentinel", min_trust=0.0, limit=10, namespace="",
+            "roundtripsentinel",
+            min_trust=0.0,
+            limit=10,
+            namespace="",
         )
         assert results[0]["content"] == content
         assert results[0]["content"].endswith("final-marker: END-OF-FACT")
@@ -72,9 +72,7 @@ def test_long_multiline_unicode_json_fact_survives_sqlite_reopen_and_fts(tmp_pat
 
 def test_fact_store_list_and_search_json_preserve_full_stored_content(tmp_path):
     content = _long_fact()
-    provider = HolographicMemoryProvider(
-        config={"db_path": str(tmp_path / "memory_store.db"), "hrr_dim": 32, "hrr_weight": 0.0}
-    )
+    provider = HolographicMemoryProvider(config={"db_path": str(tmp_path / "memory_store.db"), "hrr_dim": 32, "hrr_weight": 0.0})
     provider.initialize(session_id="storage-integrity", platform="cli")
     try:
         fact_id = provider._store.add_fact(content, category="project", namespace=provider._namespace)
@@ -82,7 +80,8 @@ def test_fact_store_list_and_search_json_preserve_full_stored_content(tmp_path):
         listed = json.loads(provider.handle_tool_call("fact_store", {"action": "list", "limit": 10}))
         searched = json.loads(
             provider.handle_tool_call(
-                "fact_store", {"action": "search", "query": "roundtripsentinel", "limit": 10},
+                "fact_store",
+                {"action": "search", "query": "roundtripsentinel", "limit": 10},
             )
         )
 

@@ -47,24 +47,32 @@ from tools.tool_backend_helpers import managed_nous_tools_enabled, resolve_opena
 # crashing in headless environments (SSH, Docker, WSL, no PortAudio).
 # ---------------------------------------------------------------------------
 
+
 def _import_edge_tts():
     """Lazy import edge_tts. Returns the module or raises ImportError."""
     import edge_tts
+
     return edge_tts
+
 
 def _import_elevenlabs():
     """Lazy import ElevenLabs client. Returns the class or raises ImportError."""
     from elevenlabs.client import ElevenLabs
+
     return ElevenLabs
+
 
 def _import_openai_client():
     """Lazy import OpenAI client. Returns the class or raises ImportError."""
     from openai import OpenAI as OpenAIClient
+
     return OpenAIClient
+
 
 def _import_sounddevice():
     """Lazy import sounddevice. Returns the module or raises ImportError/OSError."""
     import sounddevice as sd
+
     return sd
 
 
@@ -83,9 +91,12 @@ DEFAULT_MINIMAX_MODEL = "speech-2.8-hd"
 DEFAULT_MINIMAX_VOICE_ID = "English_Graceful_Lady"
 DEFAULT_MINIMAX_BASE_URL = "https://api.minimax.io/v1/t2a_v2"
 
+
 def _get_default_output_dir() -> str:
     from hermes_constants import get_hermes_dir
+
     return str(get_hermes_dir("cache/audio", "audio_cache"))
+
 
 DEFAULT_OUTPUT_DIR = _get_default_output_dir()
 MAX_TEXT_LENGTH = 4000
@@ -103,6 +114,7 @@ def _load_tts_config() -> Dict[str, Any]:
     """
     try:
         from hermes_cli.config import load_config
+
         config = load_config()
         return config.get("tts", {})
     except ImportError:
@@ -142,13 +154,14 @@ def _convert_to_opus(mp3_path: str) -> Optional[str]:
     ogg_path = mp3_path.rsplit(".", 1)[0] + ".ogg"
     try:
         result = subprocess.run(
-            ["ffmpeg", "-i", mp3_path, "-acodec", "libopus",
-             "-ac", "1", "-b:a", "64k", "-vbr", "off", ogg_path, "-y"],
-            capture_output=True, timeout=30,
+            ["ffmpeg", "-i", mp3_path, "-acodec", "libopus", "-ac", "1", "-b:a", "64k", "-vbr", "off", ogg_path, "-y"],
+            capture_output=True,
+            timeout=30,
         )
         if result.returncode != 0:
-            logger.warning("ffmpeg conversion failed with return code %d: %s", 
-                          result.returncode, result.stderr.decode('utf-8', errors='ignore')[:200])
+            logger.warning(
+                "ffmpeg conversion failed with return code %d: %s", result.returncode, result.stderr.decode("utf-8", errors="ignore")[:200]
+            )
             return None
         if os.path.exists(ogg_path) and os.path.getsize(ogg_path) > 0:
             return ogg_path
@@ -369,10 +382,12 @@ def _generate_minimax_tts(text: str, output_path: str, tts_config: Dict[str, Any
 # NeuTTS (local, on-device TTS via neutts_cli)
 # ===========================================================================
 
+
 def _check_neutts_available() -> bool:
     """Check if the neutts engine is importable (installed locally)."""
     try:
         import importlib.util
+
         return importlib.util.find_spec("neutts") is not None
     except Exception:
         return False
@@ -411,13 +426,20 @@ def _generate_neutts(text: str, output_path: str, tts_config: Dict[str, Any]) ->
 
     synth_script = str(Path(__file__).parent / "neutts_synth.py")
     cmd = [
-        sys.executable, synth_script,
-        "--text", text,
-        "--out", wav_path,
-        "--ref-audio", ref_audio,
-        "--ref-text", ref_text,
-        "--model", model,
-        "--device", device,
+        sys.executable,
+        synth_script,
+        "--text",
+        text,
+        "--out",
+        wav_path,
+        "--ref-audio",
+        ref_audio,
+        "--ref-text",
+        ref_text,
+        "--model",
+        model,
+        "--device",
+        device,
     ]
 
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
@@ -481,7 +503,7 @@ def text_to_speech_tool(
     # produce Opus natively (no ffmpeg needed).  Edge TTS always outputs MP3
     # and needs ffmpeg for conversion.
     platform = os.getenv("HERMES_SESSION_PLATFORM", "").lower()
-    want_opus = (platform == "telegram")
+    want_opus = platform == "telegram"
 
     # Determine output path
     if output_path:
@@ -507,10 +529,13 @@ def text_to_speech_tool(
             try:
                 _import_elevenlabs()
             except ImportError:
-                return json.dumps({
-                    "success": False,
-                    "error": "ElevenLabs provider selected but 'elevenlabs' package not installed. Run: pip install elevenlabs"
-                }, ensure_ascii=False)
+                return json.dumps(
+                    {
+                        "success": False,
+                        "error": "ElevenLabs provider selected but 'elevenlabs' package not installed. Run: pip install elevenlabs",
+                    },
+                    ensure_ascii=False,
+                )
             logger.info("Generating speech with ElevenLabs...")
             _generate_elevenlabs(text, file_str, tts_config)
 
@@ -518,10 +543,9 @@ def text_to_speech_tool(
             try:
                 _import_openai_client()
             except ImportError:
-                return json.dumps({
-                    "success": False,
-                    "error": "OpenAI provider selected but 'openai' package not installed."
-                }, ensure_ascii=False)
+                return json.dumps(
+                    {"success": False, "error": "OpenAI provider selected but 'openai' package not installed."}, ensure_ascii=False
+                )
             logger.info("Generating speech with OpenAI TTS...")
             _generate_openai_tts(text, file_str, tts_config)
 
@@ -531,11 +555,14 @@ def text_to_speech_tool(
 
         elif provider == "neutts":
             if not _check_neutts_available():
-                return json.dumps({
-                    "success": False,
-                    "error": "NeuTTS provider selected but neutts is not installed. "
-                             "Run hermes setup and choose NeuTTS, or install espeak-ng and run python -m pip install -U neutts[all]."
-                }, ensure_ascii=False)
+                return json.dumps(
+                    {
+                        "success": False,
+                        "error": "NeuTTS provider selected but neutts is not installed. "
+                        "Run hermes setup and choose NeuTTS, or install espeak-ng and run python -m pip install -U neutts[all].",
+                    },
+                    ensure_ascii=False,
+                )
             logger.info("Generating speech with NeuTTS (local)...")
             _generate_neutts(text, file_str, tts_config)
 
@@ -551,10 +578,9 @@ def text_to_speech_tool(
                 logger.info("Generating speech with Edge TTS...")
                 try:
                     import concurrent.futures
+
                     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                        pool.submit(
-                            lambda: asyncio.run(_generate_edge_tts(text, file_str, tts_config))
-                        ).result(timeout=60)
+                        pool.submit(lambda: asyncio.run(_generate_edge_tts(text, file_str, tts_config))).result(timeout=60)
                 except RuntimeError:
                     asyncio.run(_generate_edge_tts(text, file_str, tts_config))
             elif _check_neutts_available():
@@ -562,18 +588,17 @@ def text_to_speech_tool(
                 provider = "neutts"
                 _generate_neutts(text, file_str, tts_config)
             else:
-                return json.dumps({
-                    "success": False,
-                    "error": "No TTS provider available. Install edge-tts (pip install edge-tts) "
-                             "or set up NeuTTS for local synthesis."
-                }, ensure_ascii=False)
+                return json.dumps(
+                    {
+                        "success": False,
+                        "error": "No TTS provider available. Install edge-tts (pip install edge-tts) or set up NeuTTS for local synthesis.",
+                    },
+                    ensure_ascii=False,
+                )
 
         # Check the file was actually created
         if not os.path.exists(file_str) or os.path.getsize(file_str) == 0:
-            return json.dumps({
-                "success": False,
-                "error": f"TTS generation produced no output (provider: {provider})"
-            }, ensure_ascii=False)
+            return json.dumps({"success": False, "error": f"TTS generation produced no output (provider: {provider})"}, ensure_ascii=False)
 
         # Try Opus conversion for Telegram compatibility
         # Edge TTS outputs MP3, NeuTTS outputs WAV — both need ffmpeg conversion
@@ -595,13 +620,16 @@ def text_to_speech_tool(
         if voice_compatible:
             media_tag = f"[[audio_as_voice]]\n{media_tag}"
 
-        return json.dumps({
-            "success": True,
-            "file_path": file_str,
-            "media_tag": media_tag,
-            "provider": provider,
-            "voice_compatible": voice_compatible,
-        }, ensure_ascii=False)
+        return json.dumps(
+            {
+                "success": True,
+                "file_path": file_str,
+                "media_tag": media_tag,
+                "provider": provider,
+                "voice_compatible": voice_compatible,
+            },
+            ensure_ascii=False,
+        )
 
     except ValueError as e:
         # Configuration errors (missing API keys, etc.)
@@ -670,9 +698,7 @@ def _resolve_openai_audio_client_config() -> tuple[str, str]:
             message += ", and the managed OpenAI audio gateway is unavailable"
         raise ValueError(message)
 
-    return managed_gateway.nous_user_token, urljoin(
-        f"{managed_gateway.gateway_origin.rstrip('/')}/", "v1"
-    )
+    return managed_gateway.nous_user_token, urljoin(f"{managed_gateway.gateway_origin.rstrip('/')}/", "v1")
 
 
 def _has_openai_audio_backend() -> bool:
@@ -684,33 +710,33 @@ def _has_openai_audio_backend() -> bool:
 # Streaming TTS: sentence-by-sentence pipeline for ElevenLabs
 # ===========================================================================
 # Sentence boundary pattern: punctuation followed by space or newline
-_SENTENCE_BOUNDARY_RE = re.compile(r'(?<=[.!?])(?:\s|\n)|(?:\n\n)')
+_SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?])(?:\s|\n)|(?:\n\n)")
 
 # Markdown stripping patterns (same as cli.py _voice_speak_response)
-_MD_CODE_BLOCK = re.compile(r'```[\s\S]*?```')
-_MD_LINK = re.compile(r'\[([^\]]+)\]\([^)]+\)')
-_MD_URL = re.compile(r'https?://\S+')
-_MD_BOLD = re.compile(r'\*\*(.+?)\*\*')
-_MD_ITALIC = re.compile(r'\*(.+?)\*')
-_MD_INLINE_CODE = re.compile(r'`(.+?)`')
-_MD_HEADER = re.compile(r'^#+\s*', flags=re.MULTILINE)
-_MD_LIST_ITEM = re.compile(r'^\s*[-*]\s+', flags=re.MULTILINE)
-_MD_HR = re.compile(r'---+')
-_MD_EXCESS_NL = re.compile(r'\n{3,}')
+_MD_CODE_BLOCK = re.compile(r"```[\s\S]*?```")
+_MD_LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_MD_URL = re.compile(r"https?://\S+")
+_MD_BOLD = re.compile(r"\*\*(.+?)\*\*")
+_MD_ITALIC = re.compile(r"\*(.+?)\*")
+_MD_INLINE_CODE = re.compile(r"`(.+?)`")
+_MD_HEADER = re.compile(r"^#+\s*", flags=re.MULTILINE)
+_MD_LIST_ITEM = re.compile(r"^\s*[-*]\s+", flags=re.MULTILINE)
+_MD_HR = re.compile(r"---+")
+_MD_EXCESS_NL = re.compile(r"\n{3,}")
 
 
 def _strip_markdown_for_tts(text: str) -> str:
     """Remove markdown formatting that shouldn't be spoken aloud."""
-    text = _MD_CODE_BLOCK.sub(' ', text)
-    text = _MD_LINK.sub(r'\1', text)
-    text = _MD_URL.sub('', text)
-    text = _MD_BOLD.sub(r'\1', text)
-    text = _MD_ITALIC.sub(r'\1', text)
-    text = _MD_INLINE_CODE.sub(r'\1', text)
-    text = _MD_HEADER.sub('', text)
-    text = _MD_LIST_ITEM.sub('', text)
-    text = _MD_HR.sub('', text)
-    text = _MD_EXCESS_NL.sub('\n\n', text)
+    text = _MD_CODE_BLOCK.sub(" ", text)
+    text = _MD_LINK.sub(r"\1", text)
+    text = _MD_URL.sub("", text)
+    text = _MD_BOLD.sub(r"\1", text)
+    text = _MD_ITALIC.sub(r"\1", text)
+    text = _MD_INLINE_CODE.sub(r"\1", text)
+    text = _MD_HEADER.sub("", text)
+    text = _MD_LIST_ITEM.sub("", text)
+    text = _MD_HR.sub("", text)
+    text = _MD_EXCESS_NL.sub("\n\n", text)
     return text.strip()
 
 
@@ -743,8 +769,7 @@ def stream_tts_to_speaker(
         tts_config = _load_tts_config()
         el_config = tts_config.get("elevenlabs", {})
         voice_id = el_config.get("voice_id", voice_id)
-        model_id = el_config.get("streaming_model_id",
-                                 el_config.get("model_id", model_id))
+        model_id = el_config.get("streaming_model_id", el_config.get("model_id", model_id))
 
         api_key = os.getenv("ELEVENLABS_API_KEY", "")
         if not api_key:
@@ -763,7 +788,9 @@ def stream_tts_to_speaker(
                 try:
                     sd = _import_sounddevice()
                     output_stream = sd.OutputStream(
-                        samplerate=24000, channels=1, dtype="int16",
+                        samplerate=24000,
+                        channels=1,
+                        dtype="int16",
                     )
                     output_stream.start()
                 except (ImportError, OSError) as exc:
@@ -779,7 +806,7 @@ def stream_tts_to_speaker(
         queue_timeout = 0.5
         _spoken_sentences: list[str] = []  # track spoken sentences to skip duplicates
         # Regex to strip complete <think>...</think> blocks from buffer
-        _think_block_re = re.compile(r'<think[\s>].*?</think>', flags=re.DOTALL)
+        _think_block_re = re.compile(r"<think[\s>].*?</think>", flags=re.DOTALL)
 
         def _speak_sentence(sentence: str):
             """Display sentence and optionally generate + play audio."""
@@ -815,6 +842,7 @@ def stream_tts_to_speaker(
                         if stop_event.is_set():
                             break
                         import numpy as _np
+
                         audio_array = _np.frombuffer(chunk, dtype=_np.int16)
                         output_stream.write(audio_array.reshape(-1, 1))
                 else:
@@ -828,6 +856,7 @@ def stream_tts_to_speaker(
             tmp_path = None
             try:
                 import wave
+
                 tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
                 tmp_path = tmp.name
                 with wave.open(tmp, "wb") as wf:
@@ -839,6 +868,7 @@ def stream_tts_to_speaker(
                             break
                         wf.writeframes(chunk)
                 from tools.voice_mode import play_audio_file
+
                 play_audio_file(tmp_path)
             except Exception as exc:
                 logger.warning("Temp-file TTS fallback failed: %s", exc)
@@ -862,7 +892,7 @@ def stream_tts_to_speaker(
 
             if delta is None:
                 # End-of-text sentinel: strip any remaining think blocks, flush
-                sentence_buf = _think_block_re.sub('', sentence_buf)
+                sentence_buf = _think_block_re.sub("", sentence_buf)
                 if sentence_buf.strip():
                     _speak_sentence(sentence_buf)
                 break
@@ -872,11 +902,11 @@ def stream_tts_to_speaker(
             # --- Think block filtering ---
             # Strip complete <think>...</think> blocks from buffer.
             # Works correctly even when tags span multiple deltas.
-            sentence_buf = _think_block_re.sub('', sentence_buf)
+            sentence_buf = _think_block_re.sub("", sentence_buf)
 
             # If an incomplete <think tag is at the end, wait for more data
             # before extracting sentences (the closing tag may arrive next).
-            if '<think' in sentence_buf and '</think>' not in sentence_buf:
+            if "<think" in sentence_buf and "</think>" not in sentence_buf:
                 continue
 
             # Check for sentence boundaries
@@ -934,10 +964,7 @@ if __name__ == "__main__":
     print(f"  ElevenLabs: {'installed' if _check(_import_elevenlabs, 'el') else 'not installed (pip install elevenlabs)'}")
     print(f"    API Key:  {'set' if os.getenv('ELEVENLABS_API_KEY') else 'not set'}")
     print(f"  OpenAI:     {'installed' if _check(_import_openai_client, 'oai') else 'not installed'}")
-    print(
-        "    API Key:  "
-        f"{'set' if resolve_openai_audio_api_key() else 'not set (VOICE_TOOLS_OPENAI_KEY or OPENAI_API_KEY)'}"
-    )
+    print(f"    API Key:  {'set' if resolve_openai_audio_api_key() else 'not set (VOICE_TOOLS_OPENAI_KEY or OPENAI_API_KEY)'}")
     print(f"  MiniMax:    {'API key set' if os.getenv('MINIMAX_API_KEY') else 'not set (MINIMAX_API_KEY)'}")
     print(f"  ffmpeg:     {'✅ found' if _has_ffmpeg() else '❌ not found (needed for Telegram Opus)'}")
     print(f"\n  Output dir: {DEFAULT_OUTPUT_DIR}")
@@ -958,26 +985,21 @@ TTS_SCHEMA = {
     "parameters": {
         "type": "object",
         "properties": {
-            "text": {
-                "type": "string",
-                "description": "The text to convert to speech. Keep under 4000 characters."
-            },
+            "text": {"type": "string", "description": "The text to convert to speech. Keep under 4000 characters."},
             "output_path": {
                 "type": "string",
-                "description": "Optional custom file path to save the audio. Defaults to ~/.hermes/audio_cache/<timestamp>.mp3"
-            }
+                "description": "Optional custom file path to save the audio. Defaults to ~/.hermes/audio_cache/<timestamp>.mp3",
+            },
         },
-        "required": ["text"]
-    }
+        "required": ["text"],
+    },
 }
 
 registry.register(
     name="text_to_speech",
     toolset="tts",
     schema=TTS_SCHEMA,
-    handler=lambda args, **kw: text_to_speech_tool(
-        text=args.get("text", ""),
-        output_path=args.get("output_path")),
+    handler=lambda args, **kw: text_to_speech_tool(text=args.get("text", ""), output_path=args.get("output_path")),
     check_fn=check_tts_requirements,
     emoji="🔊",
 )

@@ -23,11 +23,7 @@ def _restore_tool_and_agent_modules():
     original_modules = {
         name: module
         for name, module in sys.modules.items()
-        if name == "tools"
-        or name.startswith("tools.")
-        or name == "agent"
-        or name.startswith("agent.")
-        or name in {"fal_client", "openai"}
+        if name == "tools" or name.startswith("tools.") or name == "agent" or name.startswith("agent.") or name in {"fal_client", "openai"}
     }
     try:
         yield
@@ -141,12 +137,8 @@ def _install_fake_openai_module(captured, transcription_response=None):
                 return transcription_response
 
             self.audio = types.SimpleNamespace(
-                speech=types.SimpleNamespace(
-                    create=create_speech
-                ),
-                transcriptions=types.SimpleNamespace(
-                    create=create_transcription
-                ),
+                speech=types.SimpleNamespace(create=create_speech),
+                transcriptions=types.SimpleNamespace(create=create_transcription),
             )
 
         def close(self):
@@ -174,7 +166,7 @@ def test_managed_fal_submit_uses_gateway_origin_and_nous_token(monkeypatch):
         "image_generation_tool.py",
     )
     monkeypatch.setattr(image_generation_tool.uuid, "uuid4", lambda: "fal-submit-123")
-    
+
     image_generation_tool._submit_fal_request(
         "fal-ai/flux-2-pro",
         {"prompt": "test prompt", "num_images": 1},

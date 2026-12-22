@@ -140,7 +140,10 @@ def record_retrieval_event(
 
 
 def find_latest_pending_event_id(
-    store: "MemoryStore", *, fact_id: int, namespace: str,
+    store: "MemoryStore",
+    *,
+    fact_id: int,
+    namespace: str,
 ) -> str | None:
     """The most recent not-yet-answered retrieval event for this fact in
     this namespace, or None. ``namespace`` is digested internally (the

@@ -29,11 +29,9 @@ ENTRY_DELIMITER = "\n§\n"
 DEFAULT_MEMORY_CHAR_LIMIT = 2200
 DEFAULT_USER_CHAR_LIMIT = 1375
 SKILL_CATEGORY_DIRNAME = "openclaw-imports"
-SKILL_CATEGORY_DESCRIPTION = (
-    "Skills migrated from an OpenClaw workspace."
-)
+SKILL_CATEGORY_DESCRIPTION = "Skills migrated from an OpenClaw workspace."
 SKILL_CONFLICT_MODES = {"skip", "overwrite", "rename"}
-SUPPORTED_SECRET_TARGETS={
+SUPPORTED_SECRET_TARGETS = {
     "TELEGRAM_BOT_TOKEN",
     "OPENROUTER_API_KEY",
     "OPENAI_API_KEY",
@@ -255,21 +253,11 @@ def resolve_selected_options(
     preset_name = (preset or "").strip().lower()
 
     if preset_name and preset_name not in MIGRATION_PRESETS:
-        raise ValueError(
-            "Unknown migration preset: "
-            + preset_name
-            + ". Valid presets: "
-            + ", ".join(sorted(MIGRATION_PRESETS))
-        )
+        raise ValueError("Unknown migration preset: " + preset_name + ". Valid presets: " + ", ".join(sorted(MIGRATION_PRESETS)))
 
     unknown = (set(include_values) - {"all"} - valid) | (set(exclude_values) - {"all"} - valid)
     if unknown:
-        raise ValueError(
-            "Unknown migration option(s): "
-            + ", ".join(sorted(unknown))
-            + ". Valid options: "
-            + ", ".join(sorted(valid))
-        )
+        raise ValueError("Unknown migration option(s): " + ", ".join(sorted(unknown)) + ". Valid options: " + ", ".join(sorted(valid)))
 
     if preset_name:
         selected = set(MIGRATION_PRESETS[preset_name])
@@ -280,7 +268,7 @@ def resolve_selected_options(
 
     if "all" in exclude_values:
         selected.clear()
-    selected -= (set(exclude_values) - {"all"})
+    selected -= set(exclude_values) - {"all"}
     return selected
 
 
@@ -568,9 +556,7 @@ class Migrator:
         self.preset_name = preset_name.strip().lower()
         self.skill_conflict_mode = skill_conflict_mode.strip().lower() or "skip"
         self.timestamp = datetime.now().strftime("%Y%m%dT%H%M%S")
-        self.output_dir = output_dir or (
-            target_root / "migration" / "openclaw" / self.timestamp if execute else None
-        )
+        self.output_dir = output_dir or (target_root / "migration" / "openclaw" / self.timestamp if execute else None)
         self.archive_dir = self.output_dir / "archive" if self.output_dir else None
         self.backup_dir = self.output_dir / "backups" if self.output_dir else None
         self.overflow_dir = self.output_dir / "overflow" if self.output_dir else None
@@ -583,10 +569,7 @@ class Migrator:
 
         if self.skill_conflict_mode not in SKILL_CONFLICT_MODES:
             raise ValueError(
-                "Unknown skill conflict mode: "
-                + self.skill_conflict_mode
-                + ". Valid modes: "
-                + ", ".join(sorted(SKILL_CONFLICT_MODES))
+                "Unknown skill conflict mode: " + self.skill_conflict_mode + ". Valid modes: " + ", ".join(sorted(SKILL_CONFLICT_MODES))
             )
 
     def is_selected(self, option_id: str) -> bool:
@@ -737,14 +720,8 @@ class Migrator:
                 "selected": sorted(self.selected_options),
                 "preset": self.preset_name or None,
                 "skill_conflict_mode": self.skill_conflict_mode,
-                "available": [
-                    {"id": option_id, **meta}
-                    for option_id, meta in MIGRATION_OPTION_METADATA.items()
-                ],
-                "presets": [
-                    {"id": preset_id, "selected": sorted(option_ids)}
-                    for preset_id, option_ids in MIGRATION_PRESETS.items()
-                ],
+                "available": [{"id": option_id, **meta} for option_id, meta in MIGRATION_OPTION_METADATA.items()],
+                "presets": [{"id": preset_id, "selected": sorted(option_ids)} for preset_id, option_ids in MIGRATION_PRESETS.items()],
             },
             "summary": summary,
             "items": [asdict(item) for item in self.items],
@@ -978,11 +955,7 @@ class Migrator:
         config = config or self.load_openclaw_config()
         additions: Dict[str, str] = {}
 
-        workspace = (
-            config.get("agents", {})
-            .get("defaults", {})
-            .get("workspace")
-        )
+        workspace = config.get("agents", {}).get("defaults", {}).get("workspace")
         if isinstance(workspace, str) and workspace.strip():
             additions["MESSAGING_CWD"] = workspace.strip()
 
@@ -991,7 +964,9 @@ class Migrator:
             try:
                 allow_data = json.loads(allowlist_path.read_text(encoding="utf-8"))
             except json.JSONDecodeError:
-                self.record("messaging-settings", allowlist_path, self.target_root / ".env", "error", "Invalid JSON in Telegram allowlist file")
+                self.record(
+                    "messaging-settings", allowlist_path, self.target_root / ".env", "error", "Invalid JSON in Telegram allowlist file"
+                )
             else:
                 allow_from = allow_data.get("allowFrom", [])
                 if isinstance(allow_from, list):
@@ -1002,7 +977,13 @@ class Migrator:
         if additions:
             self.merge_env_values(additions, "messaging-settings", self.source_root / "openclaw.json")
         else:
-            self.record("messaging-settings", self.source_root / "openclaw.json", self.target_root / ".env", "skipped", "No Hermes-compatible messaging settings found")
+            self.record(
+                "messaging-settings",
+                self.source_root / "openclaw.json",
+                self.target_root / ".env",
+                "skipped",
+                "No Hermes-compatible messaging settings found",
+            )
 
     def handle_secret_settings(self, config: Optional[Dict[str, Any]] = None) -> None:
         config = config or self.load_openclaw_config()
@@ -1033,11 +1014,7 @@ class Migrator:
     def migrate_secret_settings(self, config: Dict[str, Any]) -> None:
         secret_additions: Dict[str, str] = {}
 
-        telegram_token = (
-            config.get("channels", {})
-            .get("telegram", {})
-            .get("botToken")
-        )
+        telegram_token = config.get("channels", {}).get("telegram", {}).get("botToken")
         if isinstance(telegram_token, str) and telegram_token.strip():
             secret_additions["TELEGRAM_BOT_TOKEN"] = telegram_token.strip()
 
@@ -1073,7 +1050,9 @@ class Migrator:
         if additions:
             self.merge_env_values(additions, "discord-settings", self.source_root / "openclaw.json")
         else:
-            self.record("discord-settings", self.source_root / "openclaw.json", self.target_root / ".env", "skipped", "No Discord settings found")
+            self.record(
+                "discord-settings", self.source_root / "openclaw.json", self.target_root / ".env", "skipped", "No Discord settings found"
+            )
 
     def migrate_slack_settings(self, config: Optional[Dict[str, Any]] = None) -> None:
         config = config or self.load_openclaw_config()
@@ -1094,7 +1073,9 @@ class Migrator:
         if additions:
             self.merge_env_values(additions, "slack-settings", self.source_root / "openclaw.json")
         else:
-            self.record("slack-settings", self.source_root / "openclaw.json", self.target_root / ".env", "skipped", "No Slack settings found")
+            self.record(
+                "slack-settings", self.source_root / "openclaw.json", self.target_root / ".env", "skipped", "No Slack settings found"
+            )
 
     def migrate_whatsapp_settings(self, config: Optional[Dict[str, Any]] = None) -> None:
         config = config or self.load_openclaw_config()
@@ -1109,7 +1090,9 @@ class Migrator:
         if additions:
             self.merge_env_values(additions, "whatsapp-settings", self.source_root / "openclaw.json")
         else:
-            self.record("whatsapp-settings", self.source_root / "openclaw.json", self.target_root / ".env", "skipped", "No WhatsApp settings found")
+            self.record(
+                "whatsapp-settings", self.source_root / "openclaw.json", self.target_root / ".env", "skipped", "No WhatsApp settings found"
+            )
 
     def migrate_signal_settings(self, config: Optional[Dict[str, Any]] = None) -> None:
         config = config or self.load_openclaw_config()
@@ -1130,7 +1113,9 @@ class Migrator:
         if additions:
             self.merge_env_values(additions, "signal-settings", self.source_root / "openclaw.json")
         else:
-            self.record("signal-settings", self.source_root / "openclaw.json", self.target_root / ".env", "skipped", "No Signal settings found")
+            self.record(
+                "signal-settings", self.source_root / "openclaw.json", self.target_root / ".env", "skipped", "No Signal settings found"
+            )
 
     def handle_provider_keys(self, config: Optional[Dict[str, Any]] = None) -> None:
         config = config or self.load_openclaw_config()
@@ -1292,7 +1277,15 @@ class Migrator:
             self.record("model-config", source_path, destination, "skipped", "Model already set to the same value")
             return
         if current_model and not self.overwrite:
-            self.record("model-config", source_path, destination, "conflict", "Model already set and overwrite is disabled", current=current_model, incoming=model_str)
+            self.record(
+                "model-config",
+                source_path,
+                destination,
+                "conflict",
+                "Model already set and overwrite is disabled",
+                current=current_model,
+                incoming=model_str,
+            )
             return
 
         if self.execute:
@@ -1303,7 +1296,9 @@ class Migrator:
             else:
                 hermes_config["model"] = {"default": model_str}
             dump_yaml_file(destination, hermes_config)
-            self.record("model-config", source_path, destination, "migrated", backup=str(backup_path) if backup_path else "", model=model_str)
+            self.record(
+                "model-config", source_path, destination, "migrated", backup=str(backup_path) if backup_path else "", model=model_str
+            )
         else:
             self.record("model-config", source_path, destination, "migrated", "Would set model", model=model_str)
 
@@ -1339,10 +1334,10 @@ class Migrator:
         # then legacy flat keys (messages.tts.elevenlabs, etc.)
         elevenlabs = (
             (providers.get("elevenlabs") or {})
-            if isinstance(providers.get("elevenlabs"), dict) else
-            (talk_providers.get("elevenlabs") or {})
-            if isinstance(talk_providers.get("elevenlabs"), dict) else
-            (tts.get("elevenlabs") or {})
+            if isinstance(providers.get("elevenlabs"), dict)
+            else (talk_providers.get("elevenlabs") or {})
+            if isinstance(talk_providers.get("elevenlabs"), dict)
+            else (tts.get("elevenlabs") or {})
         )
         if isinstance(elevenlabs, dict):
             el_settings: Dict[str, str] = {}
@@ -1357,10 +1352,10 @@ class Migrator:
 
         openai_tts = (
             (providers.get("openai") or {})
-            if isinstance(providers.get("openai"), dict) else
-            (talk_providers.get("openai") or {})
-            if isinstance(talk_providers.get("openai"), dict) else
-            (tts.get("openai") or {})
+            if isinstance(providers.get("openai"), dict)
+            else (talk_providers.get("openai") or {})
+            if isinstance(talk_providers.get("openai"), dict)
+            else (tts.get("openai") or {})
         )
         if isinstance(openai_tts, dict):
             oai_settings: Dict[str, str] = {}
@@ -1373,11 +1368,7 @@ class Migrator:
             if oai_settings:
                 tts_data["openai"] = oai_settings
 
-        edge_tts = (
-            (providers.get("edge") or {})
-            if isinstance(providers.get("edge"), dict) else
-            (tts.get("edge") or {})
-        )
+        edge_tts = (providers.get("edge") or {}) if isinstance(providers.get("edge"), dict) else (tts.get("edge") or {})
         if isinstance(edge_tts, dict):
             edge_voice = edge_tts.get("voice")
             if isinstance(edge_voice, str) and edge_voice.strip():
@@ -1402,7 +1393,14 @@ class Migrator:
                     merged_tts[key] = value
             hermes_config["tts"] = merged_tts
             dump_yaml_file(destination, hermes_config)
-            self.record("tts-config", source_path, destination, "migrated", backup=str(backup_path) if backup_path else "", settings=list(tts_data.keys()))
+            self.record(
+                "tts-config",
+                source_path,
+                destination,
+                "migrated",
+                backup=str(backup_path) if backup_path else "",
+                settings=list(tts_data.keys()),
+            )
         else:
             self.record("tts-config", source_path, destination, "migrated", "Would set TTS config", settings=list(tts_data.keys()))
 
@@ -1527,7 +1525,15 @@ class Migrator:
                 **details,
             )
         else:
-            self.record("daily-memory", source_dir, destination, "migrated", "Would merge daily memory entries", overflow_preview=overflowed[:5], **details)
+            self.record(
+                "daily-memory",
+                source_dir,
+                destination,
+                "migrated",
+                "Would merge daily memory entries",
+                overflow_preview=overflowed[:5],
+                **details,
+            )
 
     def migrate_skills(self) -> None:
         source_root = self.source_candidate("workspace/skills")
@@ -1654,7 +1660,10 @@ class Migrator:
 
         partially_extracted = [
             ("openclaw.json", "Selected Hermes-compatible values were extracted; raw OpenClaw config was not copied."),
-            ("credentials/telegram-default-allowFrom.json", "Selected Hermes-compatible values were extracted; raw credentials file was not copied."),
+            (
+                "credentials/telegram-default-allowFrom.json",
+                "Selected Hermes-compatible values were extracted; raw credentials file was not copied.",
+            ),
         ]
         for rel, reason in partially_extracted:
             candidate = self.source_root / rel
@@ -1671,7 +1680,9 @@ class Migrator:
         for rel in skipped_sensitive:
             candidate = self.source_root / rel
             if candidate.exists():
-                self.record("sensitive-skip", candidate, None, "skipped", "Contains secrets, binary state, or product-specific runtime data")
+                self.record(
+                    "sensitive-skip", candidate, None, "skipped", "Contains secrets, binary state, or product-specific runtime data"
+                )
 
     def archive_path(self, source: Path, reason: str) -> None:
         destination = self.archive_dir / relative_label(source, self.source_root) if self.archive_dir else None
@@ -1702,8 +1713,9 @@ class Migrator:
             if not isinstance(srv, dict):
                 continue
             if name in existing_mcp and not self.overwrite:
-                self.record("mcp-servers", f"mcp.servers.{name}", f"mcp_servers.{name}", "conflict",
-                            "MCP server already exists in Hermes config")
+                self.record(
+                    "mcp-servers", f"mcp.servers.{name}", f"mcp_servers.{name}", "conflict", "MCP server already exists in Hermes config"
+                )
                 continue
 
             hermes_srv: Dict[str, Any] = {}
@@ -1742,19 +1754,20 @@ class Migrator:
             sampling = srv.get("sampling")
             if sampling and isinstance(sampling, dict):
                 hermes_srv["sampling"] = {
-                    k: v for k, v in {
+                    k: v
+                    for k, v in {
                         "enabled": sampling.get("enabled"),
                         "model": sampling.get("model"),
                         "max_tokens_cap": sampling.get("maxTokensCap") or sampling.get("max_tokens_cap"),
                         "timeout": sampling.get("timeout"),
                         "max_rpm": sampling.get("maxRpm") or sampling.get("max_rpm"),
-                    }.items() if v is not None
+                    }.items()
+                    if v is not None
                 }
 
             existing_mcp[name] = hermes_srv
             added += 1
-            self.record("mcp-servers", f"mcp.servers.{name}", f"config.yaml mcp_servers.{name}",
-                        "migrated", servers_added=added)
+            self.record("mcp-servers", f"mcp.servers.{name}", f"config.yaml mcp_servers.{name}", "migrated", servers_added=added)
 
         if added > 0 and self.execute:
             self.maybe_backup(hermes_cfg_path)
@@ -1774,11 +1787,15 @@ class Migrator:
             self.archive_dir.mkdir(parents=True, exist_ok=True)
             dest = self.archive_dir / "plugins-config.json"
             dest.write_text(json.dumps(plugins, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self.record("plugins-config", "openclaw.json plugins.*", str(dest), "archived",
-                        "Plugins config archived for manual review")
+            self.record("plugins-config", "openclaw.json plugins.*", str(dest), "archived", "Plugins config archived for manual review")
         else:
-            self.record("plugins-config", "openclaw.json plugins.*", "archive/plugins-config.json",
-                        "archived" if not self.execute else "migrated", "Would archive plugins config")
+            self.record(
+                "plugins-config",
+                "openclaw.json plugins.*",
+                "archive/plugins-config.json",
+                "archived" if not self.execute else "migrated",
+                "Would archive plugins config",
+            )
 
         # Copy extensions directory if it exists
         ext_dir = self.source_root / "extensions"
@@ -1786,8 +1803,7 @@ class Migrator:
             dest_ext = self.archive_dir / "extensions"
             if self.execute:
                 shutil.copytree(ext_dir, dest_ext, dirs_exist_ok=True)
-            self.record("plugins-config", str(ext_dir), str(dest_ext), "archived",
-                        "Extensions directory archived")
+            self.record("plugins-config", str(ext_dir), str(dest_ext), "archived", "Extensions directory archived")
 
         # Extract any plugin env vars
         entries = plugins.get("entries") or {}
@@ -1812,11 +1828,15 @@ class Migrator:
             self.archive_dir.mkdir(parents=True, exist_ok=True)
             dest = self.archive_dir / "cron-config.json"
             dest.write_text(json.dumps(cron, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self.record("cron-jobs", "openclaw.json cron.*", str(dest), "archived",
-                        "Cron config archived. Use 'hermes cron' to recreate jobs manually.")
+            self.record(
+                "cron-jobs",
+                "openclaw.json cron.*",
+                str(dest),
+                "archived",
+                "Cron config archived. Use 'hermes cron' to recreate jobs manually.",
+            )
         else:
-            self.record("cron-jobs", "openclaw.json cron.*", "archive/cron-config.json",
-                        "archived", "Would archive cron config")
+            self.record("cron-jobs", "openclaw.json cron.*", "archive/cron-config.json", "archived", "Would archive cron config")
 
         # Also check for cron store files
         cron_store = self.source_root / "cron"
@@ -1824,8 +1844,7 @@ class Migrator:
             dest_cron = self.archive_dir / "cron-store"
             if self.execute:
                 shutil.copytree(cron_store, dest_cron, dirs_exist_ok=True)
-            self.record("cron-jobs", str(cron_store), str(dest_cron), "archived",
-                        "Cron job store archived")
+            self.record("cron-jobs", str(cron_store), str(dest_cron), "archived", "Cron job store archived")
 
     # ── Hooks ─────────────────────────────────────────────────
     def migrate_hooks_config(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -1840,11 +1859,9 @@ class Migrator:
             self.archive_dir.mkdir(parents=True, exist_ok=True)
             dest = self.archive_dir / "hooks-config.json"
             dest.write_text(json.dumps(hooks, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self.record("hooks-config", "openclaw.json hooks.*", str(dest), "archived",
-                        "Hooks config archived for manual review")
+            self.record("hooks-config", "openclaw.json hooks.*", str(dest), "archived", "Hooks config archived for manual review")
         else:
-            self.record("hooks-config", "openclaw.json hooks.*", "archive/hooks-config.json",
-                        "archived", "Would archive hooks config")
+            self.record("hooks-config", "openclaw.json hooks.*", "archive/hooks-config.json", "archived", "Would archive hooks config")
 
         # Copy workspace hooks directory
         for ws_name in ("workspace", "workspace.default"):
@@ -1853,8 +1870,7 @@ class Migrator:
                 dest_hooks = self.archive_dir / "workspace-hooks"
                 if self.execute:
                     shutil.copytree(hooks_dir, dest_hooks, dirs_exist_ok=True)
-                self.record("hooks-config", str(hooks_dir), str(dest_hooks), "archived",
-                            "Workspace hooks directory archived")
+                self.record("hooks-config", str(hooks_dir), str(dest_hooks), "archived", "Workspace hooks directory archived")
                 break
 
     # ── Agent config ──────────────────────────────────────────
@@ -1952,8 +1968,13 @@ class Migrator:
             if self.execute:
                 self.maybe_backup(hermes_cfg_path)
                 dump_yaml_file(hermes_cfg_path, hermes_cfg)
-            self.record("agent-config", "openclaw.json agents.defaults", "config.yaml agent/compression/terminal",
-                        "migrated", "Agent defaults mapped to Hermes config")
+            self.record(
+                "agent-config",
+                "openclaw.json agents.defaults",
+                "config.yaml agent/compression/terminal",
+                "migrated",
+                "Agent defaults mapped to Hermes config",
+            )
 
         # Archive multi-agent list
         if agent_list:
@@ -1961,8 +1982,13 @@ class Migrator:
                 self.archive_dir.mkdir(parents=True, exist_ok=True)
                 dest = self.archive_dir / "agents-list.json"
                 dest.write_text(json.dumps(agent_list, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self.record("agent-config", "openclaw.json agents.list", "archive/agents-list.json",
-                        "archived", f"Multi-agent setup ({len(agent_list)} agents) archived for manual recreation")
+            self.record(
+                "agent-config",
+                "openclaw.json agents.list",
+                "archive/agents-list.json",
+                "archived",
+                f"Multi-agent setup ({len(agent_list)} agents) archived for manual recreation",
+            )
 
         # Archive bindings
         bindings = config.get("bindings") or []
@@ -1971,8 +1997,13 @@ class Migrator:
                 self.archive_dir.mkdir(parents=True, exist_ok=True)
                 dest = self.archive_dir / "bindings.json"
                 dest.write_text(json.dumps(bindings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self.record("agent-config", "openclaw.json bindings", "archive/bindings.json",
-                        "archived", f"Agent routing bindings ({len(bindings)} rules) archived")
+            self.record(
+                "agent-config",
+                "openclaw.json bindings",
+                "archive/bindings.json",
+                "archived",
+                f"Agent routing bindings ({len(bindings)} rules) archived",
+            )
 
     # ── Gateway config ────────────────────────────────────────
     def migrate_gateway_config(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -1987,8 +2018,13 @@ class Migrator:
             self.archive_dir.mkdir(parents=True, exist_ok=True)
             dest = self.archive_dir / "gateway-config.json"
             dest.write_text(json.dumps(gateway, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        self.record("gateway-config", "openclaw.json gateway.*", "archive/gateway-config.json",
-                    "archived", "Gateway config archived. Use 'hermes gateway' to configure.")
+        self.record(
+            "gateway-config",
+            "openclaw.json gateway.*",
+            "archive/gateway-config.json",
+            "archived",
+            "Gateway config archived. Use 'hermes gateway' to configure.",
+        )
 
         # Extract gateway auth token to .env if present
         auth = gateway.get("auth") or {}
@@ -2043,8 +2079,7 @@ class Migrator:
             if self.execute:
                 self.maybe_backup(hermes_cfg_path)
                 dump_yaml_file(hermes_cfg_path, hermes_cfg)
-            self.record("session-config", "openclaw.json session.resetTriggers",
-                        "config.yaml session_reset", "migrated")
+            self.record("session-config", "openclaw.json session.resetTriggers", "config.yaml session_reset", "migrated")
 
         # Archive full session config (identity links, thread bindings, etc.)
         complex_keys = {"identityLinks", "threadBindings", "maintenance", "scope", "sendPolicy"}
@@ -2054,9 +2089,13 @@ class Migrator:
                 self.archive_dir.mkdir(parents=True, exist_ok=True)
                 dest = self.archive_dir / "session-config.json"
                 dest.write_text(json.dumps(complex_session, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self.record("session-config", "openclaw.json session (advanced)",
-                        "archive/session-config.json", "archived",
-                        "Advanced session settings archived (identity links, thread bindings, etc.)")
+            self.record(
+                "session-config",
+                "openclaw.json session (advanced)",
+                "archive/session-config.json",
+                "archived",
+                "Advanced session settings archived (identity links, thread bindings, etc.)",
+            )
 
     # ── Full model providers ──────────────────────────────────
     def migrate_full_providers(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -2090,9 +2129,13 @@ class Migrator:
                 # Check if already exists
                 existing_names = {p.get("name", "").lower() for p in custom_providers}
                 if prov_name.lower() in existing_names and not self.overwrite:
-                    self.record("full-providers", f"models.providers.{prov_name}",
-                                "config.yaml custom_providers", "conflict",
-                                f"Provider '{prov_name}' already exists")
+                    self.record(
+                        "full-providers",
+                        f"models.providers.{prov_name}",
+                        "config.yaml custom_providers",
+                        "conflict",
+                        f"Provider '{prov_name}' already exists",
+                    )
                     continue
 
                 api_type = prov_cfg.get("apiType") or prov_cfg.get("type") or "openai"
@@ -2109,8 +2152,7 @@ class Migrator:
                 }
                 custom_providers.append(entry)
                 added += 1
-                self.record("full-providers", f"models.providers.{prov_name}",
-                            f"config.yaml custom_providers[{prov_name}]", "migrated")
+                self.record("full-providers", f"models.providers.{prov_name}", f"config.yaml custom_providers[{prov_name}]", "migrated")
 
         if added > 0 and self.execute:
             self.maybe_backup(hermes_cfg_path)
@@ -2125,8 +2167,13 @@ class Migrator:
                 self.archive_dir.mkdir(parents=True, exist_ok=True)
                 dest = self.archive_dir / "model-aliases.json"
                 dest.write_text(json.dumps(model_aliases, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self.record("full-providers", "agents.defaults.models", "archive/model-aliases.json",
-                        "archived", f"Model aliases/catalog ({len(model_aliases)} entries) archived")
+            self.record(
+                "full-providers",
+                "agents.defaults.models",
+                "archive/model-aliases.json",
+                "archived",
+                f"Model aliases/catalog ({len(model_aliases)} entries) archived",
+            )
 
     # ── Deep channel config ───────────────────────────────────
     def migrate_deep_channels(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -2138,10 +2185,16 @@ class Migrator:
 
         # Extended channel token/allowlist mapping
         CHANNEL_ENV_MAP = {
-            "matrix": {"token": "MATRIX_ACCESS_TOKEN", "allowFrom": "MATRIX_ALLOWED_USERS",
-                        "extras": {"homeserverUrl": "MATRIX_HOMESERVER_URL", "userId": "MATRIX_USER_ID"}},
-            "mattermost": {"token": "MATTERMOST_BOT_TOKEN", "allowFrom": "MATTERMOST_ALLOWED_USERS",
-                           "extras": {"url": "MATTERMOST_URL", "teamId": "MATTERMOST_TEAM_ID"}},
+            "matrix": {
+                "token": "MATRIX_ACCESS_TOKEN",
+                "allowFrom": "MATRIX_ALLOWED_USERS",
+                "extras": {"homeserverUrl": "MATRIX_HOMESERVER_URL", "userId": "MATRIX_USER_ID"},
+            },
+            "mattermost": {
+                "token": "MATTERMOST_BOT_TOKEN",
+                "allowFrom": "MATTERMOST_ALLOWED_USERS",
+                "extras": {"url": "MATTERMOST_URL", "teamId": "MATTERMOST_TEAM_ID"},
+            },
             "irc": {"extras": {"server": "IRC_SERVER", "nick": "IRC_NICK", "channels": "IRC_CHANNELS"}},
             "googlechat": {"extras": {"serviceAccountKeyPath": "GOOGLE_CHAT_SA_KEY_PATH"}},
             "imessage": {},
@@ -2158,14 +2211,12 @@ class Migrator:
 
             # Extract tokens
             if ch_mapping.get("token") and ch_cfg.get("botToken") and self.migrate_secrets:
-                self._set_env_var(ch_mapping["token"], ch_cfg["botToken"],
-                                  f"channels.{ch_name}.botToken")
+                self._set_env_var(ch_mapping["token"], ch_cfg["botToken"], f"channels.{ch_name}.botToken")
             if ch_mapping.get("allowFrom") and ch_cfg.get("allowFrom"):
                 allow_val = ch_cfg["allowFrom"]
                 if isinstance(allow_val, list):
                     allow_val = ",".join(str(x) for x in allow_val)
-                self._set_env_var(ch_mapping["allowFrom"], str(allow_val),
-                                  f"channels.{ch_name}.allowFrom")
+                self._set_env_var(ch_mapping["allowFrom"], str(allow_val), f"channels.{ch_name}.allowFrom")
             # Extra fields
             for oc_key, env_key in (ch_mapping.get("extras") or {}).items():
                 val = ch_cfg.get(oc_key)
@@ -2199,9 +2250,11 @@ class Migrator:
         for ch_name, ch_cfg in channels.items():
             if not isinstance(ch_cfg, dict):
                 continue
-            complex_keys = {k: v for k, v in ch_cfg.items()
-                          if k not in ("botToken", "appToken", "allowFrom", "enabled")
-                          and v and k not in ("requireMention", "autoThread")}
+            complex_keys = {
+                k: v
+                for k, v in ch_cfg.items()
+                if k not in ("botToken", "appToken", "allowFrom", "enabled") and v and k not in ("requireMention", "autoThread")
+            }
             if complex_keys:
                 complex_archive[ch_name] = complex_keys
 
@@ -2210,9 +2263,13 @@ class Migrator:
                 self.archive_dir.mkdir(parents=True, exist_ok=True)
                 dest = self.archive_dir / "channels-deep-config.json"
                 dest.write_text(json.dumps(complex_archive, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self.record("deep-channels", "openclaw.json channels (advanced settings)",
-                        "archive/channels-deep-config.json", "archived",
-                        f"Deep channel config for {len(complex_archive)} channels archived")
+            self.record(
+                "deep-channels",
+                "openclaw.json channels (advanced settings)",
+                "archive/channels-deep-config.json",
+                "archived",
+                f"Deep channel config for {len(complex_archive)} channels archived",
+            )
 
     # ── Browser config ────────────────────────────────────────
     def migrate_browser_config(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -2240,19 +2297,16 @@ class Migrator:
             if self.execute:
                 self.maybe_backup(hermes_cfg_path)
                 dump_yaml_file(hermes_cfg_path, hermes_cfg)
-            self.record("browser-config", "openclaw.json browser.*", "config.yaml browser",
-                        "migrated")
+            self.record("browser-config", "openclaw.json browser.*", "config.yaml browser", "migrated")
 
         # Archive remaining browser settings
-        advanced = {k: v for k, v in browser.items()
-                   if k not in ("cdpUrl", "headless") and v}
+        advanced = {k: v for k, v in browser.items() if k not in ("cdpUrl", "headless") and v}
         if advanced and self.archive_dir:
             if self.execute:
                 self.archive_dir.mkdir(parents=True, exist_ok=True)
                 dest = self.archive_dir / "browser-config.json"
                 dest.write_text(json.dumps(advanced, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self.record("browser-config", "openclaw.json browser (advanced)",
-                        "archive/browser-config.json", "archived")
+            self.record("browser-config", "openclaw.json browser (advanced)", "archive/browser-config.json", "archived")
 
     # ── Tools config ──────────────────────────────────────────
     def migrate_tools_config(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -2286,8 +2340,7 @@ class Migrator:
         if changed and self.execute:
             self.maybe_backup(hermes_cfg_path)
             dump_yaml_file(hermes_cfg_path, hermes_cfg)
-            self.record("tools-config", "openclaw.json tools.*", "config.yaml terminal",
-                        "migrated")
+            self.record("tools-config", "openclaw.json tools.*", "config.yaml terminal", "migrated")
 
         # Archive full tools config
         if self.archive_dir:
@@ -2295,8 +2348,13 @@ class Migrator:
                 self.archive_dir.mkdir(parents=True, exist_ok=True)
                 dest = self.archive_dir / "tools-config.json"
                 dest.write_text(json.dumps(tools, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self.record("tools-config", "openclaw.json tools (full)", "archive/tools-config.json",
-                        "archived", "Full tools config archived for reference")
+            self.record(
+                "tools-config",
+                "openclaw.json tools (full)",
+                "archive/tools-config.json",
+                "archived",
+                "Full tools config archived for reference",
+            )
 
     # ── Approvals config ──────────────────────────────────────
     def migrate_approvals_config(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -2311,7 +2369,11 @@ class Migrator:
 
         # Map approval mode (nested under approvals.exec.mode in OpenClaw)
         exec_approvals = approvals.get("exec") or {}
-        mode = (exec_approvals.get("mode") if isinstance(exec_approvals, dict) else None) or approvals.get("mode") or approvals.get("defaultMode")
+        mode = (
+            (exec_approvals.get("mode") if isinstance(exec_approvals, dict) else None)
+            or approvals.get("mode")
+            or approvals.get("defaultMode")
+        )
         if mode:
             mode_map = {"auto": "off", "always": "manual", "smart": "smart", "manual": "manual"}
             hermes_mode = mode_map.get(mode, "manual")
@@ -2319,8 +2381,13 @@ class Migrator:
             if self.execute:
                 self.maybe_backup(hermes_cfg_path)
                 dump_yaml_file(hermes_cfg_path, hermes_cfg)
-            self.record("approvals-config", "openclaw.json approvals.mode",
-                        "config.yaml approvals.mode", "migrated", f"Mapped '{mode}' -> '{hermes_mode}'")
+            self.record(
+                "approvals-config",
+                "openclaw.json approvals.mode",
+                "config.yaml approvals.mode",
+                "migrated",
+                f"Mapped '{mode}' -> '{hermes_mode}'",
+            )
 
         # Archive full approvals config
         if len(approvals) > 1 and self.archive_dir:
@@ -2328,8 +2395,7 @@ class Migrator:
                 self.archive_dir.mkdir(parents=True, exist_ok=True)
                 dest = self.archive_dir / "approvals-config.json"
                 dest.write_text(json.dumps(approvals, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            self.record("approvals-config", "openclaw.json approvals (rules)",
-                        "archive/approvals-config.json", "archived")
+            self.record("approvals-config", "openclaw.json approvals (rules)", "archive/approvals-config.json", "archived")
 
     # ── Memory backend ────────────────────────────────────────
     def migrate_memory_backend(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -2343,8 +2409,13 @@ class Migrator:
             self.archive_dir.mkdir(parents=True, exist_ok=True)
             dest = self.archive_dir / "memory-backend-config.json"
             dest.write_text(json.dumps(memory, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        self.record("memory-backend", "openclaw.json memory.*", "archive/memory-backend-config.json",
-                    "archived", "Memory backend config (QMD, vector search, citations) archived for manual review")
+        self.record(
+            "memory-backend",
+            "openclaw.json memory.*",
+            "archive/memory-backend-config.json",
+            "archived",
+            "Memory backend config (QMD, vector search, citations) archived for manual review",
+        )
 
     # ── Skills config ─────────────────────────────────────────
     def migrate_skills_config(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -2359,8 +2430,13 @@ class Migrator:
             self.archive_dir.mkdir(parents=True, exist_ok=True)
             dest = self.archive_dir / "skills-registry-config.json"
             dest.write_text(json.dumps(skills, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        self.record("skills-config", "openclaw.json skills.*", "archive/skills-registry-config.json",
-                    "archived", f"Skills registry config ({len(entries)} entries) archived")
+        self.record(
+            "skills-config",
+            "openclaw.json skills.*",
+            "archive/skills-registry-config.json",
+            "archived",
+            f"Skills registry config ({len(entries)} entries) archived",
+        )
 
     # ── UI / Identity ─────────────────────────────────────────
     def migrate_ui_identity(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -2374,8 +2450,9 @@ class Migrator:
             self.archive_dir.mkdir(parents=True, exist_ok=True)
             dest = self.archive_dir / "ui-identity-config.json"
             dest.write_text(json.dumps(ui, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        self.record("ui-identity", "openclaw.json ui.*", "archive/ui-identity-config.json",
-                    "archived", "UI theme and identity settings archived")
+        self.record(
+            "ui-identity", "openclaw.json ui.*", "archive/ui-identity-config.json", "archived", "UI theme and identity settings archived"
+        )
 
     # ── Logging / Diagnostics ─────────────────────────────────
     def migrate_logging_config(self, config: Optional[Dict[str, Any]] = None) -> None:
@@ -2395,8 +2472,7 @@ class Migrator:
             self.archive_dir.mkdir(parents=True, exist_ok=True)
             dest = self.archive_dir / "logging-diagnostics-config.json"
             dest.write_text(json.dumps(combined, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        self.record("logging-config", "openclaw.json logging/diagnostics",
-                    "archive/logging-diagnostics-config.json", "archived")
+        self.record("logging-config", "openclaw.json logging/diagnostics", "archive/logging-diagnostics-config.json", "archived")
 
     # ── Helper: set env var ───────────────────────────────────
     def _set_env_var(self, key: str, value: str, source_label: str) -> None:
@@ -2404,8 +2480,7 @@ class Migrator:
         if self.execute:
             env_data = parse_env_file(env_path)
             if key in env_data and not self.overwrite:
-                self.record("env-var", source_label, f".env {key}", "conflict",
-                            f"Env var {key} already set")
+                self.record("env-var", source_label, f".env {key}", "conflict", f"Env var {key} already set")
                 return
             env_data[key] = value
             save_env_file(env_path, env_data)
@@ -2430,62 +2505,66 @@ class Migrator:
 
         archived = [i for i in self.items if i.status == "archived"]
         if archived:
-            notes.extend([
-                "## Archived Items (Manual Review Needed)",
-                "",
-                "These OpenClaw configurations were archived because they don't have a",
-                "direct 1:1 mapping in Hermes. Review each file and recreate manually:",
-                "",
-            ])
+            notes.extend(
+                [
+                    "## Archived Items (Manual Review Needed)",
+                    "",
+                    "These OpenClaw configurations were archived because they don't have a",
+                    "direct 1:1 mapping in Hermes. Review each file and recreate manually:",
+                    "",
+                ]
+            )
             for item in archived:
                 notes.append(f"- **{item.kind}**: `{item.destination}` -- {item.reason}")
             notes.append("")
 
         conflicts = [i for i in self.items if i.status == "conflict"]
         if conflicts:
-            notes.extend([
-                "## Conflicts (Existing Hermes Config Not Overwritten)",
-                "",
-                "These items already existed in your Hermes config. Re-run with",
-                "`--overwrite` to force, or merge manually:",
-                "",
-            ])
+            notes.extend(
+                [
+                    "## Conflicts (Existing Hermes Config Not Overwritten)",
+                    "",
+                    "These items already existed in your Hermes config. Re-run with",
+                    "`--overwrite` to force, or merge manually:",
+                    "",
+                ]
+            )
             for item in conflicts:
                 notes.append(f"- **{item.kind}**: {item.reason}")
             notes.append("")
 
-        notes.extend([
-            "## IMPORTANT: Archive the OpenClaw Directory",
-            "",
-            "After migration, your OpenClaw directory still exists on disk with workspace",
-            "state files (todo.json, sessions, logs). If the Hermes agent discovers these",
-            "directories, it may read/write to them instead of the Hermes state, causing",
-            "confusion (e.g., cron jobs reading a different todo list than interactive sessions).",
-            "",
-            "**Strongly recommended:** Run `hermes claw cleanup` to rename the OpenClaw",
-            "directory to `.openclaw.pre-migration`. This prevents the agent from finding it.",
-            "The directory is renamed, not deleted — you can undo this at any time.",
-            "",
-            "If you skip this step and notice the agent getting confused about workspaces",
-            "or todo lists, run `hermes claw cleanup` to fix it.",
-            "",
-            "## Hermes-Specific Setup",
-            "",
-            "After migration, you may want to:",
-            "- Run `hermes claw cleanup` to archive the OpenClaw directory (prevents state confusion)",
-            "- Run `hermes setup` to configure any remaining settings",
-            "- Run `hermes mcp list` to verify MCP servers were imported correctly",
-            "- Run `hermes cron` to recreate scheduled tasks (see archive/cron-config.json)",
-            "- Run `hermes gateway install` if you need the gateway service",
-            "- Review `~/.hermes/config.yaml` for any adjustments",
-            "",
-        ])
+        notes.extend(
+            [
+                "## IMPORTANT: Archive the OpenClaw Directory",
+                "",
+                "After migration, your OpenClaw directory still exists on disk with workspace",
+                "state files (todo.json, sessions, logs). If the Hermes agent discovers these",
+                "directories, it may read/write to them instead of the Hermes state, causing",
+                "confusion (e.g., cron jobs reading a different todo list than interactive sessions).",
+                "",
+                "**Strongly recommended:** Run `hermes claw cleanup` to rename the OpenClaw",
+                "directory to `.openclaw.pre-migration`. This prevents the agent from finding it.",
+                "The directory is renamed, not deleted — you can undo this at any time.",
+                "",
+                "If you skip this step and notice the agent getting confused about workspaces",
+                "or todo lists, run `hermes claw cleanup` to fix it.",
+                "",
+                "## Hermes-Specific Setup",
+                "",
+                "After migration, you may want to:",
+                "- Run `hermes claw cleanup` to archive the OpenClaw directory (prevents state confusion)",
+                "- Run `hermes setup` to configure any remaining settings",
+                "- Run `hermes mcp list` to verify MCP servers were imported correctly",
+                "- Run `hermes cron` to recreate scheduled tasks (see archive/cron-config.json)",
+                "- Run `hermes gateway install` if you need the gateway service",
+                "- Review `~/.hermes/config.yaml` for any adjustments",
+                "",
+            ]
+        )
 
         if self.execute:
             self.output_dir.mkdir(parents=True, exist_ok=True)
-            (self.output_dir / "MIGRATION_NOTES.md").write_text(
-                "\n".join(notes) + "\n", encoding="utf-8"
-            )
+            (self.output_dir / "MIGRATION_NOTES.md").write_text("\n".join(notes) + "\n", encoding="utf-8")
 
 
 def parse_args() -> argparse.Namespace:
@@ -2518,15 +2597,13 @@ def parse_args() -> argparse.Namespace:
         "--include",
         action="append",
         default=[],
-        help="Comma-separated migration option ids to include (default: all). "
-             f"Valid ids: {', '.join(sorted(MIGRATION_OPTION_METADATA))}",
+        help=f"Comma-separated migration option ids to include (default: all). Valid ids: {', '.join(sorted(MIGRATION_OPTION_METADATA))}",
     )
     parser.add_argument(
         "--exclude",
         action="append",
         default=[],
-        help="Comma-separated migration option ids to skip. "
-             f"Valid ids: {', '.join(sorted(MIGRATION_OPTION_METADATA))}",
+        help=f"Comma-separated migration option ids to skip. Valid ids: {', '.join(sorted(MIGRATION_OPTION_METADATA))}",
     )
     parser.add_argument("--output-dir", help="Where to write report, backups, and archived docs")
     return parser.parse_args()
@@ -2584,7 +2661,7 @@ def main() -> int:
             seen_kinds.add(label)
             dest = item.get("destination") or ""
             if dest.startswith(str(report["target_root"])):
-                dest = "~/.hermes/" + dest[len(str(report["target_root"])) + 1:]
+                dest = "~/.hermes/" + dest[len(str(report["target_root"])) + 1 :]
             meta = MIGRATION_OPTION_METADATA.get(label, {})
             display = meta.get("label", label)
             print(f"    ✔ {display:<35s} -> {dest}")

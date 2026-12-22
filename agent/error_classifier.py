@@ -22,23 +22,24 @@ logger = logging.getLogger(__name__)
 
 # ── Error taxonomy ──────────────────────────────────────────────────────
 
+
 class FailoverReason(enum.Enum):
     """Why an API call failed — determines recovery strategy."""
 
     # Authentication / authorization
-    auth = "auth"                        # Transient auth (401/403) — refresh/rotate
-    auth_permanent = "auth_permanent"    # Auth failed after refresh — abort
+    auth = "auth"  # Transient auth (401/403) — refresh/rotate
+    auth_permanent = "auth_permanent"  # Auth failed after refresh — abort
 
     # Billing / quota
-    billing = "billing"                  # 402 or confirmed credit exhaustion — rotate immediately
-    rate_limit = "rate_limit"            # 429 or quota-based throttling — backoff then rotate
+    billing = "billing"  # 402 or confirmed credit exhaustion — rotate immediately
+    rate_limit = "rate_limit"  # 429 or quota-based throttling — backoff then rotate
 
     # Server-side
-    overloaded = "overloaded"            # 503/529 — provider overloaded, backoff
-    server_error = "server_error"        # 500/502 — internal server error, retry
+    overloaded = "overloaded"  # 503/529 — provider overloaded, backoff
+    server_error = "server_error"  # 500/502 — internal server error, retry
 
     # Transport
-    timeout = "timeout"                  # Connection/read timeout — rebuild client + retry
+    timeout = "timeout"  # Connection/read timeout — rebuild client + retry
 
     # Context / payload
     context_overflow = "context_overflow"  # Context too large — compress, not failover
@@ -48,17 +49,18 @@ class FailoverReason(enum.Enum):
     model_not_found = "model_not_found"  # 404 or invalid model — fallback to different model
 
     # Request format
-    format_error = "format_error"        # 400 bad request — abort or strip + retry
+    format_error = "format_error"  # 400 bad request — abort or strip + retry
 
     # Provider-specific
     thinking_signature = "thinking_signature"  # Anthropic thinking block sig invalid
-    long_context_tier = "long_context_tier"    # Anthropic "extra usage" tier gate
+    long_context_tier = "long_context_tier"  # Anthropic "extra usage" tier gate
 
     # Catch-all
-    unknown = "unknown"                  # Unclassifiable — retry with backoff
+    unknown = "unknown"  # Unclassifiable — retry with backoff
 
 
 # ── Classification result ───────────────────────────────────────────────
+
 
 @dataclass
 class ClassifiedError:
@@ -202,17 +204,25 @@ _THINKING_SIG_PATTERNS = [
 ]
 
 # Transport error type names
-_TRANSPORT_ERROR_TYPES = frozenset({
-    "ReadTimeout", "ConnectTimeout", "PoolTimeout",
-    "ConnectError", "RemoteProtocolError",
-    "ConnectionError", "ConnectionResetError",
-    "ConnectionAbortedError", "BrokenPipeError",
-    "TimeoutError", "ReadError",
-    "ServerDisconnectedError",
-    # OpenAI SDK errors (not subclasses of Python builtins)
-    "APIConnectionError",
-    "APITimeoutError",
-})
+_TRANSPORT_ERROR_TYPES = frozenset(
+    {
+        "ReadTimeout",
+        "ConnectTimeout",
+        "PoolTimeout",
+        "ConnectError",
+        "RemoteProtocolError",
+        "ConnectionError",
+        "ConnectionResetError",
+        "ConnectionAbortedError",
+        "BrokenPipeError",
+        "TimeoutError",
+        "ReadError",
+        "ServerDisconnectedError",
+        # OpenAI SDK errors (not subclasses of Python builtins)
+        "APIConnectionError",
+        "APITimeoutError",
+    }
+)
 
 # Server disconnect patterns (no status code, but transport-level)
 _SERVER_DISCONNECT_PATTERNS = [
@@ -227,6 +237,7 @@ _SERVER_DISCONNECT_PATTERNS = [
 
 
 # ── Classification pipeline ─────────────────────────────────────────────
+
 
 def classify_api_error(
     error: Exception,
@@ -287,6 +298,7 @@ def classify_api_error(
                 if isinstance(_raw_json, str) and _raw_json.strip():
                     try:
                         import json
+
                         _inner = json.loads(_raw_json)
                         if isinstance(_inner, dict):
                             _inner_err = _inner.get("error", {})
@@ -323,11 +335,7 @@ def classify_api_error(
     # Don't gate on provider — OpenRouter proxies Anthropic errors, so the
     # provider may be "openrouter" even though the error is Anthropic-specific.
     # The message pattern ("signature" + "thinking") is unique enough.
-    if (
-        status_code == 400
-        and "signature" in error_msg
-        and "thinking" in error_msg
-    ):
+    if status_code == 400 and "signature" in error_msg and "thinking" in error_msg:
         return _result(
             FailoverReason.thinking_signature,
             retryable=True,
@@ -335,11 +343,7 @@ def classify_api_error(
         )
 
     # Anthropic long-context tier gate (429 "extra usage" + "long context")
-    if (
-        status_code == 429
-        and "extra usage" in error_msg
-        and "long context" in error_msg
-    ):
+    if status_code == 429 and "extra usage" in error_msg and "long context" in error_msg:
         return _result(
             FailoverReason.long_context_tier,
             retryable=True,
@@ -350,9 +354,14 @@ def classify_api_error(
 
     if status_code is not None:
         classified = _classify_by_status(
-            status_code, error_msg, error_code, body,
-            provider=provider_lower, model=model_lower,
-            approx_tokens=approx_tokens, context_length=context_length,
+            status_code,
+            error_msg,
+            error_code,
+            body,
+            provider=provider_lower,
+            model=model_lower,
+            approx_tokens=approx_tokens,
+            context_length=context_length,
             num_messages=num_messages,
             result_fn=_result,
         )
@@ -369,7 +378,8 @@ def classify_api_error(
     # ── 4. Message pattern matching (no status code) ────────────────
 
     classified = _classify_by_message(
-        error_msg, error_type,
+        error_msg,
+        error_type,
         approx_tokens=approx_tokens,
         context_length=context_length,
         result_fn=_result,
@@ -405,6 +415,7 @@ def classify_api_error(
 
 
 # ── Status code classification ──────────────────────────────────────────
+
 
 def _classify_by_status(
     status_code: int,
@@ -484,8 +495,11 @@ def _classify_by_status(
 
     if status_code == 400:
         return _classify_400(
-            error_msg, error_code, body,
-            provider=provider, model=model,
+            error_msg,
+            error_code,
+            body,
+            provider=provider,
+            model=model,
             approx_tokens=approx_tokens,
             context_length=context_length,
             num_messages=num_messages,
@@ -619,8 +633,11 @@ def _classify_400(
 
 # ── Error code classification ───────────────────────────────────────────
 
+
 def _classify_by_error_code(
-    error_code: str, error_msg: str, result_fn,
+    error_code: str,
+    error_msg: str,
+    result_fn,
 ) -> Optional[ClassifiedError]:
     """Classify by structured error codes from the response body."""
     code_lower = error_code.lower()
@@ -658,6 +675,7 @@ def _classify_by_error_code(
 
 
 # ── Message pattern classification ──────────────────────────────────────
+
 
 def _classify_by_message(
     error_msg: str,
@@ -723,6 +741,7 @@ def _classify_by_message(
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────
+
 
 def extract_status_code(error: Exception) -> Optional[int]:
     """Walk the error and its cause chain to find an HTTP status code."""

@@ -23,11 +23,7 @@ def _run_fresh_interpreter(import_statement: str) -> str:
     """Import `import_statement` in a brand-new interpreter and report
     whether the viewer module ended up in sys.modules anyway (e.g. via a
     transitive import nobody noticed)."""
-    code = (
-        "import sys\n"
-        f"{import_statement}\n"
-        f"print('VIEWER_IMPORTED=' + str({VIEWER_MODULE!r} in sys.modules))\n"
-    )
+    code = f"import sys\n{import_statement}\nprint('VIEWER_IMPORTED=' + str({VIEWER_MODULE!r} in sys.modules))\n"
     result = subprocess.run(
         [sys.executable, "-c", code],
         cwd=str(PROJECT_ROOT),
@@ -35,9 +31,7 @@ def _run_fresh_interpreter(import_statement: str) -> str:
         text=True,
         timeout=60,
     )
-    assert result.returncode == 0, (
-        f"subprocess import failed (stdout={result.stdout!r}, stderr={result.stderr!r})"
-    )
+    assert result.returncode == 0, f"subprocess import failed (stdout={result.stdout!r}, stderr={result.stderr!r})"
     for line in result.stdout.splitlines():
         if line.startswith("VIEWER_IMPORTED="):
             return line.split("=", 1)[1]

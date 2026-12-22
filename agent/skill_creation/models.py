@@ -35,12 +35,18 @@ _VALID_TRANSITIONS: Dict[DraftState, set] = {
     DraftState.DRAFT: {DraftState.VALIDATING, DraftState.CANCELLED},
     DraftState.VALIDATING: {DraftState.VALIDATED, DraftState.FAILED, DraftState.CANCELLED},
     DraftState.VALIDATED: {
-        DraftState.VALIDATING, DraftState.DRAFT, DraftState.AWAITING_APPROVAL, DraftState.CANCELLED,
+        DraftState.VALIDATING,
+        DraftState.DRAFT,
+        DraftState.AWAITING_APPROVAL,
+        DraftState.CANCELLED,
     },
     DraftState.FAILED: {DraftState.VALIDATING, DraftState.DRAFT, DraftState.CANCELLED},
     DraftState.AWAITING_APPROVAL: {
-        DraftState.VALIDATED, DraftState.DRAFT, DraftState.FAILED,
-        DraftState.PUBLISHED, DraftState.CANCELLED,
+        DraftState.VALIDATED,
+        DraftState.DRAFT,
+        DraftState.FAILED,
+        DraftState.PUBLISHED,
+        DraftState.CANCELLED,
     },
     DraftState.CANCELLED: set(),
     DraftState.PUBLISHED: set(),  # terminal in Phase 3 -- no un-publish/rollback here
@@ -151,9 +157,7 @@ class DraftManifest:
         or skipping straight from DRAFT to VALIDATED without validating).
         """
         if not is_valid_transition(self.state, new_state):
-            raise ValueError(
-                f"Invalid draft state transition: {self.state.value} -> {new_state.value}"
-            )
+            raise ValueError(f"Invalid draft state transition: {self.state.value} -> {new_state.value}")
         now = now or _now_iso()
         self.state_history.append({"state": new_state.value, "at": now})
         self.state = new_state

@@ -12,6 +12,7 @@ import pytest
 def test_version_string_no_v_prefix():
     """__version__ should be bare semver without a 'v' prefix."""
     from hermes_cli import __version__
+
     assert not __version__.startswith("v"), f"__version__ should not start with 'v', got {__version__!r}"
 
 

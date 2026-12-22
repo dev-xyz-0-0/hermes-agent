@@ -135,6 +135,7 @@ REFLECT_SCHEMA = {
 # Config
 # ---------------------------------------------------------------------------
 
+
 def _load_config() -> dict:
     """Load config from profile-scoped path, legacy path, or env vars.
 
@@ -178,6 +179,7 @@ def _load_config() -> dict:
 # MemoryProvider implementation
 # ---------------------------------------------------------------------------
 
+
 class HindsightMemoryProvider(MemoryProvider):
     """Hindsight long-term memory with knowledge graph and multi-strategy retrieval."""
 
@@ -216,6 +218,7 @@ class HindsightMemoryProvider(MemoryProvider):
         """Write config to $HERMES_HOME/hindsight/config.json."""
         import json
         from pathlib import Path
+
         config_dir = Path(hermes_home) / "hindsight"
         config_dir.mkdir(parents=True, exist_ok=True)
         config_path = config_dir / "config.json"
@@ -232,13 +235,43 @@ class HindsightMemoryProvider(MemoryProvider):
         return [
             {"key": "mode", "description": "Cloud API or local embedded mode", "default": "cloud", "choices": ["cloud", "local"]},
             {"key": "api_url", "description": "Hindsight API URL", "default": _DEFAULT_API_URL, "when": {"mode": "cloud"}},
-            {"key": "api_key", "description": "Hindsight Cloud API key", "secret": True, "env_var": "HINDSIGHT_API_KEY", "url": "https://ui.hindsight.vectorize.io", "when": {"mode": "cloud"}},
-            {"key": "llm_provider", "description": "LLM provider for local mode", "default": "openai", "choices": ["openai", "anthropic", "gemini", "groq", "minimax", "ollama"], "when": {"mode": "local"}},
-            {"key": "llm_api_key", "description": "LLM API key for local Hindsight", "secret": True, "env_var": "HINDSIGHT_LLM_API_KEY", "when": {"mode": "local"}},
-            {"key": "llm_model", "description": "LLM model for local mode", "default": "gpt-4o-mini", "default_from": {"field": "llm_provider", "map": _PROVIDER_DEFAULT_MODELS}, "when": {"mode": "local"}},
+            {
+                "key": "api_key",
+                "description": "Hindsight Cloud API key",
+                "secret": True,
+                "env_var": "HINDSIGHT_API_KEY",
+                "url": "https://ui.hindsight.vectorize.io",
+                "when": {"mode": "cloud"},
+            },
+            {
+                "key": "llm_provider",
+                "description": "LLM provider for local mode",
+                "default": "openai",
+                "choices": ["openai", "anthropic", "gemini", "groq", "minimax", "ollama"],
+                "when": {"mode": "local"},
+            },
+            {
+                "key": "llm_api_key",
+                "description": "LLM API key for local Hindsight",
+                "secret": True,
+                "env_var": "HINDSIGHT_LLM_API_KEY",
+                "when": {"mode": "local"},
+            },
+            {
+                "key": "llm_model",
+                "description": "LLM model for local mode",
+                "default": "gpt-4o-mini",
+                "default_from": {"field": "llm_provider", "map": _PROVIDER_DEFAULT_MODELS},
+                "when": {"mode": "local"},
+            },
             {"key": "bank_id", "description": "Memory bank name", "default": "hermes"},
             {"key": "budget", "description": "Recall thoroughness", "default": "mid", "choices": ["low", "mid", "high"]},
-            {"key": "memory_mode", "description": "Memory integration mode", "default": "hybrid", "choices": ["hybrid", "context", "tools"]},
+            {
+                "key": "memory_mode",
+                "description": "Memory integration mode",
+                "default": "hybrid",
+                "choices": ["hybrid", "context", "tools"],
+            },
             {"key": "prefetch_method", "description": "Auto-recall method", "default": "recall", "choices": ["recall", "reflect"]},
         ]
 
@@ -247,6 +280,7 @@ class HindsightMemoryProvider(MemoryProvider):
         if self._client is None:
             if self._mode == "local":
                 from hindsight import HindsightEmbedded
+
                 # Disable __del__ on the class to prevent "attached to a
                 # different loop" errors during GC — we handle cleanup in
                 # shutdown() instead.
@@ -259,6 +293,7 @@ class HindsightMemoryProvider(MemoryProvider):
                 )
             else:
                 from hindsight_client import Hindsight
+
                 kwargs = {"base_url": self._api_url, "timeout": 30.0}
                 if self._api_key:
                     kwargs["api_key"] = self._api_key
@@ -283,15 +318,24 @@ class HindsightMemoryProvider(MemoryProvider):
         prefetch_method = self._config.get("prefetch_method", "recall")
         self._prefetch_method = prefetch_method if prefetch_method in ("recall", "reflect") else "recall"
 
-        logger.info("Hindsight initialized: mode=%s, api_url=%s, bank=%s, budget=%s, memory_mode=%s, prefetch_method=%s",
-                     self._mode, self._api_url, self._bank_id, self._budget, self._memory_mode, self._prefetch_method)
+        logger.info(
+            "Hindsight initialized: mode=%s, api_url=%s, bank=%s, budget=%s, memory_mode=%s, prefetch_method=%s",
+            self._mode,
+            self._api_url,
+            self._bank_id,
+            self._budget,
+            self._memory_mode,
+            self._prefetch_method,
+        )
 
         # For local mode, start the embedded daemon in the background so it
         # doesn't block the chat. Redirect stdout/stderr to a log file to
         # prevent rich startup output from spamming the terminal.
         if self._mode == "local":
+
             def _start_daemon():
                 import traceback
+
                 log_dir = get_hermes_home() / "logs"
                 log_dir.mkdir(parents=True, exist_ok=True)
                 log_path = log_dir / "hindsight-embed.log"
@@ -301,6 +345,7 @@ class HindsightMemoryProvider(MemoryProvider):
                     # would capture output from other threads.
                     import hindsight_embed.daemon_embed_manager as dem
                     from rich.console import Console
+
                     dem.console = Console(file=open(log_path, "a"), force_terminal=False)
 
                     client = self._get_client()
@@ -310,6 +355,7 @@ class HindsightMemoryProvider(MemoryProvider):
                     # the daemon always starts with the right settings.
                     # If the config changed and the daemon is running, stop it.
                     from pathlib import Path as _Path
+
                     profile_env = _Path.home() / ".hindsight" / "profiles" / f"{profile}.env"
                     current_key = self._config.get("llmApiKey") or os.environ.get("HINDSIGHT_LLM_API_KEY", "")
                     current_provider = self._config.get("llm_provider", "")
@@ -324,9 +370,9 @@ class HindsightMemoryProvider(MemoryProvider):
                                 saved[k.strip()] = v.strip()
 
                     config_changed = (
-                        saved.get("HINDSIGHT_API_LLM_PROVIDER") != current_provider or
-                        saved.get("HINDSIGHT_API_LLM_MODEL") != current_model or
-                        saved.get("HINDSIGHT_API_LLM_API_KEY") != current_key
+                        saved.get("HINDSIGHT_API_LLM_PROVIDER") != current_provider
+                        or saved.get("HINDSIGHT_API_LLM_MODEL") != current_model
+                        or saved.get("HINDSIGHT_API_LLM_API_KEY") != current_key
                     )
 
                     if config_changed:
@@ -389,6 +435,7 @@ class HindsightMemoryProvider(MemoryProvider):
     def queue_prefetch(self, query: str, *, session_id: str = "") -> None:
         if self._memory_mode == "tools":
             return
+
         def _run():
             try:
                 client = self._get_client()
@@ -414,9 +461,7 @@ class HindsightMemoryProvider(MemoryProvider):
         def _sync():
             try:
                 client = self._get_client()
-                _run_sync(client.aretain(
-                    bank_id=self._bank_id, content=combined, context="conversation"
-                ))
+                _run_sync(client.aretain(bank_id=self._bank_id, content=combined, context="conversation"))
             except Exception as e:
                 logger.warning("Hindsight sync failed: %s", e)
 
@@ -443,9 +488,7 @@ class HindsightMemoryProvider(MemoryProvider):
                 return tool_error("Missing required parameter: content")
             context = args.get("context")
             try:
-                _run_sync(client.aretain(
-                    bank_id=self._bank_id, content=content, context=context
-                ))
+                _run_sync(client.aretain(bank_id=self._bank_id, content=content, context=context))
                 return json.dumps({"result": "Memory stored successfully."})
             except Exception as e:
                 logger.warning("hindsight_retain failed: %s", e)
@@ -456,9 +499,7 @@ class HindsightMemoryProvider(MemoryProvider):
             if not query:
                 return tool_error("Missing required parameter: query")
             try:
-                resp = _run_sync(client.arecall(
-                    bank_id=self._bank_id, query=query, budget=self._budget
-                ))
+                resp = _run_sync(client.arecall(bank_id=self._bank_id, query=query, budget=self._budget))
                 if not resp.results:
                     return json.dumps({"result": "No relevant memories found."})
                 lines = [f"{i}. {r.text}" for i, r in enumerate(resp.results, 1)]
@@ -472,9 +513,7 @@ class HindsightMemoryProvider(MemoryProvider):
             if not query:
                 return tool_error("Missing required parameter: query")
             try:
-                resp = _run_sync(client.areflect(
-                    bank_id=self._bank_id, query=query, budget=self._budget
-                ))
+                resp = _run_sync(client.areflect(bank_id=self._bank_id, query=query, budget=self._budget))
                 return json.dumps({"result": resp.text or "No relevant memories found."})
             except Exception as e:
                 logger.warning("hindsight_reflect failed: %s", e)

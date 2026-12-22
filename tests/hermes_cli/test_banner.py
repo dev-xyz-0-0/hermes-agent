@@ -44,9 +44,7 @@ def test_build_welcome_banner_uses_normalized_toolset_names():
         patch.object(banner, "get_update_result", return_value=None),
         patch.object(tools.mcp_tool, "get_mcp_status", return_value=[]),
     ):
-        console = Console(
-            record=True, force_terminal=False, color_system=None, width=160
-        )
+        console = Console(record=True, force_terminal=False, color_system=None, width=160)
         banner.build_welcome_banner(
             console=console,
             model="anthropic/test-model",

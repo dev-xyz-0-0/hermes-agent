@@ -17,9 +17,7 @@ def _write_auth_store(tmp_path, payload: dict) -> None:
 
 def _jwt_with_email(email: str) -> str:
     header = base64.urlsafe_b64encode(b'{"alg":"RS256","typ":"JWT"}').rstrip(b"=").decode()
-    payload = base64.urlsafe_b64encode(
-        json.dumps({"email": email}).encode()
-    ).rstrip(b"=").decode()
+    payload = base64.urlsafe_b64encode(json.dumps({"email": email}).encode()).rstrip(b"=").decode()
     return f"{header}.{payload}.signature"
 
 
@@ -422,7 +420,7 @@ def test_auth_list_does_not_call_mutating_select(monkeypatch, capsys):
     class _Entry:
         id = "cred-1"
         label = "primary"
-        auth_type="***"
+        auth_type = "***"
         source = "manual"
         last_status = None
         last_error_code = None
@@ -565,6 +563,7 @@ def test_auth_remove_env_seeded_clears_env_var(tmp_path, monkeypatch):
 
     # Env var should be cleared from os.environ
     import os
+
     assert os.environ.get("OPENROUTER_API_KEY") is None
 
     # Env var should be removed from .env file
@@ -614,6 +613,7 @@ def test_auth_remove_env_seeded_does_not_resurrect(tmp_path, monkeypatch):
 
     # Now reload the pool — the entry should NOT come back
     from agent.credential_pool import load_pool
+
     pool = load_pool("openrouter")
     assert not pool.has_credentials()
 

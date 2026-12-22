@@ -39,18 +39,14 @@ async def test_gateway_retry_replaces_last_user_turn_in_transcript(tmp_path):
     async def fake_handle_message(event):
         assert event.text == "retry me"
         transcript_before = store.load_transcript(session_id)
-        assert [m.get("content") for m in transcript_before if m.get("role") == "user"] == [
-            "first question"
-        ]
+        assert [m.get("content") for m in transcript_before if m.get("role") == "user"] == ["first question"]
         store.append_to_transcript(session_id, {"role": "user", "content": event.text})
         store.append_to_transcript(session_id, {"role": "assistant", "content": "new answer"})
         return "new answer"
 
     gw._handle_message = AsyncMock(side_effect=fake_handle_message)
 
-    result = await gw._handle_retry_command(
-        MessageEvent(text="/retry", message_type=MessageType.TEXT, source=MagicMock())
-    )
+    result = await gw._handle_retry_command(MessageEvent(text="/retry", message_type=MessageType.TEXT, source=MagicMock()))
 
     assert result == "new answer"
     transcript_after = store.load_transcript(session_id)
@@ -90,8 +86,6 @@ async def test_gateway_retry_replays_original_text_not_retry_command(tmp_path):
 
     gw._handle_message = AsyncMock(side_effect=fake_handle_message)
 
-    await gw._handle_retry_command(
-        MessageEvent(text="/retry", message_type=MessageType.TEXT, source=MagicMock())
-    )
+    await gw._handle_retry_command(MessageEvent(text="/retry", message_type=MessageType.TEXT, source=MagicMock()))
 
     assert captured["text"] == "real message"

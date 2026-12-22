@@ -243,9 +243,7 @@ _BOXED_RE = re.compile(r"\\boxed\{(-?\d+)\}")
 _HINT_RE = re.compile(r"\[HINT_START\](.*?)\[HINT_END\]", re.DOTALL)
 
 
-def _build_hint_judge_messages(
-    response_text: str, next_state_text: str, next_state_role: str = "tool"
-) -> list[dict]:
+def _build_hint_judge_messages(response_text: str, next_state_text: str, next_state_role: str = "tool") -> list[dict]:
     """Build messages for the hint extraction judge."""
     user = (
         f"## Assistant response (turn t)\n{response_text}\n\n"
@@ -271,13 +269,7 @@ def _parse_hint_result(text: str) -> tuple[int | None, str]:
 
 def _select_best_hint(votes: list[dict]) -> dict | None:
     """Select the best hint from majority-voted judge results."""
-    good = [
-        v
-        for v in votes
-        if v.get("score") == 1
-        and isinstance(v.get("hint"), str)
-        and len(v["hint"].strip()) > 10
-    ]
+    good = [v for v in votes if v.get("score") == 1 and isinstance(v.get("hint"), str) and len(v["hint"].strip()) > 10]
     if not good:
         return None
     return max(good, key=lambda v: len(v["hint"].strip()))
@@ -300,9 +292,7 @@ def _append_hint_to_messages(messages: list[dict], hint: str) -> list[dict]:
 
     content = cloned[target_idx].get("content", "")
     if isinstance(content, list):
-        content = " ".join(
-            c.get("text", "") if isinstance(c, dict) else str(c) for c in content
-        )
+        content = " ".join(c.get("text", "") if isinstance(c, dict) else str(c) for c in content)
     suffix = f"\n\n[user's hint / instruction]\n{hint.strip()}"
     cloned[target_idx]["content"] = (content + suffix).strip()
     return cloned
@@ -456,12 +446,8 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
             try:
                 from datasets import load_dataset
 
-                logger.info(
-                    "Loading dataset '%s'...", self.config.dataset_name
-                )
-                ds = load_dataset(
-                    self.config.dataset_name, split=self.config.dataset_split
-                )
+                logger.info("Loading dataset '%s'...", self.config.dataset_name)
+                ds = load_dataset(self.config.dataset_name, split=self.config.dataset_split)
                 task_field = self.config.prompt_field
                 self._items = [
                     {
@@ -524,15 +510,9 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
 
     def format_prompt(self, item: dict) -> str:
         """Format the coding task as a user prompt."""
-        prompt = (
-            f"Solve the following coding task.\n\n"
-            f"## Task\n{item['task']}\n\n"
-        )
+        prompt = f"Solve the following coding task.\n\n## Task\n{item['task']}\n\n"
         if item.get("test_code"):
-            prompt += (
-                f"## Tests\nThe following test code will be used to verify your solution:\n"
-                f"```python\n{item['test_code']}```\n\n"
-            )
+            prompt += f"## Tests\nThe following test code will be used to verify your solution:\n```python\n{item['test_code']}```\n\n"
         prompt += (
             "## Instructions\n"
             "1. Write your solution to `solution.py`\n"
@@ -612,11 +592,7 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
             tool_usage = 0.0
 
         # ---- Combine ----
-        reward = (
-            cfg.correctness_weight * correctness
-            + cfg.efficiency_weight * efficiency
-            + cfg.tool_usage_weight * tool_usage
-        )
+        reward = cfg.correctness_weight * correctness + cfg.efficiency_weight * efficiency + cfg.tool_usage_weight * tool_usage
         reward = min(1.0, max(0.0, reward))
 
         # Track metrics
@@ -656,12 +632,7 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
         scored_group, backlog = await super().collect_trajectories(item)
 
         # Step 2: OPD pipeline (only if enabled and we have VLLM server)
-        if (
-            self.config.opd_enabled
-            and scored_group is not None
-            and isinstance(scored_group, dict)
-            and self._use_managed_server()
-        ):
+        if self.config.opd_enabled and scored_group is not None and isinstance(scored_group, dict) and self._use_managed_server():
             await self._apply_opd_pipeline(scored_group)
 
         return scored_group, backlog
@@ -687,19 +658,13 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
         all_distill_token_ids: List[Optional[List[List[int]]]] = []
         all_distill_logprobs: List[Optional[List[List[float]]]] = []
 
-        for seq_idx, (messages, student_tokens) in enumerate(
-            zip(messages_list, tokens_list)
-        ):
+        for seq_idx, (messages, student_tokens) in enumerate(zip(messages_list, tokens_list)):
             try:
-                distill_ids, distill_lps = await self._opd_for_sequence(
-                    messages, student_tokens
-                )
+                distill_ids, distill_lps = await self._opd_for_sequence(messages, student_tokens)
                 all_distill_token_ids.append(distill_ids)
                 all_distill_logprobs.append(distill_lps)
             except Exception as e:
-                logger.warning(
-                    "OPD failed for sequence %d: %s", seq_idx, e
-                )
+                logger.warning("OPD failed for sequence %d: %s", seq_idx, e)
                 all_distill_token_ids.append(None)
                 all_distill_logprobs.append(None)
 
@@ -722,9 +687,7 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
                 len(all_distill_token_ids),
             )
 
-    async def _opd_for_sequence(
-        self, messages: List[Dict], student_tokens: List[int]
-    ) -> Tuple[List[List[int]], List[List[float]]]:
+    async def _opd_for_sequence(self, messages: List[Dict], student_tokens: List[int]) -> Tuple[List[List[int]], List[List[float]]]:
         """
         Run OPD for a single rollout sequence.
 
@@ -764,9 +727,7 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
                 hints_extracted += 1
 
                 # Build enhanced prompt with hint
-                enhanced_messages = _append_hint_to_messages(
-                    pair["context_messages"], hint
-                )
+                enhanced_messages = _append_hint_to_messages(pair["context_messages"], hint)
 
                 # Tokenize the enhanced prompt
                 if not self.tokenizer:
@@ -782,13 +743,9 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
                 # Tokenize the assistant response to score
                 response_text = pair["assistant_text"]
                 enhanced_full_text = enhanced_prompt + response_text
-                enhanced_ids = self.tokenizer(
-                    enhanced_full_text, add_special_tokens=False
-                )["input_ids"]
+                enhanced_ids = self.tokenizer(enhanced_full_text, add_special_tokens=False)["input_ids"]
 
-                response_ids = self.tokenizer(
-                    response_text, add_special_tokens=False
-                )["input_ids"]
+                response_ids = self.tokenizer(response_text, add_special_tokens=False)["input_ids"]
                 response_len = len(response_ids)
 
                 if response_len == 0:
@@ -824,9 +781,7 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
 
                 # Map these back to the student's full sequence positions
                 # Find where this assistant turn's tokens appear in the full sequence
-                turn_start = self._find_token_span(
-                    student_tokens, response_ids
-                )
+                turn_start = self._find_token_span(student_tokens, response_ids)
                 if turn_start is not None:
                     for j in range(min(response_len, seq_len - turn_start)):
                         pos = turn_start + j
@@ -857,9 +812,7 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
         )
         return distill_token_ids, distill_logprobs
 
-    def _extract_turn_pairs(
-        self, messages: List[Dict]
-    ) -> List[Dict[str, Any]]:
+    def _extract_turn_pairs(self, messages: List[Dict]) -> List[Dict[str, Any]]:
         """
         Walk conversation messages to find (assistant, next_state) pairs.
 
@@ -976,9 +929,7 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
         return selected["hint"]
 
     @staticmethod
-    def _find_token_span(
-        full_tokens: List[int], sub_tokens: List[int]
-    ) -> Optional[int]:
+    def _find_token_span(full_tokens: List[int], sub_tokens: List[int]) -> Optional[int]:
         """
         Find where sub_tokens appears in full_tokens.
         Returns the start index, or None if not found.
@@ -1023,19 +974,13 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
 
         for i, item in enumerate(eval_items):
             task_id = str(uuid.uuid4())
-            logger.info(
-                "Eval [%d/%d]: %s...", i + 1, len(eval_items), item["task"][:60]
-            )
+            logger.info("Eval [%d/%d]: %s...", i + 1, len(eval_items), item["task"][:60])
 
             try:
                 messages: List[Dict[str, Any]] = []
                 if self.config.system_prompt:
-                    messages.append(
-                        {"role": "system", "content": self.config.system_prompt}
-                    )
-                messages.append(
-                    {"role": "user", "content": self.format_prompt(item)}
-                )
+                    messages.append({"role": "system", "content": self.config.system_prompt})
+                messages.append({"role": "user", "content": self.format_prompt(item)})
 
                 agent = HermesAgentLoop(
                     server=self.server,
@@ -1059,11 +1004,7 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
                     ctx.cleanup()
 
                 # Extract correctness and rollback training buffers
-                correctness = (
-                    self._correctness_buffer[buf_len]
-                    if len(self._correctness_buffer) > buf_len
-                    else 0.0
-                )
+                correctness = self._correctness_buffer[buf_len] if len(self._correctness_buffer) > buf_len else 0.0
                 for buf in (
                     self._reward_buffer,
                     self._correctness_buffer,
@@ -1084,11 +1025,7 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
                 # Extract final response
                 final_response = ""
                 for msg in reversed(result.messages):
-                    if (
-                        msg.get("role") == "assistant"
-                        and msg.get("content")
-                        and not final_response
-                    ):
+                    if msg.get("role") == "assistant" and msg.get("content") and not final_response:
                         final_response = msg["content"]
                         break
 
@@ -1130,9 +1067,7 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
         eval_metrics = {
             "eval/mean_correctness": sum(correctness_scores) / n if n else 0.0,
             "eval/mean_reward": sum(rewards) / n if n else 0.0,
-            "eval/pass_rate": (
-                sum(1 for c in correctness_scores if c >= 0.8) / n if n else 0.0
-            ),
+            "eval/pass_rate": (sum(1 for c in correctness_scores if c >= 0.8) / n if n else 0.0),
             "eval/n_items": n,
         }
 
@@ -1162,18 +1097,10 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
         if self._reward_buffer:
             n = len(self._reward_buffer)
             wandb_metrics["train/mean_reward"] = sum(self._reward_buffer) / n
-            wandb_metrics["train/mean_correctness"] = (
-                sum(self._correctness_buffer) / n
-            )
-            wandb_metrics["train/mean_efficiency"] = (
-                sum(self._efficiency_buffer) / n
-            )
-            wandb_metrics["train/mean_tool_usage"] = (
-                sum(self._tool_usage_buffer) / n
-            )
-            wandb_metrics["train/pass_rate"] = (
-                sum(1 for c in self._correctness_buffer if c >= 0.8) / n
-            )
+            wandb_metrics["train/mean_correctness"] = sum(self._correctness_buffer) / n
+            wandb_metrics["train/mean_efficiency"] = sum(self._efficiency_buffer) / n
+            wandb_metrics["train/mean_tool_usage"] = sum(self._tool_usage_buffer) / n
+            wandb_metrics["train/pass_rate"] = sum(1 for c in self._correctness_buffer if c >= 0.8) / n
             wandb_metrics["train/total_rollouts"] = n
 
             self._reward_buffer.clear()
@@ -1184,19 +1111,11 @@ class AgenticOPDEnv(HermesAgentBaseEnv):
         # OPD-specific metrics
         if self._hints_extracted_buffer:
             n = len(self._hints_extracted_buffer)
-            wandb_metrics["opd/mean_hints_per_rollout"] = (
-                sum(self._hints_extracted_buffer) / n
-            )
-            wandb_metrics["opd/mean_turns_scored"] = (
-                sum(self._opd_turns_scored_buffer) / n
-            )
-            wandb_metrics["opd/hint_rate"] = (
-                sum(1 for h in self._hints_extracted_buffer if h > 0) / n
-            )
+            wandb_metrics["opd/mean_hints_per_rollout"] = sum(self._hints_extracted_buffer) / n
+            wandb_metrics["opd/mean_turns_scored"] = sum(self._opd_turns_scored_buffer) / n
+            wandb_metrics["opd/hint_rate"] = sum(1 for h in self._hints_extracted_buffer if h > 0) / n
             wandb_metrics["opd/total_hints"] = sum(self._hints_extracted_buffer)
-            wandb_metrics["opd/total_scored_turns"] = sum(
-                self._opd_turns_scored_buffer
-            )
+            wandb_metrics["opd/total_scored_turns"] = sum(self._opd_turns_scored_buffer)
 
             self._hints_extracted_buffer.clear()
             self._opd_turns_scored_buffer.clear()

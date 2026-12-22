@@ -28,8 +28,7 @@ def has_incomplete_scratchpad(content: str) -> bool:
     return "<REASONING_SCRATCHPAD>" in content and "</REASONING_SCRATCHPAD>" not in content
 
 
-def save_trajectory(trajectory: List[Dict[str, Any]], model: str,
-                    completed: bool, filename: str = None):
+def save_trajectory(trajectory: List[Dict[str, Any]], model: str, completed: bool, filename: str = None):
     """Append a trajectory entry to a JSONL file.
 
     Args:
@@ -154,9 +153,7 @@ def convert_to_trajectory_format(
                             else tool_call["function"]["arguments"]
                         )
                     except json.JSONDecodeError:
-                        logging.warning(
-                            f"Unexpected invalid JSON in trajectory conversion: {tool_call['function']['arguments'][:100]}"
-                        )
+                        logging.warning(f"Unexpected invalid JSON in trajectory conversion: {tool_call['function']['arguments'][:100]}")
                         arguments = {}
 
                     tool_call_json = {
@@ -183,11 +180,7 @@ def convert_to_trajectory_format(
                         pass
 
                     tool_index = len(tool_responses)
-                    tool_name = (
-                        msg["tool_calls"][tool_index]["function"]["name"]
-                        if tool_index < len(msg["tool_calls"])
-                        else "unknown"
-                    )
+                    tool_name = msg["tool_calls"][tool_index]["function"]["name"] if tool_index < len(msg["tool_calls"]) else "unknown"
                     tool_response += json.dumps(
                         {
                             "tool_call_id": tool_msg.get("tool_call_id", ""),

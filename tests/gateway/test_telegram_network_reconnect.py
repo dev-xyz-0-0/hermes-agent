@@ -32,8 +32,10 @@ from gateway.platforms.telegram import TelegramAdapter  # noqa: E402
 @pytest.fixture(autouse=True)
 def _no_auto_discovery(monkeypatch):
     """Disable DoH auto-discovery so connect() uses the plain builder chain."""
+
     async def _noop():
         return []
+
     monkeypatch.setattr("gateway.platforms.telegram.discover_fallback_ips", _noop)
 
 

@@ -63,18 +63,22 @@ class TestSessionSourceRoundtrip:
 
     def test_chat_id_coerced_to_string(self):
         """from_dict should handle numeric chat_id (common from Telegram)."""
-        restored = SessionSource.from_dict({
-            "platform": "telegram",
-            "chat_id": 12345,
-        })
+        restored = SessionSource.from_dict(
+            {
+                "platform": "telegram",
+                "chat_id": 12345,
+            }
+        )
         assert restored.chat_id == "12345"
         assert isinstance(restored.chat_id, str)
 
     def test_missing_optional_fields(self):
-        restored = SessionSource.from_dict({
-            "platform": "discord",
-            "chat_id": "abc",
-        })
+        restored = SessionSource.from_dict(
+            {
+                "platform": "discord",
+                "chat_id": "abc",
+            }
+        )
         assert restored.chat_name is None
         assert restored.user_id is None
         assert restored.user_name is None
@@ -94,39 +98,49 @@ class TestSessionSourceDescription:
 
     def test_dm_with_username(self):
         source = SessionSource(
-            platform=Platform.TELEGRAM, chat_id="123",
-            chat_type="dm", user_name="bob",
+            platform=Platform.TELEGRAM,
+            chat_id="123",
+            chat_type="dm",
+            user_name="bob",
         )
         assert "DM" in source.description
         assert "bob" in source.description
 
     def test_dm_without_username_falls_back_to_user_id(self):
         source = SessionSource(
-            platform=Platform.TELEGRAM, chat_id="123",
-            chat_type="dm", user_id="456",
+            platform=Platform.TELEGRAM,
+            chat_id="123",
+            chat_type="dm",
+            user_id="456",
         )
         assert "456" in source.description
 
     def test_group_shows_chat_name(self):
         source = SessionSource(
-            platform=Platform.DISCORD, chat_id="789",
-            chat_type="group", chat_name="Dev Chat",
+            platform=Platform.DISCORD,
+            chat_id="789",
+            chat_type="group",
+            chat_name="Dev Chat",
         )
         assert "group" in source.description
         assert "Dev Chat" in source.description
 
     def test_channel_type(self):
         source = SessionSource(
-            platform=Platform.TELEGRAM, chat_id="100",
-            chat_type="channel", chat_name="Announcements",
+            platform=Platform.TELEGRAM,
+            chat_id="100",
+            chat_type="channel",
+            chat_name="Announcements",
         )
         assert "channel" in source.description
         assert "Announcements" in source.description
 
     def test_thread_id_appended(self):
         source = SessionSource(
-            platform=Platform.DISCORD, chat_id="789",
-            chat_type="group", chat_name="General",
+            platform=Platform.DISCORD,
+            chat_id="789",
+            chat_type="group",
+            chat_name="General",
             thread_id="thread-42",
         )
         assert "thread" in source.description
@@ -134,8 +148,10 @@ class TestSessionSourceDescription:
 
     def test_unknown_chat_type_uses_name(self):
         source = SessionSource(
-            platform=Platform.SLACK, chat_id="C01",
-            chat_type="forum", chat_name="Questions",
+            platform=Platform.SLACK,
+            chat_id="C01",
+            chat_type="forum",
+            chat_name="Questions",
         )
         assert "Questions" in source.description
 
@@ -378,10 +394,13 @@ class TestSessionStoreRewriteTranscript:
             store.append_to_transcript(session_id, msg)
 
         # Rewrite with truncated history
-        store.rewrite_transcript(session_id, [
-            {"role": "user", "content": "hello"},
-            {"role": "assistant", "content": "hi"},
-        ])
+        store.rewrite_transcript(
+            session_id,
+            [
+                {"role": "user", "content": "hello"},
+                {"role": "assistant", "content": "hi"},
+            ],
+        )
 
         reloaded = store.load_transcript(session_id)
         assert len(reloaded) == 2
@@ -472,7 +491,9 @@ class TestLoadTranscriptPreferLongerSource:
         for i in range(10):
             role = "user" if i % 2 == 0 else "assistant"
             store_with_db.append_to_transcript(
-                sid, {"role": role, "content": f"msg-{i}"}, skip_db=True,
+                sid,
+                {"role": role, "content": f"msg-{i}"},
+                skip_db=True,
             )
         # SQLite has only 2 messages (recent turn after migration)
         store_with_db._db.append_message(session_id=sid, role="user", content="new-q")
@@ -488,10 +509,14 @@ class TestLoadTranscriptPreferLongerSource:
         store_with_db._db.create_session(session_id=sid, source="gateway", model="m")
         # JSONL has 2 old messages
         store_with_db.append_to_transcript(
-            sid, {"role": "user", "content": "old-q"}, skip_db=True,
+            sid,
+            {"role": "user", "content": "old-q"},
+            skip_db=True,
         )
         store_with_db.append_to_transcript(
-            sid, {"role": "assistant", "content": "old-a"}, skip_db=True,
+            sid,
+            {"role": "assistant", "content": "old-a"},
+            skip_db=True,
         )
         # SQLite has 4 messages (superset after migration)
         for i in range(4):
@@ -506,10 +531,14 @@ class TestLoadTranscriptPreferLongerSource:
         """No SQLite rows — falls back to JSONL (original behavior preserved)."""
         sid = "no_db_rows"
         store_with_db.append_to_transcript(
-            sid, {"role": "user", "content": "hello"}, skip_db=True,
+            sid,
+            {"role": "user", "content": "hello"},
+            skip_db=True,
         )
         store_with_db.append_to_transcript(
-            sid, {"role": "assistant", "content": "hi"}, skip_db=True,
+            sid,
+            {"role": "assistant", "content": "hi"},
+            skip_db=True,
         )
 
         result = store_with_db.load_transcript(sid)
@@ -527,10 +556,14 @@ class TestLoadTranscriptPreferLongerSource:
         store_with_db._db.create_session(session_id=sid, source="gateway", model="m")
         # Write 2 messages to JSONL only
         store_with_db.append_to_transcript(
-            sid, {"role": "user", "content": "jsonl-q"}, skip_db=True,
+            sid,
+            {"role": "user", "content": "jsonl-q"},
+            skip_db=True,
         )
         store_with_db.append_to_transcript(
-            sid, {"role": "assistant", "content": "jsonl-a"}, skip_db=True,
+            sid,
+            {"role": "assistant", "content": "jsonl-a"},
+            skip_db=True,
         )
         # Write 2 different messages to SQLite only
         store_with_db._db.append_message(session_id=sid, role="user", content="db-q")
@@ -851,6 +884,7 @@ class TestLastPromptTokens:
         """New sessions should have last_prompt_tokens=0."""
         from gateway.session import SessionEntry
         from datetime import datetime
+
         entry = SessionEntry(
             session_key="test",
             session_id="s1",
@@ -863,6 +897,7 @@ class TestLastPromptTokens:
         """last_prompt_tokens should survive serialization/deserialization."""
         from gateway.session import SessionEntry
         from datetime import datetime
+
         entry = SessionEntry(
             session_key="test",
             session_id="s1",
@@ -878,6 +913,7 @@ class TestLastPromptTokens:
     def test_session_entry_from_old_data(self):
         """Old session data without last_prompt_tokens should default to 0."""
         from gateway.session import SessionEntry
+
         data = {
             "session_key": "test",
             "session_id": "s1",
@@ -902,6 +938,7 @@ class TestLastPromptTokens:
 
         from gateway.session import SessionEntry
         from datetime import datetime
+
         entry = SessionEntry(
             session_key="k1",
             session_id="s1",
@@ -924,6 +961,7 @@ class TestLastPromptTokens:
 
         from gateway.session import SessionEntry
         from datetime import datetime
+
         entry = SessionEntry(
             session_key="k1",
             session_id="s1",
@@ -947,6 +985,7 @@ class TestLastPromptTokens:
 
         from gateway.session import SessionEntry
         from datetime import datetime
+
         entry = SessionEntry(
             session_key="k1",
             session_id="s1",
@@ -958,6 +997,7 @@ class TestLastPromptTokens:
 
         store.update_session("k1", last_prompt_tokens=0)
         assert entry.last_prompt_tokens == 0
+
 
 class TestRewriteTranscriptPreservesReasoning:
     """rewrite_transcript must not drop reasoning fields from SQLite."""

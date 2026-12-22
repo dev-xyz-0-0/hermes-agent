@@ -110,10 +110,12 @@ class TestCamofoxSnapshot:
         camofox_navigate("https://x.com", task_id="t3")
 
         # Return snapshot
-        mock_get.return_value = _mock_response(json_data={
-            "snapshot": "- heading \"Test\" [e1]\n- button \"Submit\" [e2]",
-            "refsCount": 2,
-        })
+        mock_get.return_value = _mock_response(
+            json_data={
+                "snapshot": '- heading "Test" [e1]\n- button "Submit" [e2]',
+                "refsCount": 2,
+            }
+        )
         result = json.loads(camofox_snapshot(task_id="t3"))
         assert result["success"] is True
         assert "[e1]" in result["snapshot"]
@@ -233,13 +235,12 @@ class TestCamofoxGetImages:
         camofox_navigate("https://x.com", task_id="t10")
 
         # camofox_get_images parses images from the accessibility tree snapshot
-        snapshot_text = (
-            '- img "Logo"\n'
-            '  /url: https://x.com/img.png\n'
+        snapshot_text = '- img "Logo"\n  /url: https://x.com/img.png\n'
+        mock_get.return_value = _mock_response(
+            json_data={
+                "snapshot": snapshot_text,
+            }
         )
-        mock_get.return_value = _mock_response(json_data={
-            "snapshot": snapshot_text,
-        })
         result = json.loads(camofox_get_images(task_id="t10"))
         assert result["success"] is True
         assert result["count"] == 1
@@ -260,6 +261,7 @@ class TestBrowserToolRouting:
         mock_post.return_value = _mock_response(json_data={"tabId": "tab_rt", "url": "https://example.com"})
 
         from tools.browser_tool import browser_navigate
+
         # Bypass SSRF check for test URL
         with patch("tools.browser_tool._is_safe_url", return_value=True):
             result = json.loads(browser_navigate("https://example.com", task_id="t_route"))
@@ -268,6 +270,7 @@ class TestBrowserToolRouting:
     def test_check_requirements_passes_with_camofox(self, monkeypatch):
         monkeypatch.setenv("CAMOFOX_URL", "http://localhost:9377")
         from tools.browser_tool import check_browser_requirements
+
         assert check_browser_requirements() is True
 
 

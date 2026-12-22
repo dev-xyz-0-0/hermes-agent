@@ -46,18 +46,24 @@ def test_group_messages_can_require_direct_trigger_via_config():
     adapter = _make_adapter(require_mention=True)
 
     assert adapter._should_process_message(_group_message("hello everyone")) is False
-    assert adapter._should_process_message(
-        _group_message(
-            "hi there",
-            mentionedIds=["15551230000@s.whatsapp.net"],
+    assert (
+        adapter._should_process_message(
+            _group_message(
+                "hi there",
+                mentionedIds=["15551230000@s.whatsapp.net"],
+            )
         )
-    ) is True
-    assert adapter._should_process_message(
-        _group_message(
-            "replying",
-            quotedParticipant="15551230000@lid",
+        is True
+    )
+    assert (
+        adapter._should_process_message(
+            _group_message(
+                "replying",
+                quotedParticipant="15551230000@lid",
+            )
         )
-    ) is True
+        is True
+    )
     assert adapter._should_process_message(_group_message("/status")) is True
 
 
@@ -80,10 +86,7 @@ def test_config_bridges_whatsapp_group_settings(monkeypatch, tmp_path):
     hermes_home = tmp_path / ".hermes"
     hermes_home.mkdir()
     (hermes_home / "config.yaml").write_text(
-        "whatsapp:\n"
-        "  require_mention: true\n"
-        "  mention_patterns:\n"
-        "    - \"^\\\\s*chompy\\\\b\"\n",
+        'whatsapp:\n  require_mention: true\n  mention_patterns:\n    - "^\\\\s*chompy\\\\b"\n',
         encoding="utf-8",
     )
 

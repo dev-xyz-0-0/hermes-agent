@@ -53,30 +53,25 @@ def redaction_db(tmp_path):
     # Insert directly via the connection to bypass add_fact's secret filter.
     conn = store._conn
     conn.execute(
-        "INSERT INTO facts (content, category, tags, trust_score, status, namespace) "
-        "VALUES (?, 'general', ?, 0.5, 'active', ?)",
+        "INSERT INTO facts (content, category, tags, trust_score, status, namespace) VALUES (?, 'general', ?, 0.5, 'active', ?)",
         (f"API key leaked: {_API_KEY}", f"aws={_FAKE_AWS_KEY}", NS),
     )
     content_fact_id = conn.execute("SELECT fact_id FROM facts WHERE namespace = ?", (NS,)).fetchone()["fact_id"]
 
     conn.execute(
-        "INSERT INTO facts (content, category, tags, trust_score, status, namespace) "
-        "VALUES (?, 'general', '', 0.5, 'active', ?)",
+        "INSERT INTO facts (content, category, tags, trust_score, status, namespace) VALUES (?, 'general', '', 0.5, 'active', ?)",
         (f"Auth header was {_BEARER_TOKEN}", NS),
     )
     conn.execute(
-        "INSERT INTO facts (content, category, tags, trust_score, status, namespace) "
-        "VALUES (?, 'general', '', 0.5, 'active', ?)",
+        "INSERT INTO facts (content, category, tags, trust_score, status, namespace) VALUES (?, 'general', '', 0.5, 'active', ?)",
         (f"Found this: {_PRIVATE_KEY_BLOCK}", NS),
     )
     conn.execute(
-        "INSERT INTO facts (content, category, tags, trust_score, status, namespace) "
-        "VALUES (?, 'general', '', 0.5, 'active', ?)",
+        "INSERT INTO facts (content, category, tags, trust_score, status, namespace) VALUES (?, 'general', '', 0.5, 'active', ?)",
         (_SEED_PHRASE_SENTENCE, NS),
     )
     conn.execute(
-        "INSERT INTO facts (content, category, tags, trust_score, status, namespace) "
-        "VALUES (?, 'general', '', 0.5, 'active', ?)",
+        "INSERT INTO facts (content, category, tags, trust_score, status, namespace) VALUES (?, 'general', '', 0.5, 'active', ?)",
         (_CREDENTIAL_SENTENCE, NS),
     )
     conn.commit()

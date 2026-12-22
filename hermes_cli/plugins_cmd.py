@@ -43,9 +43,7 @@ def _sanitize_plugin_name(name: str, plugins_dir: Path) -> Path:
         raise ValueError("Plugin name must not be empty.")
 
     if name in (".", ".."):
-        raise ValueError(
-            f"Invalid plugin name '{name}': must not reference the plugins directory itself."
-        )
+        raise ValueError(f"Invalid plugin name '{name}': must not reference the plugins directory itself.")
 
     # Reject obvious traversal characters
     for bad in ("/", "\\", ".."):
@@ -56,16 +54,12 @@ def _sanitize_plugin_name(name: str, plugins_dir: Path) -> Path:
     plugins_resolved = plugins_dir.resolve()
 
     if target == plugins_resolved:
-        raise ValueError(
-            f"Invalid plugin name '{name}': resolves to the plugins directory itself."
-        )
+        raise ValueError(f"Invalid plugin name '{name}': resolves to the plugins directory itself.")
 
     try:
         target.relative_to(plugins_resolved)
     except ValueError:
-        raise ValueError(
-            f"Invalid plugin name '{name}': resolves outside the plugins directory."
-        )
+        raise ValueError(f"Invalid plugin name '{name}': resolves outside the plugins directory.")
 
     return target
 
@@ -92,10 +86,7 @@ def _resolve_git_url(identifier: str) -> str:
         owner, repo = parts
         return f"https://github.com/{owner}/{repo}.git"
 
-    raise ValueError(
-        f"Invalid plugin identifier: '{identifier}'. "
-        "Use a Git URL or owner/repo shorthand."
-    )
+    raise ValueError(f"Invalid plugin identifier: '{identifier}'. Use a Git URL or owner/repo shorthand.")
 
 
 def _repo_name_from_url(url: str) -> str:
@@ -139,13 +130,9 @@ def _copy_example_files(plugin_dir: Path, console) -> None:
         if not real_path.exists():
             try:
                 shutil.copy2(example_file, real_path)
-                console.print(
-                    f"[dim]  Created {real_name} from {example_file.name}[/dim]"
-                )
+                console.print(f"[dim]  Created {real_name} from {example_file.name}[/dim]")
             except OSError as e:
-                console.print(
-                    f"[yellow]Warning:[/yellow] Failed to copy {example_file.name}: {e}"
-                )
+                console.print(f"[yellow]Warning:[/yellow] Failed to copy {example_file.name}: {e}")
 
 
 def _prompt_plugin_env_vars(manifest: dict, console) -> None:
@@ -207,6 +194,7 @@ def _prompt_plugin_env_vars(manifest: dict, console) -> None:
         try:
             if secret:
                 import getpass
+
                 value = getpass.getpass(f"  {name}: ").strip()
             else:
                 value = input(f"  {name}: ").strip()
@@ -243,8 +231,7 @@ def _display_after_install(plugin_dir: Path, identifier: str) -> None:
         console.print()
         console.print(
             Panel(
-                f"[green bold]Plugin installed:[/] {identifier}\n"
-                f"[dim]Location:[/] {plugin_dir}",
+                f"[green bold]Plugin installed:[/] {identifier}\n[dim]Location:[/] {plugin_dir}",
                 border_style="green",
                 title="✓ Installed",
                 expand=False,
@@ -268,10 +255,7 @@ def _require_installed_plugin(name: str, plugins_dir: Path, console) -> Path:
     target = _sanitize_plugin_name(name, plugins_dir)
     if not target.exists():
         installed = ", ".join(d.name for d in plugins_dir.iterdir() if d.is_dir()) or "(none)"
-        console.print(
-            f"[red]Error:[/red] Plugin '{name}' not found in {plugins_dir}.\n"
-            f"Installed plugins: {installed}"
-        )
+        console.print(f"[red]Error:[/red] Plugin '{name}' not found in {plugins_dir}.\nInstalled plugins: {installed}")
         sys.exit(1)
     return target
 
@@ -296,10 +280,7 @@ def cmd_install(identifier: str, force: bool = False) -> None:
 
     # Warn about insecure / local URL schemes
     if git_url.startswith(("http://", "file://")):
-        console.print(
-            "[yellow]Warning:[/yellow] Using insecure/local URL scheme. "
-            "Consider using https:// or git@ for production installs."
-        )
+        console.print("[yellow]Warning:[/yellow] Using insecure/local URL scheme. Consider using https:// or git@ for production installs.")
 
     plugins_dir = _plugins_dir()
 
@@ -323,9 +304,7 @@ def cmd_install(identifier: str, force: bool = False) -> None:
             sys.exit(1)
 
         if result.returncode != 0:
-            console.print(
-                f"[red]Error:[/red] Git clone failed:\n{result.stderr.strip()}"
-            )
+            console.print(f"[red]Error:[/red] Git clone failed:\n{result.stderr.strip()}")
             sys.exit(1)
 
         # Read manifest
@@ -345,13 +324,11 @@ def cmd_install(identifier: str, force: bool = False) -> None:
             try:
                 mv_int = int(mv)
             except (ValueError, TypeError):
-                console.print(
-                    f"[red]Error:[/red] Plugin '{plugin_name}' has invalid "
-                    f"manifest_version '{mv}' (expected an integer)."
-                )
+                console.print(f"[red]Error:[/red] Plugin '{plugin_name}' has invalid manifest_version '{mv}' (expected an integer).")
                 sys.exit(1)
             if mv_int > _SUPPORTED_MANIFEST_VERSION:
                 from hermes_cli.config import recommended_update_command
+
                 console.print(
                     f"[red]Error:[/red] Plugin '{plugin_name}' requires manifest_version "
                     f"{mv}, but this installer only supports up to {_SUPPORTED_MANIFEST_VERSION}.\n"
@@ -376,8 +353,7 @@ def cmd_install(identifier: str, force: bool = False) -> None:
     # Validate it looks like a plugin
     if not (target / "plugin.yaml").exists() and not (target / "__init__.py").exists():
         console.print(
-            f"[yellow]Warning:[/yellow] {plugin_name} doesn't contain plugin.yaml "
-            f"or __init__.py. It may not be a valid Hermes plugin."
+            f"[yellow]Warning:[/yellow] {plugin_name} doesn't contain plugin.yaml or __init__.py. It may not be a valid Hermes plugin."
         )
 
     # Copy .example files to their real names (e.g. config.yaml.example → config.yaml)
@@ -410,10 +386,7 @@ def cmd_update(name: str) -> None:
         sys.exit(1)
 
     if not (target / ".git").exists():
-        console.print(
-            f"[red]Error:[/red] Plugin '{name}' was not installed from git "
-            f"(no .git directory). Cannot update."
-        )
+        console.print(f"[red]Error:[/red] Plugin '{name}' was not installed from git (no .git directory). Cannot update.")
         sys.exit(1)
 
     console.print(f"[dim]Updating {name}...[/dim]")
@@ -442,9 +415,7 @@ def cmd_update(name: str) -> None:
 
     output = result.stdout.strip()
     if "Already up to date" in output:
-        console.print(
-            f"[green]✓[/green] Plugin [bold]{name}[/bold] is already up to date."
-        )
+        console.print(f"[green]✓[/green] Plugin [bold]{name}[/bold] is already up to date.")
     else:
         console.print(f"[green]✓[/green] Plugin [bold]{name}[/bold] updated.")
         console.print(f"[dim]{output}[/dim]")
@@ -471,6 +442,7 @@ def _get_disabled_set() -> set:
     """Read the disabled plugins set from config.yaml."""
     try:
         from hermes_cli.config import load_config
+
         config = load_config()
         disabled = config.get("plugins", {}).get("disabled", [])
         return set(disabled) if isinstance(disabled, list) else set()
@@ -481,6 +453,7 @@ def _get_disabled_set() -> set:
 def _save_disabled_set(disabled: set) -> None:
     """Write the disabled plugins list to config.yaml."""
     from hermes_cli.config import load_config, save_config
+
     config = load_config()
     if "plugins" not in config:
         config["plugins"] = {}
@@ -657,10 +630,7 @@ def cmd_toggle() -> None:
     if new_disabled != disabled:
         _save_disabled_set(new_disabled)
         enabled_count = len(names) - len(new_disabled)
-        console.print(
-            f"\n[green]✓[/green] {enabled_count} enabled, {len(new_disabled)} disabled. "
-            f"Takes effect on next session."
-        )
+        console.print(f"\n[green]✓[/green] {enabled_count} enabled, {len(new_disabled)} disabled. Takes effect on next session.")
     else:
         console.print("\n[dim]No changes.[/dim]")
 

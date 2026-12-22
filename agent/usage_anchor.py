@@ -15,8 +15,15 @@ logger = logging.getLogger(__name__)
 USAGE_ANCHOR_MODEL_CONFIG_KEY = "_usage_anchor"
 ANCHOR_VERSION = 1
 _FINGERPRINT_KEYS = (
-    "role", "content", "api_content", "tool_call_id", "tool_calls", "tool_name",
-    "reasoning", "reasoning_details", "codex_reasoning_items",
+    "role",
+    "content",
+    "api_content",
+    "tool_call_id",
+    "tool_calls",
+    "tool_name",
+    "reasoning",
+    "reasoning_details",
+    "codex_reasoning_items",
 )
 
 
@@ -47,8 +54,10 @@ def model_identity(agent: Any) -> str:
     if isinstance(override, str) and override:
         return override
     parts = (
-        getattr(agent, "provider", ""), getattr(agent, "model", ""),
-        getattr(agent, "api_mode", ""), getattr(agent, "base_url", ""),
+        getattr(agent, "provider", ""),
+        getattr(agent, "model", ""),
+        getattr(agent, "api_mode", ""),
+        getattr(agent, "base_url", ""),
     )
     raw = json.dumps([str(part or "") for part in parts], separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8", "replace")).hexdigest()
@@ -89,16 +98,12 @@ def capture_usage_anchor(
         "prefix_fingerprint": prefix,
         "last_message_fingerprint": message_fingerprint(messages[-1]),
         "response_fingerprint": response_fp,
-        "request_fingerprint": prefix_fingerprint(
-            request_messages, len(request_messages)
-        ) if request_messages else prefix,
+        "request_fingerprint": prefix_fingerprint(request_messages, len(request_messages)) if request_messages else prefix,
         "request_message_count": len(request_messages) if request_messages else count,
     }
 
 
-def validate_usage_anchor(
-    anchor: Any, messages: Any, *, session_id: str, model_key: str
-) -> Optional[dict[str, Any]]:
+def validate_usage_anchor(anchor: Any, messages: Any, *, session_id: str, model_key: str) -> Optional[dict[str, Any]]:
     """Return normalized metadata only while all identity and prefix checks pass."""
     if not isinstance(anchor, dict) or not isinstance(messages, list):
         return None
@@ -118,8 +123,7 @@ def validate_usage_anchor(
     if not isinstance(prefix, str) or prefix_fingerprint(messages, count) != prefix:
         return None
     normalized = dict(anchor)
-    normalized.update(prompt_tokens=prompt, completion_tokens=completion,
-                      transcript_length=count, observed_at=observed_at)
+    normalized.update(prompt_tokens=prompt, completion_tokens=completion, transcript_length=count, observed_at=observed_at)
     return normalized
 
 
@@ -130,7 +134,7 @@ def anchored_context_tokens(
     valid = validate_usage_anchor(anchor, messages, session_id=session_id, model_key=model_key)
     if valid is None:
         return None
-    delta = messages[valid["transcript_length"]:]
+    delta = messages[valid["transcript_length"] :]
     response_fp = valid.get("response_fingerprint")
     if delta and response_fp and message_fingerprint(delta[0]) == response_fp:
         delta = delta[1:]

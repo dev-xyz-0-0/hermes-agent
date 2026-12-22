@@ -40,12 +40,15 @@ def _validate(model, provider="openrouter", api_models=FAKE_API_MODELS, **kw):
         "suggested_base_url": None,
         "used_fallback": False,
     }
-    with patch("hermes_cli.models.fetch_api_models", return_value=api_models), \
-         patch("hermes_cli.models.probe_api_models", return_value=probe_payload):
+    with (
+        patch("hermes_cli.models.fetch_api_models", return_value=api_models),
+        patch("hermes_cli.models.probe_api_models", return_value=probe_payload),
+    ):
         return validate_requested_model(model, provider, **kw)
 
 
 # -- parse_model_input -------------------------------------------------------
+
 
 class TestParseModelInput:
     def test_plain_model_keeps_current_provider(self):
@@ -122,6 +125,7 @@ class TestParseModelInput:
 
 # -- curated_models_for_provider ---------------------------------------------
 
+
 class TestCuratedModelsForProvider:
     def test_openrouter_returns_curated_list(self):
         models = curated_models_for_provider("openrouter")
@@ -137,6 +141,7 @@ class TestCuratedModelsForProvider:
 
 
 # -- normalize_provider ------------------------------------------------------
+
 
 class TestNormalizeProvider:
     def test_defaults_to_openrouter(self):
@@ -167,6 +172,7 @@ class TestProviderLabel:
 
 # -- provider_model_ids ------------------------------------------------------
 
+
 class TestProviderModelIds:
     def test_openrouter_returns_curated_list(self):
         ids = provider_model_ids("openrouter")
@@ -180,18 +186,24 @@ class TestProviderModelIds:
         assert "glm-5" in provider_model_ids("zai")
 
     def test_copilot_prefers_live_catalog(self):
-        with patch("hermes_cli.auth.resolve_api_key_provider_credentials", return_value={"api_key": "gh-token"}), \
-             patch("hermes_cli.models._fetch_github_models", return_value=["gpt-5.4", "claude-sonnet-4.6"]):
+        with (
+            patch("hermes_cli.auth.resolve_api_key_provider_credentials", return_value={"api_key": "gh-token"}),
+            patch("hermes_cli.models._fetch_github_models", return_value=["gpt-5.4", "claude-sonnet-4.6"]),
+        ):
             assert provider_model_ids("copilot") == ["gpt-5.4", "claude-sonnet-4.6"]
 
     def test_copilot_acp_reuses_copilot_catalog(self):
-        with patch("hermes_cli.auth.resolve_api_key_provider_credentials", return_value={"api_key": "gh-token"}), \
-             patch("hermes_cli.models._fetch_github_models", return_value=["gpt-5.4", "claude-sonnet-4.6"]):
+        with (
+            patch("hermes_cli.auth.resolve_api_key_provider_credentials", return_value={"api_key": "gh-token"}),
+            patch("hermes_cli.models._fetch_github_models", return_value=["gpt-5.4", "claude-sonnet-4.6"]),
+        ):
             assert provider_model_ids("copilot-acp") == ["gpt-5.4", "claude-sonnet-4.6"]
 
     def test_copilot_acp_falls_back_to_copilot_defaults(self):
-        with patch("hermes_cli.auth.resolve_api_key_provider_credentials", side_effect=Exception("no token")), \
-             patch("hermes_cli.models._fetch_github_models", return_value=None):
+        with (
+            patch("hermes_cli.auth.resolve_api_key_provider_credentials", side_effect=Exception("no token")),
+            patch("hermes_cli.models._fetch_github_models", return_value=None),
+        ):
             ids = provider_model_ids("copilot-acp")
 
         assert "gpt-5.4" in ids
@@ -199,6 +211,7 @@ class TestProviderModelIds:
 
 
 # -- fetch_api_models --------------------------------------------------------
+
 
 class TestFetchApiModels:
     def test_returns_none_when_no_base_url(self):
@@ -274,11 +287,13 @@ class TestFetchApiModels:
 
 class TestGithubReasoningEfforts:
     def test_gpt5_supports_minimal_to_high(self):
-        catalog = [{
-            "id": "gpt-5.4",
-            "capabilities": {"type": "chat", "supports": {"reasoning_effort": ["low", "medium", "high"]}},
-            "supported_endpoints": ["/responses"],
-        }]
+        catalog = [
+            {
+                "id": "gpt-5.4",
+                "capabilities": {"type": "chat", "supports": {"reasoning_effort": ["low", "medium", "high"]}},
+                "supported_endpoints": ["/responses"],
+            }
+        ]
         assert github_model_reasoning_efforts("gpt-5.4", catalog=catalog) == [
             "low",
             "medium",
@@ -326,19 +341,23 @@ class TestCopilotNormalization:
 
     def test_copilot_api_mode_with_catalog_both_endpoints(self):
         """When catalog shows both endpoints, model ID pattern wins."""
-        catalog = [{
-            "id": "gpt-5.4",
-            "supported_endpoints": ["/chat/completions", "/responses"],
-        }]
+        catalog = [
+            {
+                "id": "gpt-5.4",
+                "supported_endpoints": ["/chat/completions", "/responses"],
+            }
+        ]
         # GPT-5.4 should use responses even though chat/completions is listed
         assert copilot_model_api_mode("gpt-5.4", catalog=catalog) == "codex_responses"
 
     def test_copilot_api_mode_with_catalog_only_responses(self):
-        catalog = [{
-            "id": "gpt-5.4",
-            "supported_endpoints": ["/responses"],
-            "capabilities": {"type": "chat"},
-        }]
+        catalog = [
+            {
+                "id": "gpt-5.4",
+                "supported_endpoints": ["/responses"],
+                "capabilities": {"type": "chat"},
+            }
+        ]
         assert copilot_model_api_mode("gpt-5.4", catalog=catalog) == "codex_responses"
 
     def test_normalize_opencode_model_id_strips_provider_prefix(self):
@@ -365,6 +384,7 @@ class TestCopilotNormalization:
 
 
 # -- validate — format checks -----------------------------------------------
+
 
 class TestValidateFormatChecks:
     def test_empty_model_rejected(self):
@@ -393,6 +413,7 @@ class TestValidateFormatChecks:
 
 # -- validate — API found ----------------------------------------------------
 
+
 class TestValidateApiFound:
     def test_model_found_in_api(self):
         result = _validate("anthropic/claude-opus-4.6")
@@ -402,8 +423,10 @@ class TestValidateApiFound:
 
     def test_model_found_for_custom_endpoint(self):
         result = _validate(
-            "my-model", provider="openrouter",
-            api_models=["my-model"], base_url="http://localhost:11434/v1",
+            "my-model",
+            provider="openrouter",
+            api_models=["my-model"],
+            base_url="http://localhost:11434/v1",
         )
         assert result["accepted"] is True
         assert result["persist"] is True
@@ -411,6 +434,7 @@ class TestValidateApiFound:
 
 
 # -- validate — API not found ------------------------------------------------
+
 
 class TestValidateApiNotFound:
     def test_model_not_in_api_accepted_with_warning(self):
@@ -426,6 +450,7 @@ class TestValidateApiNotFound:
 
 
 # -- validate — API unreachable — accept and persist everything ----------------
+
 
 class TestValidateApiFallback:
     def test_any_model_accepted_when_api_down(self):

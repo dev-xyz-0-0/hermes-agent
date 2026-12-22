@@ -37,9 +37,7 @@ async def test_send_clarify_builds_choice_and_other_buttons():
     message = MagicMock(message_id=77)
     adapter._bot.send_message = AsyncMock(return_value=message)
     req = register("telegram-clarify-send", "Choose", ["One", "Two"])
-    result = await adapter.send_clarify(
-        "123", "Choose", ["One", "Two"], req.request_id, metadata={"thread_id": "42"}
-    )
+    result = await adapter.send_clarify("123", "Choose", ["One", "Two"], req.request_id, metadata={"thread_id": "42"})
     assert result.success
     kwargs = adapter._bot.send_message.await_args.kwargs
     assert kwargs["message_thread_id"] == 42
@@ -59,8 +57,7 @@ async def test_send_clarify_builds_choice_and_other_buttons():
 async def test_callback_resolves_choice_and_cleans_buttons(label):
     adapter = _make_adapter()
     req = register("telegram-clarify-choice", "Choose", ["One", label])
-    adapter._clarify_state[req.request_id] = {"choices": ["One", label], "message_id": 1,
-                                              "request_id": req.request_id}
+    adapter._clarify_state[req.request_id] = {"choices": ["One", label], "message_id": 1, "request_id": req.request_id}
     query = MagicMock()
     query.data = f"cl:{req.request_id}:1"
     query.from_user.id = 123
@@ -80,8 +77,7 @@ async def test_callback_resolves_choice_and_cleans_buttons(label):
 async def test_callback_rejects_unauthorized_user(monkeypatch):
     adapter = _make_adapter()
     req = register("telegram-clarify-unauthorized", "Choose", ["One"])
-    adapter._clarify_state[req.request_id] = {"choices": ["One"], "message_id": 1,
-                                              "request_id": req.request_id}
+    adapter._clarify_state[req.request_id] = {"choices": ["One"], "message_id": 1, "request_id": req.request_id}
     monkeypatch.setenv("TELEGRAM_APPROVAL_USERS", "456")
     query = MagicMock()
     query.data = f"cl:{req.request_id}:0"
@@ -143,8 +139,7 @@ async def test_long_choice_labels_are_truncated_and_prompt_html_is_plain_text():
 async def test_other_callback_can_be_followed_by_text_resolution():
     adapter = _make_adapter()
     req = register("telegram-clarify-other-answer", "Choose", ["One"])
-    adapter._clarify_state[req.request_id] = {"choices": ["One"], "message_id": 1,
-                                              "request_id": req.request_id}
+    adapter._clarify_state[req.request_id] = {"choices": ["One"], "message_id": 1, "request_id": req.request_id}
     query = MagicMock()
     query.data = f"cl:{req.request_id}:o"
     query.from_user.id = 123
@@ -152,6 +147,7 @@ async def test_other_callback_can_be_followed_by_text_resolution():
     query.edit_message_text = AsyncMock()
     await adapter._handle_callback_query(MagicMock(callback_query=query), MagicMock())
     from tools.clarify_gateway import resolve
+
     assert resolve("telegram-clarify-other-answer", "custom")
     assert req.response == "custom"
     clear_session("telegram-clarify-other-answer")
@@ -161,8 +157,7 @@ async def test_other_callback_can_be_followed_by_text_resolution():
 async def test_other_callback_switches_request_to_text_mode():
     adapter = _make_adapter()
     req = register("telegram-clarify-other", "Choose", ["One"])
-    adapter._clarify_state[req.request_id] = {"choices": ["One"], "message_id": 1,
-                                              "request_id": req.request_id}
+    adapter._clarify_state[req.request_id] = {"choices": ["One"], "message_id": 1, "request_id": req.request_id}
     query = MagicMock()
     query.data = f"cl:{req.request_id}:o"
     query.from_user.id = 123
@@ -188,9 +183,7 @@ async def test_open_ended_prompt_uses_text_fallback():
 async def test_base_adapter_numbered_text_fallback():
     adapter = _make_adapter()
     adapter.send = AsyncMock(return_value=SendResult(success=True))
-    result = await BasePlatformAdapter.send_clarify(
-        adapter, "123", "Choose", ["One", "Two"], 10
-    )
+    result = await BasePlatformAdapter.send_clarify(adapter, "123", "Choose", ["One", "Two"], 10)
     assert result.success
     content = adapter.send.await_args.args[1]
     assert "1. One" in content and "2. Two" in content and "3. Other" in content

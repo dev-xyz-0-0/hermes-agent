@@ -41,6 +41,7 @@ class TestFetchMissingDependency:
     def test_missing_youtube_transcript_api(self, capsys, monkeypatch):
         """When youtube-transcript-api is not installed, report the error."""
         import builtins
+
         real_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):
@@ -79,9 +80,7 @@ class TestFetchWithMockedAPI:
         return mock_module
 
     def test_successful_fetch(self, capsys):
-        mock_mod = self._make_mock_module(
-            segments=[{"text": "This is a test"}, {"text": "transcript segment"}]
-        )
+        mock_mod = self._make_mock_module(segments=[{"text": "This is a test"}, {"text": "transcript segment"}])
         with mock.patch.dict("sys.modules", {"youtube_transcript_api": mock_mod}):
             result = _run(capsys, ["fetch", "abc123"])
 

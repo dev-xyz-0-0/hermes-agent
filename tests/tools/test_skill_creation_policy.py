@@ -98,8 +98,10 @@ class TestApprovalRequiredBlocksLegacyActions:
         skill_manage(action="create", name="to-write-file-skill", content=VALID_CONTENT)
         _set_policy("approval_required")
         raw = skill_manage(
-            action="write_file", name="to-write-file-skill",
-            file_path="references/a.md", file_content="x",
+            action="write_file",
+            name="to-write-file-skill",
+            file_path="references/a.md",
+            file_content="x",
         )
         result = json.loads(raw)
         assert result["success"] is False
@@ -108,8 +110,10 @@ class TestApprovalRequiredBlocksLegacyActions:
     def test_remove_file_blocked(self):
         skill_manage(action="create", name="to-remove-file-skill", content=VALID_CONTENT)
         skill_manage(
-            action="write_file", name="to-remove-file-skill",
-            file_path="references/a.md", file_content="x",
+            action="write_file",
+            name="to-remove-file-skill",
+            file_path="references/a.md",
+            file_content="x",
         )
         _set_policy("approval_required")
         raw = skill_manage(action="remove_file", name="to-remove-file-skill", file_path="references/a.md")
@@ -164,8 +168,10 @@ class TestApprovalRequiredErrorTarget:
     def test_file_path_used_when_name_absent(self):
         _set_policy("approval_required")
         raw = skill_manage(
-            action="write_file", name=None,
-            file_path="references/a.md", file_content="x",
+            action="write_file",
+            name=None,
+            file_path="references/a.md",
+            file_content="x",
         )
         result = json.loads(raw)
         assert "references/a.md" in result["error"]

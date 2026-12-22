@@ -18,6 +18,7 @@ from gateway.config import PlatformConfig
 # Mock the telegram package if it's not installed
 # ---------------------------------------------------------------------------
 
+
 def _ensure_telegram_mock():
     if "telegram" in sys.modules and hasattr(sys.modules["telegram"], "__file__"):
         return
@@ -41,6 +42,7 @@ from gateway.platforms.telegram import TelegramAdapter, _escape_mdv2, _strip_mdv
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture()
 def adapter():
     config = PlatformConfig(enabled=True, token="fake-token")
@@ -54,13 +56,13 @@ def adapter():
 
 class TestEscapeMdv2:
     def test_escapes_all_special_characters(self):
-        special = r'_*[]()~`>#+-=|{}.!\ '
+        special = r"_*[]()~`>#+-=|{}.!\ "
         escaped = _escape_mdv2(special)
         # Every special char should be preceded by backslash
-        for ch in r'_*[]()~`>#+-=|{}.!\  ':
-            if ch == ' ':
+        for ch in r"_*[]()~`>#+-=|{}.!\  ":
+            if ch == " ":
                 continue
-            assert f'\\{ch}' in escaped
+            assert f"\\{ch}" in escaped
 
     def test_empty_string(self):
         assert _escape_mdv2("") == ""
@@ -460,13 +462,7 @@ class TestFormatMessageComplex:
 
     def test_placeholder_collision(self, adapter):
         """Many formatting elements should not cause placeholder collisions."""
-        text = (
-            "# Header\n"
-            "**bold1** *italic1* `code1`\n"
-            "**bold2** *italic2* `code2`\n"
-            "```\nblock\n```\n"
-            "[link](https://url.com)"
-        )
+        text = "# Header\n**bold1** *italic1* `code1`\n**bold2** *italic2* `code2`\n```\nblock\n```\n[link](https://url.com)"
         result = adapter.format_message(text)
         # No placeholder tokens should leak into output
         assert "\x00" not in result

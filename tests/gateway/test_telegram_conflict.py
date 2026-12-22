@@ -40,8 +40,10 @@ from gateway.platforms.telegram import TelegramAdapter  # noqa: E402
 @pytest.fixture(autouse=True)
 def _no_auto_discovery(monkeypatch):
     """Disable DoH auto-discovery so connect() uses the plain builder chain."""
+
     async def _noop():
         return []
+
     monkeypatch.setattr("gateway.platforms.telegram.discover_fallback_ips", _noop)
 
 
@@ -187,16 +189,13 @@ async def test_polling_conflict_becomes_fatal_after_retries(monkeypatch):
     # Directly call _handle_polling_conflict to avoid event-loop scheduling
     # complexity.  Each call simulates one 409 from Telegram.
     for i in range(4):
-        await adapter._handle_polling_conflict(
-            conflict("Conflict: terminated by other getUpdates request")
-        )
+        await adapter._handle_polling_conflict(conflict("Conflict: terminated by other getUpdates request"))
 
     # After 3 failed retries (count 1-3 each enter the retry branch but
     # start_polling raises), the 4th conflict pushes count to 4 which
     # exceeds MAX_CONFLICT_RETRIES (3), entering the fatal branch.
     assert adapter.fatal_error_code == "telegram_polling_conflict", (
-        f"Expected fatal after 4 conflicts, got code={adapter.fatal_error_code}, "
-        f"count={adapter._polling_conflict_count}"
+        f"Expected fatal after 4 conflicts, got code={adapter.fatal_error_code}, count={adapter._polling_conflict_count}"
     )
     assert adapter.has_fatal_error is True
     fatal_handler.assert_awaited_once()

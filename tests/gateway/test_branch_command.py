@@ -14,8 +14,7 @@ from gateway.platforms.base import MessageEvent
 from gateway.session import SessionSource, build_session_key
 
 
-def _make_event(text="/branch", platform=Platform.TELEGRAM,
-                 user_id="12345", chat_id="67890"):
+def _make_event(text="/branch", platform=Platform.TELEGRAM, user_id="12345", chat_id="67890"):
     source = SessionSource(
         platform=platform,
         user_id=user_id,
@@ -27,6 +26,7 @@ def _make_event(text="/branch", platform=Platform.TELEGRAM,
 
 def _make_runner(session_db, current_session_id, event):
     from gateway.run import GatewayRunner
+
     runner = object.__new__(GatewayRunner)
     runner._session_db = session_db
     runner.config = {}
@@ -58,6 +58,7 @@ async def test_branch_releases_and_evicts_cached_agent_without_finalizing(tmp_pa
     the original remains resumable.
     """
     from hermes_state import SessionDB
+
     db = SessionDB(db_path=tmp_path / "state.db")
     db.create_session("current_session_001", "telegram")
 
@@ -89,6 +90,7 @@ async def test_branch_releases_and_evicts_cached_agent_without_finalizing(tmp_pa
 async def test_branch_with_no_cached_agent_still_switches(tmp_path):
     """Branching without a cached agent must not error and still forks."""
     from hermes_state import SessionDB
+
     db = SessionDB(db_path=tmp_path / "state.db")
     db.create_session("current_session_001", "telegram")
 

@@ -4,6 +4,7 @@ Before the fix in PR #441, _handle_retry_command() called
 _handle_message(retry_event) but discarded its return value with `return None`,
 so users never received the final response.
 """
+
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 from gateway.run import GatewayRunner
@@ -24,9 +25,7 @@ def gateway(tmp_path):
 @pytest.mark.asyncio
 async def test_retry_returns_response_not_none(gateway):
     """_handle_retry_command must return the inner handler response, not None."""
-    gateway.session_store.get_or_create_session.return_value = MagicMock(
-        session_id="test-session"
-    )
+    gateway.session_store.get_or_create_session.return_value = MagicMock(session_id="test-session")
     gateway.session_store.load_transcript.return_value = [
         {"role": "user", "content": "Hello Hermes"},
         {"role": "assistant", "content": "Hi there!"},
@@ -47,9 +46,7 @@ async def test_retry_returns_response_not_none(gateway):
 @pytest.mark.asyncio
 async def test_retry_no_previous_message(gateway):
     """If there is no previous user message, return early with a message."""
-    gateway.session_store.get_or_create_session.return_value = MagicMock(
-        session_id="test-session"
-    )
+    gateway.session_store.get_or_create_session.return_value = MagicMock(session_id="test-session")
     gateway.session_store.load_transcript.return_value = []
     event = MessageEvent(
         text="/retry",

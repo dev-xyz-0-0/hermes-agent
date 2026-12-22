@@ -122,19 +122,23 @@ class TestBrowserConsoleToolsetWiring:
 
     def test_in_browser_toolset(self):
         from toolsets import TOOLSETS
+
         assert "browser_console" in TOOLSETS["browser"]["tools"]
 
     def test_in_hermes_core_tools(self):
         from toolsets import _HERMES_CORE_TOOLS
+
         assert "browser_console" in _HERMES_CORE_TOOLS
 
     def test_in_legacy_toolset_map(self):
         from model_tools import _LEGACY_TOOLSET_MAP
+
         assert "browser_console" in _LEGACY_TOOLSET_MAP["browser_tools"]
 
     def test_in_registry(self):
         from tools.registry import registry
         from tools import browser_tool  # noqa: F401
+
         assert "browser_console" in registry._tools
 
 
@@ -240,22 +244,16 @@ class TestDogfoodSkill:
     @pytest.fixture(autouse=True)
     def _skill_dir(self):
         # Use the actual repo skills dir (not temp)
-        self.skill_dir = os.path.join(
-            os.path.dirname(__file__), "..", "..", "skills", "dogfood"
-        )
+        self.skill_dir = os.path.join(os.path.dirname(__file__), "..", "..", "skills", "dogfood")
 
     def test_skill_md_exists(self):
         assert os.path.exists(os.path.join(self.skill_dir, "SKILL.md"))
 
     def test_taxonomy_exists(self):
-        assert os.path.exists(
-            os.path.join(self.skill_dir, "references", "issue-taxonomy.md")
-        )
+        assert os.path.exists(os.path.join(self.skill_dir, "references", "issue-taxonomy.md"))
 
     def test_report_template_exists(self):
-        assert os.path.exists(
-            os.path.join(self.skill_dir, "templates", "dogfood-report-template.md")
-        )
+        assert os.path.exists(os.path.join(self.skill_dir, "templates", "dogfood-report-template.md"))
 
     def test_skill_md_has_frontmatter(self):
         with open(os.path.join(self.skill_dir, "SKILL.md")) as f:
@@ -275,9 +273,7 @@ class TestDogfoodSkill:
         assert "annotate" in content
 
     def test_taxonomy_has_severity_levels(self):
-        with open(
-            os.path.join(self.skill_dir, "references", "issue-taxonomy.md")
-        ) as f:
+        with open(os.path.join(self.skill_dir, "references", "issue-taxonomy.md")) as f:
             content = f.read()
         assert "Critical" in content
         assert "High" in content
@@ -285,9 +281,7 @@ class TestDogfoodSkill:
         assert "Low" in content
 
     def test_taxonomy_has_categories(self):
-        with open(
-            os.path.join(self.skill_dir, "references", "issue-taxonomy.md")
-        ) as f:
+        with open(os.path.join(self.skill_dir, "references", "issue-taxonomy.md")) as f:
             content = f.read()
         assert "Functional" in content
         assert "Visual" in content

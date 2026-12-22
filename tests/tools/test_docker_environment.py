@@ -61,11 +61,7 @@ def test_ensure_docker_available_logs_and_raises_when_not_found(monkeypatch, cap
             _make_dummy_env()
 
     assert "Docker executable not found in PATH or known install locations" in str(excinfo.value)
-    assert any(
-        "no docker executable was found in PATH or known install locations"
-        in record.getMessage()
-        for record in caplog.records
-    )
+    assert any("no docker executable was found in PATH or known install locations" in record.getMessage() for record in caplog.records)
 
 
 def test_ensure_docker_available_logs_and_raises_on_timeout(monkeypatch, caplog):
@@ -82,10 +78,7 @@ def test_ensure_docker_available_logs_and_raises_on_timeout(monkeypatch, caplog)
             _make_dummy_env()
 
     assert "Docker daemon is not responding" in str(excinfo.value)
-    assert any(
-        "/custom/docker version' timed out" in record.getMessage()
-        for record in caplog.records
-    )
+    assert any("/custom/docker version' timed out" in record.getMessage() for record in caplog.records)
 
 
 def test_ensure_docker_available_uses_resolved_executable(monkeypatch):
@@ -103,11 +96,14 @@ def test_ensure_docker_available_uses_resolved_executable(monkeypatch):
     docker_env._ensure_docker_available()
 
     assert calls == [
-        (["/opt/homebrew/bin/docker", "version"], {
-            "capture_output": True,
-            "text": True,
-            "timeout": 5,
-        })
+        (
+            ["/opt/homebrew/bin/docker", "version"],
+            {
+                "capture_output": True,
+                "text": True,
+                "timeout": 5,
+            },
+        )
     ]
 
 
@@ -206,8 +202,12 @@ def test_non_persistent_cleanup_removes_container(monkeypatch):
 
     popen_cmds = []
     monkeypatch.setattr(
-        docker_env.subprocess, "Popen",
-        lambda cmd, **kw: (popen_cmds.append(cmd), type("P", (), {"poll": lambda s: 0, "wait": lambda s, **k: None, "returncode": 0, "stdout": iter([]), "stdin": None})())[1],
+        docker_env.subprocess,
+        "Popen",
+        lambda cmd, **kw: (
+            popen_cmds.append(cmd),
+            type("P", (), {"poll": lambda s: 0, "wait": lambda s, **k: None, "returncode": 0, "stdout": iter([]), "stdin": None})(),
+        )[1],
     )
 
     env = _make_dummy_env(persistent_filesystem=False, task_id="ephemeral-task")
@@ -362,23 +362,27 @@ def test_docker_env_and_forward_env_merge(monkeypatch):
 
 def test_normalize_env_dict_filters_invalid_keys():
     """_normalize_env_dict should reject invalid variable names."""
-    result = docker_env._normalize_env_dict({
-        "VALID_KEY": "ok",
-        "123bad": "rejected",
-        "": "rejected",
-        "also valid": "rejected",  # spaces invalid
-        "GOOD": "ok",
-    })
+    result = docker_env._normalize_env_dict(
+        {
+            "VALID_KEY": "ok",
+            "123bad": "rejected",
+            "": "rejected",
+            "also valid": "rejected",  # spaces invalid
+            "GOOD": "ok",
+        }
+    )
     assert result == {"VALID_KEY": "ok", "GOOD": "ok"}
 
 
 def test_normalize_env_dict_coerces_scalars():
     """_normalize_env_dict should coerce int/float/bool to str."""
-    result = docker_env._normalize_env_dict({
-        "PORT": 8080,
-        "DEBUG": True,
-        "RATIO": 0.5,
-    })
+    result = docker_env._normalize_env_dict(
+        {
+            "PORT": 8080,
+            "DEBUG": True,
+            "RATIO": 0.5,
+        }
+    )
     assert result == {"PORT": "8080", "DEBUG": "True", "RATIO": "0.5"}
 
 
@@ -391,9 +395,11 @@ def test_normalize_env_dict_rejects_non_dict():
 
 def test_normalize_env_dict_rejects_complex_values():
     """_normalize_env_dict should reject list/dict values."""
-    result = docker_env._normalize_env_dict({
-        "GOOD": "string",
-        "BAD_LIST": [1, 2, 3],
-        "BAD_DICT": {"nested": True},
-    })
+    result = docker_env._normalize_env_dict(
+        {
+            "GOOD": "string",
+            "BAD_LIST": [1, 2, 3],
+            "BAD_DICT": {"nested": True},
+        }
+    )
     assert result == {"GOOD": "string"}

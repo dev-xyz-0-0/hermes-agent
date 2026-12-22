@@ -24,6 +24,7 @@ from plugins.memory.holographic.scope import (
 # RetrievalScope validation and immutability
 # ---------------------------------------------------------------------------
 
+
 def test_retrieval_scope_is_immutable():
     """RetrievalScope is a frozen dataclass — fields cannot be reassigned."""
     scope = RetrievalScope(namespace="telegram:chat_A")
@@ -74,6 +75,7 @@ def test_retrieval_scope_equality_and_hash():
 # MaintenanceScope
 # ---------------------------------------------------------------------------
 
+
 def test_maintenance_scope_is_maintenance():
     """MaintenanceScope reports is_maintenance=True."""
     scope = MaintenanceScope(namespace="")
@@ -106,11 +108,15 @@ def test_maintenance_scope_is_retrieval_scope():
 # resolve_scope — identity resolution rules
 # ---------------------------------------------------------------------------
 
+
 def test_resolve_scope_profile_isolation_disabled():
     """profile_isolation=False -> default '' namespace, provider source."""
     scope = resolve_scope(
-        platform="telegram", chat_id="chat_A", thread_id=None,
-        agent_identity="", profile_isolation=False,
+        platform="telegram",
+        chat_id="chat_A",
+        thread_id=None,
+        agent_identity="",
+        profile_isolation=False,
         shared_memory_enabled=False,
         shared_memory_categories=frozenset(),
         shared_relationship_types=frozenset(),
@@ -124,8 +130,11 @@ def test_resolve_scope_profile_isolation_disabled():
 def test_resolve_scope_single_tenant_platform():
     """Non-multi-tenant platform (cli) -> default '' namespace."""
     scope = resolve_scope(
-        platform="cli", chat_id="", thread_id=None,
-        agent_identity="", profile_isolation=True,
+        platform="cli",
+        chat_id="",
+        thread_id=None,
+        agent_identity="",
+        profile_isolation=True,
         shared_memory_enabled=False,
         shared_memory_categories=frozenset(),
         shared_relationship_types=frozenset(),
@@ -137,8 +146,11 @@ def test_resolve_scope_single_tenant_platform():
 def test_resolve_scope_multi_tenant_with_chat_id():
     """Multi-tenant with chat_id -> sanitized platform:chat_id namespace."""
     scope = resolve_scope(
-        platform="telegram", chat_id="chat_A", thread_id=None,
-        agent_identity="", profile_isolation=True,
+        platform="telegram",
+        chat_id="chat_A",
+        thread_id=None,
+        agent_identity="",
+        profile_isolation=True,
         shared_memory_enabled=False,
         shared_memory_categories=frozenset(),
         shared_relationship_types=frozenset(),
@@ -150,8 +162,11 @@ def test_resolve_scope_multi_tenant_with_chat_id():
 def test_resolve_scope_multi_tenant_with_thread_id():
     """Multi-tenant with chat_id + thread_id -> platform:chat_id:thread_id."""
     scope = resolve_scope(
-        platform="discord", chat_id="guild_1", thread_id="thread_42",
-        agent_identity="", profile_isolation=True,
+        platform="discord",
+        chat_id="guild_1",
+        thread_id="thread_42",
+        agent_identity="",
+        profile_isolation=True,
         shared_memory_enabled=False,
         shared_memory_categories=frozenset(),
         shared_relationship_types=frozenset(),
@@ -162,8 +177,11 @@ def test_resolve_scope_multi_tenant_with_thread_id():
 def test_resolve_scope_sanitizes_special_characters():
     """Special characters in chat_id are sanitized to underscores."""
     scope = resolve_scope(
-        platform="telegram", chat_id="chat@A#1", thread_id=None,
-        agent_identity="", profile_isolation=True,
+        platform="telegram",
+        chat_id="chat@A#1",
+        thread_id=None,
+        agent_identity="",
+        profile_isolation=True,
         shared_memory_enabled=False,
         shared_memory_categories=frozenset(),
         shared_relationship_types=frozenset(),
@@ -175,8 +193,11 @@ def test_resolve_scope_fail_closed_missing_chat_id():
     """Multi-tenant platform without chat_id raises RuntimeError (fail closed)."""
     with pytest.raises(RuntimeError):
         resolve_scope(
-            platform="telegram", chat_id=None, thread_id=None,
-            agent_identity="", profile_isolation=True,
+            platform="telegram",
+            chat_id=None,
+            thread_id=None,
+            agent_identity="",
+            profile_isolation=True,
             shared_memory_enabled=False,
             shared_memory_categories=frozenset(),
             shared_relationship_types=frozenset(),
@@ -187,8 +208,11 @@ def test_resolve_scope_fail_closed_empty_chat_id():
     """Multi-tenant platform with empty chat_id raises RuntimeError (fail closed)."""
     with pytest.raises(RuntimeError):
         resolve_scope(
-            platform="slack", chat_id="", thread_id=None,
-            agent_identity="", profile_isolation=True,
+            platform="slack",
+            chat_id="",
+            thread_id=None,
+            agent_identity="",
+            profile_isolation=True,
             shared_memory_enabled=False,
             shared_memory_categories=frozenset(),
             shared_relationship_types=frozenset(),
@@ -199,11 +223,15 @@ def test_resolve_scope_fail_closed_empty_chat_id():
 # resolve_scope — maintenance scope
 # ---------------------------------------------------------------------------
 
+
 def test_resolve_scope_maintenance_returns_maintenance_scope():
     """maintenance=True returns a MaintenanceScope, not a plain RetrievalScope."""
     scope = resolve_scope(
-        platform="telegram", chat_id="chat_A", thread_id=None,
-        agent_identity="", profile_isolation=True,
+        platform="telegram",
+        chat_id="chat_A",
+        thread_id=None,
+        agent_identity="",
+        profile_isolation=True,
         shared_memory_enabled=False,
         shared_memory_categories=frozenset(),
         shared_relationship_types=frozenset(),
@@ -217,8 +245,11 @@ def test_resolve_scope_maintenance_cross_namespace_allowed():
     """MaintenanceScope with namespace='' is cross-namespace."""
     # Maintenance with a concrete namespace is NOT cross-namespace.
     scope = resolve_scope(
-        platform="telegram", chat_id="chat_A", thread_id=None,
-        agent_identity="", profile_isolation=True,
+        platform="telegram",
+        chat_id="chat_A",
+        thread_id=None,
+        agent_identity="",
+        profile_isolation=True,
         shared_memory_enabled=False,
         shared_memory_categories=frozenset(),
         shared_relationship_types=frozenset(),
@@ -244,12 +275,16 @@ def test_maintenance_scope_not_creatable_from_caller_input():
 # resolve_scope — shared memory permissions
 # ---------------------------------------------------------------------------
 
+
 def test_resolve_scope_carries_shared_memory_categories():
     """Shared memory categories are carried in the scope."""
     cats = frozenset({"project", "user_pref"})
     scope = resolve_scope(
-        platform="slack", chat_id="chat_S", thread_id=None,
-        agent_identity="", profile_isolation=True,
+        platform="slack",
+        chat_id="chat_S",
+        thread_id=None,
+        agent_identity="",
+        profile_isolation=True,
         shared_memory_enabled=True,
         shared_memory_categories=cats,
         shared_relationship_types=frozenset(),
@@ -260,8 +295,11 @@ def test_resolve_scope_carries_shared_memory_categories():
 def test_resolve_scope_shared_memory_disabled_empty_categories():
     """When shared memory is disabled, categories are empty."""
     scope = resolve_scope(
-        platform="slack", chat_id="chat_S", thread_id=None,
-        agent_identity="", profile_isolation=True,
+        platform="slack",
+        chat_id="chat_S",
+        thread_id=None,
+        agent_identity="",
+        profile_isolation=True,
         shared_memory_enabled=False,
         shared_memory_categories=frozenset(),
         shared_relationship_types=frozenset(),
@@ -273,8 +311,11 @@ def test_resolve_scope_carries_shared_relationship_types():
     """Shared relationship types are carried in the scope."""
     rel_types = frozenset({"mentions", "references"})
     scope = resolve_scope(
-        platform="slack", chat_id="chat_S", thread_id=None,
-        agent_identity="", profile_isolation=True,
+        platform="slack",
+        chat_id="chat_S",
+        thread_id=None,
+        agent_identity="",
+        profile_isolation=True,
         shared_memory_enabled=False,
         shared_memory_categories=frozenset(),
         shared_relationship_types=rel_types,
@@ -285,6 +326,7 @@ def test_resolve_scope_carries_shared_relationship_types():
 # ---------------------------------------------------------------------------
 # resolve_scope — reserved namespace collision
 # ---------------------------------------------------------------------------
+
 
 def test_resolve_scope_rejects_reserved_namespace_collision():
     """A resolved namespace that collides with __shared__ raises RuntimeError."""
@@ -304,10 +346,10 @@ def test_resolve_scope_rejects_reserved_namespace_collision():
         RetrievalScope(namespace="__shared__")
 
 
-
 # ---------------------------------------------------------------------------
 # _sanitize_namespace
 # ---------------------------------------------------------------------------
+
 
 def test_sanitize_namespace_preserves_safe_chars():
     """Safe characters pass through unchanged."""

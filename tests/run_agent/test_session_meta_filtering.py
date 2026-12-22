@@ -14,8 +14,8 @@ from run_agent import AIAgent
 # Layer 1 — _sanitize_api_messages role-allowlist guard
 # ---------------------------------------------------------------------------
 
-class TestSanitizeApiMessagesRoleFilter:
 
+class TestSanitizeApiMessagesRoleFilter:
     def test_drops_session_meta_role(self):
         msgs = [
             {"role": "user", "content": "hello"},
@@ -67,8 +67,8 @@ class TestSanitizeApiMessagesRoleFilter:
 # Layer 2 — CLI session-restore filters session_meta before loading
 # ---------------------------------------------------------------------------
 
-class TestCLISessionRestoreFiltering:
 
+class TestCLISessionRestoreFiltering:
     def test_restore_filters_session_meta(self):
         """Simulates the CLI restore path and verifies session_meta is removed."""
         # Build a fake restored message list (as returned by get_messages_as_conversation)

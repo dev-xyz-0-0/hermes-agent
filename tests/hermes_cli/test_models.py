@@ -3,12 +3,20 @@
 from unittest.mock import patch
 
 from hermes_cli.models import (
-    OPENROUTER_MODELS, menu_labels, model_ids, detect_provider_for_model,
-    filter_nous_free_models, _NOUS_ALLOWED_FREE_MODELS,
-    is_nous_free_tier, partition_nous_models_by_tier,
-    check_nous_free_tier, clear_nous_free_tier_cache,
-    _FREE_TIER_CACHE_TTL, _PROVIDER_MODELS,
-    list_available_providers, parse_model_input,
+    OPENROUTER_MODELS,
+    menu_labels,
+    model_ids,
+    detect_provider_for_model,
+    filter_nous_free_models,
+    _NOUS_ALLOWED_FREE_MODELS,
+    is_nous_free_tier,
+    partition_nous_models_by_tier,
+    check_nous_free_tier,
+    clear_nous_free_tier_cache,
+    _FREE_TIER_CACHE_TTL,
+    _PROVIDER_MODELS,
+    list_available_providers,
+    parse_model_input,
 )
 import hermes_cli.models as _models_mod
 
@@ -81,7 +89,10 @@ class TestNvidiaModels:
 
         assert provider["label"] == "NVIDIA NIM"
         assert set(provider["aliases"]) == {
-            "nim", "nvidia-nim", "build-nvidia", "nemotron",
+            "nim",
+            "nvidia-nim",
+            "build-nvidia",
+            "nemotron",
         }
 
     def test_parse_nvidia_provider_model(self):
@@ -98,20 +109,24 @@ class TestNvidiaModels:
 class TestFindOpenrouterSlug:
     def test_exact_match(self):
         from hermes_cli.models import _find_openrouter_slug
+
         assert _find_openrouter_slug("anthropic/claude-opus-4.6") == "anthropic/claude-opus-4.6"
 
     def test_bare_name_match(self):
         from hermes_cli.models import _find_openrouter_slug
+
         result = _find_openrouter_slug("claude-opus-4.6")
         assert result == "anthropic/claude-opus-4.6"
 
     def test_case_insensitive(self):
         from hermes_cli.models import _find_openrouter_slug
+
         result = _find_openrouter_slug("Anthropic/Claude-Opus-4.6")
         assert result is not None
 
     def test_unknown_returns_none(self):
         from hermes_cli.models import _find_openrouter_slug
+
         assert _find_openrouter_slug("totally-fake-model-xyz") is None
 
 
@@ -234,11 +249,11 @@ class TestFilterNousFreeModels:
     def test_mixed_scenario(self):
         """End-to-end: mix of paid, free-allowed, free-disallowed, allowlist-not-free."""
         models = [
-            "anthropic/claude-opus-4.6",       # paid, not allowlist → keep
+            "anthropic/claude-opus-4.6",  # paid, not allowlist → keep
             "nvidia/nemotron-3-super-120b-a12b:free",  # free, not allowlist → drop
-            "xiaomi/mimo-v2-pro",              # free, allowlist → keep
-            "xiaomi/mimo-v2-omni",             # paid, allowlist → drop
-            "openai/gpt-5.4",                  # paid, not allowlist → keep
+            "xiaomi/mimo-v2-pro",  # free, allowlist → keep
+            "xiaomi/mimo-v2-omni",  # paid, allowlist → drop
+            "openai/gpt-5.4",  # paid, not allowlist → keep
         ]
         pricing = {
             "anthropic/claude-opus-4.6": self._PAID,
@@ -356,8 +371,10 @@ class TestCheckNousFreeTierCache:
     def test_result_is_cached(self, mock_is_free, mock_fetch):
         """Second call within TTL returns cached result without API call."""
         mock_fetch.return_value = {"subscription": {"monthly_charge": 0}}
-        with patch("hermes_cli.auth.get_provider_auth_state", return_value={"access_token": "tok"}), \
-             patch("hermes_cli.auth.resolve_nous_runtime_credentials"):
+        with (
+            patch("hermes_cli.auth.get_provider_auth_state", return_value={"access_token": "tok"}),
+            patch("hermes_cli.auth.resolve_nous_runtime_credentials"),
+        ):
             result1 = check_nous_free_tier()
             result2 = check_nous_free_tier()
 
@@ -371,8 +388,10 @@ class TestCheckNousFreeTierCache:
     def test_cache_expires_after_ttl(self, mock_is_free, mock_fetch):
         """After TTL expires, the API is called again."""
         mock_fetch.return_value = {"subscription": {"monthly_charge": 20}}
-        with patch("hermes_cli.auth.get_provider_auth_state", return_value={"access_token": "tok"}), \
-             patch("hermes_cli.auth.resolve_nous_runtime_credentials"):
+        with (
+            patch("hermes_cli.auth.get_provider_auth_state", return_value={"access_token": "tok"}),
+            patch("hermes_cli.auth.resolve_nous_runtime_credentials"),
+        ):
             result1 = check_nous_free_tier()
             assert mock_fetch.call_count == 1
 
@@ -390,6 +409,7 @@ class TestCheckNousFreeTierCache:
         """clear_nous_free_tier_cache() invalidates the cached result."""
         # Manually seed the cache
         import time
+
         _models_mod._free_tier_cache = (True, time.monotonic())
 
         clear_nous_free_tier_cache()

@@ -68,6 +68,7 @@ class TestDescribeImageForAnthropicFallbackCharacterization:
         assert len(seen_paths) == 1
         # Temp file was cleaned up
         from pathlib import Path
+
         assert not Path(seen_paths[0]).exists()
 
     def test_vision_failure_returns_fallback_note_and_cleans_up(self):
@@ -108,9 +109,7 @@ class TestPreprocessAndPrepareAnthropicMessagesCharacterization:
         assert prepared is not orig
         assert isinstance(orig[0]["content"], list)
         assert prepared[0]["content"] == (
-            "[desc:user:https://ex.com/a.png]\n\n"
-            "[An image was attached but no image source was available.]\n\n"
-            "look"
+            "[desc:user:https://ex.com/a.png]\n\n[An image was attached but no image source was available.]\n\nlook"
         )
 
 

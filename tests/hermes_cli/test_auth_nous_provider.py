@@ -153,4 +153,3 @@ def test_mint_retry_uses_latest_rotated_refresh_token(tmp_path, monkeypatch):
     creds = resolve_nous_runtime_credentials(min_key_ttl_seconds=300)
     assert creds["api_key"] == "agent-key"
     assert refresh_calls == ["refresh-old", "refresh-1"]
-

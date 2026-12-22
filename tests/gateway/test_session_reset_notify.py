@@ -22,6 +22,7 @@ from gateway.session import SessionEntry, SessionSource, SessionStore
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_source(platform=Platform.TELEGRAM, chat_id="123", user_id="u1"):
     return SessionSource(
         platform=platform,
@@ -41,6 +42,7 @@ def _make_store(policy=None, tmp_path=None):
 # ---------------------------------------------------------------------------
 # _should_reset returns reason string
 # ---------------------------------------------------------------------------
+
 
 class TestShouldResetReason:
     def test_returns_none_when_not_expired(self, tmp_path):
@@ -105,6 +107,7 @@ class TestShouldResetReason:
 # SessionEntry captures reason
 # ---------------------------------------------------------------------------
 
+
 class TestSessionEntryReason:
     def test_auto_reset_reason_stored(self, tmp_path):
         store = _make_store(
@@ -167,6 +170,7 @@ class TestSessionEntryReason:
 # SessionResetPolicy notify config
 # ---------------------------------------------------------------------------
 
+
 class TestResetPolicyNotify:
     def test_notify_defaults_true(self):
         policy = SessionResetPolicy()
@@ -182,9 +186,11 @@ class TestResetPolicyNotify:
         assert policy.notify is False
 
     def test_from_dict_with_custom_excludes(self):
-        policy = SessionResetPolicy.from_dict({
-            "notify_exclude_platforms": ["api_server", "webhook", "homeassistant"],
-        })
+        policy = SessionResetPolicy.from_dict(
+            {
+                "notify_exclude_platforms": ["api_server", "webhook", "homeassistant"],
+            }
+        )
         assert "homeassistant" in policy.notify_exclude_platforms
 
     def test_from_dict_preserves_defaults_on_missing_keys(self):

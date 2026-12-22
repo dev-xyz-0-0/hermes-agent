@@ -43,6 +43,7 @@ def _fetch_url(url: str, timeout: int = 15) -> bytes:
         resp.raise_for_status()
         return resp.content
     import urllib.request
+
     return urllib.request.urlopen(url, timeout=timeout).read()
 
 
@@ -67,13 +68,15 @@ def _default_fields(box_count: int) -> list:
     fields = []
     for i in range(box_count):
         y = 0.08 + (0.84 * i / (box_count - 1)) if box_count > 1 else 0.5
-        fields.append({
-            "name": f"text{i+1}",
-            "x_pct": 0.5,
-            "y_pct": round(y, 2),
-            "w_pct": 0.90,
-            "align": "center",
-        })
+        fields.append(
+            {
+                "name": f"text{i + 1}",
+                "x_pct": 0.5,
+                "y_pct": round(y, 2),
+                "w_pct": 0.90,
+                "align": "center",
+            }
+        )
     return fields
 
 
@@ -106,7 +109,7 @@ def fetch_imgflip_templates() -> list:
 
 def _slugify(name: str) -> str:
     """Convert a template name to a slug for matching."""
-    return name.lower().replace(" ", "-").replace("'", "").replace("\"", "")
+    return name.lower().replace(" ", "-").replace("'", "").replace('"', "")
 
 
 def resolve_template(identifier: str) -> dict:
@@ -253,9 +256,7 @@ def draw_outlined_text(
         for dy in range(-outline_range, outline_range + 1):
             if dx == 0 and dy == 0:
                 continue
-            draw.multiline_text(
-                (tx + dx, ty + dy), wrapped, font=font, fill="black", align=align
-            )
+            draw.multiline_text((tx + dx, ty + dy), wrapped, font=font, fill="black", align=align)
     # Draw main text (white)
     draw.multiline_text((tx, ty), wrapped, font=font, fill="white", align=align)
 
@@ -298,9 +299,7 @@ def _add_bars(img: Image.Image, texts: list) -> Image.Image:
         if not text:
             return 0
         wrapped = _wrap_text(text, font, int(w * 0.92))
-        bbox = ImageDraw.Draw(Image.new("RGB", (1, 1))).multiline_textbbox(
-            (0, 0), wrapped, font=font, align="center"
-        )
+        bbox = ImageDraw.Draw(Image.new("RGB", (1, 1))).multiline_textbbox((0, 0), wrapped, font=font, align="center")
         return (bbox[3] - bbox[1]) + padding * 2
 
     top_h = _measure_bar(top_text)
@@ -363,9 +362,7 @@ def generate_meme(template_id: str, texts: list[str], output_path: str) -> str:
     return str(output)
 
 
-def generate_from_image(
-    image_path: str, texts: list[str], output_path: str, use_bars: bool = False
-) -> str:
+def generate_from_image(image_path: str, texts: list[str], output_path: str, use_bars: bool = False) -> str:
     """Generate a meme from a custom image (e.g. AI-generated). Returns the path."""
     img = Image.open(image_path).convert("RGBA")
     print(f"Custom image: {img.size[0]}x{img.size[1]}, {len(texts)} text(s), mode={'bars' if use_bars else 'overlay'}", file=sys.stderr)

@@ -126,6 +126,7 @@ class TestMarkdownStripping:
 # Voice command parsing
 # ============================================================================
 
+
 class TestVoiceCommandParsing:
     """Test _handle_voice_command logic without full CLI setup."""
 
@@ -148,6 +149,7 @@ class TestVoiceCommandParsing:
 # ============================================================================
 # Voice state thread safety
 # ============================================================================
+
 
 class TestVoiceStateLock:
     def test_lock_protects_state(self):
@@ -174,6 +176,7 @@ class TestVoiceStateLock:
 # Streaming TTS lazy import activation (Bug A fix)
 # ============================================================================
 
+
 class TestStreamingTTSActivation:
     """Verify streaming TTS uses lazy imports to check availability."""
 
@@ -188,15 +191,18 @@ class TestStreamingTTSActivation:
                 _import_elevenlabs,
                 _import_sounddevice,
             )
+
             assert callable(_import_elevenlabs)
             assert callable(_import_sounddevice)
         except ImportError:
             pytest.skip("tools.tts_tool not available")
 
-        with patch("tools.tts_tool._load_tts_config") as mock_cfg, \
-             patch("tools.tts_tool._get_provider", return_value="elevenlabs"), \
-             patch("tools.tts_tool._import_elevenlabs") as mock_el, \
-             patch("tools.tts_tool._import_sounddevice") as mock_sd:
+        with (
+            patch("tools.tts_tool._load_tts_config") as mock_cfg,
+            patch("tools.tts_tool._get_provider", return_value="elevenlabs"),
+            patch("tools.tts_tool._import_elevenlabs") as mock_el,
+            patch("tools.tts_tool._import_sounddevice") as mock_sd,
+        ):
             mock_cfg.return_value = {"provider": "elevenlabs"}
             mock_el.return_value = MagicMock()
             mock_sd.return_value = MagicMock()
@@ -207,6 +213,7 @@ class TestStreamingTTSActivation:
                 _import_elevenlabs as import_el,
                 _import_sounddevice as import_sd,
             )
+
             cfg = load_cfg()
             if get_prov(cfg) == "elevenlabs":
                 import_el()
@@ -218,9 +225,11 @@ class TestStreamingTTSActivation:
     def test_does_not_activate_when_elevenlabs_missing(self):
         """use_streaming_tts stays False when elevenlabs import fails."""
         use_streaming_tts = False
-        with patch("tools.tts_tool._load_tts_config", return_value={"provider": "elevenlabs"}), \
-             patch("tools.tts_tool._get_provider", return_value="elevenlabs"), \
-             patch("tools.tts_tool._import_elevenlabs", side_effect=ImportError("no elevenlabs")):
+        with (
+            patch("tools.tts_tool._load_tts_config", return_value={"provider": "elevenlabs"}),
+            patch("tools.tts_tool._get_provider", return_value="elevenlabs"),
+            patch("tools.tts_tool._import_elevenlabs", side_effect=ImportError("no elevenlabs")),
+        ):
             try:
                 from tools.tts_tool import (
                     _load_tts_config as load_cfg,
@@ -228,6 +237,7 @@ class TestStreamingTTSActivation:
                     _import_elevenlabs as import_el,
                     _import_sounddevice as import_sd,
                 )
+
                 cfg = load_cfg()
                 if get_prov(cfg) == "elevenlabs":
                     import_el()
@@ -241,10 +251,12 @@ class TestStreamingTTSActivation:
     def test_does_not_activate_when_sounddevice_missing(self):
         """use_streaming_tts stays False when sounddevice import fails."""
         use_streaming_tts = False
-        with patch("tools.tts_tool._load_tts_config", return_value={"provider": "elevenlabs"}), \
-             patch("tools.tts_tool._get_provider", return_value="elevenlabs"), \
-             patch("tools.tts_tool._import_elevenlabs", return_value=MagicMock()), \
-             patch("tools.tts_tool._import_sounddevice", side_effect=OSError("no PortAudio")):
+        with (
+            patch("tools.tts_tool._load_tts_config", return_value={"provider": "elevenlabs"}),
+            patch("tools.tts_tool._get_provider", return_value="elevenlabs"),
+            patch("tools.tts_tool._import_elevenlabs", return_value=MagicMock()),
+            patch("tools.tts_tool._import_sounddevice", side_effect=OSError("no PortAudio")),
+        ):
             try:
                 from tools.tts_tool import (
                     _load_tts_config as load_cfg,
@@ -252,6 +264,7 @@ class TestStreamingTTSActivation:
                     _import_elevenlabs as import_el,
                     _import_sounddevice as import_sd,
                 )
+
                 cfg = load_cfg()
                 if get_prov(cfg) == "elevenlabs":
                     import_el()
@@ -265,8 +278,10 @@ class TestStreamingTTSActivation:
     def test_does_not_activate_for_non_elevenlabs_provider(self):
         """use_streaming_tts stays False when provider is not elevenlabs."""
         use_streaming_tts = False
-        with patch("tools.tts_tool._load_tts_config", return_value={"provider": "edge"}), \
-             patch("tools.tts_tool._get_provider", return_value="edge"):
+        with (
+            patch("tools.tts_tool._load_tts_config", return_value={"provider": "edge"}),
+            patch("tools.tts_tool._get_provider", return_value="edge"),
+        ):
             try:
                 from tools.tts_tool import (
                     _load_tts_config as load_cfg,
@@ -274,6 +289,7 @@ class TestStreamingTTSActivation:
                     _import_elevenlabs as import_el,
                     _import_sounddevice as import_sd,
                 )
+
                 cfg = load_cfg()
                 if get_prov(cfg) == "elevenlabs":
                     import_el()
@@ -287,15 +303,15 @@ class TestStreamingTTSActivation:
     def test_stale_boolean_imports_no_longer_exist(self):
         """Confirm _HAS_ELEVENLABS and _HAS_AUDIO are not in tts_tool module."""
         import tools.tts_tool as tts_mod
-        assert not hasattr(tts_mod, "_HAS_ELEVENLABS"), \
-            "_HAS_ELEVENLABS should not exist -- lazy imports replaced it"
-        assert not hasattr(tts_mod, "_HAS_AUDIO"), \
-            "_HAS_AUDIO should not exist -- lazy imports replaced it"
+
+        assert not hasattr(tts_mod, "_HAS_ELEVENLABS"), "_HAS_ELEVENLABS should not exist -- lazy imports replaced it"
+        assert not hasattr(tts_mod, "_HAS_AUDIO"), "_HAS_AUDIO should not exist -- lazy imports replaced it"
 
 
 # ============================================================================
 # Voice mode user message prefix (Bug B fix)
 # ============================================================================
+
 
 class TestVoiceMessagePrefix:
     """Voice mode should inject instruction via user message prefix,
@@ -310,9 +326,7 @@ class TestVoiceMessagePrefix:
         agent_message = message
         if voice_mode and isinstance(message, str):
             agent_message = (
-                "[Voice input — respond concisely and conversationally, "
-                "2-3 sentences max. No code blocks or markdown.] "
-                + message
+                "[Voice input — respond concisely and conversationally, 2-3 sentences max. No code blocks or markdown.] " + message
             )
 
         assert agent_message.startswith("[Voice input")
@@ -326,9 +340,7 @@ class TestVoiceMessagePrefix:
         agent_message = message
         if voice_mode and isinstance(message, str):
             agent_message = (
-                "[Voice input — respond concisely and conversationally, "
-                "2-3 sentences max. No code blocks or markdown.] "
-                + message
+                "[Voice input — respond concisely and conversationally, 2-3 sentences max. No code blocks or markdown.] " + message
             )
 
         assert agent_message == message
@@ -341,9 +353,7 @@ class TestVoiceMessagePrefix:
         agent_message = message
         if voice_mode and isinstance(message, str):
             agent_message = (
-                "[Voice input — respond concisely and conversationally, "
-                "2-3 sentences max. No code blocks or markdown.] "
-                + message
+                "[Voice input — respond concisely and conversationally, 2-3 sentences max. No code blocks or markdown.] " + message
             )
 
         assert agent_message is message
@@ -360,9 +370,7 @@ class TestVoiceMessagePrefix:
         agent_message = message
         if voice_mode and isinstance(message, str):
             agent_message = (
-                "[Voice input — respond concisely and conversationally, "
-                "2-3 sentences max. No code blocks or markdown.] "
-                + message
+                "[Voice input — respond concisely and conversationally, 2-3 sentences max. No code blocks or markdown.] " + message
             )
 
         assert conversation_history[-1]["content"] == "Hello there"
@@ -393,6 +401,7 @@ class TestVoiceMessagePrefix:
 # ============================================================================
 # _vprint force parameter (Minor fix)
 # ============================================================================
+
 
 class TestVprintForceParameter:
     """_vprint should suppress output during streaming TTS unless force=True."""
@@ -468,27 +477,21 @@ class TestVprintForceParameter:
             if not has_fatal:
                 continue
 
-            has_force = any(
-                kw.arg == "force"
-                and isinstance(kw.value, ast.Constant)
-                and kw.value.value is True
-                for kw in node.keywords
-            )
+            has_force = any(kw.arg == "force" and isinstance(kw.value, ast.Constant) and kw.value.value is True for kw in node.keywords)
 
             if has_force:
                 forced_error_count += 1
             else:
                 unforced_error_count += 1
 
-        assert forced_error_count > 0, \
-            "Expected at least one _vprint with force=True for error messages"
-        assert unforced_error_count == 0, \
-            f"Found {unforced_error_count} critical error _vprint calls without force=True"
+        assert forced_error_count > 0, "Expected at least one _vprint with force=True for error messages"
+        assert unforced_error_count == 0, f"Found {unforced_error_count} critical error _vprint calls without force=True"
 
 
 # ============================================================================
 # Bug fix regression tests
 # ============================================================================
+
 
 class TestEdgeTTSLazyImport:
     """Bug #3: _generate_edge_tts must use lazy import, not bare module name."""
@@ -504,25 +507,16 @@ class TestEdgeTTSLazyImport:
         for node in _ast.walk(tree):
             if isinstance(node, _ast.AsyncFunctionDef) and node.name == "_generate_edge_tts":
                 # Collect all Name references (bare identifiers)
-                bare_refs = [
-                    n.id for n in _ast.walk(node)
-                    if isinstance(n, _ast.Name) and n.id == "edge_tts"
-                ]
-                assert bare_refs == [], (
-                    "_generate_edge_tts uses bare 'edge_tts' name — "
-                    "should use _import_edge_tts() lazy helper"
-                )
+                bare_refs = [n.id for n in _ast.walk(node) if isinstance(n, _ast.Name) and n.id == "edge_tts"]
+                assert bare_refs == [], "_generate_edge_tts uses bare 'edge_tts' name — should use _import_edge_tts() lazy helper"
 
                 # Must have a call to _import_edge_tts
                 lazy_calls = [
-                    n for n in _ast.walk(node)
-                    if isinstance(n, _ast.Call)
-                    and isinstance(n.func, _ast.Name)
-                    and n.func.id == "_import_edge_tts"
+                    n
+                    for n in _ast.walk(node)
+                    if isinstance(n, _ast.Call) and isinstance(n.func, _ast.Name) and n.func.id == "_import_edge_tts"
                 ]
-                assert len(lazy_calls) >= 1, (
-                    "_generate_edge_tts must call _import_edge_tts()"
-                )
+                assert len(lazy_calls) >= 1, "_generate_edge_tts must call _import_edge_tts()"
                 break
         else:
             pytest.fail("_generate_edge_tts not found in tts_tool.py")
@@ -544,13 +538,9 @@ class TestStreamingTTSOutputStreamCleanup:
                 # Find the outermost try that has a finally with tts_done_event.set()
                 for child in _ast.walk(node):
                     if isinstance(child, _ast.Try) and child.finalbody:
-                        finally_text = "\n".join(
-                            _ast.dump(n) for n in child.finalbody
-                        )
+                        finally_text = "\n".join(_ast.dump(n) for n in child.finalbody)
                         if "tts_done_event" in finally_text:
-                            assert "output_stream" in finally_text, (
-                                "finally block must close output_stream"
-                            )
+                            assert "output_stream" in finally_text, "finally block must close output_stream"
                             return
                 pytest.fail("No finally block with tts_done_event found")
 
@@ -579,9 +569,7 @@ class TestCtrlCResetsContinuousMode:
                 if "return" in line and in_cancel_block:
                     break
 
-        assert found_continuous_reset, (
-            "Ctrl+C voice cancel block must set _voice_continuous = False"
-        )
+        assert found_continuous_reset, "Ctrl+C voice cancel block must set _voice_continuous = False"
 
 
 class TestDisableVoiceModeStopsTTS:
@@ -593,12 +581,8 @@ class TestDisableVoiceModeStopsTTS:
         from cli import HermesCLI
 
         source = inspect.getsource(HermesCLI._disable_voice_mode)
-        assert "stop_playback" in source, (
-            "_disable_voice_mode must call stop_playback()"
-        )
-        assert "_voice_tts_done.set()" in source, (
-            "_disable_voice_mode must set _voice_tts_done"
-        )
+        assert "stop_playback" in source, "_disable_voice_mode must call stop_playback()"
+        assert "_voice_tts_done.set()" in source, "_disable_voice_mode must set _voice_tts_done"
 
 
 class TestVoiceStatusUsesConfigKey:
@@ -617,10 +601,7 @@ class TestVoiceStatusUsesConfigKey:
             elif in_method and line.strip().startswith("def "):
                 break
             elif in_method:
-                assert 'Record key: Ctrl+B"' not in line, (
-                    "_show_voice_status hardcodes 'Ctrl+B' — "
-                    "should read from config"
-                )
+                assert 'Record key: Ctrl+B"' not in line, "_show_voice_status hardcodes 'Ctrl+B' — should read from config"
 
     def test_show_voice_status_reads_config(self):
         """Source check: _show_voice_status must use load_config()."""
@@ -639,9 +620,7 @@ class TestVoiceStatusUsesConfigKey:
                 method_lines.append(line)
 
         method_body = "\n".join(method_lines)
-        assert "load_config" in method_body or "record_key" in method_body, (
-            "_show_voice_status should read record_key from config"
-        )
+        assert "load_config" in method_body or "record_key" in method_body, "_show_voice_status should read record_key from config"
 
 
 class TestChatTTSCleanupOnException:
@@ -660,21 +639,12 @@ class TestChatTTSCleanupOnException:
                 # Find Try nodes with finally blocks
                 for child in _ast.walk(node):
                     if isinstance(child, _ast.Try) and child.finalbody:
-                        finally_text = "\n".join(
-                            _ast.dump(n) for n in child.finalbody
-                        )
+                        finally_text = "\n".join(_ast.dump(n) for n in child.finalbody)
                         if "text_queue" in finally_text:
-                            assert "stop_event" in finally_text, (
-                                "finally must also handle stop_event"
-                            )
-                            assert "tts_thread" in finally_text, (
-                                "finally must also handle tts_thread"
-                            )
+                            assert "stop_event" in finally_text, "finally must also handle stop_event"
+                            assert "tts_thread" in finally_text, "finally must also handle tts_thread"
                             return
-                pytest.fail(
-                    "chat() must have a finally block cleaning up "
-                    "text_queue/stop_event/tts_thread"
-                )
+                pytest.fail("chat() must have a finally block cleaning up text_queue/stop_event/tts_thread")
 
 
 class TestBrowserToolSignalHandlerRemoved:
@@ -695,12 +665,10 @@ class TestBrowserToolSignalHandlerRemoved:
             if stripped.startswith("#"):
                 continue
             assert "signal.signal(signal.SIGINT" not in stripped, (
-                f"browser_tool.py:{i} registers SIGINT handler — "
-                f"use atexit instead to avoid prompt_toolkit conflicts"
+                f"browser_tool.py:{i} registers SIGINT handler — use atexit instead to avoid prompt_toolkit conflicts"
             )
             assert "signal.signal(signal.SIGTERM" not in stripped, (
-                f"browser_tool.py:{i} registers SIGTERM handler — "
-                f"use atexit instead to avoid prompt_toolkit conflicts"
+                f"browser_tool.py:{i} registers SIGTERM handler — use atexit instead to avoid prompt_toolkit conflicts"
             )
 
 
@@ -729,8 +697,7 @@ class TestKeyHandlerNeverBlocks:
                     if isinstance(child, _ast.Expr) and isinstance(child.value, _ast.Call):
                         call_src = _ast.dump(child.value)
                         assert "_voice_start_recording" not in call_src, (
-                            "handle_voice_record calls _voice_start_recording directly "
-                            "— must dispatch to a daemon thread"
+                            "handle_voice_record calls _voice_start_recording directly — must dispatch to a daemon thread"
                         )
                 break
 
@@ -755,10 +722,7 @@ class TestKeyHandlerNeverBlocks:
                 found_guard = True
                 break
 
-        assert found_guard, (
-            "Key handler START path must guard against _voice_processing "
-            "to prevent blocking on AudioRecorder._lock"
-        )
+        assert found_guard, "Key handler START path must guard against _voice_processing to prevent blocking on AudioRecorder._lock"
 
     def test_processing_set_atomically_with_recording_false(self):
         """Source check: _voice_stop_and_transcribe must set _voice_processing = True
@@ -789,14 +753,14 @@ class TestKeyHandlerNeverBlocks:
                     break
 
         assert found_recording_false and found_processing_true, (
-            "_voice_stop_and_transcribe must set _voice_processing = True "
-            "atomically (same lock block) with _voice_recording = False"
+            "_voice_stop_and_transcribe must set _voice_processing = True atomically (same lock block) with _voice_recording = False"
         )
 
 
 # ============================================================================
 # Real behavior tests — CLI voice methods via _make_voice_cli()
 # ============================================================================
+
 
 class TestHandleVoiceCommandReal:
     """Tests _handle_voice_command routing with real CLI instance."""
@@ -854,8 +818,7 @@ class TestHandleVoiceCommandReal:
         cli._enable_voice_mode.assert_not_called()
         cli._disable_voice_mode.assert_not_called()
         # Should print usage via _cprint
-        assert any("Unknown" in str(c) or "unknown" in str(c)
-                    for c in mock_cp.call_args_list)
+        assert any("Unknown" in str(c) or "unknown" in str(c) for c in mock_cp.call_args_list)
 
 
 class TestEnableVoiceModeReal:
@@ -863,10 +826,8 @@ class TestEnableVoiceModeReal:
 
     @patch("cli._cprint")
     @patch("hermes_cli.config.load_config", return_value={"voice": {}})
-    @patch("tools.voice_mode.check_voice_requirements",
-           return_value={"available": True, "details": "OK"})
-    @patch("tools.voice_mode.detect_audio_environment",
-           return_value={"available": True, "warnings": []})
+    @patch("tools.voice_mode.check_voice_requirements", return_value={"available": True, "details": "OK"})
+    @patch("tools.voice_mode.detect_audio_environment", return_value={"available": True, "warnings": []})
     def test_success_sets_voice_mode(self, _env, _req, _cfg, _cp):
         cli = _make_voice_cli()
         cli._enable_voice_mode()
@@ -879,19 +840,18 @@ class TestEnableVoiceModeReal:
         assert cli._voice_mode is True
 
     @patch("cli._cprint")
-    @patch("tools.voice_mode.detect_audio_environment",
-           return_value={"available": False, "warnings": ["SSH session"]})
+    @patch("tools.voice_mode.detect_audio_environment", return_value={"available": False, "warnings": ["SSH session"]})
     def test_env_check_fails(self, _env, _cp):
         cli = _make_voice_cli()
         cli._enable_voice_mode()
         assert cli._voice_mode is False
 
     @patch("cli._cprint")
-    @patch("tools.voice_mode.check_voice_requirements",
-           return_value={"available": False, "details": "Missing",
-                         "missing_packages": ["sounddevice"]})
-    @patch("tools.voice_mode.detect_audio_environment",
-           return_value={"available": True, "warnings": []})
+    @patch(
+        "tools.voice_mode.check_voice_requirements",
+        return_value={"available": False, "details": "Missing", "missing_packages": ["sounddevice"]},
+    )
+    @patch("tools.voice_mode.detect_audio_environment", return_value={"available": True, "warnings": []})
     def test_requirements_fail(self, _env, _req, _cp):
         cli = _make_voice_cli()
         cli._enable_voice_mode()
@@ -899,10 +859,8 @@ class TestEnableVoiceModeReal:
 
     @patch("cli._cprint")
     @patch("hermes_cli.config.load_config", return_value={"voice": {"auto_tts": True}})
-    @patch("tools.voice_mode.check_voice_requirements",
-           return_value={"available": True, "details": "OK"})
-    @patch("tools.voice_mode.detect_audio_environment",
-           return_value={"available": True, "warnings": []})
+    @patch("tools.voice_mode.check_voice_requirements", return_value={"available": True, "details": "OK"})
+    @patch("tools.voice_mode.detect_audio_environment", return_value={"available": True, "warnings": []})
     def test_auto_tts_from_config(self, _env, _req, _cfg, _cp):
         cli = _make_voice_cli()
         cli._enable_voice_mode()
@@ -910,10 +868,8 @@ class TestEnableVoiceModeReal:
 
     @patch("cli._cprint")
     @patch("hermes_cli.config.load_config", return_value={"voice": {}})
-    @patch("tools.voice_mode.check_voice_requirements",
-           return_value={"available": True, "details": "OK"})
-    @patch("tools.voice_mode.detect_audio_environment",
-           return_value={"available": True, "warnings": []})
+    @patch("tools.voice_mode.check_voice_requirements", return_value={"available": True, "details": "OK"})
+    @patch("tools.voice_mode.detect_audio_environment", return_value={"available": True, "warnings": []})
     def test_no_auto_tts_default(self, _env, _req, _cfg, _cp):
         cli = _make_voice_cli()
         cli._enable_voice_mode()
@@ -921,10 +877,8 @@ class TestEnableVoiceModeReal:
 
     @patch("cli._cprint")
     @patch("hermes_cli.config.load_config", side_effect=Exception("broken config"))
-    @patch("tools.voice_mode.check_voice_requirements",
-           return_value={"available": True, "details": "OK"})
-    @patch("tools.voice_mode.detect_audio_environment",
-           return_value={"available": True, "warnings": []})
+    @patch("tools.voice_mode.check_voice_requirements", return_value={"available": True, "details": "OK"})
+    @patch("tools.voice_mode.detect_audio_environment", return_value={"available": True, "warnings": []})
     def test_config_exception_still_enables(self, _env, _req, _cfg, _cp):
         cli = _make_voice_cli()
         cli._enable_voice_mode()
@@ -937,8 +891,7 @@ class TestDisableVoiceModeReal:
     @patch("cli._cprint")
     @patch("tools.voice_mode.stop_playback")
     def test_all_flags_reset(self, _sp, _cp):
-        cli = _make_voice_cli(_voice_mode=True, _voice_tts=True,
-                              _voice_continuous=True)
+        cli = _make_voice_cli(_voice_mode=True, _voice_tts=True, _voice_continuous=True)
         cli._disable_voice_mode()
         assert cli._voice_mode is False
         assert cli._voice_tts is False
@@ -1089,12 +1042,9 @@ class TestVoiceStopAndTranscribeReal:
     @patch("cli.os.unlink")
     @patch("cli.os.path.isfile", return_value=True)
     @patch("hermes_cli.config.load_config", return_value={"stt": {}})
-    @patch("tools.voice_mode.transcribe_recording",
-           return_value={"success": True, "transcript": "hello world"})
+    @patch("tools.voice_mode.transcribe_recording", return_value={"success": True, "transcript": "hello world"})
     @patch("tools.voice_mode.play_beep")
-    def test_successful_transcription_queues_input(
-        self, _beep, _tr, _cfg, _isf, _unl, _cp
-    ):
+    def test_successful_transcription_queues_input(self, _beep, _tr, _cfg, _isf, _unl, _cp):
         recorder = MagicMock()
         recorder.stop.return_value = "/tmp/test.wav"
         cli = _make_voice_cli(_voice_recording=True, _voice_recorder=recorder)
@@ -1105,8 +1055,7 @@ class TestVoiceStopAndTranscribeReal:
     @patch("cli.os.unlink")
     @patch("cli.os.path.isfile", return_value=True)
     @patch("hermes_cli.config.load_config", return_value={"stt": {}})
-    @patch("tools.voice_mode.transcribe_recording",
-           return_value={"success": True, "transcript": ""})
+    @patch("tools.voice_mode.transcribe_recording", return_value={"success": True, "transcript": ""})
     @patch("tools.voice_mode.play_beep")
     def test_empty_transcript_not_queued(self, _beep, _tr, _cfg, _isf, _unl, _cp):
         recorder = MagicMock()
@@ -1119,8 +1068,7 @@ class TestVoiceStopAndTranscribeReal:
     @patch("cli.os.unlink")
     @patch("cli.os.path.isfile", return_value=True)
     @patch("hermes_cli.config.load_config", return_value={"stt": {}})
-    @patch("tools.voice_mode.transcribe_recording",
-           return_value={"success": False, "error": "API timeout"})
+    @patch("tools.voice_mode.transcribe_recording", return_value={"success": False, "error": "API timeout"})
     @patch("tools.voice_mode.play_beep")
     def test_transcription_failure(self, _beep, _tr, _cfg, _isf, _unl, _cp):
         recorder = MagicMock()
@@ -1133,8 +1081,7 @@ class TestVoiceStopAndTranscribeReal:
     @patch("cli.os.unlink")
     @patch("cli.os.path.isfile", return_value=True)
     @patch("hermes_cli.config.load_config", return_value={"stt": {}})
-    @patch("tools.voice_mode.transcribe_recording",
-           side_effect=ConnectionError("network"))
+    @patch("tools.voice_mode.transcribe_recording", side_effect=ConnectionError("network"))
     @patch("tools.voice_mode.play_beep")
     def test_exception_caught(self, _beep, _tr, _cfg, _isf, _unl, _cp):
         recorder = MagicMock()
@@ -1156,8 +1103,7 @@ class TestVoiceStopAndTranscribeReal:
     def test_continuous_restarts_on_no_speech(self, _beep, _cp):
         recorder = MagicMock()
         recorder.stop.return_value = None
-        cli = _make_voice_cli(_voice_recording=True, _voice_recorder=recorder,
-                              _voice_continuous=True)
+        cli = _make_voice_cli(_voice_recording=True, _voice_recorder=recorder, _voice_continuous=True)
         cli._voice_start_recording = MagicMock()
         cli._voice_stop_and_transcribe()
         cli._voice_start_recording.assert_called_once()
@@ -1166,16 +1112,12 @@ class TestVoiceStopAndTranscribeReal:
     @patch("cli.os.unlink")
     @patch("cli.os.path.isfile", return_value=True)
     @patch("hermes_cli.config.load_config", return_value={"stt": {}})
-    @patch("tools.voice_mode.transcribe_recording",
-           return_value={"success": True, "transcript": "hello"})
+    @patch("tools.voice_mode.transcribe_recording", return_value={"success": True, "transcript": "hello"})
     @patch("tools.voice_mode.play_beep")
-    def test_continuous_no_restart_on_success(
-        self, _beep, _tr, _cfg, _isf, _unl, _cp
-    ):
+    def test_continuous_no_restart_on_success(self, _beep, _tr, _cfg, _isf, _unl, _cp):
         recorder = MagicMock()
         recorder.stop.return_value = "/tmp/test.wav"
-        cli = _make_voice_cli(_voice_recording=True, _voice_recorder=recorder,
-                              _voice_continuous=True)
+        cli = _make_voice_cli(_voice_recording=True, _voice_recorder=recorder, _voice_continuous=True)
         cli._voice_start_recording = MagicMock()
         cli._voice_stop_and_transcribe()
         cli._voice_start_recording.assert_not_called()
@@ -1184,8 +1126,7 @@ class TestVoiceStopAndTranscribeReal:
     @patch("cli.os.unlink")
     @patch("cli.os.path.isfile", return_value=True)
     @patch("hermes_cli.config.load_config", return_value={"stt": {"model": "whisper-large-v3"}})
-    @patch("tools.voice_mode.transcribe_recording",
-           return_value={"success": True, "transcript": "hi"})
+    @patch("tools.voice_mode.transcribe_recording", return_value={"success": True, "transcript": "hi"})
     @patch("tools.voice_mode.play_beep")
     def test_stt_model_from_config(self, _beep, mock_tr, _cfg, _isf, _unl, _cp):
         recorder = MagicMock()
