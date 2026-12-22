@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Runner for backfill_relationships.py — loads API key then calls it."""
 
-import os, re, sys
+import os
+import re
+import sys
 
 # Find DEEPSEEK_API_KEY from common config locations
 for p in ["~/.bash_rtk", "~/.env", "~/.hermes/.env", "~/.hermes/config.yaml"]:

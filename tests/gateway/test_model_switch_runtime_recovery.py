@@ -13,8 +13,6 @@ Fix: `run_sync()` uses `_resolve_session_agent_runtime()` which checks session
 overrides first, before any provider-specific authentication.
 """
 
-from unittest.mock import patch
-
 import pytest
 
 from gateway.run import GatewayRunner

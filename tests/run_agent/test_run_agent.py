@@ -2261,7 +2261,6 @@ class TestRunConversation:
             # Still need create to not be required if streaming patch used:
             # run_conversation still prefers streaming when consumers exist,
             # unless Mock disables it. Force non-Mock stream via side_effect patch.
-            from unittest.mock import Mock
 
             # Replace client so streaming is preferred
             agent.client = object()  # not a Mock → streaming preferred

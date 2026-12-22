@@ -14,11 +14,9 @@ from __future__ import annotations
 import json
 import sqlite3
 
-import pytest
 
 from plugins.memory.holographic import HolographicMemoryProvider, telemetry
 from plugins.memory.holographic.diagnostics import _namespace_digest
-from plugins.memory.holographic.retrieval import FactRetriever
 from plugins.memory.holographic.store import MemoryStore
 
 

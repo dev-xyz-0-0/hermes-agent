@@ -15,7 +15,6 @@ guidance (no new test-only HTTP client dependency).
 from __future__ import annotations
 
 import http.client
-import json
 import threading
 
 import pytest
@@ -428,7 +427,6 @@ class TestRevisionAndRelationshipProvenance:
             s.stop()
 
     def test_entity_page_lists_relationships(self, tmp_path):
-        from plugins.memory.holographic import relationships as relationships_module
 
         db_path = tmp_path / "memory_store.db"
         store = MemoryStore(db_path=db_path, hrr_dim=32)

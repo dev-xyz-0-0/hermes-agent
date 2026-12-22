@@ -19,10 +19,9 @@ import pytest
 
 from plugins.memory.holographic import viewer as _viewer
 from plugins.memory.holographic.diagnostics import _namespace_digest
-from plugins.memory.holographic.maintenance import MaintenanceLockError, maintenance_lock
+from plugins.memory.holographic.maintenance import maintenance_lock
 from plugins.memory.holographic.store import (
     FACT_UNAVAILABLE_MESSAGE,
-    FactUnavailableError,
     MemoryStore,
     content_hash,
 )

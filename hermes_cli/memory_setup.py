@@ -890,7 +890,7 @@ def cmd_backup(args) -> None:
     if as_json:
         print(_json.dumps(payload, indent=2))
     else:
-        print(f"\n  Holographic backup")
+        print("\n  Holographic backup")
         print("  " + "─" * 40)
         print(f"  Path:      {info.path}")
         print(f"  Checksum:  {info.checksum[:16]}…")
@@ -920,7 +920,7 @@ def cmd_restore(args) -> None:
     as_json = bool(getattr(args, "json", False))
     dry_run = bool(getattr(args, "dry_run", True))
     allow_backup_warnings = bool(getattr(args, "allow_backup_warnings", False))
-    backup_from = _Path(getattr(args, "backup_from"))
+    backup_from = _Path(args.backup_from)
 
     _print_maintenance_target(db_path, as_json=as_json, apply=not dry_run)
 

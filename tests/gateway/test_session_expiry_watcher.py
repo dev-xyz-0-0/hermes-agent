@@ -7,7 +7,6 @@ is only populated mid-turn and is normally empty by the time the watcher
 runs) — this is the bug the watcher fix addresses.
 """
 
-import asyncio
 import threading
 from unittest.mock import AsyncMock, MagicMock
 

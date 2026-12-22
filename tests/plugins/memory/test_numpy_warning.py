@@ -9,7 +9,6 @@ import os
 import tempfile
 from unittest.mock import MagicMock, patch
 
-import pytest
 
 from plugins.memory.holographic import HolographicMemoryProvider
 from plugins.memory.holographic.scope import RetrievalScope

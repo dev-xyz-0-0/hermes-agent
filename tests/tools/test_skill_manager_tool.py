@@ -1,7 +1,6 @@
 """Tests for tools/skill_manager_tool.py — skill creation, editing, and deletion."""
 
 import json
-import os
 import stat
 from contextlib import contextmanager
 from unittest.mock import patch

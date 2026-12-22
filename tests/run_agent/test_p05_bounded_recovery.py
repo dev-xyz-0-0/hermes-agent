@@ -16,7 +16,6 @@ No live provider calls. No Holographic Memory changes. No gateway restart.
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import pytest
 
 from agent.context_compressor import (
     RECOVERY_TAIL_RATIO,

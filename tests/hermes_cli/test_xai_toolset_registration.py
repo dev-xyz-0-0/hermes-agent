@@ -1,6 +1,5 @@
 """Regression tests for xAI web-search toolset registration."""
 
-import model_tools
 from hermes_cli.tools_config import CONFIGURABLE_TOOLSETS
 from toolsets import validate_toolset
 

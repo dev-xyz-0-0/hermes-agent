@@ -14,7 +14,6 @@ from unittest.mock import patch
 import pytest
 
 from plugins.memory.holographic import backup as backup_module
-from plugins.memory.holographic import batch
 from plugins.memory.holographic import holographic as hrr
 from plugins.memory.holographic.batch import (
     MAX_BATCH_SIZE,
@@ -26,7 +25,6 @@ from plugins.memory.holographic.batch import (
     STATUS_NOOP,
     STATUS_REJECTED,
     STATUS_SUPERSEDED,
-    BatchResult,
     SourceContext,
     ingest_candidates_batch,
 )

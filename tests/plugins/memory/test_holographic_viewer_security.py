@@ -306,7 +306,6 @@ class TestSecurityHeaders:
         detail leaked. A file that's already invalid AT startup is instead
         rejected earlier, by `create_server` itself — see Phase 7.1C's
         `UnsupportedSchemaError` and `test_holographic_viewer_sqlite.py`."""
-        from plugins.memory.holographic.store import MemoryStore
 
         db_path = tmp_path / "memory_store.db"
         MemoryStore(db_path=db_path, hrr_dim=32).close()

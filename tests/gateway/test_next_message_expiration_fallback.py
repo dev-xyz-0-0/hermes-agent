@@ -129,7 +129,6 @@ async def test_expiration_race_watcher_vs_fallback_finalizes_exactly_once():
     the same expired session's cached agent must result in exactly one
     on_session_end-equivalent call, thanks to the agent-level at-most-once
     guarantee."""
-    from agent.memory_manager import MemoryManager
     from run_agent import AIAgent
 
     manager = MagicMock()

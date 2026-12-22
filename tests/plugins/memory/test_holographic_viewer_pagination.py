@@ -12,7 +12,6 @@ namespace isolation/redaction (7.1B), and SQLite connection reliability
 from __future__ import annotations
 
 import re
-import sqlite3
 import time
 
 import pytest

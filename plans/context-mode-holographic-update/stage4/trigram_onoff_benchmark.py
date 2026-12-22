@@ -168,7 +168,7 @@ def main() -> int:
                     if r_ns is not None and r_ns != expected_ns:
                         namespace_leaks += 1
 
-            except Exception as e:
+            except Exception:
                 errors += 1
 
         results[label] = {

@@ -5,7 +5,8 @@ Usage:
     python3 scripts/holographic_benchmark.py recall
 """
 
-import os, sys
+import os
+import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 

@@ -1,12 +1,13 @@
 """Smoke tests for holographic memory core."""
 
-import sys, os
+import sys
+import os
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../src"))
 
 from holographic_memory.store import MemoryStore
 from holographic_memory.retrieval import FactRetriever
-import tempfile, json
+import tempfile
 
 
 def test_add_and_retrieve():

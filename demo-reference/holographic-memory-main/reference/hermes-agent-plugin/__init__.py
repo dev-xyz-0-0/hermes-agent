@@ -420,7 +420,8 @@ class HolographicMemoryProvider(MemoryProvider):
         if not texts:
             return
 
-        import urllib.request, urllib.error
+        import urllib.request
+        import urllib.error
 
         prompt = (
             "从以下对话中提取：\n"

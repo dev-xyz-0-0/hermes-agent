@@ -109,7 +109,6 @@ from __future__ import annotations
 import contextlib
 import html
 import json
-import re
 import sqlite3
 import threading
 import time
@@ -1062,7 +1061,7 @@ def _search_namespace_facts(
                 (match_query, namespace),
             ).fetchone()[0]
             rows = conn.execute(
-                f"SELECT f.fact_id, f.content, f.category, f.status, f.trust_score, f.created_at "
+                "SELECT f.fact_id, f.content, f.category, f.status, f.trust_score, f.created_at "
                 "FROM facts f JOIN facts_fts fts ON fts.rowid = f.fact_id "
                 "WHERE facts_fts MATCH ? AND f.namespace = ? "
                 "ORDER BY fts.rank, f.trust_score DESC LIMIT ? OFFSET ?",

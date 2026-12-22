@@ -8,13 +8,15 @@ Backfill: 从已有记忆中提取实体关系，填充关系图谱。
     python3 scripts/backfill_relationships.py --limit 500  # 只处理最近500条
 """
 
-import json, os, sys, time, argparse
-from datetime import datetime
+import json
+import os
+import sys
+import time
+import argparse
 
 # 复用 holographic memory 的 store
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from holographic_memory import MemoryStore
-from holographic_memory.store import _DEDUP_THRESHOLD
 
 
 def main():

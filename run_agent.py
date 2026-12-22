@@ -22,11 +22,11 @@ Usage:
 
 import asyncio
 import base64
-import concurrent.futures
 import copy
 import hashlib
 import json
 import logging
+import tempfile
 
 from hermes_cli.openai_models import OPENAI_PROVIDERS, native_models, normalize_openai_model_id
 
@@ -35,7 +35,6 @@ import os
 import random
 import re
 import sys
-import tempfile
 import threading
 import time
 import uuid

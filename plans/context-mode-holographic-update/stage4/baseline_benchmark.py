@@ -21,7 +21,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from plugins.memory.holographic import benchmark
-from plugins.memory.holographic.store import MemoryStore
 
 GOLD_SET_PATH = Path("plans/context-mode-holographic-update/stage4/gold_set_baseline.json")
 OUTPUT_JSON = Path("plans/context-mode-holographic-update/stage4/P0-baseline-results.json")
@@ -222,7 +221,7 @@ def main() -> int:
     print(f"  Latency p99:  {results['metrics']['latency_ms']['p99']:.2f} ms")
     print(f"  DB size:      {results['database']['size_bytes']} bytes")
     print(f"  Indexing:     {results['database']['indexing_facts_per_sec']:.0f} facts/sec")
-    print(f"\nCategory breakdown:")
+    print("\nCategory breakdown:")
     for cat, data in sorted(category_breakdown.items()):
         print(f"  {cat:20s} R@5={data['recall_at_5']:.3f} MRR={data['mrr']:.3f} n={data['query_count']}")
 

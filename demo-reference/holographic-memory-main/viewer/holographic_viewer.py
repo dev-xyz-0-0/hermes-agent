@@ -16,11 +16,8 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 import sqlite3
 import sys
-import time
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -543,8 +540,8 @@ async def index():
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    print(f"\n  🧠 Hermes Holographic Memory Viewer")
-    print(f"  ───────────────────────────────────")
+    print("\n  🧠 Hermes Holographic Memory Viewer")
+    print("  ───────────────────────────────────")
     print(f"  Dashboard:  http://localhost:{PORT}")
     print(f"  API:        http://localhost:{PORT}/api/health")
     print(f"  DB:         {DB_PATH}")

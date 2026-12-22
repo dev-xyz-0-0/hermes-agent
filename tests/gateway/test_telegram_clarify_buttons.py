@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from gateway.platforms.telegram import TelegramAdapter
 from gateway.platforms import telegram as telegram_module
 from tests.gateway.test_telegram_approval_buttons import _make_adapter
 from tools.clarify_gateway import clear_session, pending, register
