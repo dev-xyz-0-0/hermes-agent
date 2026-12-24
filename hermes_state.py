@@ -32,7 +32,7 @@ T = TypeVar("T")
 
 DEFAULT_DB_PATH = get_hermes_home() / "state.db"
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     cost_source TEXT,
     pricing_version TEXT,
     title TEXT,
+    rolling_checkpoint TEXT,
     FOREIGN KEY (parent_session_id) REFERENCES sessions(id)
 );
 
@@ -322,6 +323,15 @@ class SessionDB:
                     except sqlite3.OperationalError:
                         pass  # Column already exists
                 cursor.execute("UPDATE schema_version SET version = 6")
+            if current_version < 7:
+                # v7: add rolling_checkpoint column to sessions for the
+                # structured rolling session checkpoint (P3). One JSON value
+                # per session row gives natural namespace isolation.
+                try:
+                    cursor.execute('ALTER TABLE sessions ADD COLUMN "rolling_checkpoint" TEXT')
+                except sqlite3.OperationalError:
+                    pass  # Column already exists
+                cursor.execute("UPDATE schema_version SET version = 7")
 
         # Unique title index — always ensure it exists (safe to run after migrations
         # since the title column is guaranteed to exist at this point)
@@ -373,6 +383,52 @@ class SessionDB:
 
         self._execute_write(_do)
         return session_id
+
+    # ── Rolling session checkpoint ──────────────────────────────────────────
+
+    def get_rolling_checkpoint(self, session_id: str) -> Optional[str]:
+        """Return the persisted rolling checkpoint JSON for a session, or None.
+
+        Read-only; safe for concurrent callers. Returns None when no checkpoint
+        has been persisted yet.
+        """
+        with self._lock:
+            cur = self._conn.execute(
+                "SELECT rolling_checkpoint FROM sessions WHERE id = ?", (session_id,)
+            )
+            row = cur.fetchone()
+        if row is None:
+            return None
+        val = row[0] if isinstance(row, sqlite3.Row) else row[0]
+        return val
+
+    def set_rolling_checkpoint(self, session_id: str, checkpoint_json: str) -> bool:
+        """Atomically persist a rolling checkpoint JSON for a session.
+
+        Ensures the session row exists (INSERT OR IGNORE) so a checkpoint can be
+        stored for a session even if the caller has not explicitly created it,
+        then updates the checkpoint column in the same write transaction.
+
+        Returns True on success. Uses BEGIN IMMEDIATE via _execute_write so the
+        update is serialized with other session writes.
+        """
+
+        def _do(conn):
+            conn.execute(
+                "INSERT OR IGNORE INTO sessions (id, source, user_id, model, model_config,"
+                " system_prompt, parent_session_id, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (session_id, "cli", None, None, None, None, None, time.time()),
+            )
+            cur = conn.execute(
+                "UPDATE sessions SET rolling_checkpoint = ? WHERE id = ?",
+                (checkpoint_json, session_id),
+            )
+            return cur.rowcount > 0
+
+        try:
+            return bool(self._execute_write(_do))
+        except Exception:
+            return False
 
     def end_session(self, session_id: str, end_reason: str) -> None:
         """Mark a session as ended."""

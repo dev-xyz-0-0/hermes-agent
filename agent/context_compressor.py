@@ -16,11 +16,11 @@ Improvements over v1:
 import hashlib
 import logging
 import os
-import secrets
-from collections import OrderedDict
 import re
+import secrets
 import threading
 import time
+from collections import OrderedDict
 from contextvars import copy_context
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -30,10 +30,10 @@ from typing import Any, Dict, List, Optional
 from agent.auxiliary_client import (
     AuxiliaryRequestProgress,
     SummaryRoute,
-    resolve_checked_client,
     _normalize_aux_provider,
     call_llm,
     pin_summary_route,
+    resolve_checked_client,
     resolve_provider_client,
     resolve_task_route,
 )
@@ -41,6 +41,7 @@ from agent.model_metadata import (
     estimate_messages_tokens_rough,
     get_model_context_length,
 )
+from agent.rolling_summary import render_checkpoint_text
 
 logger = logging.getLogger(__name__)
 
@@ -205,6 +206,14 @@ class ContextCompressor:
         api_key: str = "",
         config_context_length: int | None = None,
         provider: str = "",
+        adaptive_enabled: bool = False,
+        adaptive_prune_at: float = 0.50,
+        adaptive_compress_at: float = 0.70,
+        adaptive_emergency_at: float = 0.90,
+        adaptive_recovery_target: float = 0.50,
+        adaptive_cooldown_seconds: float = 60.0,
+        adaptive_hysteresis: float = 0.05,
+        rolling_manager: Any = None,
     ):
         self.model = model
         self.base_url = base_url
@@ -215,6 +224,20 @@ class ContextCompressor:
         self.protect_last_n = protect_last_n
         self.summary_target_ratio = max(0.10, min(summary_target_ratio, 0.80))
         self.quiet_mode = quiet_mode
+
+        # Adaptive compression policy (opt-in; default preserves legacy behavior)
+        self.adaptive_enabled = bool(adaptive_enabled)
+        _bands = sorted([adaptive_prune_at, adaptive_compress_at, adaptive_emergency_at])
+        self.adaptive_prune_at = float(_bands[0])
+        self.adaptive_compress_at = float(_bands[1])
+        self.adaptive_emergency_at = float(_bands[2])
+        self.adaptive_recovery_target = max(0.0, min(1.0, float(adaptive_recovery_target)))
+        self.adaptive_cooldown_seconds = max(0.0, float(adaptive_cooldown_seconds))
+        self.adaptive_hysteresis = max(0.0, min(0.5, float(adaptive_hysteresis)))
+        self._last_compression_time: float = 0.0
+        self._last_utilization: Optional[float] = None
+        self._adaptive_band: str = "normal"
+        self.rolling_manager = rolling_manager
 
         self.context_length = get_model_context_length(
             model,
@@ -470,14 +493,20 @@ class ContextCompressor:
             self.last_prompt_tokens_observed_at = None
 
     def should_compress(self, prompt_tokens: int = None) -> bool:
-        """Check if context exceeds the compression threshold."""
         tokens = prompt_tokens if prompt_tokens is not None else self.last_prompt_tokens
-        return tokens >= self.threshold_tokens
+        if tokens is None:
+            return False
+        should, band, _r = self._should_compress_adaptive(tokens)
+        if band == "prune":
+            return False
+        return should
 
     def should_compress_preflight(self, messages: List[Dict[str, Any]]) -> bool:
-        """Quick pre-flight check using rough estimate (before API call)."""
         rough_estimate = estimate_messages_tokens_rough(messages)
-        return rough_estimate >= self.threshold_tokens
+        should, band, _r = self._should_compress_adaptive(rough_estimate)
+        if band == "prune":
+            return False
+        return should
 
     def get_status(self) -> Dict[str, Any]:
         """Get current compression status for display/logging."""
@@ -487,6 +516,76 @@ class ContextCompressor:
             "context_length": self.context_length,
             "usage_percent": min(100, (self.last_prompt_tokens / self.context_length * 100)) if self.context_length else 0,
             "compression_count": self.compression_count,
+        }
+
+    # --- Adaptive compression policy (P1.2) ---
+
+    def _compute_utilization(self, tokens: int) -> float:
+        """Return context utilization as a fraction of the effective threshold."""
+        if not self.threshold_tokens or self.threshold_tokens <= 0:
+            return 0.0
+        return tokens / float(self.threshold_tokens)
+
+    def _get_utilization_band(self, utilization: float) -> str:
+        """Classify utilization into adaptive bands: normal, prune, compress, emergency, blocked."""
+        if not self.adaptive_enabled:
+            return "normal"
+        if utilization >= 1.0:
+            return "blocked"
+        if utilization >= self.adaptive_emergency_at:
+            return "emergency"
+        if utilization >= self.adaptive_compress_at:
+            return "compress"
+        if utilization >= self.adaptive_prune_at:
+            return "prune"
+        return "normal"
+
+    def _is_in_cooldown(self) -> bool:
+        """Return True if the adaptive cooldown period is still active."""
+        if self.adaptive_cooldown_seconds <= 0:
+            return False
+        return (time.monotonic() - self._last_compression_time) < self.adaptive_cooldown_seconds
+
+    def _should_compress_adaptive(self, tokens: int) -> tuple:
+        """Evaluate adaptive compression policy for a given token count.
+
+        Returns (should_compress: bool, band: str, reason: str).
+        """
+        if not self.adaptive_enabled:
+            self._adaptive_band = "normal"
+            return (tokens >= self.threshold_tokens, "normal", "legacy_threshold")
+        utilization = self._compute_utilization(tokens)
+        self._last_utilization = utilization
+        band = self._get_utilization_band(utilization)
+        self._adaptive_band = band
+        if band == "blocked":
+            return (False, band, "oversized_request")
+        if band == "emergency":
+            return (True, band, "emergency_recovery")
+        if band == "compress":
+            if self._is_in_cooldown():
+                return (False, band, "cooldown_active")
+            return (True, band, "proactive_compression")
+        if band == "prune":
+            if self._is_in_cooldown():
+                return (False, band, "cooldown_active")
+            return (True, band, "deterministic_pruning")
+        return (False, band, "below_threshold")
+
+    def get_adaptive_status(self) -> dict:
+        """Return adaptive compression policy status for diagnostics."""
+        return {
+            "enabled": self.adaptive_enabled,
+            "prune_at": self.adaptive_prune_at,
+            "compress_at": self.adaptive_compress_at,
+            "emergency_at": self.adaptive_emergency_at,
+            "recovery_target": self.adaptive_recovery_target,
+            "cooldown_seconds": self.adaptive_cooldown_seconds,
+            "hysteresis": self.adaptive_hysteresis,
+            "current_band": self._adaptive_band,
+            "last_utilization": self._last_utilization,
+            "last_compression_time": self._last_compression_time,
+            "in_cooldown": self._is_in_cooldown(),
         }
 
     # ------------------------------------------------------------------
@@ -526,6 +625,96 @@ class ContextCompressor:
                 pruned += 1
 
         return result, pruned
+
+    def _prune_tool_results_by_token_budget(
+        self,
+        messages: List[Dict[str, Any]],
+        *,
+        max_tool_result_tokens: int,
+        protect_tail_tokens: int = 0,
+        unresolved_tool_call_ids: Optional[set] = None,
+    ) -> tuple[List[Dict[str, Any]], int, int]:
+        """Prune old tool-result contents to fit a token budget.
+
+        Unlike the count-based ``_prune_old_tool_results``, this enforces an
+        aggregate token ceiling across all retained tool results while
+        preserving:
+
+        * the most recent results up to ``protect_tail_tokens``,
+        * any tool result whose ``tool_call_id`` is in
+          ``unresolved_tool_call_ids`` (an outstanding call with no result yet
+          must never lose its result placeholder pairing),
+        * tool-call/result pairing (only the *content* of a result is replaced
+          with a placeholder; the ``tool`` message and its id remain).
+
+        Returns (pruned_messages, reclaimed_tokens, pruned_count).
+        """
+        if not messages:
+            return messages, 0, 0
+
+        unresolved = unresolved_tool_call_ids or set()
+        result = [m.copy() for m in messages]
+        pruned = 0
+        reclaimed = 0
+
+        # Estimate per-message tool-result tokens. We walk backward so the
+        # most recent results are considered first for retention.
+        n = len(result)
+        # tokens[i] = token estimate of result content at index i (0 if not a tool result)
+        tokens = [0] * n
+        for i, msg in enumerate(result):
+            if msg.get("role") == "tool":
+                content = msg.get("content", "") or ""
+                if content and content != _PRUNED_TOOL_PLACEHOLDER:
+                    tokens[i] = estimate_messages_tokens_rough([msg])
+
+        # First pass: decide which results to keep.
+        # Keep = unresolved results + recent results within protect_tail_tokens,
+        # bounded by the overall budget.
+        keep = [False] * n
+        tail_budget_remaining = protect_tail_tokens
+        budget_remaining = max_tool_result_tokens
+
+        # Walk backward: most recent first.
+        for i in range(n - 1, -1, -1):
+            if tokens[i] == 0:
+                continue
+            tc_id = result[i].get("tool_call_id", "")
+            is_unresolved = tc_id in unresolved
+            if is_unresolved:
+                # Always keep unresolved results (pairing integrity).
+                keep[i] = True
+                budget_remaining -= tokens[i]
+                continue
+            if tail_budget_remaining > 0 and tokens[i] <= tail_budget_remaining:
+                keep[i] = True
+                tail_budget_remaining -= tokens[i]
+                budget_remaining -= tokens[i]
+                continue
+            # Not kept by tail protection; may be kept if within overall budget.
+            # We tentatively mark; final pass enforces the aggregate budget.
+
+        # Second pass (still backward): fill remaining budget with oldest-kept
+        # candidates that fit, most recent first.
+        for i in range(n - 1, -1, -1):
+            if keep[i] or tokens[i] == 0:
+                continue
+            if tokens[i] <= budget_remaining:
+                keep[i] = True
+                budget_remaining -= tokens[i]
+
+        # Third pass: prune anything not kept.
+        for i in range(n):
+            if tokens[i] == 0 or keep[i]:
+                continue
+            content = result[i].get("content", "") or ""
+            if content == _PRUNED_TOOL_PLACEHOLDER:
+                continue
+            result[i] = {**result[i], "content": _PRUNED_TOOL_PLACEHOLDER}
+            reclaimed += tokens[i]
+            pruned += 1
+
+        return result, reclaimed, pruned
 
     # ------------------------------------------------------------------
     # Summarization
@@ -1716,6 +1905,14 @@ Write only the summary body. Do not include any preamble or prefix."""
         summary_body = summary
         if summary_body.startswith(SUMMARY_PREFIX):
             summary_body = summary_body[len(SUMMARY_PREFIX) :].lstrip()
+        if self.rolling_manager is not None:
+            previous = self.rolling_manager.load()
+            checkpoint = self.rolling_manager.apply_summary(
+                summary, previous=previous, new_turns=turns_to_summarize
+            )
+            if checkpoint is not None:
+                self.rolling_manager.save(checkpoint)
+                summary = render_checkpoint_text(checkpoint)
         # Phase 4: Assemble compressed message list
         compressed = []
         for i in range(compress_start):
@@ -1804,6 +2001,7 @@ Write only the summary body. Do not include any preamble or prefix."""
                 self._previous_summary = summary_body
                 self.compression_count += 1
                 self.last_compaction_outcome = "compacted"
+                self._last_compression_time = time.monotonic()
                 if self.fallback_attempted:
                     self.last_fallback_outcome = "succeeded"
                 else:

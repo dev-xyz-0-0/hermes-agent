@@ -1234,6 +1234,20 @@ class AIAgent:
                                         pass
                         break
 
+        # --- P3/P4: Rolling summary manager + L4 memory injection (opt-in) ---
+        _rolling_manager = None
+        if self._session_db is not None:
+            try:
+                from agent.rolling_summary import RollingSummaryManager
+
+                _rolling_manager = RollingSummaryManager(
+                    session_db=self._session_db,
+                    session_id=self.session_id,
+                    quiet_mode=self.quiet_mode,
+                )
+            except Exception as _rme:  # pragma: no cover - defensive
+                logger.debug("Rolling summary manager unavailable: %s", type(_rme).__name__)
+
         self.context_compressor = ContextCompressor(
             model=self.model,
             threshold_percent=compression_threshold,
@@ -1246,8 +1260,39 @@ class AIAgent:
             api_key=getattr(self, "api_key", ""),
             config_context_length=_config_context_length,
             provider=self.provider,
+            rolling_manager=_rolling_manager,
         )
         self.compression_enabled = compression_enabled
+
+        # --- P4: L4 holographic memory context injector (opt-in) ---
+        _mem_ctx_cfg = _compression_cfg.get("memory_context", {})
+        if not isinstance(_mem_ctx_cfg, dict):
+            _mem_ctx_cfg = {}
+        from agent.context_memory import (
+            MemoryContextBudget,
+            MemoryContextInjector,
+            load_memory_context_budget,
+        )
+
+        self._memory_context_budget = load_memory_context_budget(_agent_cfg)
+        self._memory_context_injector = MemoryContextInjector(
+            memory_manager=self._memory_manager,
+            budget=self._memory_context_budget,
+            rolling_manager=_rolling_manager,
+            session_id=self.session_id,
+        )
+
+        # --- P2: Tool-output budget + artifact externalization (opt-in) ---
+        _tool_output_cfg = _compression_cfg.get("tool_output", {})
+        if isinstance(_tool_output_cfg, dict) and bool(_tool_output_cfg.get("enabled", False)):
+            from agent.context_artifacts import ArtifactStore
+            from agent.tool_executor import configure_tool_output_budget
+            from agent.tool_output_budget import load_budget_from_config
+
+            _budget = load_budget_from_config(_agent_cfg)
+            _store = ArtifactStore(enabled=True) if _budget.enabled else None
+            configure_tool_output_budget(_budget, artifact_store=_store, namespace="default")
+
         self._subdirectory_hints = SubdirectoryHintTracker(
             working_dir=os.getenv("TERMINAL_CWD") or None,
         )

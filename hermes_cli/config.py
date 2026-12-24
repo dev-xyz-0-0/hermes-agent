@@ -21,7 +21,7 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Any, Optional, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from tools.tool_backend_helpers import managed_nous_tools_enabled as _managed_nous_tools_enabled
 
@@ -70,7 +70,6 @@ import yaml
 
 from hermes_cli.colors import Colors, color
 from hermes_cli.default_soul import DEFAULT_SOUL_MD
-
 
 # =============================================================================
 # Managed mode (NixOS declarative config)
@@ -317,6 +316,50 @@ DEFAULT_CONFIG = {
         "summary_model": "",  # empty = use main configured model
         "summary_provider": "auto",
         "summary_base_url": None,
+        # P4 — Holographic Memory context injection (L4). Opt-in.
+        "memory_context": {
+            "enabled": False,
+            "max_injection_tokens": 2000,
+            "deduplicate": True,
+        },
+        # P7.1 — Adaptive context management configuration (all opt-in).
+        "adaptive": {
+            "enabled": False,
+            "prune_at": 0.50,
+            "compress_at": 0.70,
+            "emergency_at": 0.90,
+            "recovery_target": 0.50,
+            "cooldown_seconds": 60,
+        },
+        "rolling_summary": {
+            "enabled": False,
+            "max_summary_tokens": 4000,
+            "min_recent_turns": 5,
+            "max_tail_tokens": 16000,
+        },
+        "tool_output": {
+            "enabled": False,
+            "default_max_tokens": 2000,
+            "budgets": {
+                "shell": 2000,
+                "source_code": 4000,
+                "rpc": 2000,
+                "web": 3000,
+                "memory": 1500,
+            },
+        },
+        "artifacts": {
+            "enabled": False,
+            "retention_days": 7,
+            "max_session_storage_mb": 100,
+        },
+        "recovery": {
+            "deterministic_enabled": False,
+            "summary_idle_timeout": 30,
+            "summary_hard_timeout": 90,
+            "total_timeout": 180,
+            "max_summary_fallbacks": 1,
+        },
     },
     "smart_model_routing": {
         "enabled": False,
@@ -600,7 +643,7 @@ DEFAULT_CONFIG = {
         "retries": 2,
     },
     # Config schema version - bump this when adding new required fields
-    "_config_version": 12,
+    "_config_version": 13,
 }
 
 # =============================================================================
@@ -1401,7 +1444,7 @@ def get_missing_skill_config_vars() -> List[Dict[str, Any]]:
     config.yaml.  Returns a list of dicts suitable for prompting.
     """
     try:
-        from agent.skill_utils import discover_all_skill_config_vars, SKILL_CONFIG_PREFIX
+        from agent.skill_utils import SKILL_CONFIG_PREFIX, discover_all_skill_config_vars
     except Exception:
         return []
 

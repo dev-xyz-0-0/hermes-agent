@@ -11,7 +11,21 @@ import re
 from pathlib import Path
 from typing import Any, Callable, Optional, Protocol
 
+from agent.context_artifacts import ArtifactStore
+from agent.tool_output_budget import (
+    ToolOutputBudget,
+    apply_output_budget,
+)
+
 logger = logging.getLogger(__name__)
+
+# Optional tool-output budget + artifact store, wired up by AIAgent at init
+# when compression.tool_output.enabled is true. Disabled by default to
+# preserve existing behavior.  Kept module-level so both the sequential and
+# concurrent executors share a single configured instance.
+_tool_output_budget: Optional[ToolOutputBudget] = None
+_artifact_store: Optional[ArtifactStore] = None
+_artifact_namespace: str = "default"
 
 _NEVER_PARALLEL_TOOLS = frozenset({"clarify"})
 
@@ -48,6 +62,60 @@ _DESTRUCTIVE_PATTERNS = re.compile(
     re.VERBOSE,
 )
 _REDIRECT_OVERWRITE = re.compile(r"[^>]>[^>]|^>[^>]")
+
+
+# ------------------------------------------------------------------
+# Tool-output budget + artifact externalization (P2)
+# ------------------------------------------------------------------
+
+
+def configure_tool_output_budget(
+    budget: ToolOutputBudget,
+    artifact_store: Optional[ArtifactStore] = None,
+    namespace: str = "default",
+) -> None:
+    """Wire up the tool-output budget and optional artifact store.
+
+    Called by ``AIAgent`` at startup when ``compression.tool_output.enabled``
+    is true.  Safe to call multiple times; the last call wins.
+    """
+    global _tool_output_budget, _artifact_store, _artifact_namespace
+    _tool_output_budget = budget
+    _artifact_store = artifact_store
+    _artifact_namespace = namespace
+
+
+def _apply_output_budget(
+    tool_name: str,
+    function_result: str,
+    session_id: Optional[str],
+) -> str:
+    """Apply the configured tool-output budget to a single tool result.
+
+    Returns the (possibly externalized or truncated) result string safe for
+    inline context.  Never raises: any budget/artifact-store error falls back
+    to returning the original result unchanged, preserving existing behavior.
+    """
+    budget = _tool_output_budget
+    if budget is None or not budget.enabled:
+        return function_result
+    try:
+        result = apply_output_budget(
+            tool_name=tool_name,
+            content=function_result,
+            budget=budget,
+            artifact_store=_artifact_store,
+            session_id=session_id,
+            namespace=_artifact_namespace,
+        )
+        return result.content
+    except Exception as exc:  # pragma: no cover - defensive, must not break tools
+        logger.warning(
+            "Tool-output budget failed for %s, returning unmodified result: %s",
+            tool_name,
+            exc,
+        )
+        return function_result
 
 
 def is_destructive_command(cmd: str) -> bool:
@@ -549,6 +617,8 @@ def execute_tool_calls_concurrent(
             env=get_active_env_fn(effective_task_id),
         )
 
+        function_result = _apply_output_budget(name, function_result, getattr(runtime, "session_id", None))
+
         subdir_hints = runtime._subdirectory_hints.check_tool_call(name, args)
         if subdir_hints:
             function_result += subdir_hints
@@ -878,6 +948,8 @@ def execute_tool_calls_sequential(
             tool_use_id=tool_call.id,
             env=get_active_env_fn(effective_task_id),
         )
+
+        function_result = _apply_output_budget(function_name, function_result, getattr(runtime, "session_id", None))
 
         subdir_hints = runtime._subdirectory_hints.check_tool_call(function_name, function_args)
         if subdir_hints:

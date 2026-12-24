@@ -319,6 +319,21 @@ def render_context_diagnosis(
         f"Last fallback outcome: {getattr(compressor, 'last_fallback_outcome', 'unavailable')}",
         f"Transcript: {getattr(compressor, 'transcript_outcome', 'unavailable')}",
         f"Holographic recall: {memory_summary}",
+        # P7.2 — Adaptive compression policy and budget detail.
+        "Compression policy: "
+        + (
+            f"{getattr(compressor, '_adaptive_band', 'normal')} (adaptive={'on' if getattr(compressor, 'adaptive_enabled', False) else 'off'})"
+        ),
+        f"Last utilization: {getattr(compressor, '_last_utilization', 'unavailable')}",
+        f"Last compression time: {getattr(compressor, '_last_compression_time', 'unavailable')}",
+        f"Adaptive cooldown: {'active' if getattr(compressor, '_is_in_cooldown', lambda: False)() else 'inactive'}",
+        # Per-category token breakdown from the request-local budget.
+        f"System prompt tokens: {getattr(getattr(compressor, '_request_budget', None), 'system_prompt_tokens', 'unavailable')}",
+        f"Tool schema tokens: {getattr(getattr(compressor, '_request_budget', None), 'tool_schema_tokens', 'unavailable')}",
+        f"Ephemeral/memory injection tokens: {getattr(getattr(compressor, '_request_budget', None), 'ephemeral_injection_tokens', 'unavailable')}",
+        f"Prefill message tokens: {getattr(getattr(compressor, '_request_budget', None), 'prefill_message_tokens', 'unavailable')}",
+        f"Serialization overhead tokens: {getattr(getattr(compressor, '_request_budget', None), 'serialization_overhead_tokens', 'unavailable')}",
+        f"Estimated tokens reclaimed: {getattr(getattr(compressor, '_request_budget', None), 'estimated_reclaimed_tokens', 'unavailable')}",
         "Summary completion metadata: "
         + (
             "available"
