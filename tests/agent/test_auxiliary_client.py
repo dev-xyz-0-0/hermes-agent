@@ -3,27 +3,27 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from agent.auxiliary_client import (
-    get_text_auxiliary_client,
-    get_vision_auxiliary_client,
-    get_available_vision_backends,
-    resolve_vision_provider_client,
-    resolve_provider_client,
-    auxiliary_max_tokens_param,
-    call_llm,
-    async_call_llm,
     _build_call_kwargs,
     _call_with_parameter_recovery,
-    _read_codex_access_token,
     _get_auxiliary_provider,
     _get_provider_chain,
     _is_payment_error,
-    _try_payment_fallback,
+    _read_codex_access_token,
     _resolve_forced_provider,
+    _try_payment_fallback,
+    async_call_llm,
+    auxiliary_max_tokens_param,
+    call_llm,
+    get_available_vision_backends,
+    get_text_auxiliary_client,
+    get_vision_auxiliary_client,
+    resolve_provider_client,
+    resolve_vision_provider_client,
 )
 
 
@@ -320,7 +320,7 @@ class TestAnthropicOAuthFlag:
         monkeypatch.setenv("ANTHROPIC_TOKEN", "sk-ant-oat01-test-token")
         with patch("agent.anthropic_adapter.build_anthropic_client") as mock_build:
             mock_build.return_value = MagicMock()
-            from agent.auxiliary_client import _try_anthropic, AnthropicAuxiliaryClient
+            from agent.auxiliary_client import AnthropicAuxiliaryClient, _try_anthropic
 
             client, model = _try_anthropic()
             assert client is not None
@@ -337,7 +337,7 @@ class TestAnthropicOAuthFlag:
             patch("agent.auxiliary_client._select_pool_entry", return_value=(False, None)),
         ):
             mock_build.return_value = MagicMock()
-            from agent.auxiliary_client import _try_anthropic, AnthropicAuxiliaryClient
+            from agent.auxiliary_client import AnthropicAuxiliaryClient, _try_anthropic
 
             client, model = _try_anthropic()
             assert client is not None
@@ -1648,8 +1648,9 @@ class TestCodexAdapterReasoningTranslation:
     @staticmethod
     def _build_adapter():
         """Build a _CodexCompletionsAdapter with a mocked responses.stream()."""
-        from agent.auxiliary_client import _CodexCompletionsAdapter
         from types import SimpleNamespace
+
+        from agent.auxiliary_client import _CodexCompletionsAdapter
 
         # Mock the stream context manager: yields no events, get_final_response
         # returns a minimal empty-output response.
@@ -1996,3 +1997,66 @@ class TestXaiOAuthProvider:
         assert call_kwargs["api_key"] == "xai-oauth-test-token"
 
         assert call_kwargs["base_url"] == "https://api.x.ai/v1"
+
+
+class TestAsyncCallLlmHardTimeout:
+    # P9: async_call_llm applies a hard deadline so a hung provider cannot
+    # block /new or other control paths indefinitely.
+
+    async def test_hard_timeout_bounds_hung_call(self, monkeypatch):
+        import time
+
+        from agent import auxiliary_client
+
+        async def hang_create(**kwargs):
+            await asyncio.sleep(60)
+            return SimpleNamespace()
+
+        fake_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=hang_create)))
+
+        monkeypatch.setattr(
+            auxiliary_client,
+            "_resolve_task_provider_model",
+            lambda *a, **k: ("openrouter", "model", None, None),
+        )
+        monkeypatch.setattr(
+            auxiliary_client,
+            "_get_cached_client",
+            lambda *a, **k: (fake_client, "model"),
+        )
+
+        start = time.monotonic()
+        with pytest.raises(asyncio.TimeoutError):
+            await auxiliary_client.async_call_llm(
+                task="session_search",
+                messages=[{"role": "user", "content": "hi"}],
+                timeout=1,
+            )
+        elapsed = time.monotonic() - start
+        assert elapsed < 5  # bounded by the 1s hard deadline, not the 60s hang
+
+    async def test_returns_when_call_completes_within_deadline(self, monkeypatch):
+        from agent import auxiliary_client
+
+        async def fast_create(**kwargs):
+            return SimpleNamespace(choices=[])
+
+        fake_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=fast_create)))
+
+        monkeypatch.setattr(
+            auxiliary_client,
+            "_resolve_task_provider_model",
+            lambda *a, **k: ("openrouter", "model", None, None),
+        )
+        monkeypatch.setattr(
+            auxiliary_client,
+            "_get_cached_client",
+            lambda *a, **k: (fake_client, "model"),
+        )
+
+        response = await auxiliary_client.async_call_llm(
+            task="session_search",
+            messages=[{"role": "user", "content": "hi"}],
+            timeout=5,
+        )
+        assert response is not None

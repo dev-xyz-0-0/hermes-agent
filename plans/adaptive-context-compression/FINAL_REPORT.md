@@ -4,7 +4,7 @@
 
 Implemented an adaptive context management system for the Hermes Agent that prevents excessive context consumption, reduces system-prompt/tool-schema overhead, bounds tool outputs, performs proactive incremental compression, enables deterministic recovery without a summarizer, separates streaming stalls from compression failures, and preserves session integrity and memory namespace isolation.
 
-All work was executed phase by phase (P0–P8) with mandatory test verification at each step. The full regression suite passes with **12404 passed, 31 skipped, 1 xfailed, 0 failures**.
+All work was executed phase by phase (P0–P9) with mandatory test verification at each step. The full regression suite passes with **12417 passed, 31 skipped, 1 xfailed, 0 failures** (P0–P8 baseline 12404; P9 adds 13 new tests). All adaptive features are opt-in (disabled by default) to preserve legacy behavior.
 
 ---
 
@@ -57,6 +57,7 @@ All work was executed phase by phase (P0–P8) with mandatory test verification 
 | P6 — Streaming reliability | PASS | Separate watchdogs exist (test_p06* pass) |
 | P7 — Config + diagnostics + benchmarks | PASS | Config subsections added; `/context diagnose` extended; 10-scenario benchmark suite |
 | P8 — Final validation | PASS | Full suite 12404 passed, 0 failures; `git diff --check` clean |
+| P9 — Gateway reliability hotfix | PASS | Bounded summarization/auxiliary deadlines; non-blocking bounded memory finalization + always-evict; `/new` responsive during provider outages; full suite 12417 passed, 0 failures |
 
 ---
 
@@ -72,8 +73,9 @@ All work was executed phase by phase (P0–P8) with mandatory test verification 
 | `run_agent.py` | Pre-existing P3/P4 wiring |
 | `tests/test_hermes_state.py` | Pre-existing P3 test updates |
 | `tests/tools/test_browser_camofox_state.py` | Updated `_config_version` assertion 12→13 |
-
----
+| `gateway/run.py` | P9: `_finalize_and_evict_cached_agent` — bounded `asyncio.wait_for` on memory finalization; non-blocking executor shutdown (`shutdown(wait=False, cancel_futures=True)`); always evicts agent; never propagates finalization errors |
+| `agent/auxiliary_client.py` | P9: `async_call_llm` wraps SDK call in `asyncio.wait_for(timeout=effective_timeout)` hard deadline |
+| `tools/session_search_tool.py` | P9: `_summarize_session` shared monotonic `total_timeout` + per-call `summary_hard_timeout` deadlines; backoff clamped to remaining time |
 
 ## New Production Files
 
@@ -83,8 +85,6 @@ All work was executed phase by phase (P0–P8) with mandatory test verification 
 | `agent/rolling_summary.py` | RollingCheckpoint dataclass, RollingSummaryManager (load/save/summarize_integral/apply_summary) |
 | `agent/tool_output_budget.py` | Per-category tool output token budgets |
 | `agent/context_artifacts.py` | Session-scoped artifact externalization store (SQLite) |
-
----
 
 ## New Test Files
 
@@ -99,15 +99,17 @@ All work was executed phase by phase (P0–P8) with mandatory test verification 
 | `tests/test_context_pruning.py` | Deterministic pruning with token budgets |
 | `tests/test_memory_context_budget.py` | 22 tests — memory injection budget, dedup, provider failure |
 | `tests/test_context_memory_integration.py` | 10 tests — memory-enabled/disabled, namespace isolation, budget enforcement |
-
----
+| `tests/gateway/test_session_reset_finalize.py` (new, P9) | 5 tests — evicts on finalization timeout, exception non-propagation, no-agent no-op, lock not held during finalize |
+| `tests/tools/test_session_search.py` (P9 additions) | `TestSummarizeSessionDeadlines` + `TestRecoveryTimeouts` — hard/total deadlines, recovery timeout defaults |
+| `tests/agent/test_auxiliary_client.py` (P9 additions) | `TestAsyncCallLlmHardTimeout` — 2 tests: hung call bounded by deadline, happy path within deadline |
 
 ## Test Results
 
 ```
-Full suite: 12404 passed, 31 skipped, 1 xfailed, 0 failures
-Targeted new tests: 169 passed
-Diagnostics tests: 47 passed
+Full suite: 12417 passed, 31 skipped, 1 xfailed, 0 failures
+P0-P8 baseline: 12404 passed, 31 skipped, 1 xfailed, 0 failures
+P9 targeted: 188 passed (session_search + session_reset_finalize + session_expiry_watcher + gateway_shutdown + auxiliary_client + session_boundary_hooks)
+P9 new tests: 5 (test_session_reset_finalize) + 2 (auxiliary client TestAsyncCallLlmHardTimeout) + session_search deadline tests
 ```
 
 No pre-existing failures were found in the targeted compression/context/streaming/memory/recovery set. The single full-suite failure (`test_config_version_unchanged`) was caused by the intentional config version bump and was fixed by updating the test assertion.
@@ -221,11 +223,11 @@ Not performed — no live provider credentials available. All benchmarks use moc
 
 ## Git Diff Summary
 
-- **8 files modified** (456 insertions, 18 deletions)
-- **11 new files** (4 production, 9 test, 1 benchmark, 1 README)
+- **12 files modified** (~490 insertions, ~22 deletions including P9)
+- **12 new files** (11 P0–P8 + 1 P9 test file `tests/gateway/test_session_reset_finalize.py`)
 - **New directory**: `benchmarks/context_compression/` with fixtures/, results/
-- **New directory**: `plans/adaptive-context-compression/` with all phase docs
+- **New directory**: `plans/adaptive-context-compression/` with all phase docs incl. `phases/P9-gateway-reliability-hotfix.md`
 - `git diff --check`: clean (no whitespace errors)
-- `ruff check`: clean on all new/modified files (pre-existing errors only in config.py)
+- `ruff check`: clean on P9-modified/new code; 22 pre-existing errors elsewhere untouched
 
 END_OF_REPORT

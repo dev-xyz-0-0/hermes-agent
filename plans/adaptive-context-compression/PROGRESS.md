@@ -13,6 +13,6 @@
 | P8 — Final integration and regression validation | PASS | Full suite 12404 passed, 31 skipped, 1 xfailed, 0 failures. git diff --check clean. ruff clean on new files. FINAL_REPORT.md written. | 2026-12-24 |
 
 **All phases P0–P8 complete.**
-| P8 — Final integration and regression validation | PENDING | Full regression suite and acceptance gates | |
+| P9 — Gateway Reliability and Session Lifecycle Hotfix | PASS | Bounded summarization + auxiliary hard deadlines; bounded non-blocking memory finalization + always-evict. Full suite 12417 passed, 31 skipped, 1 xfailed, 0 failures. git diff --check clean. ruff clean on new/modified code (22 pre-existing errors elsewhere untouched). Phase doc finalized. | 2026-12-25 |
 
-Rule: Proceed to the next phase only when the current phase passes its mandatory verification gates. P1 adaptive policy (utilization bands) is the remaining P1 gap. P2, P5, P6 infrastructure exists and passes.
+Rule: Proceed to the next phase only when the current phase passes its mandatory verification gates. All adaptive features (P0–P8) are opt-in and verified.

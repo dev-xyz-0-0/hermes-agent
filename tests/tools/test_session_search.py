@@ -8,13 +8,14 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from tools.session_search_tool import (
-    _format_timestamp,
-    _format_conversation,
-    _truncate_around_matches,
     _HIDDEN_SESSION_SOURCES,
     MAX_SESSION_CHARS,
     SESSION_SEARCH_SCHEMA,
+    _format_conversation,
+    _format_timestamp,
+    _get_recovery_timeouts,
     _summarize_session,
+    _truncate_around_matches,
 )
 
 
@@ -236,6 +237,7 @@ class TestSessionSearch:
     def test_current_session_excluded(self):
         """session_search should never return the current session."""
         from unittest.mock import MagicMock
+
         from tools.session_search_tool import session_search
 
         mock_db = MagicMock()
@@ -261,6 +263,7 @@ class TestSessionSearch:
     def test_current_session_excluded_keeps_others(self):
         """Other sessions should still be returned when current is excluded."""
         from unittest.mock import MagicMock
+
         from tools.session_search_tool import session_search
 
         mock_db = MagicMock()
@@ -278,7 +281,8 @@ class TestSessionSearch:
         ]
 
         # Mock async_call_llm to raise RuntimeError → summarizer returns None
-        from unittest.mock import AsyncMock, patch as _patch
+        from unittest.mock import AsyncMock
+        from unittest.mock import patch as _patch
 
         with _patch("tools.session_search_tool.async_call_llm", new_callable=AsyncMock, side_effect=RuntimeError("no provider")):
             result = json.loads(
@@ -297,6 +301,7 @@ class TestSessionSearch:
     def test_current_child_session_excludes_parent_lineage(self):
         """Compression/delegation parents should be excluded for the active child session."""
         from unittest.mock import MagicMock
+
         from tools.session_search_tool import session_search
 
         mock_db = MagicMock()
@@ -329,6 +334,7 @@ class TestSessionSearch:
     def test_current_root_session_excludes_child_lineage(self):
         """Delegation child hits should be excluded when they resolve to the current root session."""
         from unittest.mock import MagicMock
+
         from tools.session_search_tool import session_search
 
         mock_db = MagicMock()
@@ -357,3 +363,110 @@ class TestSessionSearch:
         assert result["count"] == 0
         assert result["results"] == []
         assert result["sessions_searched"] == 0
+
+
+# =========================================================================
+# P9: summarization deadline behavior (root-cause fix)
+# =========================================================================
+
+
+class TestSummarizeSessionDeadlines:
+    # Hard per-call deadline + shared monotonic total deadline bound the
+    # entire retry sequence so a hung provider cannot block callers.
+
+    def _install_fake_clock(self, monkeypatch, start=1000.0):
+        clock = {"now": float(start)}
+
+        def fake_monotonic():
+            return clock["now"]
+
+        async def fake_sleep(seconds):
+            clock["now"] += float(seconds)
+
+        monkeypatch.setattr("tools.session_search_tool.time.monotonic", fake_monotonic)
+        monkeypatch.setattr("tools.session_search_tool.asyncio.sleep", fake_sleep)
+        return clock
+
+    def test_each_attempt_bounded_by_hard_then_gives_up(self, monkeypatch):
+        self._install_fake_clock(monkeypatch, 1000.0)
+        calls = {"n": 0}
+
+        async def hanging_llm(**kwargs):
+            calls["n"] += 1
+            raise asyncio.TimeoutError("simulated per-call hard timeout")
+
+        with (
+            patch("tools.session_search_tool.async_call_llm", hanging_llm),
+            patch("tools.session_search_tool._get_recovery_timeouts", return_value=(1.0, 20.0)),
+        ):
+            result = asyncio.run(_summarize_session("transcript", "query", {}))
+
+        assert result is None
+        assert calls["n"] == 3  # max_retries exhausted before total deadline
+
+    def test_total_deadline_cuts_short_before_max_retries(self, monkeypatch):
+        self._install_fake_clock(monkeypatch, 1000.0)
+        calls = {"n": 0}
+
+        async def hanging_llm(**kwargs):
+            calls["n"] += 1
+            raise asyncio.TimeoutError("simulated per-call hard timeout")
+
+        with (
+            patch("tools.session_search_tool.async_call_llm", hanging_llm),
+            patch("tools.session_search_tool._get_recovery_timeouts", return_value=(10.0, 2.0)),  # hard=10s, total=2s)
+        ):
+            result = asyncio.run(_summarize_session("transcript", "query", {}))
+
+        assert result is None
+        # t=1000 attempt0 (remaining 2 -> call_timeout 2) timeout, sleep 1 -> t=1001
+        # t=1001 attempt1 (remaining 1 -> call_timeout 1) timeout, sleep min(2,1)=1 -> t=1002
+        # t=1002 attempt2 remaining <= 0 -> give up, llm never called
+        assert calls["n"] == 2  # cut short by total deadline
+
+    def test_empty_content_is_retried_then_none(self, monkeypatch):
+        self._install_fake_clock(monkeypatch, 1000.0)
+        calls = {"n": 0}
+
+        async def empty_llm(**kwargs):
+            calls["n"] += 1
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=None))])
+
+        with (
+            patch("tools.session_search_tool.async_call_llm", empty_llm),
+            patch("tools.session_search_tool._get_recovery_timeouts", return_value=(1.0, 20.0)),
+            patch("tools.session_search_tool.asyncio.sleep", new_callable=AsyncMock),
+        ):
+            result = asyncio.run(_summarize_session("transcript", "query", {}))
+
+        # extract_content_or_reasoning returns "" for content=None; the last
+        # attempt returns the empty string rather than None.
+        assert result == ""
+        assert calls["n"] == 3
+
+
+class TestRecoveryTimeouts:
+    def test_defaults_when_config_unreadable(self, monkeypatch):
+        monkeypatch.setattr(
+            "hermes_cli.config.load_config",
+            lambda: (_ for _ in ()).throw(RuntimeError("no config")),
+        )
+        hard, total = _get_recovery_timeouts()
+        assert (hard, total) == (90.0, 180.0)
+
+    def test_reads_compression_recovery_values(self, monkeypatch):
+        monkeypatch.setattr(
+            "hermes_cli.config.load_config",
+            lambda: {"compression": {"recovery": {"summary_hard_timeout": 45, "total_timeout": 90}}},
+        )
+        hard, total = _get_recovery_timeouts()
+        assert (hard, total) == (45.0, 90.0)
+
+    def test_total_is_floored_at_hard(self, monkeypatch):
+        monkeypatch.setattr(
+            "hermes_cli.config.load_config",
+            lambda: {"compression": {"recovery": {"summary_hard_timeout": 60, "total_timeout": 10}}},
+        )
+        hard, total = _get_recovery_timeouts()
+        assert hard == 60.0
+        assert total == 60.0  # max(hard, total)

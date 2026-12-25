@@ -42,6 +42,7 @@ Payment / credit exhaustion fallback:
   their OpenRouter balance but has Codex OAuth or another provider available.
 """
 
+import asyncio
 import json
 import logging
 import os
@@ -49,7 +50,8 @@ import threading
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field as route_field
+from dataclasses import dataclass
+from dataclasses import field as route_field
 from pathlib import Path  # noqa: F401 — used by test mocks
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
@@ -1812,7 +1814,7 @@ def resolve_provider_client(
     if pconfig.auth_type == "api_key":
         if provider == "anthropic":
             if explicit_api_key:
-                from agent.anthropic_adapter import build_anthropic_client, _is_oauth_token
+                from agent.anthropic_adapter import _is_oauth_token, build_anthropic_client
 
                 base = explicit_base_url or _ANTHROPIC_DEFAULT_BASE_URL
                 default_model = _API_KEY_PROVIDER_AUX_MODELS["anthropic"]
@@ -2977,4 +2979,11 @@ async def async_call_llm(
         base_url=resolved_base_url,
     )
 
-    return await _async_call_with_parameter_recovery(client.chat.completions.create, kwargs, max_tokens)
+    # Hard deadline defense-in-depth: the SDK timeout is passed to the HTTP
+    # client, but a hung socket can still exceed it. asyncio.wait_for
+    # guarantees a single auxiliary call can never block the caller
+    # indefinitely, which protects /new and other control paths.
+    return await asyncio.wait_for(
+        _async_call_with_parameter_recovery(client.chat.completions.create, kwargs, max_tokens),
+        timeout=effective_timeout,
+    )

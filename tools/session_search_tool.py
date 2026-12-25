@@ -19,7 +19,8 @@ import asyncio
 import concurrent.futures
 import json
 import logging
-from typing import Dict, Any, List, Optional, Union
+import time
+from typing import Any, Dict, List, Optional, Union
 
 from agent.auxiliary_client import async_call_llm, extract_content_or_reasoning
 from agent.error_classifier import FailoverReason, classify_api_error
@@ -35,6 +36,34 @@ _TRANSIENT_SUMMARY_ERRORS = frozenset(
         FailoverReason.timeout,
     }
 )
+
+
+def _get_recovery_timeouts() -> tuple[float, float]:
+    """Read compression.recovery timeout values from config.
+
+    Returns (summary_hard_timeout, total_timeout) in seconds.
+    Falls back to safe defaults (90s per call, 180s total) when config is
+    unavailable or unreadable.
+    """
+    try:
+        from hermes_cli.config import load_config
+
+        config = load_config()
+    except Exception:
+        return (90.0, 180.0)
+    compression = config.get("compression", {}) if isinstance(config, dict) else {}
+    recovery = compression.get("recovery", {}) if isinstance(compression, dict) else {}
+    if not isinstance(recovery, dict):
+        return (90.0, 180.0)
+    try:
+        hard = float(recovery.get("summary_hard_timeout", 90))
+    except (TypeError, ValueError):
+        hard = 90.0
+    try:
+        total = float(recovery.get("total_timeout", 180))
+    except (TypeError, ValueError):
+        total = 180.0
+    return (max(1.0, hard), max(hard, total))
 
 
 def _format_timestamp(ts: Union[int, float, str, None]) -> str:
@@ -158,17 +187,38 @@ async def _summarize_session(conversation_text: str, query: str, session_meta: D
         f"Summarize this conversation with focus on: {query}"
     )
 
+    summary_hard_timeout, total_timeout = _get_recovery_timeouts()
     max_retries = 3
+    # Shared monotonic deadline bounds the *entire* retry sequence so a
+    # hung provider cannot keep /new (or any caller) blocked indefinitely.
+    deadline = time.monotonic() + total_timeout
+
     for attempt in range(max_retries):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            logging.warning(
+                "Session summarization deadline exceeded after %d attempt(s); giving up.",
+                attempt,
+            )
+            return None
+
+        # Per-call hard deadline: a single hung HTTP call cannot exceed
+        # summary_hard_timeout, and the final attempt is clamped to the
+        # remaining time so the whole sequence never exceeds total_timeout.
+        call_timeout = min(summary_hard_timeout, remaining)
+
         try:
-            response = await async_call_llm(
-                task="session_search",
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                temperature=0.1,
-                max_tokens=MAX_SUMMARY_TOKENS,
+            response = await asyncio.wait_for(
+                async_call_llm(
+                    task="session_search",
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    temperature=0.1,
+                    max_tokens=MAX_SUMMARY_TOKENS,
+                ),
+                timeout=call_timeout,
             )
             content = extract_content_or_reasoning(response)
             if content:
@@ -176,9 +226,20 @@ async def _summarize_session(conversation_text: str, query: str, session_meta: D
             # Reasoning-only / empty — let the retry loop handle it
             logging.warning("Session search LLM returned empty content (attempt %d/%d)", attempt + 1, max_retries)
             if attempt < max_retries - 1:
-                await asyncio.sleep(1 * (attempt + 1))
+                await asyncio.sleep(min(1 * (attempt + 1), remaining))
                 continue
             return content
+        except asyncio.TimeoutError:
+            logging.warning(
+                "Session summarization call timed out (attempt %d/%d, hard_timeout=%.0fs)",
+                attempt + 1,
+                max_retries,
+                summary_hard_timeout,
+            )
+            if attempt >= max_retries - 1:
+                return None
+            await asyncio.sleep(min(1 * (attempt + 1), remaining))
+            continue
         except Exception as e:
             if isinstance(e, RuntimeError) and "No LLM provider configured" in str(e):
                 logging.warning("No auxiliary model available for session summarization")
@@ -196,7 +257,7 @@ async def _summarize_session(conversation_text: str, query: str, session_meta: D
             )
             if not retryable or attempt >= max_retries - 1:
                 return None
-            await asyncio.sleep(1 * (attempt + 1))
+            await asyncio.sleep(min(1 * (attempt + 1), remaining))
 
 
 # Sources that are excluded from session browsing/searching by default.

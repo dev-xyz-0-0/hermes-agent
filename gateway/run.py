@@ -7288,19 +7288,37 @@ class GatewayRunner:
                     agent = cached[0]
 
         if agent is not None and hasattr(agent, "shutdown_memory_provider"):
+            _finalize_timeout = float(os.getenv("HERMES_MEMORY_FINALIZE_TIMEOUT", "30"))
+            executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory-finalize")
             try:
-                with ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory-finalize") as executor:
-                    await asyncio.get_running_loop().run_in_executor(
+                await asyncio.wait_for(
+                    asyncio.get_running_loop().run_in_executor(
                         executor,
                         agent.shutdown_memory_provider,
                         transcript,
-                    )
+                    ),
+                    timeout=_finalize_timeout,
+                )
+            except asyncio.TimeoutError:
+                logger.warning(
+                    "Memory provider finalization timed out after %ss for session %s; evicting agent anyway.",
+                    _finalize_timeout,
+                    session_key,
+                )
             except Exception as e:
                 logger.warning(
                     "Memory provider finalization failed for session %s: %s",
                     session_key,
                     e,
                 )
+            finally:
+                # shutdown(wait=False) returns immediately even if the finalization
+                # thread is still blocked on a hung provider. Daemon threads never
+                # block process exit, and there is at most one worker here, so no
+                # worker accumulation beyond concurrent finalizations.
+                shutdown = getattr(executor, "shutdown", None)
+                if shutdown is not None:
+                    shutdown(wait=False, cancel_futures=True)
 
             if cache_lock and cache is not None:
                 with cache_lock:
