@@ -1,6 +1,6 @@
 # P0.4 — Implementation Plan
 
-**Status:** P0.4A (audit/design) complete. P0.4B (scope + resolver implementation) complete. P0.4C.1 (retriever-level scope enforcement) complete. P0.4C.2 (store-level scope enforcement) complete. P0.4C.3 (legacy shim removal) — COMPLETE. P0.4C.3A (residual implicit scope fallback elimination) — COMPLETE. P0.4D (consumer/profile isolation hardening) — COMPLETE.
+**Status:** P0.4 (A–E) FULLY COMPLETE and CLOSED. P0.4A (audit/design) complete. P0.4B (scope + resolver implementation) complete. P0.4C.1 (retriever-level scope enforcement) complete. P0.4C.2 (store-level scope enforcement) complete. P0.4C.3 (legacy shim removal) — COMPLETE. P0.4C.3A (residual implicit scope fallback elimination) — COMPLETE. P0.4D (consumer/profile isolation hardening) — COMPLETE. P0.4E (final scope and isolation validation) — COMPLETE.
 
 **Location:** `plugins/memory/holographic/research/scope/`
 **Companion documents:** `P0.4A-scope-audit.md`, `retrieval-scope-design.md`, `P0.4B-scope-resolver.md`, `P0.4C.1-retriever-report.md`, `P0.4C.2-store-report.md`, `P0.4C.3-strict-scope-report.md`, `P0.4C.3A-scope-resolver-report.md`
@@ -142,14 +142,34 @@ Remaining work after P0.4C.1:
 | O16 Full Holographic + input-provenance suites, both envs | ✅ | 1362 passed / 1 skipped in both envs; zero regressions |
 | O17 Ruff + `git diff --check` clean | ✅ | 0 new violations; clean |
 
-**Test results:** No NumPy: 1362 passed, 1 skipped (1363 total). NumPy: 1362 passed, 1 skipped (1363 total). Baseline was 1360/1 (1361 total); delta +2 passed (new isolation tests).
+**Test results:** Both envs: 1362 passed, 1 skipped (1363 total). Baseline was 1360/1 (1361 total); delta +2 passed (new isolation tests).
 
 ---
 
-## 3. Future Phases (P0.4E+)
+### P0.4E — Final Scope and Isolation Validation ✅ COMPLETE
 
-- **P0.4E** — Graph-assisted retrieval reuse of `RetrievalScope`
-- **P0.4F** — Hierarchical context composition of `RetrievalScope` instances
+| Criterion | Status | Evidence |
+|---|---|---|
+| E1 Interpreters, NumPy, HRR availability verified in both envs | ✅ | Both: Python 3.13.18, NumPy 2.4.4, HRR=True |
+| E2 Test collection counts reconciled, skips justified | ✅ | 1362/1 both; 1 skip = NumPy-gated degraded-mode test |
+| E3 Namespace isolation, shared memory, profile collisions | ✅ | Covered by P0.4A–D enforcement |
+| E4 Namespace-only callers restricted to trusted internal paths | ✅ | `store.read()`/`rebuild_all_vectors()` maintenance-only |
+| E5 No implicit namespace fallback or model-controlled override | ✅ | `namespace=None` rejected; scope from trusted identity |
+| E6 Maintenance, raw SQL, scoped counts, relationships, diagnostics, viewer | ✅ | Verified in P0.4C–D audit |
+| E7 P0.2 storage integrity and P0.3 mutation guarantees preserved | ✅ | Mutation/atomicity tests pass |
+| E8 Complete suites, Ruff, `git diff --check` | ✅ | 1362/1 both; Ruff clean; `git diff --check` clean |
+| E9 Only demonstrated correctness defects fixed | ✅ | Only P0.4D `stats()` entities scoping fixed |
+| E10 Deliverables with PASS/FAIL/BLOCKED per criterion | ✅ | Report + JSON; all 90 criteria PASS |
+
+**P0.4E result:** All 90 P0.4 acceptance criteria PASS. No FAIL or BLOCKED. P0.4 formally CLOSED.
+
+---
+
+## 3. Future Phases (post-P0.4)
+
+- **P0.5** — Next scope/isolation phase (not yet started)
+- Graph-assisted retrieval reuse of `RetrievalScope` (formerly P0.4E concept)
+- Hierarchical context composition of `RetrievalScope` instances (formerly P0.4F concept)
 
 ---
 
@@ -201,6 +221,8 @@ git diff --check
 | `tests/plugins/memory/test_holographic_store_scope.py` | ✅ Complete (40 tests) |
 | `plugins/memory/holographic/research/scope/P0.4D-consumer-isolation-report.md` | ✅ Complete |
 | `plugins/memory/holographic/research/scope/P0.4D-validation-results.json` | ✅ Complete |
+| `plugins/memory/holographic/research/scope/P0.4E-final-validation-report.md` | ✅ Complete |
+| `plugins/memory/holographic/research/scope/P0.4E-validation-results.json` | ✅ Complete |
 
 ---
 
