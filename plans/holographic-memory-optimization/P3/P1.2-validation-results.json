@@ -1,0 +1,95 @@
+{
+  "phase": "P1.2 Unified Ingestion & Injected-Memory Compaction",
+  "status": "complete_validated",
+  "branch": "main",
+  "working_tree": "P0.6 changes preserved; P1.2 additive changes only",
+  "date": "2026-12-26",
+  "environment": {
+    "no_numpy": {
+      "python": "3.13.18",
+      "numpy": false,
+      "suite": "tests/plugins/memory/",
+      "result": "1412 passed, 1 skipped, 0 failed",
+      "skip_note": "pre-existing, unrelated to P1.2"
+    },
+    "numpy": {
+      "python": "3.13.18",
+      "numpy": "2.4.4",
+      "suite": "tests/plugins/memory/",
+      "result": "1412 passed, 1 skipped, 0 failed",
+      "skip_note": "pre-existing, unrelated to P1.2"
+    }
+  },
+  "focused_test_results": {
+    "tests/plugins/memory/test_holographic_migration.py": "21/21 passed (MI/MR/FR/DR matrix + stale-plan rejection)",
+    "tests/plugins/memory/test_holographic_baseline_compat.py": "20/20 passed (2 additive snapshot assertions updated)",
+    "tests/plugins/memory/test_holographic_batch.py": "23 passed (pre-existing P1.2B)"
+  },
+  "ruff": {
+    "plugins/memory/holographic/__init__.py": "All checks passed",
+    "plugins/memory/holographic/migration.py": "All checks passed",
+    "tests/plugins/memory/test_holographic_migration.py": "All checks passed",
+    "tests/plugins/memory/test_holographic_baseline_compat.py": "All checks passed",
+    "note": "Broader tests/plugins/memory/ has 46 pre-existing Ruff errors in files untouched by P1.2; none introduced by this phase"
+  },
+  "git_diff_check": "exit 0 (no whitespace/conflict-marker issues)",
+  "files_changed": [
+    "plugins/memory/holographic/__init__.py",
+    "plugins/memory/holographic/migration.py",
+    "plugins/memory/holographic/batch.py",
+    "tests/plugins/memory/test_holographic_batch.py",
+    "tests/plugins/memory/test_holographic_migration.py",
+    "tests/plugins/memory/test_holographic_baseline_compat.py",
+    "plans/holographic-memory-optimization/P3/P1.2-progress.md",
+    "plans/holographic-memory-optimization/P3/P1.2-implementation-report.md",
+    "plans/holographic-memory-optimization/P3/P1.2-validation-results.json"
+  ],
+  "config_keys_added": [
+    "migration_enabled (default false)",
+    "migration_write_injected_files (default false)",
+    "migration_compact_threshold_chars (default 0)"
+  ],
+  "fact_store_actions_added": [
+    "ingest",
+    "plan_compaction"
+  ],
+  "default_state": {
+    "unified_ingestion": false,
+    "migration_enabled": false,
+    "migration_write_injected_files": false,
+    "migration_compact_threshold_chars": 0
+  },
+  "guarantees_preserved": [
+    "P0.2 storage integrity",
+    "P0.3–P0.6 mutation/recall/telemetry/side-effect guarantees",
+    "No automatic pruning",
+    "No trust inflation",
+    "No LLM-based trust adjustment",
+    "No new dependencies (sqlite3 only)",
+    "No schema migrations",
+    "No SQLAlchemy/Alembic",
+    "No vector DB",
+    "Namespace isolation, FTS5, HRR, trust scoring, tombstones, supersession",
+    "Prompt caching",
+    "No production memory/config/database/runtime modifications"
+  ],
+  "acceptance_criteria": {
+    "fact_store_ingest_handler": "PASS",
+    "fact_store_plan_compaction_handler": "PASS",
+    "apply_migration_plan_operator_gating": "PASS",
+    "migration_enabled_default_false": "PASS",
+    "migration_write_injected_files_default_false": "PASS",
+    "stale_plan_rejection_file_hash": "PASS",
+    "content_preservation_pre_check": "PASS",
+    "status_forgotten_counted_as_applied": "PASS",
+    "full_suite_no_numpy_green": "PASS",
+    "full_suite_numpy_green": "PASS",
+    "migration_regression_21_21": "PASS",
+    "baseline_compat_snapshots_updated": "PASS",
+    "ruff_clean_on_changed_files": "PASS",
+    "git_diff_check_clean": "PASS",
+    "no_production_changes": "PASS",
+    "no_commit_push_deploy": "PASS"
+  },
+  "go_nogo": "GO"
+}
