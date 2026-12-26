@@ -392,21 +392,36 @@ class MemoryStore:
         db_path: "str | Path | None" = None,
         default_trust: float = 0.5,
         hrr_dim: int = 1024,
+        readonly: bool = False,
     ) -> None:
         if db_path is None:
             from hermes_constants import get_hermes_home
 
             db_path = str(get_hermes_home() / "memory_store.db")
         self.db_path = Path(db_path).expanduser()
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.default_trust = _clamp_trust(default_trust)
         self.hrr_dim = hrr_dim
         self._hrr_available = hrr._HAS_NUMPY
-        self._conn: sqlite3.Connection = sqlite3.connect(
-            str(self.db_path),
-            check_same_thread=False,
-            timeout=10.0,
-        )
+        self.readonly = readonly
+        if readonly:
+            # Genuinely read-only: SQLite enforces this at the driver level,
+            # independent of any bug in application code. Schema must already
+            # exist — _init_db() is skipped because it performs writes
+            # (CREATE/ALTER/PRAGMA/commit).
+            uri = f"file:{self.db_path}?mode=ro"
+            self._conn: sqlite3.Connection = sqlite3.connect(
+                uri,
+                uri=True,
+                check_same_thread=False,
+                timeout=10.0,
+            )
+        else:
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
+            self._conn: sqlite3.Connection = sqlite3.connect(
+                str(self.db_path),
+                check_same_thread=False,
+                timeout=10.0,
+            )
         self._lock = threading.RLock()
         self._conn.row_factory = sqlite3.Row
         # Phase 4: depth counter for `transaction()`. While > 0, internal
@@ -427,7 +442,8 @@ class MemoryStore:
         self._defer_bank_rebuild_depth = 0
         self._pending_bank_rebuilds: set[tuple[str, str]] = set()
         self._bank_rebuilds_failed = False
-        self._init_db()
+        if not readonly:
+            self._init_db()
 
     # ------------------------------------------------------------------
     # Transaction primitives (Phase 4 — batch ingestion)

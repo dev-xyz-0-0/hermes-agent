@@ -28,8 +28,12 @@ section "Phase 1 — Benchmark and read-only health diagnostics"):
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import shutil
 import sqlite3
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -88,11 +92,11 @@ def load_gold_set(path: "str | Path") -> GoldSet:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise BenchmarkError(f"gold set not found: {path}")
+        raise BenchmarkError(f"gold set not found: {path}") from None
     except (OSError, UnicodeDecodeError) as exc:
-        raise BenchmarkError(f"could not read gold set {path}: {exc}")
+        raise BenchmarkError(f"could not read gold set {path}: {exc}") from exc
     except json.JSONDecodeError as exc:
-        raise BenchmarkError(f"gold set {path} is not valid JSON: {exc}")
+        raise BenchmarkError(f"gold set {path} is not valid JSON: {exc}") from exc
 
     if not isinstance(raw, dict):
         raise BenchmarkError("gold set must be a JSON object with 'corpus' and 'cases'")
@@ -188,6 +192,21 @@ def _restore_mutable_columns(conn: sqlite3.Connection, snapshot: dict[int, tuple
 def _namespace_by_fact_id(conn: sqlite3.Connection) -> dict[int, str]:
     rows = conn.execute("SELECT fact_id, namespace FROM facts").fetchall()
     return {int(r[0]): (r[1] or "") for r in rows}
+
+
+def _db_sha256(db_path: "str | Path") -> str:
+    """Return the SHA-256 hex digest of a database file's bytes.
+
+    Used to verify that a read-only benchmark leaves the underlying file
+    byte-identical before and after execution. SQLite file bytes can change
+    even for purely logical no-ops (WAL headers, change counters, free pages),
+    so this is a strict check: only a genuinely non-mutating connection passes.
+    """
+    h = hashlib.sha256()
+    with open(db_path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def count_namespace_leakage(
@@ -303,6 +322,8 @@ def run_benchmark(
     *,
     top_k: int = _DEFAULT_TOP_K,
     hrr_dim: int = 1024,
+    readonly: bool = False,
+    isolated_copy: bool = False,
 ) -> dict[str, Any]:
     """Evaluate ``gold_set_path`` against the database at ``db_path``.
 
@@ -311,14 +332,42 @@ def run_benchmark(
     in a ``finally`` block, regardless of success or failure. Trust scores
     and feedback counters are never touched by any code path this function
     calls.
+
+    When ``readonly`` is True, the database is opened with SQLite's
+    ``mode=ro`` URI flag so no write is possible at the driver level.
+    Schema must already exist (``_init_db()`` is skipped).
+
+    When ``isolated_copy`` is True, the database is copied to a temporary
+    file first and the benchmark runs against the copy, leaving the
+    original byte-identical.
+
+    SHA-256 of the database file is captured before and after query
+    execution and included in the report; when ``readonly`` is True the two
+    digests are asserted equal.
     """
     gold_set = load_gold_set(gold_set_path)
 
-    db_path = Path(db_path)
-    if not db_path.exists():
-        raise BenchmarkError(f"database not found: {db_path}")
+    source_db = Path(db_path)
+    if not source_db.exists():
+        raise BenchmarkError(f"database not found: {source_db}")
 
-    store = MemoryStore(db_path=db_path, hrr_dim=hrr_dim)
+    # Isolated disposable snapshot: copy to a temp file so the original is
+    # never opened by a write-capable connection.
+    if isolated_copy:
+        tmp_fd, tmp_name = tempfile.mkstemp(suffix=".db", prefix="holographic_bench_")
+        os.close(tmp_fd)
+        db_path = Path(tmp_name)
+        try:
+            shutil.copy2(str(source_db), str(db_path))
+        except Exception:
+            db_path.unlink(missing_ok=True)
+            raise
+    else:
+        db_path = source_db
+
+    before_hash = _db_sha256(db_path)
+
+    store = MemoryStore(db_path=db_path, hrr_dim=hrr_dim, readonly=readonly)
     try:
         snapshot = _snapshot_mutable_columns(store._conn)
         namespace_by_fact_id = _namespace_by_fact_id(store._conn)
@@ -347,18 +396,36 @@ def run_benchmark(
                     namespace_by_fact_id=namespace_by_fact_id,
                 )
         finally:
-            _restore_mutable_columns(store._conn, snapshot)
+            if not readonly:
+                _restore_mutable_columns(store._conn, snapshot)
     finally:
         store.close()
+
+    after_hash = _db_sha256(db_path)
+
+    if readonly:
+        # Strict guarantee: a genuinely read-only connection must leave the
+        # file byte-identical.
+        if before_hash != after_hash:
+            raise BenchmarkError(f"read-only benchmark modified the database: before={before_hash} after={after_hash}")
+
+    # Clean up isolated copy after benchmarking.
+    if isolated_copy:
+        db_path.unlink(missing_ok=True)
 
     assert default_result is not None
     return {
         "algorithm_version": ALGORITHM_VERSION,
         "schema_version": SCHEMA_VERSION,
-        "database": str(db_path),
+        "database": str(source_db),
         "gold_set": str(gold_set_path),
         "numpy_available": bool(hrr._HAS_NUMPY),
         "top_k": top_k,
+        "readonly": readonly,
+        "isolated_copy": isolated_copy,
+        "sha256_before": before_hash,
+        "sha256_after": after_hash,
+        "sha256_unchanged": before_hash == after_hash,
         "query_count": default_result["query_count"],
         "recall_at_1": default_result["recall_at_1"],
         "recall_at_5": default_result["recall_at_5"],

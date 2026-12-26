@@ -245,14 +245,14 @@ class MemoryContextInjector:
             if not deduped and not context_text.strip():
                 return MemoryContextResult(skipped_reason="fully_deduped")
 
-        # Enforce token budget.
+        # Enforce token budget by omitting whole facts (never truncating).
         tokens = estimate_tokens_rough(context_text)
+        omitted = False
         if tokens > self.budget.max_injection_tokens:
+            before = context_text
             context_text = self._truncate_to_budget(context_text, self.budget.max_injection_tokens)
             tokens = estimate_tokens_rough(context_text)
-            truncated = True
-        else:
-            truncated = False
+            omitted = context_text != before
 
         # Count facts heuristically (lines inside the fence).
         fact_count = max(0, context_text.count("\n") // 2)
@@ -261,7 +261,7 @@ class MemoryContextInjector:
             context_text=context_text,
             tokens=tokens,
             fact_count=fact_count,
-            truncated=truncated,
+            truncated=omitted,
         )
 
     # ------------------------------------------------------------------
@@ -313,7 +313,12 @@ class MemoryContextInjector:
     # ------------------------------------------------------------------
 
     def _truncate_to_budget(self, text: str, max_tokens: int) -> str:
-        """Truncate context text to fit within max_tokens, preserving fence tags."""
+        """Omit whole body lines to fit within max_tokens, preserving fence tags.
+
+        Never silently truncates individual fact lines. Lines that would
+        exceed the budget are dropped entirely; the fact remains retrievable
+        via explicit fact_store get access.
+        """
         lines = text.split("\n")
         # Always keep the opening fence and system note.
         header: List[str] = []
@@ -336,20 +341,18 @@ class MemoryContextInjector:
                 continue
             footer.append(line)
 
-        # Greedy: keep body lines until the budget is reached.
+        # Greedy: keep whole body lines until the budget is reached.
+        # Omit lines that don't fit rather than truncating them.
         kept_body: List[str] = []
         for line in body:
             trial = "\n".join(header + kept_body + [line] + footer)
             if estimate_tokens_rough(trial) > max_tokens:
-                break
+                continue
             kept_body.append(line)
 
-        if kept_body:
-            result = "\n".join(header + kept_body + ["...[memory budget reached]..."] + footer)
-        else:
-            # Even the first fact doesn't fit — return just the fence + note.
-            result = "\n".join(header + footer)
+        result = "\n".join(header + kept_body + footer)
 
+        # If nothing fit, return just the fence + note (no silent truncation).
         return result
 
     # ------------------------------------------------------------------

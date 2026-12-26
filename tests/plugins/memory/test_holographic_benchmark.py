@@ -196,3 +196,117 @@ class TestNamespaceLeakageDetector:
     def test_run_benchmark_reports_zero_leakage_for_unscoped_fixture(self, fixture_db):
         report = benchmark.run_benchmark(fixture_db, GOLD_SET_PATH, hrr_dim=32)
         assert report["namespace_leakage_count"] == 0
+
+
+# ---------------------------------------------------------------------------
+# P0.6 — Side-Effect-Free Benchmarking
+# ---------------------------------------------------------------------------
+
+EXPANDED_GOLD_SET_PATH = "tests/fixtures/holographic/gold_set_expanded.json"
+
+
+@pytest.fixture
+def expanded_fixture_db(tmp_path):
+    gold_set = benchmark.load_gold_set(EXPANDED_GOLD_SET_PATH)
+    db_path = tmp_path / "expanded_benchmark.db"
+    store = benchmark.build_fixture_db(gold_set, db_path, hrr_dim=32)
+    store.close()
+    return db_path
+
+
+class TestExpandedGoldSetLoading:
+    def test_loads_expanded_gold_set(self):
+        gold_set = benchmark.load_gold_set(EXPANDED_GOLD_SET_PATH)
+        assert len(gold_set.corpus) == 12
+        assert len(gold_set.cases) == 13
+
+    def test_expanded_cases_have_namespaces(self):
+        gold_set = benchmark.load_gold_set(EXPANDED_GOLD_SET_PATH)
+        namespaced = [c for c in gold_set.cases if c.namespace]
+        assert len(namespaced) >= 4
+
+
+class TestExpandedGoldSetRetrieval:
+    def test_lexical_recall_perfect_on_expanded(self, expanded_fixture_db):
+        report = benchmark.run_benchmark(expanded_fixture_db, EXPANDED_GOLD_SET_PATH, hrr_dim=32)
+        # Paraphrase pairs mean two facts can be equally valid answers, so
+        # recall@5 (correct fact in top 5) is the right metric here.
+        assert report["recall_at_5"] == 1.0
+        assert report["empty_result_rate"] == 0.0
+        assert report["query_error_rate"] == 0.0
+        assert report["namespace_leakage_count"] == 0
+
+    def test_expanded_deterministic(self, expanded_fixture_db):
+        first = benchmark.run_benchmark(expanded_fixture_db, EXPANDED_GOLD_SET_PATH, hrr_dim=32)
+        second = benchmark.run_benchmark(expanded_fixture_db, EXPANDED_GOLD_SET_PATH, hrr_dim=32)
+        for key in ("recall_at_1", "recall_at_5", "mean_reciprocal_rank", "namespace_leakage_count"):
+            assert first[key] == second[key]
+
+
+class TestReadOnlyBenchmark:
+    def test_readonly_mode_runs_and_reports(self, expanded_fixture_db):
+        report = benchmark.run_benchmark(expanded_fixture_db, EXPANDED_GOLD_SET_PATH, hrr_dim=32, readonly=True)
+        assert report["readonly"] is True
+        assert report["sha256_unchanged"] is True
+        assert report["sha256_before"] == report["sha256_after"]
+        assert report["recall_at_5"] == 1.0
+
+    def test_readonly_mode_cannot_write(self, expanded_fixture_db):
+        import sqlite3
+
+        store = benchmark.MemoryStore(db_path=expanded_fixture_db, hrr_dim=32, readonly=True)
+        try:
+            with pytest.raises((sqlite3.DatabaseError, sqlite3.OperationalError)):
+                store._conn.execute("UPDATE facts SET retrieval_count = retrieval_count + 1 WHERE fact_id = 1")
+                store._conn.commit()
+        finally:
+            store.close()
+
+    def test_sha256_fields_present_in_report(self, fixture_db):
+        report = benchmark.run_benchmark(fixture_db, GOLD_SET_PATH, hrr_dim=32)
+        assert "sha256_before" in report
+        assert "sha256_after" in report
+        assert "sha256_unchanged" in report
+        assert "readonly" in report
+        assert "isolated_copy" in report
+        assert isinstance(report["sha256_before"], str)
+        assert isinstance(report["sha256_after"], str)
+        assert len(report["sha256_before"]) == 64
+        assert len(report["sha256_after"]) == 64
+
+
+class TestIsolatedCopyBenchmark:
+    def test_isolated_copy_leaves_original_unchanged(self, expanded_fixture_db):
+        original_hash_before = benchmark._db_sha256(expanded_fixture_db)
+
+        report = benchmark.run_benchmark(
+            expanded_fixture_db,
+            EXPANDED_GOLD_SET_PATH,
+            hrr_dim=32,
+            isolated_copy=True,
+        )
+
+        original_hash_after = benchmark._db_sha256(expanded_fixture_db)
+        assert original_hash_before == original_hash_after
+        assert report["database"] == str(expanded_fixture_db)
+        assert report["isolated_copy"] is True
+        # The isolated temp copy may have different bytes due to SQLite page
+        # management even though logical content is restored; what matters is
+        # the original file is untouched (checked above).
+        assert report["recall_at_5"] == 1.0
+
+    def test_isolated_copy_temp_file_cleaned_up(self, tmp_path):
+        from pathlib import Path
+
+        gold_set = benchmark.load_gold_set(EXPANDED_GOLD_SET_PATH)
+        db_path = tmp_path / "cleanup_test.db"
+        store = benchmark.build_fixture_db(gold_set, db_path, hrr_dim=32)
+        store.close()
+
+        temp_files_before = set(Path(tmp_path).iterdir())
+
+        benchmark.run_benchmark(db_path, EXPANDED_GOLD_SET_PATH, hrr_dim=32, isolated_copy=True)
+
+        temp_files_after = set(Path(tmp_path).iterdir())
+        leftover = [f for f in temp_files_after - temp_files_before if f.name.startswith("holographic_bench_")]
+        assert not leftover

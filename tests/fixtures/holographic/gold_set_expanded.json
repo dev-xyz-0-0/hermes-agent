@@ -1,0 +1,32 @@
+{
+  "description": "Expanded gold set for P0.6 side-effect-free benchmarking. Covers lexical recall, paraphrases, duplicates, conflicting facts, trust weighting, and namespace isolation. Corpus facts are inserted in list order into a fresh database by build_fixture_db(), so SQLite AUTOINCREMENT assigns fact_id 1..12 in the order below.",
+  "corpus": [
+    {"content": "The Nightjar project uses PostgreSQL for its database.", "category": "project", "namespace": "nightjar"},
+    {"content": "Nightjar uses PostgreSQL as its primary database.", "category": "project", "namespace": "nightjar"},
+    {"content": "The Nightjar project uses MySQL for its database.", "category": "project", "namespace": "nightjar"},
+    {"content": "Alice Smith is the lead engineer on Nightjar.", "category": "general", "namespace": "nightjar"},
+    {"content": "Alice Smith leads Nightjar engineering.", "category": "general", "namespace": "nightjar"},
+    {"content": "Prefers dark mode editor themes.", "category": "user_pref", "namespace": ""},
+    {"content": "Prefers tabs over spaces for Python code.", "category": "user_pref", "namespace": ""},
+    {"content": "The deploy process runs through GitHub Actions.", "category": "project", "namespace": ""},
+    {"content": "Uses SQLite temporarily for local testing only.", "category": "temp", "namespace": ""},
+    {"content": "The Orion project uses PostgreSQL for analytics.", "category": "project", "namespace": "orion"},
+    {"content": "Orion uses PostgreSQL for analytics.", "category": "project", "namespace": "orion"},
+    {"content": "Legacy deprecated fact about obsolete technology.", "category": "deprecated", "namespace": ""}
+  ],
+  "cases": [
+    {"query": "dark mode editor theme", "expected_fact_id": 6, "namespace": ""},
+    {"query": "tabs spaces Python code", "expected_fact_id": 7, "namespace": ""},
+    {"query": "Nightjar database Postgres", "expected_fact_id": 1, "namespace": "nightjar"},
+    {"query": "Nightjar primary database PostgreSQL", "expected_fact_id": 2, "namespace": "nightjar"},
+    {"query": "Nightjar database MySQL", "expected_fact_id": 3, "namespace": "nightjar"},
+    {"query": "Alice Smith lead engineer Nightjar", "expected_fact_id": 4, "namespace": "nightjar"},
+    {"query": "Alice leads Nightjar engineering", "expected_fact_id": 5, "namespace": "nightjar"},
+    {"query": "Orion project PostgreSQL analytics", "expected_fact_id": 10, "namespace": "orion"},
+    {"query": "Orion PostgreSQL analytics", "expected_fact_id": 10, "namespace": "orion"},
+    {"query": "PostgreSQL database", "expected_fact_id": 1, "namespace": "nightjar"},
+    {"query": "deploy process GitHub Actions", "expected_fact_id": 8, "namespace": ""},
+    {"query": "SQLite local testing", "expected_fact_id": 9, "namespace": ""},
+    {"query": "legacy obsolete technology", "expected_fact_id": 12, "namespace": ""}
+  ]
+}
