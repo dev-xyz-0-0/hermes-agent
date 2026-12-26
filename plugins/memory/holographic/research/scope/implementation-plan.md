@@ -1,6 +1,6 @@
 # P0.4 — Implementation Plan
 
-**Status:** P0.4A (audit/design) complete. P0.4B (scope + resolver implementation) complete. P0.4C.1 (retriever-level scope enforcement) complete. P0.4C.2 (store-level scope enforcement) complete. P0.4C.3 (legacy shim removal) — COMPLETE. P0.4C.3A (residual implicit scope fallback elimination) — COMPLETE.
+**Status:** P0.4A (audit/design) complete. P0.4B (scope + resolver implementation) complete. P0.4C.1 (retriever-level scope enforcement) complete. P0.4C.2 (store-level scope enforcement) complete. P0.4C.3 (legacy shim removal) — COMPLETE. P0.4C.3A (residual implicit scope fallback elimination) — COMPLETE. P0.4D (consumer/profile isolation hardening) — COMPLETE.
 
 **Location:** `plugins/memory/holographic/research/scope/`
 **Companion documents:** `P0.4A-scope-audit.md`, `retrieval-scope-design.md`, `P0.4B-scope-resolver.md`, `P0.4C.1-retriever-report.md`, `P0.4C.2-store-report.md`, `P0.4C.3-strict-scope-report.md`, `P0.4C.3A-scope-resolver-report.md`
@@ -120,9 +120,34 @@ Remaining work after P0.4C.1:
 
 ---
 
-## 3. Future Phases (P0.4D+)
+### P0.4D — Consumer/Profile Isolation Hardening ✅ COMPLETE
 
-- **P0.4D** — Wire `shared_relationship_types` into relationship queries
+| Objective | Status | Evidence |
+|---|---|---|
+| O1 Verify shared-memory category/relationship allowlists across runtime retrieval paths | ✅ | `retrieval.search()` allowlist before ranking; relationship helpers filter `namespace = ?` |
+| O2 Unauthorized shared facts excluded before HRR bank selection and result limits | ✅ | Namespace-filtered WHERE clauses; shared-category pre-filtering |
+| O3 Shared read never grants mutation permission | ✅ | `RetrievalScope` rejected for writes/`store.read()`; `MaintenanceScope` rejected by ordinary APIs |
+| O4 Namespace restrictions during relationship traversal and evidence retrieval | ✅ | All relationship/evidence methods namespace-filtered |
+| O5 Profile DB isolation incl. identical/symlink-resolved paths | ✅ | Per-profile `HERMES_HOME`; profile-scoped DBs |
+| O6 Reproduce namespace sanitization / reserved-namespace collisions on synthetic DBs | ✅ | `_RESERVED_NAMESPACES` guard; collision tests |
+| O7 Classify namespace-only callers (trusted internal / runtime-facing / maintenance) | ✅ | `store.read()`/`rebuild_all_vectors()` maintenance-only; runtime APIs require `RetrievalScope` |
+| O8 Runtime-facing APIs require trusted scope, not caller-supplied namespaces | ✅ | `resolve_scope()` from trusted identity only; `namespace=None` rejected |
+| O9 Raw SQL / global vector rebuild restricted to trusted internal or maintenance entry points | ✅ | `store.read()` requires `MaintenanceScope` |
+| O10 Viewer authorization independent of namespace digest resolution | ✅ | Viewer re-derives digest from actual DB namespaces; equality match; 404 on mismatch |
+| O11 Diagnostics cannot disclose unauthorized facts/entities/evidence/counts | ✅ | Provider `_diagnostics()` routes through namespace-scoped `store.stats()`; standalone `run_diagnostics` is maintenance CLI on a specific db_path |
+| O12 Automatic recall, system_prompt_block, fact_store use consistent authorized scope | ✅ | Provider binds `self._retrieval_scope`; `count_facts(scope=self._retrieval_scope)` |
+| O13 Preserve prompt caching, tool schemas, retrieval ranking, storage behavior | ✅ | All existing tests pass unchanged |
+| O14 Fix demonstrated isolation defect: `store.stats()` global entities count | ✅ | `store.py stats()` entities count scoped via `fact_entities`/`facts` join |
+| O15 Adversarial regression tests for isolation weaknesses | ✅ | `tests/plugins/memory/test_holographic_p04d_isolation.py` (2 tests) |
+| O16 Full Holographic + input-provenance suites, both envs | ✅ | 1362 passed / 1 skipped in both envs; zero regressions |
+| O17 Ruff + `git diff --check` clean | ✅ | 0 new violations; clean |
+
+**Test results:** No NumPy: 1362 passed, 1 skipped (1363 total). NumPy: 1362 passed, 1 skipped (1363 total). Baseline was 1360/1 (1361 total); delta +2 passed (new isolation tests).
+
+---
+
+## 3. Future Phases (P0.4E+)
+
 - **P0.4E** — Graph-assisted retrieval reuse of `RetrievalScope`
 - **P0.4F** — Hierarchical context composition of `RetrievalScope` instances
 
@@ -158,7 +183,7 @@ git diff --check
 | `plugins/memory/holographic/scope.py` | ✅ Complete (P0.4B) |
 | `plugins/memory/holographic/__init__.py` | ✅ Modified (P0.4B + P0.4C.1 + P0.4C.3A) |
 | `plugins/memory/holographic/retrieval.py` | ✅ Modified (P0.4C.1 + P0.4C.3 + P0.4C.3A) |
-| `plugins/memory/holographic/store.py` | ✅ Modified (P0.4C.2 + P0.4C.3 + P0.4C.3A) |
+| `plugins/memory/holographic/store.py` | ✅ Modified (P0.4C.2 + P0.4C.3 + P0.4C.3A + P0.4D stats() entities scoping) |
 | `tests/plugins/memory/test_holographic_scope_resolver.py` | ✅ Complete (P0.4B, 32 tests) |
 | `tests/plugins/memory/test_holographic_scope_retriever.py` | ✅ Complete (P0.4C.1 + P0.4C.3, 25 tests) |
 | `tests/plugins/memory/test_holographic_store_scope.py` | ✅ Complete (P0.4C.2 + P0.4C.3) |
@@ -172,7 +197,10 @@ git diff --check
 | `plugins/memory/holographic/research/scope/P0.4C.3-validation-results.json` | ✅ Complete |
 | `plugins/memory/holographic/research/scope/P0.4C.3A-scope-resolver-report.md` | ✅ Complete |
 | `plugins/memory/holographic/research/scope/P0.4C.3A-validation-results.json` | ✅ Complete |
+| `tests/plugins/memory/test_holographic_p04d_isolation.py` | ✅ Complete (2 isolation regression tests) |
 | `tests/plugins/memory/test_holographic_store_scope.py` | ✅ Complete (40 tests) |
+| `plugins/memory/holographic/research/scope/P0.4D-consumer-isolation-report.md` | ✅ Complete |
+| `plugins/memory/holographic/research/scope/P0.4D-validation-results.json` | ✅ Complete |
 
 ---
 

@@ -1353,7 +1353,13 @@ class MemoryStore:
                 "superseded": int(
                     self._conn.execute(f"SELECT COUNT(*) FROM facts WHERE status = 'superseded'{ns_and}", ns_params).fetchone()[0]
                 ),
-                "entities": int(self._conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0]),
+                "entities": int(
+                    self._conn.execute(
+                        "SELECT COUNT(DISTINCT fe.entity_id) FROM fact_entities fe "
+                        "JOIN facts f ON fe.fact_id = f.fact_id WHERE f.namespace = ?",
+                        [namespace],
+                    ).fetchone()[0]
+                ),
                 "by_category": by_category,
                 "recalled_at_least_once": int(
                     self._conn.execute(f"SELECT COUNT(*) FROM facts WHERE retrieval_count > 0{ns_and}", ns_params).fetchone()[0]
