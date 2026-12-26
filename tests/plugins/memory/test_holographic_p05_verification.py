@@ -276,7 +276,7 @@ class TestTimeoutCleanup:
 
         def fake_monotonic():
             calls["n"] += 1
-            if calls["n"] <= 3:
+            if calls["n"] <= 2:
                 return real_monotonic()
             return real_monotonic() + 60.0
 
@@ -381,8 +381,8 @@ class TestProviderVsModelInclusion:
         )
         result = injector.inject(query="package manager for MCP")
 
-        # The injector decides final inclusion
-        assert result.tokens <= result.budget.max_injection_tokens if result.context_text else True
+        # The injector decides final inclusion — budget is known (2000)
+        assert result.tokens <= 2000 if result.context_text else True
         if result.context_text:
             assert "uv" in result.context_text, "injector should include recalled fact in model context"
 

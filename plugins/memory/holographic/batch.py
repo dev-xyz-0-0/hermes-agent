@@ -373,3 +373,62 @@ def ingest_candidates_batch(
         result.committed = True
 
     return result
+
+
+def ingest_candidates(
+    store: "MemoryStore",
+    retriever,
+    candidates: Sequence[FactCandidate],
+    *,
+    namespace: str,
+    source: SourceContext,
+    category: str = "general",
+    isolation_blocked: bool = False,
+    dry_run: bool = False,
+    fuzzy_enabled: bool = True,
+    fuzzy_ngram_threshold: float | None = None,
+) -> BatchResult:
+    """Ingest one or more `FactCandidate`s through the unified write pipeline.
+
+    Thin, operator-friendly wrapper around `ingest_candidates_batch()` for the
+    common small-batch case. Every candidate runs through the same content
+    validation, consolidation, tombstone policy, and provenance recording as a
+    single `classify_and_apply()` call — nothing is bypassed or reimplemented.
+
+    Args:
+        store: an open `MemoryStore`.
+        retriever: a `FactRetriever` bound to the same store.
+        candidates: the candidate(s) to ingest.
+        namespace: the caller's ALREADY-RESOLVED namespace (required, never
+            inferred here — callers resolve it exactly as they would for a
+            single `add_fact`/`classify_and_apply()` call).
+        source: provenance fields recorded for every successful mutation.
+        category: fact category for inserted/superseded facts.
+        isolation_blocked: fail-closed flag; when True the call is refused
+            outright before touching the store.
+        dry_run: if True, performs ZERO writes — reports the planned action
+            per candidate without calling `add_fact`/`supersede_fact`/`remove_fact`.
+        fuzzy_enabled / fuzzy_ngram_threshold: forwarded to
+            `consolidation.plan_candidate()` unchanged (Phase 3 config gate).
+
+    Returns:
+        A `BatchResult` with one `BatchItemResult` per candidate (in order)
+        plus aggregate `counts` across every status in `ALL_STATUSES`.
+
+    Raises:
+        PermissionError: `isolation_blocked=True`.
+        ValueError: `namespace` is None.
+    """
+    return ingest_candidates_batch(
+        store,
+        retriever,
+        candidates,
+        namespace=namespace,
+        source=source,
+        category=category,
+        isolation_blocked=isolation_blocked,
+        atomic=True,
+        dry_run=dry_run,
+        fuzzy_enabled=fuzzy_enabled,
+        fuzzy_ngram_threshold=fuzzy_ngram_threshold,
+    )

@@ -37,6 +37,8 @@ class TestToolSchemaSnapshot:
             "diagnostics",
             "backup",
             "share",
+            "ingest",
+            "plan_compaction",
         }
 
     def test_fact_store_requires_action_only(self):
@@ -113,6 +115,10 @@ class TestProviderConfigDefaults:
             "retrieval_telemetry_retention",
             # P0 (demo-reference integration) — optional trigram FTS5 retrieval.
             "use_trigram",
+            # P1.2 — injected-memory compaction / migration (off by default).
+            "migration_enabled",
+            "migration_write_injected_files",
+            "migration_compact_threshold_chars",
         }
         assert keys == expected
 

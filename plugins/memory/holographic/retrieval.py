@@ -195,17 +195,31 @@ class FactRetriever:
         # test ("cannot commit - no transaction is active").
         if results:
             try:
-                with self.store._lock:
-                    ids = [r["fact_id"] for r in results]
-                    placeholders = ",".join("?" * len(ids))
-                    self.store._conn.execute(
-                        f"UPDATE facts SET retrieval_count = retrieval_count + 1 WHERE fact_id IN ({placeholders})",
-                        ids,
+                # Non-blocking lock acquisition with a short timeout so that
+                # lock contention from another thread cannot block prefetch
+                # beyond the configured recall deadline (P0.5C). The
+                # retrieval_count bump is non-critical telemetry — skipping it
+                # under contention is safe.
+                acquired = self.store._lock.acquire(timeout=0.010)
+                if acquired:
+                    try:
+                        ids = [r["fact_id"] for r in results]
+                        placeholders = ",".join("?" * len(ids))
+                        self.store._conn.execute(
+                            f"UPDATE facts SET retrieval_count = retrieval_count + 1 WHERE fact_id IN ({placeholders})",
+                            ids,
+                        )
+                        # Defer to an enclosing `transaction()` block (Phase 4
+                        # batch ingestion) if one is open, instead of committing
+                        # this counter bump ahead of/independent from it.
+                        self.store._maybe_commit()
+                    finally:
+                        self.store._lock.release()
+                else:
+                    logger.debug(
+                        "Store lock contended — skipping retrieval_count increment for %d facts",
+                        len(results),
                     )
-                    # Defer to an enclosing `transaction()` block (Phase 4
-                    # batch ingestion) if one is open, instead of committing
-                    # this counter bump ahead of/independent from it.
-                    self.store._maybe_commit()
             except Exception:
                 logger.debug("Failed to increment retrieval_count", exc_info=True)
 
@@ -747,19 +761,25 @@ class FactRetriever:
         params.append(limit)
 
         rows = []
-        # Locked: this connection is shared across threads (check_same_thread
-        # =False) and Python's sqlite3 module does not itself serialize
-        # concurrent statement execution on one connection — callers must.
-        # See retrieval_count's write-path above for the race this guards.
-        with self.store._lock:
-            for attempt_query in (sanitized, self._sanitize_fts_query(query, mode="and"), self._sanitize_fts_query(query, mode="or")):
-                attempt_params = [attempt_query] + params[1:]
-                try:
-                    rows = conn.execute(sql, attempt_params).fetchall()
-                    if rows:
-                        break
-                except Exception:
-                    continue
+        # Non-blocking lock acquisition with a short timeout so that lock
+        # contention from another thread cannot block prefetch beyond the
+        # configured recall deadline (P0.5C). If the lock is contended, skip
+        # the FTS5 query and return empty rather than blocking unboundedly.
+        acquired = self.store._lock.acquire(timeout=0.010)
+        if acquired:
+            try:
+                for attempt_query in (sanitized, self._sanitize_fts_query(query, mode="and"), self._sanitize_fts_query(query, mode="or")):
+                    attempt_params = [attempt_query] + params[1:]
+                    try:
+                        rows = conn.execute(sql, attempt_params).fetchall()
+                        if rows:
+                            break
+                    except Exception:
+                        continue
+            finally:
+                self.store._lock.release()
+        else:
+            logger.debug("Store lock contended — skipping FTS5 candidate query")
 
         if not rows:
             return []

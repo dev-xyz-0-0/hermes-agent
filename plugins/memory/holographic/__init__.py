@@ -30,6 +30,14 @@ from . import backup as backup_module
 from . import capture, consolidation
 from . import holographic as hrr
 from . import telemetry as telemetry_module
+from .batch import STATUS_INSERTED, STATUS_SUPERSEDED, SourceContext, ingest_candidates
+from .migration import (
+    InjectedEntry,
+    MigrationOperation,
+    MigrationPlan,
+    apply_migration,
+    plan_migration,
+)
 from .retrieval import FactRetriever
 from .scope import (
     MaintenanceScope,
@@ -160,7 +168,11 @@ FACT_STORE_SCHEMA = {
         "'share' copies one of your own facts into shared memory, if enabled and allowlisted "
         "(restore is an operator-only action, not available here, by design).\n\n"
         "Actions: add, get, search, probe, related, reason, contradict, update, remove, list, stats, "
-        "history, diagnostics, backup, share."
+        "history, diagnostics, backup, share, ingest, plan_compaction."
+        "'ingest' stores one atomic fact through the unified ingestion pipeline (dedup/supersede via "
+        "consolidation, provenance recorded). 'plan_compaction' returns a read-only migration plan for "
+        "injected MEMORY.md/USER.md entries (zero writes). Applying a migration requires the operator to "
+        "opt in via migration_enabled/migration_write_injected_files."
     ),
     "parameters": {
         "type": "object",
@@ -183,6 +195,8 @@ FACT_STORE_SCHEMA = {
                     "diagnostics",
                     "backup",
                     "share",
+                    "ingest",
+                    "plan_compaction",
                 ],
             },
             "content": {
@@ -579,6 +593,22 @@ class HolographicMemoryProvider(MemoryProvider):
         # existing installs — see docs/plans/2026-10-15-holographic-pr2-*.md).
         self._auto_capture = is_truthy_value(self._config.get("auto_capture"), default=False)
         self._consolidation_enabled = is_truthy_value(self._config.get("consolidation_enabled"), default=True)
+        # P1.2 — unified ingestion gate. Off by default: upgrading never silently
+        # routes existing write paths through ingest_candidates(). When on, W2-W8
+        # (on_memory_write / fact_store add/update/remove / _auto_extract_facts)
+        # go through the shared ingestion contract instead of writing directly.
+        self._unified_ingestion = is_truthy_value(self._config.get("unified_ingestion"), default=False)
+        # P1.2 — injected-memory compaction / migration. All opt-in and off by
+        # default: upgrading never silently starts migrating injected files.
+        self._migration_enabled = is_truthy_value(self._config.get("migration_enabled"), default=False)
+        self._migration_write_injected_files = is_truthy_value(self._config.get("migration_write_injected_files"), default=False)
+        _raw_migration_threshold = self._config.get("migration_compact_threshold_chars")
+        self._migration_compact_threshold_chars = 0
+        if _raw_migration_threshold is not None:
+            try:
+                self._migration_compact_threshold_chars = max(0, int(_raw_migration_threshold))
+            except (TypeError, ValueError):
+                self._migration_compact_threshold_chars = 0
         # Phase 3 (demo-reference integration) — deterministic character
         # N-gram duplicate evidence inside consolidation.py. On by default
         # (rollout gate per the implementation plan's config table); the
@@ -897,6 +927,23 @@ class HolographicMemoryProvider(MemoryProvider):
                 "description": "Enable optional trigram FTS5 candidate generation for partial-identifier lookup (EVM addresses, transaction hashes, Solidity selectors, file-path fragments). Default OFF; ranking still goes through the existing FTS5 + Jaccard + HRR + trust pipeline. Not applied retroactively to existing FactRetriever instances; requires provider re-initialize.",
                 "default": str(self._config.get("use_trigram", "false")).lower(),
                 "choices": ["true", "false"],
+            },
+            {
+                "key": "migration_enabled",
+                "description": "Allow explicit injected-memory compaction/migration apply (dry-run planning always allowed). Off by default.",
+                "default": str(self._config.get("migration_enabled", "false")).lower(),
+                "choices": ["true", "false"],
+            },
+            {
+                "key": "migration_write_injected_files",
+                "description": "Allow migration to modify MEMORY.md/USER.md after Holographic commits (destructive to injected files; opt-in).",
+                "default": str(self._config.get("migration_write_injected_files", "false")).lower(),
+                "choices": ["true", "false"],
+            },
+            {
+                "key": "migration_compact_threshold_chars",
+                "description": "Auto-suggest compact for injected entries longer than this many chars (0 = never auto-compact).",
+                "default": str(self._config.get("migration_compact_threshold_chars", "0")),
             },
         ]
 
@@ -1694,6 +1741,42 @@ class HolographicMemoryProvider(MemoryProvider):
                 return canonical
             return default_category, raw
 
+        # P1.2 unified ingestion: additive `add` writes go through the shared
+        # ingestion contract (dedup/supersede via consolidation). Replace/remove
+        # keep their direct write semantics (in-place update, direct tombstone)
+        # because consolidation cannot faithfully represent trust_delta/tags or
+        # direct-ID removal.
+        if self._unified_ingestion and self._store and self._retriever and not self._isolation_blocked and action == "add" and content:
+            category, stored_content = _mirrored_content(content)
+            try:
+                result = ingest_candidates(
+                    self._store,
+                    self._retriever,
+                    [
+                        capture.FactCandidate(
+                            content=stored_content,
+                            operation="statement",
+                            scope=category or "",
+                        )
+                    ],
+                    namespace=self._namespace,
+                    source=SourceContext(
+                        via="mirror",
+                        extraction_method="mirror",
+                        confidence=1.0,
+                        source_type="mirror",
+                    ),
+                    category=category,
+                    isolation_blocked=self._isolation_blocked,
+                )
+                if result.committed and result.items:
+                    item = result.items[0]
+                    if item.fact_id:
+                        self._record_source(item.fact_id, "mirror")
+            except Exception:
+                logger.debug("Holographic on_memory_write add unified ingestion failed", exc_info=True)
+            return
+
         def _resolve_fact_id(raw_old_text: str) -> Optional[int]:
             """Look up a previously mirrored/extracted fact by its old text,
             trying the canonical form first (since add/replace may have
@@ -1946,6 +2029,51 @@ class HolographicMemoryProvider(MemoryProvider):
                 problem = _fact_problem(args["content"])
                 if problem:
                     return tool_error(f"Not stored: {problem}.")
+                category = args.get("category", "general")
+                # P1.2 unified ingestion: route additive `add` writes through
+                # the shared ingestion contract (dedup/supersede via
+                # consolidation). `update`/`remove` keep their direct write
+                # semantics (in-place trust_delta/tags/category update,
+                # direct-ID tombstone) since consolidation cannot faithfully
+                # represent those. Fall back to the direct path on any error.
+                if self._unified_ingestion and self._store and self._retriever and not self._isolation_blocked:
+                    try:
+                        result = ingest_candidates(
+                            store,
+                            retriever,
+                            [
+                                capture.FactCandidate(
+                                    content=args["content"],
+                                    operation="statement",
+                                    scope=category or "",
+                                )
+                            ],
+                            namespace=ns,
+                            source=SourceContext(
+                                via="tool",
+                                extraction_method="tool",
+                                confidence=1.0,
+                                source_type="tool",
+                            ),
+                            category=category,
+                            isolation_blocked=self._isolation_blocked,
+                        )
+                        if result.committed and result.items:
+                            item = result.items[0]
+                            if item.fact_id:
+                                self._record_source(item.fact_id, "tool")
+                                return json.dumps({"fact_id": item.fact_id, "status": "added", "related_id": item.related_id})
+                            return json.dumps(
+                                {
+                                    "status": item.status,
+                                    "fact_id": item.fact_id,
+                                    "related_id": item.related_id,
+                                    "reason": item.reason,
+                                }
+                            )
+                    except Exception:
+                        # Fall through to the direct write path below.
+                        pass
                 with store.transaction(), store.defer_bank_rebuilds():
                     fact_id = store.add_fact(
                         args["content"],
@@ -2058,6 +2186,95 @@ class HolographicMemoryProvider(MemoryProvider):
             if action == "share":
                 return json.dumps(self._handle_share_action(args))
 
+            if action == "ingest":
+                content = args.get("content", "")
+                problem = _fact_problem(content)
+                if problem:
+                    return tool_error(f"Not stored: {problem}.")
+                category = args.get("category", "general")
+                if self._unified_ingestion and self._store and self._retriever and not self._isolation_blocked:
+                    try:
+                        result = ingest_candidates(
+                            store,
+                            retriever,
+                            [
+                                capture.FactCandidate(
+                                    content=content,
+                                    operation="statement",
+                                    scope=category or "",
+                                )
+                            ],
+                            namespace=ns,
+                            source=SourceContext(
+                                via="tool",
+                                extraction_method="tool",
+                                confidence=1.0,
+                                source_type="tool",
+                            ),
+                            category=category,
+                            isolation_blocked=self._isolation_blocked,
+                        )
+                        if result.committed and result.items:
+                            item = result.items[0]
+                            if item.fact_id:
+                                self._record_source(item.fact_id, "tool")
+                                return json.dumps({"fact_id": item.fact_id, "status": "added", "related_id": item.related_id})
+                            return json.dumps(
+                                {"status": item.status, "fact_id": item.fact_id, "related_id": item.related_id, "reason": item.reason}
+                            )
+                        return json.dumps({"status": "skipped", "reason": "ingestion not committed"})
+                    except Exception:
+                        pass
+                with store.transaction(), store.defer_bank_rebuilds():
+                    fact_id = store.add_fact(content, category=category, tags=args.get("tags", ""), namespace=ns)
+                    self._record_source(fact_id, "tool")
+                return json.dumps({"fact_id": fact_id, "status": "added"})
+
+            if action == "plan_compaction":
+                entries_raw = args.get("injected_entries", [])
+                if not isinstance(entries_raw, list):
+                    return tool_error("plan_compaction requires 'injected_entries' list")
+                entries = []
+                for entry in entries_raw:
+                    if not isinstance(entry, dict):
+                        return tool_error("each injected entry must be an object")
+                    entries.append(
+                        InjectedEntry(
+                            source=str(entry.get("source", "")),
+                            target=str(entry.get("target", "memory")),
+                            content=str(entry.get("content", "")),
+                            line_no=entry.get("line_no"),
+                        )
+                    )
+                plan = plan_migration(
+                    entries,
+                    store=store,
+                    retriever=retriever,
+                    namespace=ns,
+                    compact_threshold_chars=self._migration_compact_threshold_chars,
+                )
+                return json.dumps(
+                    {
+                        "dry_run": True,
+                        "namespace": plan.namespace,
+                        "operations": [
+                            {
+                                "operation": op.operation,
+                                "source": op.source,
+                                "target": op.target,
+                                "injected_content": op.injected_content,
+                                "holographic_content": op.holographic_content,
+                                "old_text": op.old_text,
+                                "reason": op.reason,
+                                "estimated_chars_saved": op.estimated_chars_saved,
+                            }
+                            for op in plan.operations
+                        ],
+                        "total_estimated_chars_saved": plan.total_estimated_chars_saved,
+                        "total_estimated_tokens_saved": plan.total_estimated_tokens_saved,
+                    }
+                )
+
             return tool_error(f"Unknown action: {action}")
         except FactUnavailableError:
             return json.dumps({"error": FACT_UNAVAILABLE_MESSAGE})
@@ -2065,6 +2282,62 @@ class HolographicMemoryProvider(MemoryProvider):
             return tool_error(f"Missing required argument: {exc}")
         except Exception as exc:
             return tool_error(str(exc))
+
+    def apply_migration_plan(self, plan, *, confirm: bool = False, write_injected_files: bool = False) -> dict:
+        # Operator-only: apply a migration plan (preview via fact_store 'plan_compaction').
+        # Requires migration_enabled=true and explicit confirm=True.
+        # write_injected_files=True additionally requires migration_write_injected_files=true.
+        # Not exposed as a model-callable fact_store action, so the model cannot self-approve.
+        if not self._migration_enabled:
+            return {"error": "migration_disabled", "message": "Set migration_enabled=true to apply migration plans"}
+        if not confirm:
+            return {"error": "confirmation_required", "message": "Pass confirm=true to apply a migration plan"}
+        if write_injected_files and not self._migration_write_injected_files:
+            return {"error": "injected_file_writes_disabled", "message": "Set migration_write_injected_files=true to modify MEMORY.md/USER.md"}
+        if self._store is None or self._retriever is None:
+            return {"error": "memory_not_initialized"}
+
+        if isinstance(plan, dict):
+            operations = []
+            for op in plan.get("operations", []):
+                operations.append(
+                    MigrationOperation(
+                        operation=str(op.get("operation", "")),
+                        source=str(op.get("source", "")),
+                        target=str(op.get("target", "memory")),
+                        injected_content=op.get("injected_content"),
+                        holographic_content=str(op.get("holographic_content", "")),
+                        old_text=op.get("old_text"),
+                        reason=str(op.get("reason", "")),
+                        estimated_chars_saved=int(op.get("estimated_chars_saved", 0)),
+                    )
+                )
+            plan_obj = MigrationPlan(
+                operations=operations,
+                namespace=str(plan.get("namespace", self._namespace or "")),
+                dry_run=False,
+            )
+        else:
+            plan_obj = plan
+            plan_obj.dry_run = False
+
+        if not plan_obj.namespace:
+            plan_obj.namespace = self._namespace or ""
+
+        result = apply_migration(
+            plan_obj,
+            store=self._store,
+            retriever=self._retriever,
+            write_injected_files=write_injected_files,
+        )
+        return {
+            "applied": result.applied,
+            "skipped": result.skipped,
+            "failures": result.failures,
+            "holographic_writes": result.holographic_writes,
+            "injected_writes": result.injected_writes,
+            "namespace": plan_obj.namespace,
+        }
 
     def _diagnostics(self) -> dict:
         """Sanitized operational snapshot — never includes raw fact content.
@@ -2312,6 +2585,56 @@ class HolographicMemoryProvider(MemoryProvider):
 
     def _auto_extract_facts(self, messages: list) -> None:
         # Match direct statements only — see _canonicalize_memory_fact().
+        # Use getattr with safe defaults: tests may construct providers via
+        # __new__ (bypassing __init__), leaving P1.2 config/state attrs unset.
+        unified = getattr(self, "_unified_ingestion", False)
+        store = getattr(self, "_store", None)
+        retriever = getattr(self, "_retriever", None)
+        isolation_blocked = getattr(self, "_isolation_blocked", False)
+        if unified and store and retriever and not isolation_blocked:
+            candidates: list = []
+            for msg in messages:
+                if msg.get("role") != "user":
+                    continue
+                content = msg.get("content", "")
+                if not isinstance(content, str) or len(content) < 10:
+                    continue
+
+                canonical = _canonicalize_memory_fact(content)
+                if canonical is None:
+                    continue
+                category, fact_text = canonical
+                candidates.append(
+                    capture.FactCandidate(
+                        content=fact_text,
+                        operation="statement",
+                        scope=category or "",
+                    )
+                )
+            if candidates:
+                try:
+                    result = ingest_candidates(
+                        store,
+                        retriever,
+                        candidates,
+                        namespace=getattr(self, "_namespace", ""),
+                        source=SourceContext(
+                            via="auto_extract",
+                            extraction_method="auto_extract",
+                            confidence=1.0,
+                            source_type="auto_extract",
+                        ),
+                        category="general",
+                        isolation_blocked=isolation_blocked,
+                    )
+                    if result.committed:
+                        served = result.counts.get(STATUS_INSERTED, 0) + result.counts.get(STATUS_SUPERSEDED, 0)
+                        if served:
+                            logger.info("Auto-extracted %d facts from conversation (unified)", served)
+                except Exception:
+                    logger.debug("Holographic auto_extract unified ingestion failed", exc_info=True)
+            return
+
         extracted = 0
         for msg in messages:
             if msg.get("role") != "user":

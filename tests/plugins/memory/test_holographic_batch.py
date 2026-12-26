@@ -26,6 +26,7 @@ from plugins.memory.holographic.batch import (
     STATUS_REJECTED,
     STATUS_SUPERSEDED,
     SourceContext,
+    ingest_candidates,
     ingest_candidates_batch,
 )
 from plugins.memory.holographic.capture import FactCandidate
@@ -555,3 +556,75 @@ class TestConcurrency:
         assert total == 40
         for t in range(4):
             assert _fact_count(store, f"ns-thread-{t}") == 10
+
+
+class TestIngestCandidatesWrapper:
+    def test_inserts_facts_through_unified_pipeline(self, store, retriever):
+        candidates = [_cand(_distinct(0)), _cand(_distinct(1))]
+        result = ingest_candidates(
+            store,
+            retriever,
+            candidates,
+            namespace="ns-wrapper",
+            source=SourceContext(via="unit_test"),
+        )
+        assert result.committed is True
+        assert result.counts[STATUS_INSERTED] == 2
+        assert _fact_count(store, "ns-wrapper") == 2
+
+    def test_dry_run_performs_zero_writes(self, store, retriever):
+        candidates = [_cand(_distinct(0))]
+        result = ingest_candidates(
+            store,
+            retriever,
+            candidates,
+            namespace="ns-dryrun",
+            source=SourceContext(via="unit_test"),
+            dry_run=True,
+        )
+        assert result.committed is False
+        assert result.counts[STATUS_INSERTED] == 1
+        assert _fact_count(store, "ns-dryrun") == 0
+
+    def test_namespace_none_is_rejected(self, store, retriever):
+        candidates = [_cand(_distinct(0))]
+        with pytest.raises(ValueError, match="requires an already-resolved namespace"):
+            ingest_candidates(
+                store,
+                retriever,
+                candidates,
+                namespace=None,
+                source=SourceContext(via="unit_test"),
+            )
+
+    def test_isolation_blocked_refuses_to_run(self, store, retriever):
+        candidates = [_cand(_distinct(0))]
+        with pytest.raises(PermissionError, match="refused"):
+            ingest_candidates(
+                store,
+                retriever,
+                candidates,
+                namespace="ns-blocked",
+                source=SourceContext(via="unit_test"),
+                isolation_blocked=True,
+            )
+
+    def test_duplicate_consolidates_through_wrapper(self, store, retriever):
+        text = _distinct(5)
+        first = ingest_candidates(
+            store,
+            retriever,
+            [_cand(text)],
+            namespace="ns-dup",
+            source=SourceContext(via="unit_test"),
+        )
+        assert first.counts[STATUS_INSERTED] == 1
+        second = ingest_candidates(
+            store,
+            retriever,
+            [_cand(text)],
+            namespace="ns-dup",
+            source=SourceContext(via="unit_test"),
+        )
+        assert second.counts[STATUS_DUPLICATE] == 1
+        assert _fact_count(store, "ns-dup") == 1

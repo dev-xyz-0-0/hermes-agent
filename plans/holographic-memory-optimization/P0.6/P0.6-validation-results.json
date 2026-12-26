@@ -37,23 +37,37 @@
     "test_holographic_diagnostics_py": {
       "status": "all_passed"
     },
-    "full_holographic_suite_excl_p05": {
-      "passed": 1369,
+    "full_holographic_suite_non_numpy": {
+      "passed": 1386,
       "failed": 0,
       "skipped": 1
     },
-    "pre_existing_p05_failures_unrelated": {
+    "full_holographic_suite_numpy": {
+      "passed": 1386,
+      "failed": 0,
+      "skipped": 1
+    },
+    "p05_verification_suite": {
+      "passed": 17,
+      "failed": 0,
+      "skipped": 0
+    },
+    "pre_existing_p05_failures": {
       "count": 3,
-      "note": "Timeout/lock contention in test environment, unrelated to P0.6 changes"
+      "status": "ALL FIXED",
+      "note": "Timeout/lock contention root causes identified and fixed; see p0-reliability-checkpoint-progress.md"
     }
   },
   "ruff": {
     "files_checked": [
       "plugins/memory/holographic/store.py",
       "plugins/memory/holographic/benchmark.py",
-      "tests/plugins/memory/test_holographic_benchmark.py"
+      "plugins/memory/holographic/retrieval.py",
+      "tests/plugins/memory/test_holographic_benchmark.py",
+      "tests/plugins/memory/test_holographic_p05_verification.py"
     ],
-    "errors": 0,
+    "new_errors": 0,
+    "pre_existing_errors": 6,
     "warnings": 0
   },
   "git_diff_check": "PASS",
@@ -61,11 +75,14 @@
     "modified": [
       "plugins/memory/holographic/store.py",
       "plugins/memory/holographic/benchmark.py",
-      "tests/plugins/memory/test_holographic_benchmark.py"
+      "plugins/memory/holographic/retrieval.py",
+      "tests/plugins/memory/test_holographic_benchmark.py",
+      "tests/plugins/memory/test_holographic_p05_verification.py"
     ],
     "new": [
       "tests/fixtures/holographic/gold_set_expanded.json",
       "plans/holographic-memory-optimization/P0.6/progress.md",
+      "plans/holographic-memory-optimization/P0.6/p0-reliability-checkpoint-progress.md",
       "plans/holographic-memory-optimization/P0.6/P0.6-final-validation-report.md",
       "plans/holographic-memory-optimization/P0.6/P0.6-validation-results.json"
     ]
@@ -74,9 +91,24 @@
     "diagnostics_already_readonly": "run_diagnostics opens with mode=ro",
     "retrieval_search_mutates_retrieval_count": "FactRetriever.search increments retrieval_count on read path (protected by snapshot/restore in benchmark)",
     "store_search_facts_mutates_retrieval_count": "MemoryStore.search_facts increments retrieval_count on read path (protected by snapshot/restore in benchmark)",
-    "init_db_cannot_run_readonly": "_init_db performs CREATE/ALTER/PRAGMA/commit, skipped in readonly mode"
+    "init_db_cannot_run_readonly": "_init_db performs CREATE/ALTER/PRAGMA/commit, skipped in readonly mode",
+    "p05_fix_1_test_fixture": "fake_monotonic threshold changed from <=3 to <=2 so deadline fires during _scan_candidates with single fact",
+    "p05_fix_2_lock_contention": "Both lock acquisitions in retrieval.py use acquire(timeout=0.010) with non-blocking fallback",
+    "p05_fix_3_test_bug": "result.budget.max_injection_tokens replaced with literal 2000 (MemoryContextResult has no budget attribute)"
   },
   "pre_existing_ruff_issues_fixed": [
     "B904: raise BenchmarkError without from None/from exc in load_gold_set (benchmark.py lines 95, 97, 99)"
-  ]
+  ],
+  "p05_benchmark": {
+    "budget_compliance_100_percent": true,
+    "zero_silent_truncation": true,
+    "oversized_omitted": true,
+    "full_content_retrievable": true,
+    "p95_under_300ms_1k": true,
+    "latency_100_facts_p95_ms": 31.852,
+    "latency_1000_facts_p95_ms": 31.399,
+    "latency_5000_facts_p95_ms": 36.799
+  },
+  "p0_status": "FORMALLY_CLOSED",
+  "next_phase": "P1.1_design"
 }
