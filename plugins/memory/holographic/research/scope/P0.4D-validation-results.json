@@ -1,0 +1,101 @@
+{
+  "p0": "P0.4D",
+  "title": "Shared Memory, Profile and Consumer Isolation",
+  "status": "PASS",
+  "scope": [
+    "plugins/memory/holographic/store.py",
+    "tests/plugins/memory/test_holographic_p04d_isolation.py"
+  ],
+  "deliverables": [
+    "plugins/memory/holographic/research/scope/P0.4D-consumer-isolation-report.md",
+    "plugins/memory/holographic/research/scope/P0.4D-validation-results.json",
+    "plugins/memory/holographic/research/scope/implementation-plan.md"
+  ],
+  "finding": {
+    "defect": "MemoryStore.stats() returned a global COUNT(*) FROM entities, leaking the total entity count across all namespaces into a per-namespace stats() response.",
+    "location": "plugins/memory/holographic/store.py stats()",
+    "root_cause": "The entities table has no namespace column; entities are associated with namespaces only indirectly via fact_entities -> facts. The stats() entities count did not join through facts to apply the namespace filter.",
+    "fix": "Scoped the entities count to the requested namespace via SELECT COUNT(DISTINCT fe.entity_id) FROM fact_entities fe JOIN facts f ON fe.fact_id = f.fact_id WHERE f.namespace = ?.",
+    "fix_closed": "Fail-closed — namespace or RetrievalScope required; MaintenanceScope rejected; namespace=None rejected.",
+    "reachable_paths": [
+      "fact_store 'stats' action (provider __init__.py _handle_fact_store)",
+      "fact_store 'diagnostics' action (provider __init__.py _diagnostics -> store.stats)",
+      "direct MemoryStore.stats(namespace=..., scope=...) calls"
+    ],
+    "not_a_leak": "standalone diagnostics.run_diagnostics(db_path) is a maintenance/CLI tool operating on a specific whole database, not a per-namespace runtime API"
+  },
+  "environments": {
+    "venv_no_numpy": {
+      "interpreter": "Python 3.13.18",
+      "numpy": "not installed",
+      "hrr_available": false,
+      "passed": 1362,
+      "skipped": 1,
+      "failed": 0,
+      "total_collected": 1363,
+      "test_command": ".venv/bin/python -m pytest tests/plugins/memory/ tests/agent/test_memory_input_provenance.py -q",
+      "new_test_file": "tests/plugins/memory/test_holographic_p04d_isolation.py",
+      "new_tests_passed": 2,
+      "new_tests_skipped": 0,
+      "new_tests_failed": 0
+    },
+    "venv_holographic_numpy": {
+      "interpreter": "Python 3.13.18",
+      "numpy": "2.4.4",
+      "hrr_available": true,
+      "passed": 1362,
+      "skipped": 1,
+      "failed": 0,
+      "total_collected": 1363,
+      "test_command": ".venv-holographic-numpy/bin/python -m pytest tests/plugins/memory/ tests/agent/test_memory_input_provenance.py -q",
+      "new_test_file": "tests/plugins/memory/test_holographic_p04d_isolation.py",
+      "new_tests_passed": 2,
+      "new_tests_skipped": 0,
+      "new_tests_failed": 0
+    }
+  },
+  "new_tests": {
+    "file": "tests/plugins/memory/test_holographic_p04d_isolation.py",
+    "tests_added": 2,
+    "tests_passed_no_numpy": 2,
+    "tests_skipped_no_numpy": 0,
+    "tests_passed_numpy": 2,
+    "tests_skipped_numpy": 0,
+    "categories": [
+      "stats() entities count scoped to requested namespace (rejects cross-namespace leak)",
+      "stats(namespace='') excludes named-namespace facts and entities"
+    ]
+  },
+  "baseline_comparison": {
+    "no_numpy_previous": "1360 passed, 1 skipped (1361 total)",
+    "no_numpy_current": "1362 passed, 1 skipped (1363 total)",
+    "no_numpy_delta": "+2 passed, +0 skipped",
+    "numpy_previous": "1360 passed, 1 skipped (1361 total)",
+    "numpy_current": "1362 passed, 1 skipped (1363 total)",
+    "numpy_delta": "+2 passed, +0 skipped"
+  },
+  "lint": {
+    "ruff": {
+      "status": "pass",
+      "files_checked": [
+        "plugins/memory/holographic/store.py",
+        "tests/plugins/memory/test_holographic_p04d_isolation.py"
+      ],
+      "violations_in_modified_code": 0,
+      "pre_existing_violations_not_touched": []
+    },
+    "git_diff_check": {
+      "status": "pass",
+      "conflict_markers": 0
+    }
+  },
+  "constraints_honored": [
+    "Python sqlite3 only — no SQLAlchemy, no Alembic, no new dependencies",
+    "No schema migrations, no namespace rekeying, no pruning, no retrieval algorithm changes",
+    "No production database changes, no gateway restart, no commit, no push",
+    "Synthetic databases only (tmp_path)",
+    "P0.2 storage and P0.3 mutation integrity guarantees preserved",
+    "Profile-safe paths via get_hermes_home()/display_hermes_home()",
+    "No unrelated Ruff cleanup (pre-existing violations left untouched)"
+  ]
+}
