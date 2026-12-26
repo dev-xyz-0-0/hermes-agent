@@ -107,7 +107,7 @@ class TestRecallTopK:
 
 
 class TestRecallTokenBudget:
-    def test_large_facts_are_trimmed_to_budget(self, tmp_path):
+    def test_large_facts_are_omitted_not_truncated(self, tmp_path):
         provider = _provider(tmp_path, prefetch_min_coverage=0.1, recall_max_tokens=60, recall_top_k=10)
         for i in range(6):
             # ~100 chars each => well beyond a 60-token (~240 char) total budget for 6 facts.
@@ -116,18 +116,32 @@ class TestRecallTokenBudget:
                 category="project",
             )
 
+        # P0.5B: complete facts that fit are kept; oversized ones are omitted,
+        # never truncated. The header consumes part of the budget so fewer
+        # facts fit than the old truncation-based behavior.
         result = provider.prefetch("project widget deployment configuration", session_id="s1")
         assert result != ""
+        # No truncated content: no fact line ends with "..."
+        for line in result.splitlines():
+            assert not line.rstrip().endswith("..."), f"silently truncated line: {line!r}"
         injected = result.count("\n- #")
         assert 1 <= injected < 6
 
-    def test_single_oversized_fact_is_still_included_truncated(self, tmp_path):
+    def test_single_oversized_fact_is_omitted_not_truncated(self, tmp_path):
         provider = _provider(tmp_path, prefetch_min_coverage=0.1, recall_max_tokens=20, recall_top_k=5)
-        provider._store.add_fact("Project widget needs " + ("y" * 500), category="project")
+        fact_id = provider._store.add_fact("Project widget needs configuration detail " + ("setting x y " * 200), category="project")
 
+        # P0.5B: oversized facts are omitted entirely, never silently truncated.
+        # With a 20-token budget the header alone consumes most of it, so the
+        # fact is dropped and recall returns empty.
         result = provider.prefetch("project widget needs", session_id="s1")
-        assert "#" in result  # never zeroed out just because one fact is large
-        assert len(result) < 500
+        assert result == ""
+
+        # The fact remains retrievable via explicit fact_store get.
+        fetched = json.loads(provider.handle_tool_call("fact_store", {"action": "get", "fact_id": fact_id}))
+        assert "fact" in fetched
+        assert "setting x y " in fetched["fact"]["content"]
+        assert len(fetched["fact"]["content"]) > 1000
 
     def test_max_tokens_is_clamped_to_sane_bounds(self, tmp_path):
         provider = _provider(tmp_path, recall_max_tokens=1)
@@ -272,8 +286,8 @@ class TestMemoryManagerIntegration:
     """
 
     def _manager(self, tmp_path, **config):
-        from agent.memory_manager import MemoryManager, build_memory_context_block
         from agent.builtin_memory_provider import BuiltinMemoryProvider
+        from agent.memory_manager import MemoryManager, build_memory_context_block
 
         mgr = MemoryManager()
         mgr.add_provider(BuiltinMemoryProvider())

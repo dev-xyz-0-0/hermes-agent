@@ -1,0 +1,78 @@
+{
+  "schema": "p05-recall-benchmark-v1",
+  "budget_compliance": {
+    "50": {
+      "budget": 50,
+      "estimated_tokens": 37,
+      "compliant": true,
+      "facts_injected": 1
+    },
+    "100": {
+      "budget": 100,
+      "estimated_tokens": 81,
+      "compliant": true,
+      "facts_injected": 3
+    },
+    "300": {
+      "budget": 300,
+      "estimated_tokens": 280,
+      "compliant": true,
+      "facts_injected": 12
+    },
+    "700": {
+      "budget": 700,
+      "estimated_tokens": 347,
+      "compliant": true,
+      "facts_injected": 15
+    },
+    "2000": {
+      "budget": 2000,
+      "estimated_tokens": 347,
+      "compliant": true,
+      "facts_injected": 15
+    }
+  },
+  "oversized_fact_handling": {
+    "budget": 40,
+    "content_length": 3123,
+    "result_empty": true,
+    "full_content_retrievable": true,
+    "no_truncation_marker": true
+  },
+  "latency": {
+    "100_facts": {
+      "fact_count": 100,
+      "samples": 50,
+      "p50_ms": 1.996,
+      "p95_ms": 2.651,
+      "p99_ms": 3.159,
+      "max_ms": 4.384,
+      "p95_under_300ms": true
+    },
+    "1000_facts": {
+      "fact_count": 1000,
+      "samples": 50,
+      "p50_ms": 2.566,
+      "p95_ms": 3.761,
+      "p99_ms": 4.889,
+      "max_ms": 6.106,
+      "p95_under_300ms": true
+    },
+    "5000_facts": {
+      "fact_count": 5000,
+      "samples": 50,
+      "p50_ms": 3.915,
+      "p95_ms": 5.738,
+      "p99_ms": 6.782,
+      "max_ms": 7.48,
+      "p95_under_300ms": true
+    }
+  },
+  "acceptance": {
+    "100_percent_budget_compliance": true,
+    "zero_silent_truncation": true,
+    "oversized_omitted": true,
+    "full_content_retrievable": true,
+    "prefetch_p95_under_300ms_1k": true
+  }
+}
