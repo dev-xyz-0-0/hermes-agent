@@ -1,0 +1,49 @@
+{
+  "gold_set": "tests/fixtures/holographic/gold_set.json",
+  "corpus_count": 5,
+  "case_count": 5,
+  "legacy_mode": {
+    "query_count": 5,
+    "recall_at_1": 1.0,
+    "recall_at_5": 1.0,
+    "mean_reciprocal_rank": 1.0,
+    "empty_result_rate": 0.0,
+    "query_error_rate": 0.0,
+    "namespace_leakage_count": 0,
+    "latency_ms": {
+      "p50": 3.738,
+      "p95": 4.28,
+      "p99": 4.328
+    }
+  },
+  "separated_mode": {
+    "query_count": 5,
+    "recall_at_1": 1.0,
+    "recall_at_5": 1.0,
+    "mean_reciprocal_rank": 1.0,
+    "empty_result_rate": 0.0,
+    "query_error_rate": 0.0,
+    "namespace_leakage_count": 0,
+    "latency_ms": {
+      "p50": 2.224,
+      "p95": 5.26,
+      "p99": 5.751
+    }
+  },
+  "equivalence": {
+    "recall_at_5_match": true,
+    "mrr_match": true,
+    "recall_at_1_match": true,
+    "empty_result_rate_match": true,
+    "namespace_leakage_match": true
+  },
+  "differentiation": {
+    "legacy_rank_for_fact1_analytics": 2,
+    "separated_rank_for_fact1_analytics": 1,
+    "legacy_rank_for_fact4_security": 1,
+    "separated_rank_for_fact4_security": 1,
+    "note": "Default values: both modes match. Explicit values: separated reorders by usefulness*importance; legacy ignores them."
+  },
+  "gate_default": "scoring.separated_ranking_enabled defaults to False (legacy)",
+  "neutrality": "usefulness/importance default (0.5) -> neutral multiplier 1.0"
+}

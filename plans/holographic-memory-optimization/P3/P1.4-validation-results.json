@@ -1,0 +1,65 @@
+{
+  "phase": "P1.4C",
+  "description": "Feedback hardening, shadow ranking, validation, benchmarks — validation results",
+  "status": "COMPLETE",
+  "gate": "scoring.separated_ranking_enabled (defaults to False = legacy behavior)",
+  "test_results": {
+    "full_holographic_memory_suite": {
+      "passed": 1412,
+      "skipped": 1,
+      "failed": 0,
+      "status": "PASS"
+    },
+    "ruff_changed_files": {
+      "new_errors": 0,
+      "pre_existing_errors": 6,
+      "status": "PASS"
+    },
+    "benchmark_suite": {
+      "passed": 28,
+      "failed": 0,
+      "status": "PASS"
+    }
+  },
+  "benchmark_equivalence": {
+    "legacy_vs_separated_default_data": "identical",
+    "recall_at_5_match": true,
+    "mrr_match": true,
+    "recall_at_1_match": true,
+    "empty_result_rate_match": true,
+    "namespace_leakage_match": true,
+    "note": "Default usefulness/importance (0.5) resolve to neutral multiplier 1.0, so separated mode is byte-for-byte equivalent to legacy on fixture data."
+  },
+  "benchmark_differentiation": {
+    "explicit_usefulness_importance": "separated mode reorders by usefulness*importance; legacy ignores them",
+    "status": "PASS"
+  },
+  "shadow_ranking": {
+    "components_exposed": ["usefulness", "freshness", "importance", "separated_score"],
+    "location": "retrieval.py search() telemetry_components",
+    "observation_only": true,
+    "status": "IMPLEMENTED"
+  },
+  "feedback_hardening": {
+    "dedup_key": "(fact_id, event_id, actor) via namespace_digest",
+    "idempotent_reapply": true,
+    "trust_and_usefulness_updated_separately": true,
+    "telemetry_linkage_never_breaks_feedback": true,
+    "status": "IMPLEMENTED"
+  },
+  "schema": {
+    "additive_columns": ["usefulness_score", "importance_score", "unhelpful_count", "last_served_at"],
+    "schema_version": "1 -> 2",
+    "migration_rebuild_in_sync": true,
+    "status": "IMPLEMENTED"
+  },
+  "constraints_honored": [
+    "No production DB schema migrations beyond additive columns with DEFAULT",
+    "No new dependencies",
+    "New features disabled by default (gate off = legacy behavior)",
+    "Legacy ranking preserved when gate off",
+    "Both .venv (no NumPy) and .venv-holographic-numpy (NumPy 2.4.4) compatible",
+    "No commit, push, deploy, or restart"
+  ],
+  "next": "STOP after P1.4C validation — do not proceed to P1.5 or deployment"
+}
