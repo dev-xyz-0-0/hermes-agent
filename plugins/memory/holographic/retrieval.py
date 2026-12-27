@@ -12,6 +12,9 @@ import re
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
+if TYPE_CHECKING:
+    import numpy as np
+
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
@@ -29,10 +32,12 @@ _DEFAULT_SHARED_NAMESPACE: str = "__shared__"
 try:
     from . import holographic as hrr
     from . import telemetry as _telemetry
+    from .scoring import ScoringEngine
     from .store import bank_name as _bank_name
 except ImportError:
     import holographic as hrr  # type: ignore[no-redef]
     import telemetry as _telemetry  # type: ignore[no-redef]
+    from scoring import ScoringEngine  # type: ignore[no-redef]
     from store import bank_name as _bank_name  # type: ignore[no-redef]
 
 
@@ -50,6 +55,7 @@ class FactRetriever:
         telemetry_enabled: bool = False,
         telemetry_retention: int = _telemetry.DEFAULT_RETENTION,
         use_trigram: bool = False,  # Phase 4.1: optional trigram FTS5 candidate source
+        separated_ranking_enabled: bool = False,  # P1.4B: separated scoring gate
     ):
         self.store = store
         self.half_life = temporal_decay_half_life
@@ -66,6 +72,10 @@ class FactRetriever:
         # pipeline (trigram is candidate generation only, not a ranking boost).
         self.use_trigram = use_trigram
         self.telemetry_retention = telemetry_retention
+        # P1.4B — separated scoring engine. Always instantiated for shadow
+        # ranking; only affects the returned `score` when the gate is on.
+        self.separated_ranking_enabled = separated_ranking_enabled
+        self._scoring_engine = ScoringEngine()
 
         # Auto-redistribute weights if numpy unavailable
         if hrr_weight > 0 and not hrr._HAS_NUMPY:
@@ -163,11 +173,19 @@ class FactRetriever:
             # Combine FTS5 + Jaccard + HRR
             relevance = self.fts_weight * fts_score + self.jaccard_weight * jaccard + self.hrr_weight * hrr_sim
 
-            trust_multiplier = fact["trust_score"]
-            # Trust weighting
-            score = relevance * trust_multiplier
+            # P1.4B — separated scoring (gated). When disabled, score = relevance *
+            # trust_score (legacy, byte-for-byte identical). When enabled,
+            # score = relevance * trust * usefulness * freshness * importance.
+            # Shadow scoring components are always computed for telemetry.
+            scoring = self._scoring_engine.score_fact(
+                relevance=relevance,
+                fact=fact,
+                separated=self.separated_ranking_enabled,
+            )
+            trust_multiplier = scoring["trust"]
+            score = scoring["combined"]
 
-            # Optional temporal decay
+            # Optional temporal decay (applies to both legacy and separated)
             temporal_multiplier = 1.0
             if self.half_life > 0:
                 temporal_multiplier = self._temporal_decay(fact.get("updated_at") or fact.get("created_at"))
@@ -180,6 +198,11 @@ class FactRetriever:
                 "hrr_score": hrr_sim,
                 "temporal_multiplier": temporal_multiplier,
                 "trust_multiplier": trust_multiplier,
+                # P1.4B shadow ranking components (observation-only)
+                "usefulness": scoring["usefulness"],
+                "freshness": scoring["freshness"],
+                "importance": scoring["importance"],
+                "separated_score": scoring["combined"],
             }
             scored.append(fact)
 
@@ -791,7 +814,7 @@ class FactRetriever:
         max_rank = max(max_rank, 1e-6)  # avoid div by zero
 
         results = []
-        for row, raw_rank in zip(rows, raw_ranks):
+        for row, raw_rank in zip(rows, raw_ranks, strict=False):
             fact = dict(row)
             fact.pop("fts_rank_raw", None)
             fact["fts_rank"] = raw_rank / max_rank  # normalize to [0, 1]
@@ -872,7 +895,7 @@ class FactRetriever:
         max_rank = max(max_rank, 1e-6)
 
         results = []
-        for row, raw_rank in zip(rows, raw_ranks):
+        for row, raw_rank in zip(rows, raw_ranks, strict=False):
             fact = dict(row)
             fact.pop("tri_rank_raw", None)
             fact["fts_rank"] = raw_rank / max_rank  # normalize to [0, 1]

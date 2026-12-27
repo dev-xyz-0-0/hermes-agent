@@ -14,7 +14,6 @@ from __future__ import annotations
 import json
 import sqlite3
 
-
 from plugins.memory.holographic import HolographicMemoryProvider, telemetry
 from plugins.memory.holographic.diagnostics import _namespace_digest
 from plugins.memory.holographic.store import MemoryStore
@@ -309,7 +308,17 @@ class TestFeedbackLinking:
             ns = provider._namespace
             fact_id = provider._store.add_fact("Delta fact about levers", category="project", namespace=ns)
             result = json.loads(provider._handle_fact_feedback({"action": "helpful", "fact_id": fact_id}))
-            assert set(result.keys()) == {"fact_id", "old_trust", "new_trust", "helpful_count"}
+            # P1.4: feedback now also reports usefulness/unhelpful/deduplicated.
+            # The shape must be identical whether telemetry is on or off.
+            assert set(result.keys()) == {
+                "fact_id",
+                "old_trust",
+                "new_trust",
+                "helpful_count",
+                "unhelpful_count",
+                "usefulness_score",
+                "deduplicated",
+            }
         finally:
             provider.shutdown()
 

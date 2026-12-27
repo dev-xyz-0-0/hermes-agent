@@ -39,6 +39,7 @@ class TestToolSchemaSnapshot:
             "share",
             "ingest",
             "plan_compaction",
+            "review",
         }
 
     def test_fact_store_requires_action_only(self):
@@ -140,14 +141,18 @@ class TestSchemaSnapshot:
             "trust_score",
             "retrieval_count",
             "helpful_count",
+            "unhelpful_count",  # P1.4A — separated scoring: usefulness tracking
             "created_at",
             "updated_at",
+            "last_served_at",  # P1.4A — separated scoring: last served timestamp
             "hrr_vector",
             "status",
             "superseded_by",
             "source_type",
             "extraction_method",
             "confidence",
+            "usefulness_score",  # P1.4A — separated scoring: usefulness
+            "importance_score",  # P1.4A — separated scoring: importance
             "namespace",
         }
 

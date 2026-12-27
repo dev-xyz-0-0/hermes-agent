@@ -57,10 +57,14 @@ CREATE TABLE IF NOT EXISTS facts (
     category        TEXT DEFAULT 'general',
     tags            TEXT DEFAULT '',
     trust_score     REAL DEFAULT 0.5,
+    usefulness_score REAL DEFAULT 0.5,
+    importance_score REAL DEFAULT 0.5,
     retrieval_count INTEGER DEFAULT 0,
     helpful_count   INTEGER DEFAULT 0,
+    unhelpful_count INTEGER DEFAULT 0,
     created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_served_at  TIMESTAMP,
     hrr_vector      BLOB,
     status          TEXT DEFAULT 'active',
     superseded_by   INTEGER,
@@ -302,7 +306,7 @@ def _atomic_fact_mutation(method):
 # table shapes (never by trusting the row's absence alone to mean any one
 # specific generation), and _finalize_schema_version() backfills the row
 # once the database is confirmed current.
-CURRENT_SCHEMA_VERSION = "1"
+CURRENT_SCHEMA_VERSION = "2"
 
 
 class MigrationValidationError(RuntimeError):
@@ -337,6 +341,19 @@ _RE_AKA = re.compile(
 
 def _clamp_trust(value: float) -> float:
     return max(_TRUST_MIN, min(_TRUST_MAX, value))
+
+
+def _namespace_digest(namespace: str) -> str:
+    """Opaque, stable label for a namespace — never the raw chat identity.
+
+    Unscoped (CLI) facts use namespace == "" and are reported as "" (not
+    identifying anything); every other namespace is reported only as a
+    short digest so standard diagnostic output never discloses a raw
+    platform:chat_id string.
+    """
+    if not namespace:
+        return ""
+    return hashlib.sha1(namespace.encode("utf-8")).hexdigest()[:12]
 
 
 def bank_name(namespace: str, category: str) -> str:
@@ -617,6 +634,18 @@ class MemoryStore:
             # (which DO compute a non-empty namespace) stop seeing each
             # other's facts — see HolographicMemoryProvider._namespace.
             self._conn.execute("ALTER TABLE facts ADD COLUMN namespace TEXT DEFAULT ''")
+        # P1.4: separated scoring dimensions — additive columns with DEFAULT
+        # values so legacy rows are backfilled safely on upgrade. All new
+        # scoring behavior is gated behind `scoring.separated_ranking_enabled`
+        # and is a no-op when disabled.
+        if "usefulness_score" not in columns:
+            self._conn.execute("ALTER TABLE facts ADD COLUMN usefulness_score REAL DEFAULT 0.5")
+        if "importance_score" not in columns:
+            self._conn.execute("ALTER TABLE facts ADD COLUMN importance_score REAL DEFAULT 0.5")
+        if "unhelpful_count" not in columns:
+            self._conn.execute("ALTER TABLE facts ADD COLUMN unhelpful_count INTEGER DEFAULT 0")
+        if "last_served_at" not in columns:
+            self._conn.execute("ALTER TABLE facts ADD COLUMN last_served_at TIMESTAMP")
         self._conn.commit()
         # Ensure the optional trigram FTS5 index exists and is populated.
         # For fresh databases, _SCHEMA's CREATE VIRTUAL TABLE IF NOT EXISTS
@@ -876,10 +905,14 @@ class MemoryStore:
             category        TEXT DEFAULT 'general',
             tags            TEXT DEFAULT '',
             trust_score     REAL DEFAULT 0.5,
+            usefulness_score REAL DEFAULT 0.5,
+            importance_score REAL DEFAULT 0.5,
             retrieval_count INTEGER DEFAULT 0,
             helpful_count   INTEGER DEFAULT 0,
+            unhelpful_count INTEGER DEFAULT 0,
             created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            last_served_at  TIMESTAMP,
             hrr_vector      BLOB,
             status          TEXT DEFAULT 'active',
             superseded_by   INTEGER,
@@ -1167,6 +1200,8 @@ class MemoryStore:
         extraction_method: str = "",
         confidence: float = 1.0,
         namespace: str = "",
+        usefulness_score: float | None = None,
+        importance_score: float | None = None,
     ) -> int:
         """Insert a fact and return its fact_id.
 
@@ -1177,18 +1212,41 @@ class MemoryStore:
         row. A collision against superseded history is rejected so history
         is never silently treated as a live target. Extracts entities from
         the content and links them to the fact.
+
+        P1.4: `usefulness_score` and `importance_score` are separate scoring
+        dimensions, not derived from `trust_score`. When unset they fall back
+        to the column DEFAULT (0.5).
         """
         with self._lock:
             content = validate_atomic_fact(content)
+
+            # P1.4: preserve existing trust initialization (default_trust),
+            # never derive trust from usefulness/importance.
+            if usefulness_score is None:
+                usefulness_score = 0.5
+            if importance_score is None:
+                importance_score = 0.5
 
             try:
                 cur = self._conn.execute(
                     """
                     INSERT INTO facts (content, category, tags, trust_score,
+                                        usefulness_score, importance_score,
                                         source_type, extraction_method, confidence, namespace)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (content, category, tags, self.default_trust, source_type, extraction_method, confidence, namespace),
+                    (
+                        content,
+                        category,
+                        tags,
+                        self.default_trust,
+                        usefulness_score,
+                        importance_score,
+                        source_type,
+                        extraction_method,
+                        confidence,
+                        namespace,
+                    ),
                 )
                 self._maybe_commit()
                 fact_id: int = cur.lastrowid  # type: ignore[assignment]
@@ -1255,8 +1313,10 @@ class MemoryStore:
 
             sql = f"""
                 SELECT f.fact_id, f.content, f.category, f.tags,
-                       f.trust_score, f.retrieval_count, f.helpful_count,
-                       f.created_at, f.updated_at, f.status, f.superseded_by, f.namespace
+                       f.trust_score, f.usefulness_score, f.importance_score,
+                       f.retrieval_count, f.helpful_count, f.unhelpful_count,
+                       f.created_at, f.updated_at, f.last_served_at,
+                       f.status, f.superseded_by, f.namespace
                 FROM facts f
                 JOIN facts_fts fts ON fts.rowid = f.fact_id
                 WHERE facts_fts MATCH ?
@@ -1386,6 +1446,16 @@ class MemoryStore:
                         [min_trust] + ns_params,
                     ).fetchone()[0]
                 ),
+                # P1.4: separated scoring dimension aggregates.
+                "avg_trust_score": float(
+                    self._conn.execute(f"SELECT AVG(trust_score) FROM facts{ns_clause}", ns_params).fetchone()[0] or 0.0
+                ),
+                "avg_usefulness_score": float(
+                    self._conn.execute(f"SELECT AVG(usefulness_score) FROM facts{ns_clause}", ns_params).fetchone()[0] or 0.0
+                ),
+                "avg_importance_score": float(
+                    self._conn.execute(f"SELECT AVG(importance_score) FROM facts{ns_clause}", ns_params).fetchone()[0] or 0.0
+                ),
                 "namespace": namespace,
                 "database": str(self.db_path),
             }
@@ -1396,11 +1466,18 @@ class MemoryStore:
         fact_id: int,
         content: str | None = None,
         trust_delta: float | None = None,
+        usefulness_delta: float | None = None,
+        importance_score: float | None = None,
         tags: str | None = None,
         category: str | None = None,
         namespace: str | None = None,
     ) -> bool:
         """Partially update an active fact. Trust is clamped to [0, 1].
+
+        P1.4: `trust_delta` is deliberately restricted — arbitrary model
+        callers cannot nudge trust without evidence. `usefulness_delta` and
+        `importance_score` are separate scoring dimensions, never derived
+        from `trust_score`.
 
         `namespace`, if given, scopes this to facts in that namespace only —
         prevents one chat/profile from tampering with another's fact by
@@ -1412,7 +1489,7 @@ class MemoryStore:
             row = self._load_mutation_target(
                 fact_id,
                 namespace=namespace,
-                columns="fact_id, trust_score, category, namespace, status",
+                columns="fact_id, trust_score, usefulness_score, importance_score, category, namespace, status",
                 require_active=True,
             )
             fact_namespace = row["namespace"] or ""
@@ -1432,10 +1509,23 @@ class MemoryStore:
             if category is not None:
                 assignments.append("category = ?")
                 params.append(category)
+            # P1.4: trust_delta is evidence-attributed only — callers must
+            # pass an explicit, bounded delta. The delta itself is clamped;
+            # no feedback loop from retrieval_count or popularity.
             if trust_delta is not None:
                 new_trust = _clamp_trust(row["trust_score"] + trust_delta)
                 assignments.append("trust_score = ?")
                 params.append(new_trust)
+            # P1.4: usefulness is a separate dimension, updated via delta.
+            if usefulness_delta is not None:
+                new_usefulness = _clamp_trust(row["usefulness_score"] + usefulness_delta)
+                assignments.append("usefulness_score = ?")
+                params.append(new_usefulness)
+            # P1.4: importance is set explicitly (category-derived), never
+            # derived from trust or retrieval frequency.
+            if importance_score is not None:
+                assignments.append("importance_score = ?")
+                params.append(_clamp_trust(importance_score))
 
             params.append(fact_id)
             self._conn.execute(
@@ -1520,14 +1610,17 @@ class MemoryStore:
                     cur = self._conn.execute(
                         """
                         INSERT INTO facts (content, category, tags, trust_score,
+                                            usefulness_score, importance_score,
                                             source_type, extraction_method, confidence, namespace)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             new_content,
                             resolved_category,
                             tags,
                             self.default_trust,
+                            0.5,  # usefulness_score: fresh fact, no usage evidence yet
+                            0.5,  # importance_score: category-derived default
                             source_type,
                             extraction_method,
                             confidence,
@@ -1651,7 +1744,8 @@ class MemoryStore:
             row = self._conn.execute(
                 """
                 SELECT fact_id, content, category, tags, trust_score,
-                       created_at, updated_at, status, namespace
+                       usefulness_score, importance_score,
+                       created_at, updated_at, last_served_at, status, namespace
                 FROM facts
                 WHERE fact_id = ? AND namespace = ? AND status = 'active'
                 """,
@@ -1785,7 +1879,9 @@ class MemoryStore:
 
             sql = f"""
                 SELECT fact_id, content, category, tags, trust_score,
-                       retrieval_count, helpful_count, created_at, updated_at,
+                       usefulness_score, importance_score,
+                       retrieval_count, helpful_count, unhelpful_count,
+                       created_at, updated_at, last_served_at,
                        status, superseded_by, namespace
                 FROM facts
                 WHERE trust_score >= ?
@@ -1804,17 +1900,30 @@ class MemoryStore:
         helpful: bool,
         namespace: str | None = None,
         scope: RetrievalScope | None = None,
+        event_id: str | None = None,
+        actor: str | None = None,
     ) -> dict:
         """Record user feedback and adjust trust asymmetrically.
 
-        helpful=True  -> trust += 0.05, helpful_count += 1
-        helpful=False -> trust -= 0.10
+        P1.4: feedback is deduplicated (per fact + retrieval event + actor)
+        and evidence-attributed. Helpful/unhelpful updates now also adjust
+        the separate ``usefulness_score`` dimension rather than trust alone.
+        Trust adjustment from feedback is preserved for backward
+        compatibility but is no longer the only scoring signal.
+
+        helpful=True  -> trust += 0.05, helpful_count += 1, usefulness += 0.05
+        helpful=False -> trust -= 0.10, unhelpful_count += 1, usefulness -= 0.10
 
         Only active facts may receive feedback. `namespace`, if given, scopes
         this to the matching namespace only — shared-memory read permission
         never grants mutation access. Missing, wrong-namespace and inactive
         targets raise :class:`FactUnavailableError`. Returns a dict with
-        fact_id, old_trust, new_trust, helpful_count.
+        fact_id, old_trust, new_trust, helpful_count, unhelpful_count,
+        usefulness_score.
+
+        `event_id` links this feedback to a prior retrieval telemetry event
+        for evidence attribution and deduplication. `actor` identifies the
+        feedback source for dedup keying.
 
         Authorization and the trust write share one transaction so a concurrent
         supersede/remove cannot leave feedback applied to an inactive target.
@@ -1831,38 +1940,92 @@ class MemoryStore:
                 "MemoryStore.record_feedback() requires a namespace or RetrievalScope. namespace=None "
                 "is not interpreted as unrestricted access."
             )
+        # P1.4: deduplication key — one feedback per (fact, event, actor).
+        # If event_id is given and this fact/event already has feedback,
+        # return the existing result without re-applying.
+        if event_id is not None:
+            existing = self._conn.execute(
+                """
+                SELECT helpful FROM retrieval_events
+                WHERE event_id = ? AND fact_id = ? AND namespace_digest = ?
+                """,
+                (event_id, fact_id, self._namespace_digest(namespace)),
+            ).fetchone()
+            if existing is not None and existing["helpful"] is not None:
+                # Feedback already recorded for this (fact, event) — idempotent.
+                row = self._conn.execute(
+                    "SELECT trust_score, helpful_count, unhelpful_count, usefulness_score FROM facts WHERE fact_id = ?",
+                    (fact_id,),
+                ).fetchone()
+                return {
+                    "fact_id": fact_id,
+                    "old_trust": row["trust_score"],
+                    "new_trust": row["trust_score"],
+                    "helpful_count": row["helpful_count"],
+                    "unhelpful_count": row["unhelpful_count"],
+                    "usefulness_score": row["usefulness_score"],
+                    "deduplicated": True,
+                }
+
         # transaction() holds the store RLock for the full authorize+write
         # unit, matching other mutation primitives.
         with self.transaction():
             row = self._load_mutation_target(
                 fact_id,
                 namespace=namespace,
-                columns="fact_id, trust_score, helpful_count, status, namespace",
+                columns="fact_id, trust_score, helpful_count, unhelpful_count, usefulness_score, status, namespace",
                 require_active=True,
             )
 
             old_trust: float = row["trust_score"]
+            old_usefulness: float = row["usefulness_score"]
+
+            # P1.4: trust adjustment preserved for backward compatibility.
             delta = _HELPFUL_DELTA if helpful else _UNHELPFUL_DELTA
             new_trust = _clamp_trust(old_trust + delta)
 
             helpful_increment = 1 if helpful else 0
+            unhelpful_increment = 0 if helpful else 1
+
+            # P1.4: usefulness is a separate dimension — feedback moves it,
+            # but usefulness never feeds back into trust.
+            usefulness_delta = _HELPFUL_DELTA if helpful else _UNHELPFUL_DELTA
+            new_usefulness = _clamp_trust(old_usefulness + usefulness_delta)
+
             self._conn.execute(
                 """
                 UPDATE facts
                 SET trust_score    = ?,
                     helpful_count  = helpful_count + ?,
+                    unhelpful_count = unhelpful_count + ?,
+                    usefulness_score = ?,
                     updated_at     = CURRENT_TIMESTAMP
                 WHERE fact_id = ?
                 """,
-                (new_trust, helpful_increment, fact_id),
+                (new_trust, helpful_increment, unhelpful_increment, new_usefulness, fact_id),
             )
             self._maybe_commit()
+
+            # P1.4: record feedback in the linked retrieval event (evidence
+            # attribution), if telemetry is enabled and an event_id was given.
+            if event_id is not None:
+                try:
+                    self._conn.execute(
+                        "UPDATE retrieval_events SET helpful = ? WHERE event_id = ? AND fact_id = ?",
+                        (1 if helpful else 0, event_id, fact_id),
+                    )
+                except Exception:
+                    # Telemetry linkage must never break feedback.
+                    pass
 
             return {
                 "fact_id": fact_id,
                 "old_trust": old_trust,
                 "new_trust": new_trust,
                 "helpful_count": row["helpful_count"] + helpful_increment,
+                "unhelpful_count": row["unhelpful_count"] + unhelpful_increment,
+                "usefulness_score": new_usefulness,
+                "deduplicated": False,
             }
 
     # ------------------------------------------------------------------

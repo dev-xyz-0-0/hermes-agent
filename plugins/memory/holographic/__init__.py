@@ -39,6 +39,11 @@ from .migration import (
     plan_migration,
 )
 from .retrieval import FactRetriever
+from .review import (
+    MAX_TRUST_DELTA,
+    review_memory,
+    validate_review_proposal,
+)
 from .scope import (
     MaintenanceScope,
     RetrievalScope,
@@ -168,11 +173,15 @@ FACT_STORE_SCHEMA = {
         "'share' copies one of your own facts into shared memory, if enabled and allowlisted "
         "(restore is an operator-only action, not available here, by design).\n\n"
         "Actions: add, get, search, probe, related, reason, contradict, update, remove, list, stats, "
-        "history, diagnostics, backup, share, ingest, plan_compaction."
+        "history, diagnostics, backup, share, ingest, plan_compaction, review."
         "'ingest' stores one atomic fact through the unified ingestion pipeline (dedup/supersede via "
         "consolidation, provenance recorded). 'plan_compaction' returns a read-only migration plan for "
         "injected MEMORY.md/USER.md entries (zero writes). Applying a migration requires the operator to "
-        "opt in via migration_enabled/migration_write_injected_files."
+        "opt in via migration_enabled/migration_write_injected_files. "
+        "'review' generates read-only memory-review proposals (trust, relationship, duplicate, "
+        "contradiction, freshness, importance) through the LLM-assisted review pipeline. No facts, "
+        "trust scores, or relationships are mutated by 'review' — it only returns proposals for "
+        "operator approval. Requires memory_review_enabled=true."
     ),
     "parameters": {
         "type": "object",
@@ -197,6 +206,7 @@ FACT_STORE_SCHEMA = {
                     "share",
                     "ingest",
                     "plan_compaction",
+                    "review",
                 ],
             },
             "content": {
@@ -218,6 +228,8 @@ FACT_STORE_SCHEMA = {
             "category": {"type": "string", "enum": ["user_pref", "project", "tool", "general"]},
             "tags": {"type": "string", "description": "Comma-separated tags."},
             "trust_delta": {"type": "number", "description": "Trust adjustment for 'update'."},
+            "usefulness_delta": {"type": "number", "description": "Usefulness adjustment for 'update' (separate from trust)."},
+            "importance_score": {"type": "number", "description": "Explicit importance score for 'update' (category-derived salience)."},
             "min_trust": {"type": "number", "description": "Minimum trust filter (default: 0.3)."},
             "limit": {"type": "integer", "description": "Max results (default: 10, at most 100)."},
         },
@@ -236,6 +248,8 @@ FACT_FEEDBACK_SCHEMA = {
         "properties": {
             "action": {"type": "string", "enum": ["helpful", "unhelpful"]},
             "fact_id": {"type": "integer", "description": "The fact ID to rate."},
+            "event_id": {"type": "string", "description": "Optional retrieval event id for evidence attribution and dedup."},
+            "actor": {"type": "string", "description": "Optional actor id for per-actor feedback dedup."},
         },
         "required": ["action", "fact_id"],
     },
@@ -703,6 +717,14 @@ class HolographicMemoryProvider(MemoryProvider):
         # FTS5 + Jaccard + HRR + trust pipeline when OFF.
         self._use_trigram = is_truthy_value(self._config.get("use_trigram"), default=False)
 
+        # P1.4B — separated scoring gate. Off by default: legacy ranking
+        # (relevance * trust) is byte-for-byte identical to baseline.
+        self._separated_ranking_enabled = is_truthy_value(self._config.get("scoring.separated_ranking_enabled"), default=False)
+
+        # P1.4D–F — unified LLM-assisted memory review gate. Off by default:
+        # no review proposals are generated or applied unless explicitly enabled.
+        self._memory_review_enabled = is_truthy_value(self._config.get("memory_review_enabled"), default=False)
+
         self._warned_numpy_degraded = False
         self._hrr_available = hrr._HAS_NUMPY
         # P0.5D — served fact IDs from the last prefetch (bounded, content-free).
@@ -984,6 +1006,7 @@ class HolographicMemoryProvider(MemoryProvider):
             telemetry_enabled=self._retrieval_telemetry,
             telemetry_retention=self._retrieval_telemetry_retention,
             use_trigram=self._use_trigram,
+            separated_ranking_enabled=self._separated_ranking_enabled,
         )
         self._session_id = session_id
         self._platform = str(kwargs.get("platform") or "")
@@ -2134,6 +2157,8 @@ class HolographicMemoryProvider(MemoryProvider):
                             int(args["fact_id"]),
                             content=args.get("content"),
                             trust_delta=float(args["trust_delta"]) if "trust_delta" in args else None,
+                            usefulness_delta=float(args["usefulness_delta"]) if "usefulness_delta" in args else None,
+                            importance_score=float(args["importance_score"]) if "importance_score" in args else None,
                             tags=args.get("tags"),
                             category=args.get("category"),
                             namespace=ns,
@@ -2275,6 +2300,51 @@ class HolographicMemoryProvider(MemoryProvider):
                     }
                 )
 
+            if action == "review":
+                if not self._memory_review_enabled:
+                    return tool_error("memory review is disabled")
+                query = args.get("query", "")
+                if not query:
+                    return tool_error("review requires a 'query' string")
+                try:
+                    result = review_memory(
+                        store,
+                        query=query,
+                        namespace=ns,
+                        use_llm=True,
+                        provider=None,
+                        model=None,
+                    )
+                    return json.dumps(
+                        {
+                            "status": "review_complete",
+                            "namespace": result.namespace,
+                            "dry_run": result.dry_run,
+                            "llm_calls": result.llm_calls,
+                            "llm_tokens_estimate": result.llm_tokens_estimate,
+                            "proposals": [
+                                {
+                                    "operation": p.operation,
+                                    "fact_id": p.fact_id,
+                                    "revision": p.revision,
+                                    "target_fact_id": p.target_fact_id,
+                                    "target_entity_id": p.target_entity_id,
+                                    "relationship_type": p.relationship_type,
+                                    "supporting_fact_ids": list(p.supporting_fact_ids),
+                                    "evidence_text": p.evidence_text,
+                                    "rationale": p.rationale,
+                                    "confidence": p.confidence,
+                                }
+                                for p in result.validated
+                            ],
+                            "rejected_count": len(result.rejected),
+                            "candidate_count": len(result.candidate_facts),
+                        }
+                    )
+                except Exception as exc:
+                    logger.warning("Holographic review failed", exc_info=True)
+                    return tool_error(f"review failed: {exc}")
+
             return tool_error(f"Unknown action: {action}")
         except FactUnavailableError:
             return json.dumps({"error": FACT_UNAVAILABLE_MESSAGE})
@@ -2293,7 +2363,10 @@ class HolographicMemoryProvider(MemoryProvider):
         if not confirm:
             return {"error": "confirmation_required", "message": "Pass confirm=true to apply a migration plan"}
         if write_injected_files and not self._migration_write_injected_files:
-            return {"error": "injected_file_writes_disabled", "message": "Set migration_write_injected_files=true to modify MEMORY.md/USER.md"}
+            return {
+                "error": "injected_file_writes_disabled",
+                "message": "Set migration_write_injected_files=true to modify MEMORY.md/USER.md",
+            }
         if self._store is None or self._retriever is None:
             return {"error": "memory_not_initialized"}
 
@@ -2337,6 +2410,150 @@ class HolographicMemoryProvider(MemoryProvider):
             "holographic_writes": result.holographic_writes,
             "injected_writes": result.injected_writes,
             "namespace": plan_obj.namespace,
+        }
+
+    def apply_review_proposals(
+        self,
+        proposals: list[dict[str, Any]],
+        *,
+        confirm: bool = False,
+        namespace: str | None = None,
+    ) -> dict:
+        # Operator-only: apply validated memory review proposals.
+        # Requires memory_review_enabled=true and explicit confirm=True.
+        # Not exposed as a model-callable fact_store action, so the model
+        # cannot self-approve trust or relationship changes.
+        #
+        # P1.4D-F: only trust_proposal is auto-applied here, via a bounded
+        # update_fact(trust_delta=...) clamped to MAX_TRUST_DELTA.
+        # Relationship, duplicate, contradiction, freshness and importance
+        # proposals are returned as pending manual review (not auto-applied)
+        # until a later approval path is implemented.
+        #
+        # Every proposal is re-validated fail-closed against live SQLite state
+        # (namespace, active status, revision freshness, candidate allowlisting)
+        # before any write. No fact/trust/relationship writes happen without
+        # this explicit operator confirmation.
+        if not self._memory_review_enabled:
+            return {
+                "error": "review_disabled",
+                "message": "Set memory_review_enabled=true to apply review proposals",
+            }
+        if not confirm:
+            return {
+                "error": "confirmation_required",
+                "message": "Pass confirm=true to apply review proposals",
+            }
+        if self._store is None:
+            return {"error": "memory_not_initialized"}
+
+        ns = namespace or self._namespace or ""
+        store = self._store
+
+        # Build the allowlist from ALL active facts in the namespace.
+        # Operator-applied proposals reference fact IDs directly; confine them
+        # to active, authorized facts in this namespace rather than to the
+        # partial result set of a search query (FTS5 may return no rows for a
+        # non-matching query, which would empty the allowlist).
+        fact_rows = store.read(
+            "SELECT fact_id FROM facts WHERE namespace = ? AND status = 'active'",
+            (ns,),
+        )
+        allowed_fact_ids = frozenset(int(r["fact_id"]) for r in fact_rows)
+        entity_rows = store.read(
+            "SELECT DISTINCT fe.entity_id AS entity_id "
+            "FROM fact_entities fe "
+            "JOIN facts f ON f.fact_id = fe.fact_id "
+            "WHERE f.namespace = ? AND f.status = 'active'",
+            (ns,),
+        )
+        allowed_entity_ids: frozenset[int] = frozenset(int(r["entity_id"]) for r in entity_rows if r["entity_id"] is not None)
+
+        applied: list[dict[str, Any]] = []
+        skipped: list[dict[str, Any]] = []
+        failures: list[dict[str, Any]] = []
+
+        for raw in proposals:
+            try:
+                proposal = validate_review_proposal(
+                    store,
+                    raw,
+                    namespace=ns,
+                    allowed_fact_ids=allowed_fact_ids,
+                    allowed_entity_ids=allowed_entity_ids,
+                )
+                if proposal is None:
+                    skipped.append({"raw": raw, "reason": "failed deterministic validation"})
+                    continue
+
+                if proposal.operation == "trust_proposal":
+                    # Map proposal confidence (in [0,1]) to a bounded trust delta
+                    # in [-MAX_TRUST_DELTA, +MAX_TRUST_DELTA], neutral at 0.5.
+                    # Deterministic — the LLM never supplies a raw delta.
+                    delta = (proposal.confidence - 0.5) * 2.0 * MAX_TRUST_DELTA
+                    delta = max(-MAX_TRUST_DELTA, min(MAX_TRUST_DELTA, delta))
+                    if delta == 0.0:
+                        applied.append(
+                            {
+                                "operation": proposal.operation,
+                                "fact_id": proposal.fact_id,
+                                "status": "no_change",
+                                "reason": "neutral confidence",
+                                "delta": 0.0,
+                            }
+                        )
+                        continue
+                    with store.transaction(), store.defer_bank_rebuilds():
+                        updated = store.update_fact(
+                            proposal.fact_id,
+                            trust_delta=delta,
+                            namespace=ns,
+                        )
+                    if updated:
+                        applied.append(
+                            {
+                                "operation": proposal.operation,
+                                "fact_id": proposal.fact_id,
+                                "status": "applied",
+                                "delta": delta,
+                                "revision": proposal.revision,
+                            }
+                        )
+                        self._record_source(proposal.fact_id, "review")
+                    else:
+                        skipped.append(
+                            {
+                                "operation": proposal.operation,
+                                "fact_id": proposal.fact_id,
+                                "reason": "fact unavailable for update",
+                            }
+                        )
+                else:
+                    # Relationship, duplicate, contradiction, freshness and
+                    # importance proposals require a dedicated approval path
+                    # (P1.4E+). Record as pending; do not auto-apply.
+                    skipped.append(
+                        {
+                            "operation": proposal.operation,
+                            "fact_id": proposal.fact_id,
+                            "target_fact_id": proposal.target_fact_id,
+                            "reason": "pending manual approval (not auto-applied in this phase)",
+                        }
+                    )
+            except FactUnavailableError:
+                skipped.append({"raw": raw, "reason": "fact unavailable or cross-namespace"})
+            except Exception as exc:  # fail closed — log and skip, never partial-apply silently
+                logger.warning("apply_review_proposals skipped proposal", exc_info=True)
+                failures.append({"raw": raw, "reason": str(exc)})
+
+        return {
+            "applied": len(applied),
+            "skipped": len(skipped),
+            "failures": len(failures),
+            "applied_details": applied,
+            "skipped_details": skipped,
+            "failure_details": failures,
+            "namespace": ns,
         }
 
     def _diagnostics(self) -> dict:
@@ -2553,6 +2770,8 @@ class HolographicMemoryProvider(MemoryProvider):
                 helpful=helpful,
                 namespace=self._namespace,
                 scope=self._retrieval_scope,
+                event_id=args.get("event_id"),
+                actor=args.get("actor"),
             )
             self._metric("feedback_helpful" if helpful else "feedback_unhelpful")
             # Phase 8 — purely additive: link this feedback to the most
