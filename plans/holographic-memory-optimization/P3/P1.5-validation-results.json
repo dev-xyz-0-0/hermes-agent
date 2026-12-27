@@ -1,0 +1,74 @@
+{
+  "phase": "P1.5",
+  "description": "Memory linting, scheduled maintenance and controlled pruning (read-only lint/plan stage; operator-only mutation)",
+  "gate": "memory_lint_enabled (default False); maintenance_scheduling_enabled (default False)",
+  "model": "main @ 557067a2053 + P1.4D-F + P1.5 changes",
+  "timestamp": "2026-12-28T00:00:00Z",
+  "status": "PASS",
+  "suite_results": {
+    "tests/plugins/memory/test_holographic_lint.py": {
+      "passed": 46,
+      "failed": 0,
+      "skipped": 0
+    },
+    "tests/plugins/memory/test_holographic_baseline_compat.py": {
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0
+    },
+    "tests/plugins/memory/ (full holographic suite)": {
+      "passed": 1508,
+      "failed": 0,
+      "skipped": 1
+    }
+  },
+  "ruff": {
+    "changed_files_checked": [
+      "plugins/memory/holographic/lint.py",
+      "plugins/memory/holographic/__init__.py",
+      "tests/plugins/memory/test_holographic_lint.py",
+      "tests/plugins/memory/test_holographic_baseline_compat.py"
+    ],
+    "new_errors": 0,
+    "status": "pass"
+  },
+  "git_diff_check": "clean",
+  "security_invariants": {
+    "namespace_isolation": "fail_closed_at_every_step",
+    "active_fact_gating": "fact_id_and_target_must_be_active_in_namespace",
+    "stale_plan_rejection": "revision_updated_at_must_match",
+    "read_only_path": "lint_memory_and_plan_pruning_perform_no_memory_writes",
+    "confirmation_required": "apply_pruning_plan_requires_confirm_true_plus_gate_enabled",
+    "not_model_callable": "apply_pruning_plan_not_exposed_as_fact_store_action",
+    "trust_delta_clamp": "MAX_TRUST_DELTA=0.2",
+    "no_trust_inflation": "demote/archive deltas bounded; LLM never supplies raw deltas",
+    "protected_categories": "security/safety/critical never auto-staled or auto-pruned",
+    "destructive_actions_never_auto_excludable": "forget always requires operator confirmation"
+  },
+  "baseline_comparison": {
+    "holographic_suite_before_p1_5": "1462 passed, 1 skipped (P1.4D-F)",
+    "holographic_suite_after_p1_5": "1508 passed, 1 skipped",
+    "delta": "+46 lint tests added, 0 regressions"
+  },
+  "defects_fixed": [
+    {
+      "id": "P1.5-D1",
+      "description": "_check_capacity_pressure returned LintFinding(fact_id=0) but LintFinding.__post_init__ requires fact_id > 0, which would crash on a pressured namespace.",
+      "fix": "Anchor the finding to a representative active fact_id in the pressured namespace; return None when no fact is loaded.",
+      "file": "plugins/memory/holographic/lint.py"
+    },
+    {
+      "id": "P1.5-D2",
+      "description": "test_invalid_evidence_for_non_active_fact inserted target_fact_id=99999, blocked by SQLite FK constraints.",
+      "fix": "Rewrite to add a real fact, reference it in a relationship, then supersede the fact so its evidence becomes non-active.",
+      "file": "tests/plugins/memory/test_holographic_lint.py"
+    }
+  ],
+  "deliverables": [
+    "plans/holographic-memory-optimization/P3/P1.5-implementation-report.md",
+    "plans/holographic-memory-optimization/P3/P1.5-validation-results.json",
+    "plans/holographic-memory-optimization/P3/P1.5-progress.md"
+  ],
+  "next_step": "STOP after P1.5 validation. Do not proceed to P1.6 or deployment.",
+  "final_decision": "GO — read-only lint/plan stage validated; gate disabled by default; no production behavior change."
+}
