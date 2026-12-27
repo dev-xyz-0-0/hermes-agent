@@ -40,6 +40,8 @@ class TestToolSchemaSnapshot:
             "ingest",
             "plan_compaction",
             "review",
+            "lint",
+            "plan_pruning",
         }
 
     def test_fact_store_requires_action_only(self):
@@ -120,6 +122,9 @@ class TestProviderConfigDefaults:
             "migration_enabled",
             "migration_write_injected_files",
             "migration_compact_threshold_chars",
+            # P1.5 — deterministic memory linting and controlled pruning.
+            "memory_lint_enabled",
+            "maintenance_scheduling_enabled",
         }
         assert keys == expected
 

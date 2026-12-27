@@ -29,6 +29,7 @@ from utils import is_truthy_value
 from . import backup as backup_module
 from . import capture, consolidation
 from . import holographic as hrr
+from . import lint as lint_module
 from . import telemetry as telemetry_module
 from .batch import STATUS_INSERTED, STATUS_SUPERSEDED, SourceContext, ingest_candidates
 from .migration import (
@@ -173,7 +174,7 @@ FACT_STORE_SCHEMA = {
         "'share' copies one of your own facts into shared memory, if enabled and allowlisted "
         "(restore is an operator-only action, not available here, by design).\n\n"
         "Actions: add, get, search, probe, related, reason, contradict, update, remove, list, stats, "
-        "history, diagnostics, backup, share, ingest, plan_compaction, review."
+        "history, diagnostics, backup, share, ingest, plan_compaction, review, lint, plan_pruning."
         "'ingest' stores one atomic fact through the unified ingestion pipeline (dedup/supersede via "
         "consolidation, provenance recorded). 'plan_compaction' returns a read-only migration plan for "
         "injected MEMORY.md/USER.md entries (zero writes). Applying a migration requires the operator to "
@@ -181,7 +182,13 @@ FACT_STORE_SCHEMA = {
         "'review' generates read-only memory-review proposals (trust, relationship, duplicate, "
         "contradiction, freshness, importance) through the LLM-assisted review pipeline. No facts, "
         "trust scores, or relationships are mutated by 'review' — it only returns proposals for "
-        "operator approval. Requires memory_review_enabled=true."
+        "operator approval. Requires memory_review_enabled=true. "
+        "'lint' runs deterministic lint checks (duplicates, contradictions, stale facts, missing "
+        "provenance, invalid evidence, trust anomalies, capacity pressure) and returns findings. "
+        "Read-only — nothing is mutated. Requires memory_lint_enabled=true. "
+        "'plan_pruning' generates a read-only pruning plan from lint findings (merge, archive, "
+        "demote, supersede, compact, forget). Read-only — nothing is mutated. Applying requires "
+        "operator confirmation via apply_pruning_plan(). Requires memory_lint_enabled=true."
     ),
     "parameters": {
         "type": "object",
@@ -207,6 +214,8 @@ FACT_STORE_SCHEMA = {
                     "ingest",
                     "plan_compaction",
                     "review",
+                    "lint",
+                    "plan_pruning",
                 ],
             },
             "content": {
@@ -724,6 +733,12 @@ class HolographicMemoryProvider(MemoryProvider):
         # P1.4D–F — unified LLM-assisted memory review gate. Off by default:
         # no review proposals are generated or applied unless explicitly enabled.
         self._memory_review_enabled = is_truthy_value(self._config.get("memory_review_enabled"), default=False)
+        # P1.5 — deterministic memory linting and controlled pruning. Off by default:
+        # lint() and plan_pruning() are read-only; apply_pruning_plan() requires
+        # confirm=True + memory_lint_enabled=true. Maintenance scheduling is
+        # opt-in and off by default.
+        self._memory_lint_enabled = is_truthy_value(self._config.get("memory_lint_enabled"), default=False)
+        self._maintenance_scheduling_enabled = is_truthy_value(self._config.get("maintenance_scheduling_enabled"), default=False)
 
         self._warned_numpy_degraded = False
         self._hrr_available = hrr._HAS_NUMPY
@@ -966,6 +981,18 @@ class HolographicMemoryProvider(MemoryProvider):
                 "key": "migration_compact_threshold_chars",
                 "description": "Auto-suggest compact for injected entries longer than this many chars (0 = never auto-compact).",
                 "default": str(self._config.get("migration_compact_threshold_chars", "0")),
+            },
+            {
+                "key": "memory_lint_enabled",
+                "description": "Enable deterministic memory linting (read-only findings; apply requires confirm=true). Off by default.",
+                "default": str(self._config.get("memory_lint_enabled", "false")).lower(),
+                "choices": ["true", "false"],
+            },
+            {
+                "key": "maintenance_scheduling_enabled",
+                "description": "Enable scheduled maintenance hooks (manual invocation only; no automatic scheduling by default). Off by default.",
+                "default": str(self._config.get("maintenance_scheduling_enabled", "false")).lower(),
+                "choices": ["true", "false"],
             },
         ]
 
@@ -2345,6 +2372,87 @@ class HolographicMemoryProvider(MemoryProvider):
                     logger.warning("Holographic review failed", exc_info=True)
                     return tool_error(f"review failed: {exc}")
 
+            if action == "lint":
+                if not self._memory_lint_enabled:
+                    return tool_error("memory lint is disabled")
+                try:
+                    result = lint_module.lint_memory(
+                        store,
+                        namespace=ns,
+                        use_llm=False,
+                    )
+                    return json.dumps(
+                        {
+                            "status": "lint_complete",
+                            "namespace": result.namespace,
+                            "dry_run": result.dry_run,
+                            "facts_scanned": result.facts_scanned,
+                            "findings_count": len(result.findings),
+                            "llm_calls": result.llm_calls,
+                            "llm_tokens_estimate": result.llm_tokens_estimate,
+                            "findings": [
+                                {
+                                    "finding_type": f.finding_type,
+                                    "fact_id": f.fact_id,
+                                    "related_fact_id": f.related_fact_id,
+                                    "severity": f.severity,
+                                    "description": f.description,
+                                    "suggested_action": f.suggested_action,
+                                    "evidence": f.evidence,
+                                    "namespace": f.namespace,
+                                    "revision": f.revision,
+                                    "auto_excludable": f.auto_excludable,
+                                }
+                                for f in result.findings
+                            ],
+                        }
+                    )
+                except Exception as exc:
+                    logger.warning("Holographic lint failed", exc_info=True)
+                    return tool_error(f"lint failed: {exc}")
+
+            if action == "plan_pruning":
+                if not self._memory_lint_enabled:
+                    return tool_error("memory lint is disabled")
+                try:
+                    lint_result = lint_module.lint_memory(
+                        store,
+                        namespace=ns,
+                        use_llm=False,
+                    )
+                    plan = lint_module.plan_pruning(
+                        store,
+                        namespace=ns,
+                        findings=lint_result.findings,
+                    )
+                    return json.dumps(
+                        {
+                            "status": "plan_pruning_complete",
+                            "namespace": plan.namespace,
+                            "dry_run": plan.dry_run,
+                            "findings_count": plan.findings_count,
+                            "auto_apply_count": plan.auto_apply_count,
+                            "requires_operator_count": plan.requires_operator_count,
+                            "operations": [
+                                {
+                                    "operation": op.operation,
+                                    "fact_id": op.fact_id,
+                                    "target_fact_id": op.target_fact_id,
+                                    "trust_delta": op.trust_delta,
+                                    "rationale": op.rationale,
+                                    "evidence_fact_ids": list(op.evidence_fact_ids),
+                                    "confidence": op.confidence,
+                                    "namespace": op.namespace,
+                                    "revision": op.revision,
+                                }
+                                for op in plan.operations
+                            ],
+                        }
+                    )
+                except Exception as exc:
+                    logger.warning("Holographic plan_pruning failed", exc_info=True)
+                    return tool_error(f"plan_pruning failed: {exc}")
+
             return tool_error(f"Unknown action: {action}")
         except FactUnavailableError:
             return json.dumps({"error": FACT_UNAVAILABLE_MESSAGE})
@@ -2544,6 +2652,158 @@ class HolographicMemoryProvider(MemoryProvider):
                 skipped.append({"raw": raw, "reason": "fact unavailable or cross-namespace"})
             except Exception as exc:  # fail closed — log and skip, never partial-apply silently
                 logger.warning("apply_review_proposals skipped proposal", exc_info=True)
+                failures.append({"raw": raw, "reason": str(exc)})
+
+        return {
+            "applied": len(applied),
+            "skipped": len(skipped),
+            "failures": len(failures),
+            "applied_details": applied,
+            "skipped_details": skipped,
+            "failure_details": failures,
+            "namespace": ns,
+        }
+
+    def apply_pruning_plan(
+        self,
+        plan: dict[str, Any],
+        *,
+        confirm: bool = False,
+        namespace: str | None = None,
+    ) -> dict[str, Any]:
+        # Operator-only: apply a pruning plan (preview via fact_store 'plan_pruning').
+        # Requires memory_lint_enabled=true and explicit confirm=True.
+        # Not exposed as a model-callable fact_store action, so the model
+        # cannot self-approve pruning operations (merge/archive/demote/supersede/compact/forget).
+        #
+        # Every operation is re-validated fail-closed against live SQLite state
+        # (namespace, active status, revision freshness) before any write.
+        # Destructive operations (forget) always require explicit confirmation.
+        # Protected categories (security/safety/critical) are never auto-applied.
+        if not self._memory_lint_enabled:
+            return {
+                "error": "lint_disabled",
+                "message": "Set memory_lint_enabled=true to apply pruning plans",
+            }
+        if not confirm:
+            return {
+                "error": "confirmation_required",
+                "message": "Pass confirm=true to apply a pruning plan",
+            }
+        if self._store is None:
+            return {"error": "memory_not_initialized"}
+
+        ns = namespace or self._namespace or ""
+        store = self._store
+
+        # Build the allowlist from ALL active facts in the namespace.
+        fact_rows = store.read(
+            "SELECT fact_id FROM facts WHERE namespace = ? AND status = 'active'",
+            (ns,),
+        )
+        allowed_fact_ids = frozenset(int(r["fact_id"]) for r in fact_rows)
+
+        applied: list[dict[str, Any]] = []
+        skipped: list[dict[str, Any]] = []
+        failures: list[dict[str, Any]] = []
+
+        for raw in plan.get("operations", []):
+            try:
+                operation = str(raw.get("operation", ""))
+                if operation not in lint_module.ALL_PRUNING_ACTIONS:
+                    skipped.append({"raw": raw, "reason": "unknown operation"})
+                    continue
+
+                fact_id = raw.get("fact_id")
+                if not isinstance(fact_id, int) or fact_id <= 0:
+                    skipped.append({"raw": raw, "reason": "invalid fact_id"})
+                    continue
+                op_namespace = raw.get("namespace", ns) or ns
+                if op_namespace != ns:
+                    skipped.append({"raw": raw, "reason": "operation namespace mismatch"})
+                    continue
+                if fact_id not in allowed_fact_ids:
+                    skipped.append({"raw": raw, "reason": "fact not active in namespace"})
+                    continue
+
+                target_fact_id = raw.get("target_fact_id")
+                if target_fact_id is not None:
+                    target_fact_id = int(target_fact_id)
+                    if target_fact_id not in allowed_fact_ids:
+                        skipped.append({"raw": raw, "reason": "target fact not active in namespace"})
+                        continue
+
+                # Revision validation: reject stale plans.
+                revision = raw.get("revision", "")
+                if revision:
+                    row = store.read(
+                        "SELECT updated_at FROM facts WHERE fact_id = ? AND namespace = ?",
+                        (fact_id, ns),
+                    )
+                    if not row or row[0]["updated_at"] != revision:
+                        skipped.append({"raw": raw, "reason": "stale revision — fact modified since plan"})
+                        continue
+
+                trust_delta = raw.get("trust_delta")
+                if trust_delta is not None:
+                    trust_delta = float(trust_delta)
+                    trust_delta = max(-lint_module.MAX_TRUST_DELTA, min(lint_module.MAX_TRUST_DELTA, trust_delta))
+
+                if operation == lint_module.ACTION_FORGET:
+                    # Destructive: always requires explicit confirmation (already have confirm=True).
+                    with store.transaction(), store.defer_bank_rebuilds():
+                        removed = store.remove_fact(fact_id, namespace=ns, tombstone=True)
+                    if removed:
+                        applied.append({"operation": operation, "fact_id": fact_id, "status": "applied"})
+                        self._record_source(fact_id, "lint")
+                    else:
+                        skipped.append({"raw": raw, "reason": "fact unavailable for removal"})
+                elif operation == lint_module.ACTION_DEMOTE:
+                    with store.transaction(), store.defer_bank_rebuilds():
+                        updated = store.update_fact(
+                            fact_id, trust_delta=trust_delta, namespace=ns,
+                        )
+                    if updated:
+                        applied.append({"operation": operation, "fact_id": fact_id, "status": "applied", "delta": trust_delta})
+                        self._record_source(fact_id, "lint")
+                    else:
+                        skipped.append({"raw": raw, "reason": "fact unavailable for update"})
+                elif operation == lint_module.ACTION_ARCHIVE:
+                    # Archive = demote + mark lower importance (soft tombstone via update).
+                    with store.transaction(), store.defer_bank_rebuilds():
+                        updated = store.update_fact(
+                            fact_id,
+                            trust_delta=-lint_module.MAX_TRUST_DELTA,
+                            importance_score=0.1,
+                            namespace=ns,
+                        )
+                    if updated:
+                        applied.append({"operation": operation, "fact_id": fact_id, "status": "applied"})
+                        self._record_source(fact_id, "lint")
+                    else:
+                        skipped.append({"raw": raw, "reason": "fact unavailable for archive"})
+                elif operation == lint_module.ACTION_MERGE:
+                    # Merge: canonical fact already exists with same content;
+                    # tombstone the duplicate fact.
+                    if target_fact_id is None:
+                        skipped.append({"raw": raw, "reason": "merge requires target_fact_id"})
+                        continue
+                    with store.transaction(), store.defer_bank_rebuilds():
+                        removed = store.remove_fact(fact_id, namespace=ns, tombstone=True)
+                    if removed:
+                        applied.append({"operation": operation, "fact_id": fact_id, "status": "applied", "target_fact_id": target_fact_id})
+                        self._record_source(fact_id, "lint")
+                    else:
+                        skipped.append({"raw": raw, "reason": "fact unavailable for removal"})
+                elif operation in {lint_module.ACTION_REVIEW, lint_module.ACTION_NONE}:
+                    skipped.append({"raw": raw, "reason": f"{operation} requires manual review"})
+                else:
+                    # ACTION_SUPERSEDE, ACTION_COMPACT — require content/operator review.
+                    skipped.append({"raw": raw, "reason": f"{operation} requires manual review and new content"})
+            except FactUnavailableError:
+                skipped.append({"raw": raw, "reason": "fact unavailable or cross-namespace"})
+            except Exception as exc:  # fail closed — log and skip, never partial-apply silently
+                logger.warning("apply_pruning_plan skipped operation", exc_info=True)
                 failures.append({"raw": raw, "reason": str(exc)})
 
         return {
