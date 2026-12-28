@@ -1075,6 +1075,12 @@ class HolographicMemoryProvider(MemoryProvider):
                 "description": "Approximate token budget for the rendered hierarchical memory block.",
                 "default": str(self._config.get("hierarchical_max_tokens", "700")),
             },
+            {
+                "key": "memory_compiled_snapshots_enabled",
+                "description": "Enable persistent, revision-aware L0/L1 compiled topic snapshots (additive table). Off by default.",
+                "default": str(self._config.get("memory_compiled_snapshots_enabled", "false")).lower(),
+                "choices": ["true", "false"],
+            },
         ]
 
     def initialize(self, session_id: str, **kwargs) -> None:
@@ -1101,10 +1107,12 @@ class HolographicMemoryProvider(MemoryProvider):
             )
             self._warned_numpy_degraded = True
 
+        self._compiled_snapshots_enabled = is_truthy_value(self._config.get("memory_compiled_snapshots_enabled"), default=False)
         self._store = MemoryStore(
             db_path=db_path,
             default_trust=float(self._config.get("default_trust", 0.5)),
             hrr_dim=hrr_dim,
+            compiled_snapshots_enabled=self._compiled_snapshots_enabled,
         )
         self._retriever = FactRetriever(
             store=self._store,
@@ -1116,9 +1124,15 @@ class HolographicMemoryProvider(MemoryProvider):
             use_trigram=self._use_trigram,
             separated_ranking_enabled=self._separated_ranking_enabled,
         )
-        # P2.3 — hierarchical L0/L1/L2 retrieval over topic indexes (read-only,
-        # gated behind memory_hierarchical_retrieval_enabled).
-        self._hierarchical = HierarchicalRetriever(store=self._store, retriever=self._retriever)
+        # P2.3 / P2.4 — hierarchical L0/L1/L2 retrieval over topic indexes
+        # (read-only, gated behind memory_hierarchical_retrieval_enabled).
+        # P2.4 compiled snapshots are served read-only when both gates are on
+        # and a snapshot's revision still matches the supporting facts.
+        self._hierarchical = HierarchicalRetriever(
+            store=self._store,
+            retriever=self._retriever,
+            compiled_snapshots_enabled=self._compiled_snapshots_enabled,
+        )
         self._session_id = session_id
         self._platform = str(kwargs.get("platform") or "")
         self._identity = {

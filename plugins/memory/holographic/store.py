@@ -6,6 +6,7 @@ Single-user Hermes memory store plugin.
 import contextlib
 import functools
 import hashlib
+import json
 import re
 import sqlite3
 import threading
@@ -349,6 +350,31 @@ CREATE TABLE IF NOT EXISTS dirty_topics (
 );
 
 CREATE INDEX IF NOT EXISTS idx_dirty_topics_ns ON dirty_topics(namespace);
+
+-- P2.4 — Persistent compiled topic snapshots (additive, namespace-scoped,
+-- gated behind memory_compiled_snapshots_enabled). Each row is a derived,
+-- revision-aware L0 abstract or L1 topic overview keyed by (topic_id,
+-- namespace, tier). `fact_content_revision` is a SHA-256 over the supporting
+-- facts' (fact_id, content) pairs at compile time; `valid=0` means the
+-- snapshot is stale and must never be served as current. Written only by
+-- topic_compile/topic_compile_dirty; invalidated on every fact mutation in
+-- the namespace; read-only served by HierarchicalRetriever.
+CREATE TABLE IF NOT EXISTS topic_compiled_snapshots (
+    topic_id              TEXT NOT NULL,
+    namespace             TEXT NOT NULL DEFAULT '',
+    tier                  TEXT NOT NULL CHECK (tier IN ('L0','L1')),
+    content               TEXT NOT NULL,        -- JSON: compiled abstract / overview
+    supporting_fact_ids   TEXT NOT NULL DEFAULT '[]',  -- JSON array of fact IDs
+    fact_content_revision TEXT NOT NULL DEFAULT '',    -- SHA-256 of supporting fact contents
+    compiled_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    valid                 INTEGER NOT NULL DEFAULT 1,   -- 1=valid/current, 0=stale
+    PRIMARY KEY (topic_id, namespace, tier),
+    FOREIGN KEY (topic_id, namespace) REFERENCES topics(topic_id, namespace)
+);
+
+CREATE INDEX IF NOT EXISTS idx_topic_compiled_snapshots_ns ON topic_compiled_snapshots(namespace);
+CREATE INDEX IF NOT EXISTS idx_topic_compiled_snapshots_valid ON topic_compiled_snapshots(namespace, valid);
+CREATE INDEX IF NOT EXISTS idx_topic_compiled_snapshots_tier ON topic_compiled_snapshots(topic_id, namespace, tier);
 """
 
 
@@ -462,6 +488,17 @@ def content_hash(content: str) -> str:
     return hashlib.sha256((content or "").strip().encode("utf-8")).hexdigest()
 
 
+def fact_content_revision(namespace: str, fact_id_contents: Sequence[tuple[int, str]]) -> str:
+    """Deterministic SHA-256 revision token over supporting fact contents.
+
+    Sorted by fact_id so the same fact set always yields the same token,
+    independent of insertion order. Used to detect that a compiled snapshot's
+    supporting facts have changed since compilation.
+    """
+    payload = "\n".join(f"{int(fid)}:{content or ''}" for fid, content in sorted(fact_id_contents, key=lambda p: p[0]))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 # Public message shared by missing, wrong-namespace, inactive and
 # otherwise unauthorized mutation targets. Distinct states must not be
 # distinguishable to API callers (prevents ID probing).
@@ -489,6 +526,7 @@ class MemoryStore:
         default_trust: float = 0.5,
         hrr_dim: int = 1024,
         readonly: bool = False,
+        compiled_snapshots_enabled: bool = False,
     ) -> None:
         if db_path is None:
             from hermes_constants import get_hermes_home
@@ -499,6 +537,7 @@ class MemoryStore:
         self.hrr_dim = hrr_dim
         self._hrr_available = hrr._HAS_NUMPY
         self.readonly = readonly
+        self._compiled_snapshots_enabled = bool(compiled_snapshots_enabled)
         if readonly:
             # Genuinely read-only: SQLite enforces this at the driver level,
             # independent of any bug in application code. Schema must already
@@ -1360,6 +1399,8 @@ class MemoryStore:
                 "SELECT topic_id, namespace, CURRENT_TIMESTAMP, 'fact_added' FROM topics WHERE namespace = ?",
                 (namespace,),
             )
+            # P2.4: compiled snapshots in this namespace are now stale
+            self._invalidate_topic_snapshots_locked(namespace)
 
             return fact_id
 
@@ -1647,6 +1688,9 @@ class MemoryStore:
             if category is not None and category != old_category:
                 self.rebuild_bank(old_category, fact_namespace)
 
+            # P2.4: content/category changed — compiled snapshots may be stale
+            self._invalidate_topic_snapshots_locked(fact_namespace)
+
             return True
 
     @_atomic_fact_mutation
@@ -1768,6 +1812,9 @@ class MemoryStore:
                     "SELECT topic_id, namespace, CURRENT_TIMESTAMP, 'fact_superseded' FROM topics WHERE namespace = ?",
                     (_ns,),
                 )
+            # P2.4: compiled snapshots in affected namespaces are now stale
+            for _ns in {old_row["namespace"] or "", resolved_namespace}:
+                self._invalidate_topic_snapshots_locked(_ns)
 
             return new_fact_id
 
@@ -1925,6 +1972,8 @@ class MemoryStore:
                 "SELECT topic_id, namespace, CURRENT_TIMESTAMP, 'fact_removed' FROM topics WHERE namespace = ?",
                 (_removed_ns,),
             )
+            # P2.4: compiled snapshots in this namespace are now stale
+            self._invalidate_topic_snapshots_locked(_removed_ns)
 
             return True
 
@@ -3238,6 +3287,67 @@ class MemoryStore:
             (topic.topic_id, namespace),
         ).fetchone()
 
+        # P2.4: persist compiled L0/L1 snapshots (revision-aware) when
+        # compiled snapshots are enabled. Read-only retrieval can later serve
+        # these when valid=1 and the fact_content_revision still matches.
+        if self._compiled_snapshots_enabled:
+            fact_content = {int(r["fact_id"]): (r["content"] or "") for r in fact_rows}
+            supporting = sorted(after_ids)
+            revision = fact_content_revision(
+                namespace, [(fid, fact_content.get(fid, "")) for fid in supporting]
+            )
+            compiled_at = compiled_row["compiled_at"] if compiled_row else None
+            l0_content = json.dumps(
+                {
+                    "topic_id": topic.topic_id,
+                    "topic_type": topic.topic_type,
+                    "name": topic.name,
+                    "path": topic.path,
+                    "parent_topic_id": topic.parent_topic_id,
+                    "fact_count": len(after_ids),
+                    "dirty": False,
+                    "compiled_at": compiled_at,
+                },
+                sort_keys=True,
+            )
+            l1_content = json.dumps(
+                {
+                    "topic_id": topic.topic_id,
+                    "topic_type": topic.topic_type,
+                    "name": topic.name,
+                    "path": topic.path,
+                    "parent_topic_id": topic.parent_topic_id,
+                    "fact_ids": supporting,
+                    "fact_count": len(supporting),
+                    "compiled_at": compiled_at,
+                },
+                sort_keys=True,
+            )
+            for tier, content in (("L0", l0_content), ("L1", l1_content)):
+                self._conn.execute(
+                    """
+                    INSERT INTO topic_compiled_snapshots
+                        (topic_id, namespace, tier, content, supporting_fact_ids,
+                         fact_content_revision, compiled_at, valid)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+                    ON CONFLICT(topic_id, namespace, tier) DO UPDATE SET
+                        content = excluded.content,
+                        supporting_fact_ids = excluded.supporting_fact_ids,
+                        fact_content_revision = excluded.fact_content_revision,
+                        compiled_at = excluded.compiled_at,
+                        valid = 1
+                    """,
+                    (
+                        topic.topic_id,
+                        namespace,
+                        tier,
+                        content,
+                        json.dumps(supporting),
+                        revision,
+                        compiled_at,
+                    ),
+                )
+
         return TopicCompileResult(
             topic_id=topic.topic_id,
             namespace=namespace,
@@ -3248,6 +3358,73 @@ class MemoryStore:
             dirty=False,
             compiled_at=compiled_row["compiled_at"] if compiled_row else None,
         )
+
+    def _invalidate_topic_snapshots_locked(self, namespace: str) -> None:
+        """Mark all compiled snapshots in ``namespace`` stale (valid=0).
+
+        Caller must hold ``self._lock``. A stale snapshot is never served;
+        it is either recompiled by topic_compile/topic_compile_dirty or
+        bypassed in favor of live computation.
+        """
+        self._conn.execute(
+            "UPDATE topic_compiled_snapshots SET valid = 0 WHERE namespace = ?",
+            (namespace,),
+        )
+
+    def get_topic_compiled_snapshot(
+        self, topic_id: str, namespace: str, tier: str
+    ) -> dict | None:
+        """Return a compiled snapshot row dict, or None if missing/invalid.
+
+        Read-only; does not verify revision (caller does). Fail-closed on
+        invalid tier.
+        """
+        if tier not in ("L0", "L1"):
+            return None
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT content, supporting_fact_ids, fact_content_revision, valid
+                FROM topic_compiled_snapshots
+                WHERE topic_id = ? AND namespace = ? AND tier = ? AND valid = 1
+                """,
+                (topic_id, namespace, tier),
+            ).fetchone()
+            if row is None:
+                return None
+            return {
+                "content": row["content"],
+                "supporting_fact_ids": row["supporting_fact_ids"],
+                "fact_content_revision": row["fact_content_revision"],
+                "valid": bool(row["valid"]),
+            }
+
+    def get_valid_compiled_snapshot(
+        self, topic_id: str, namespace: str, tier: str
+    ) -> dict | None:
+        """Return a compiled snapshot only if it is valid and current.
+
+        Read-only. A snapshot is served only when valid=1 and the
+        fact_content_revision of its supporting facts still matches their
+        current contents. Returns None if missing, invalid, or stale.
+        """
+        snap = self.get_topic_compiled_snapshot(topic_id, namespace, tier)
+        if snap is None:
+            return None
+        try:
+            supporting = json.loads(snap["supporting_fact_ids"] or "[]")
+        except (ValueError, TypeError):
+            return None
+        fact_contents: list[tuple[int, str]] = []
+        for fid in supporting:
+            fact = self.get_fact(int(fid), namespace=namespace)
+            if fact is None:
+                return None  # a supporting fact is gone -> stale
+            fact_contents.append((int(fid), fact.get("content", "") or ""))
+        current_revision = fact_content_revision(namespace, fact_contents)
+        if current_revision != snap["fact_content_revision"]:
+            return None  # stale: supporting contents changed since compile
+        return snap
 
     def topic_compile(
         self,

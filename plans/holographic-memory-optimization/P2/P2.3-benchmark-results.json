@@ -1,0 +1,65 @@
+{
+  "phase": "P2.3",
+  "branch": "main",
+  "head": "bb3fbc8f5e9",
+  "date": "2026-12-28",
+  "feature_gate": {
+    "key": "memory_hierarchical_retrieval_enabled",
+    "default": false
+  },
+  "config_keys": {
+    "hierarchical_max_topics": 8,
+    "hierarchical_max_facts_per_topic": 6,
+    "hierarchical_max_tokens": 700
+  },
+  "schema_version": "2",
+  "schema_change": "none (additive tables only, no ALTER TABLE, no CURRENT_SCHEMA_VERSION bump)",
+  "tests": {
+    "hierarchical_unit_integration": {
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "test_file": "tests/plugins/memory/test_holographic_hierarchical.py",
+      "classes": {
+        "TestTopicRelevance": 4,
+        "TestHierarchicalRetrieve": 8,
+        "TestTokenBudget": 3,
+        "TestNamespaceIsolation": 1,
+        "TestScopeValidation": 2,
+        "TestTopicRetrieveActionGate": 3
+      }
+    },
+    "config_schema_keys_pinned": { "passed": 1 },
+    "fact_store_action_enum_pinned": { "passed": 1 },
+    "full_holographic_suite": {
+      "passed": 1585,
+      "failed": 0,
+      "skipped": 1,
+      "duration_s": 109.92,
+      "command": ".venv/bin/python -m pytest tests/plugins/memory/ -q"
+    }
+  },
+  "ruff": {
+    "files": [
+      "plugins/memory/holographic/hierarchical.py",
+      "tests/plugins/memory/test_holographic_hierarchical.py",
+      "plugins/memory/holographic/__init__.py",
+      "tests/plugins/memory/test_holographic_baseline_compat.py"
+    ],
+    "status": "pass"
+  },
+  "git_diff_check": "pass",
+  "production_db_modified": false,
+  "commits": false,
+  "pushes": false,
+  "deployment": "none",
+  "decision": "GO",
+  "known_limitations": [
+    "Viewer topic-retrieval HTML routes deferred; fact_store topic_retrieve action covers L0/L1/L2",
+    "L0 relevance uses keyword token-set overlap, not FTS5 MATCH",
+    "Token budget is rough estimate (~4 chars/token), not precise tokenizer count",
+    "No persistent compiled topic overviews; L1 compiled on-the-fly per request",
+    "Category hint filters topic type before keyword matching (inherited from P2.2)"
+  ],
+  "rollback": "Disable memory_hierarchical_retrieval_enabled (default false). topic_retrieve returns 'hierarchical retrieval is disabled' when off. No migration needed."
+}

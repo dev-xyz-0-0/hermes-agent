@@ -141,6 +141,8 @@ class TestProviderConfigDefaults:
             "memory_topic_indexing_enabled",
             # P2.3 — L0/L1/L2 hierarchical retrieval over topic indexes (off by default).
             "memory_hierarchical_retrieval_enabled",
+            # P2.4 — persistent compiled topic snapshots (off by default).
+            "memory_compiled_snapshots_enabled",
             "hierarchical_max_topics",
             "hierarchical_max_facts_per_topic",
             "hierarchical_max_tokens",

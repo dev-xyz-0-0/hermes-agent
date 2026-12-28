@@ -1,0 +1,22 @@
+{
+  "compile_ms_gate_True": {
+    "mean": 2.236,
+    "p50": 2.222,
+    "p95": 2.632
+  },
+  "compile_ms_gate_False": {
+    "mean": 2.04,
+    "p50": 2.01,
+    "p95": 2.436
+  },
+  "retrieve_snapshot_served_ms": {
+    "mean": 0.702,
+    "p50": 0.052,
+    "p95": 1.747
+  },
+  "add_fact_invalidation_ms": {
+    "mean": 2.461,
+    "p50": 2.329,
+    "p95": 3.873
+  }
+}
