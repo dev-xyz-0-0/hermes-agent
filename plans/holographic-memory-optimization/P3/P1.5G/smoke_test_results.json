@@ -1,0 +1,18 @@
+{
+  "smoke_test": "passed",
+  "provider": "nvidia",
+  "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "response_type": "ChatCompletion",
+  "has_choices": true,
+  "content_length": 147,
+  "content_preview": "[{\"fact_id\":1,\"operation\":\"trust_proposal\",\"revision\":\"2026-01-01T00:00:00+00:00\",\"confidence\":0.9,\"namespace\":\"test_ns\",\"rationale\":\"smoke test\"}]",
+  "json_parseable": true,
+  "parsed_type": "list",
+  "parsed_length": 1,
+  "usage": {
+    "prompt_tokens": 96,
+    "completion_tokens": 273,
+    "total_tokens": 369
+  },
+  "finish_reason": "stop"
+}
