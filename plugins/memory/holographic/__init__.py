@@ -30,6 +30,7 @@ from . import backup as backup_module
 from . import capture, consolidation
 from . import holographic as hrr
 from . import lint as lint_module
+from . import export as export_module
 from . import telemetry as telemetry_module
 from .batch import STATUS_INSERTED, STATUS_SUPERSEDED, SourceContext, ingest_candidates
 from .hierarchical import HierarchicalRetriever
@@ -1081,6 +1082,12 @@ class HolographicMemoryProvider(MemoryProvider):
                 "default": str(self._config.get("memory_compiled_snapshots_enabled", "false")).lower(),
                 "choices": ["true", "false"],
             },
+            {
+                "key": "memory_export_enabled",
+                "description": "Enable Markdown/Obsidian knowledge export (one-way, namespace-scoped, read-only with respect to SQLite). Off by default.",
+                "default": str(self._config.get("memory_export_enabled", "false")).lower(),
+                "choices": ["true", "false"],
+            },
         ]
 
     def initialize(self, session_id: str, **kwargs) -> None:
@@ -1108,6 +1115,8 @@ class HolographicMemoryProvider(MemoryProvider):
             self._warned_numpy_degraded = True
 
         self._compiled_snapshots_enabled = is_truthy_value(self._config.get("memory_compiled_snapshots_enabled"), default=False)
+        # P2.5 — Markdown/Obsidian knowledge export. Off by default.
+        self._export_enabled = is_truthy_value(self._config.get("memory_export_enabled"), default=False)
         self._store = MemoryStore(
             db_path=db_path,
             default_trust=float(self._config.get("default_trust", 0.5)),
@@ -2814,6 +2823,68 @@ class HolographicMemoryProvider(MemoryProvider):
                 except Exception as exc:
                     logger.warning("Holographic topic_retrieve failed", exc_info=True)
                     return tool_error(f"topic_retrieve failed: {exc}")
+
+            # P2.5 — Markdown/Obsidian knowledge export.
+            # Gated behind memory_export_enabled; fail-closed.
+            # export_plan / export_status are read-only (no filesystem writes).
+            # export_apply writes files to the vault and requires confirm=true.
+            if action == "export_plan":
+                if not self._export_enabled:
+                    return tool_error("memory export is disabled")
+                vault_dir = args.get("vault_dir")
+                if not vault_dir:
+                    return tool_error("export_plan requires a 'vault_dir' path")
+                try:
+                    engine = export_module.ExportEngine(
+                        store=store,
+                        namespace=ns,
+                        vault_dir=vault_dir,
+                        dry_run=True,
+                    )
+                    return json.dumps(engine.export_plan())
+                except Exception as exc:
+                    logger.warning("Holographic export_plan failed", exc_info=True)
+                    return tool_error(f"export_plan failed: {exc}")
+
+            if action == "export_status":
+                if not self._export_enabled:
+                    return tool_error("memory export is disabled")
+                vault_dir = args.get("vault_dir")
+                if not vault_dir:
+                    return tool_error("export_status requires a 'vault_dir' path")
+                try:
+                    engine = export_module.ExportEngine(
+                        store=store,
+                        namespace=ns,
+                        vault_dir=vault_dir,
+                        dry_run=True,
+                    )
+                    return json.dumps(engine.export_status())
+                except Exception as exc:
+                    logger.warning("Holographic export_status failed", exc_info=True)
+                    return tool_error(f"export_status failed: {exc}")
+
+            if action == "export_apply":
+                if not self._export_enabled:
+                    return tool_error("memory export is disabled")
+                if not is_truthy_value(args.get("confirm"), default=False):
+                    return tool_error("export_apply requires confirm=true")
+                vault_dir = args.get("vault_dir")
+                if not vault_dir:
+                    return tool_error("export_apply requires a 'vault_dir' path")
+                incremental = is_truthy_value(args.get("incremental"), default=False)
+                try:
+                    engine = export_module.ExportEngine(
+                        store=store,
+                        namespace=ns,
+                        vault_dir=vault_dir,
+                        dry_run=False,
+                    )
+                    result = engine.incremental_export() if incremental else engine.full_export()
+                    return json.dumps(result.to_dict())
+                except Exception as exc:
+                    logger.warning("Holographic export_apply failed", exc_info=True)
+                    return tool_error(f"export_apply failed: {exc}")
 
             return tool_error(f"Unknown action: {action}")
         except FactUnavailableError:

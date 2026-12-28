@@ -143,6 +143,8 @@ class TestProviderConfigDefaults:
             "memory_hierarchical_retrieval_enabled",
             # P2.4 — persistent compiled topic snapshots (off by default).
             "memory_compiled_snapshots_enabled",
+            # P2.5 — Markdown/Obsidian knowledge export (off by default).
+            "memory_export_enabled",
             "hierarchical_max_topics",
             "hierarchical_max_facts_per_topic",
             "hierarchical_max_tokens",
