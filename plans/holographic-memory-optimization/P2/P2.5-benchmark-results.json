@@ -1,0 +1,59 @@
+{
+  "benchmark": "P2.5 Markdown/Obsidian Knowledge Export",
+  "engine": "ExportEngine",
+  "mode": "read-only w.r.t. SQLite; one-way file publication",
+  "dry_run_supported": true,
+  "atomic_writes": true,
+  "sensitive_filtering": true,
+  "namespace_scoped": true,
+  "cases": [
+    {
+      "case": "n=100,topics=5",
+      "facts": 100,
+      "topics": 5,
+      "export_latency_s": 0.015486,
+      "facts_exported": 100,
+      "facts_filtered": 0,
+      "topics_exported": 5,
+      "entities_exported": 0,
+      "files_written": 7,
+      "estimated_tokens": 7520,
+      "errors": [],
+      "plan_files_to_write": 6,
+      "dry_run_writes_zero": true,
+      "idempotent_reexport": false
+    },
+    {
+      "case": "n=1000,topics=20",
+      "facts": 1000,
+      "topics": 20,
+      "export_latency_s": 0.099943,
+      "facts_exported": 1000,
+      "facts_filtered": 0,
+      "topics_exported": 20,
+      "entities_exported": 0,
+      "files_written": 22,
+      "estimated_tokens": 71543,
+      "errors": [],
+      "plan_files_to_write": 21,
+      "dry_run_writes_zero": true,
+      "idempotent_reexport": true
+    },
+    {
+      "case": "n=5000,topics=50",
+      "facts": 5000,
+      "topics": 50,
+      "export_latency_s": 0.180483,
+      "facts_exported": 5000,
+      "facts_filtered": 0,
+      "topics_exported": 50,
+      "entities_exported": 0,
+      "files_written": 52,
+      "estimated_tokens": 356937,
+      "errors": [],
+      "plan_files_to_write": 51,
+      "dry_run_writes_zero": true,
+      "idempotent_reexport": false
+    }
+  ]
+}

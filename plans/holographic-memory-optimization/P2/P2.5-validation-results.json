@@ -1,0 +1,54 @@
+{
+  "phase": "P2.5 Markdown/Obsidian Knowledge Export",
+  "branch": "main",
+  "head": "b9c164f2f0a",
+  "status": "COMPLETE",
+  "decision": "GO",
+  "environments": {
+    "non_numpy": {
+      "interpreter": ".venv/bin/python",
+      "python": "3.13.18",
+      "numpy": false,
+      "focused_tests": "tests/plugins/memory/test_holographic_export.py tests/plugins/memory/test_holographic_baseline_compat.py",
+      "focused_result": "36 passed, 0 failed",
+      "full_suite": "tests/plugins/memory/",
+      "full_result": "1622 passed, 1 skipped",
+      "full_duration_s": 97.07
+    },
+    "numpy": {
+      "interpreter": ".venv-holographic-numpy/bin/python",
+      "python": "3.13.18",
+      "numpy": "2.4.4",
+      "full_suite": "tests/plugins/memory/",
+      "full_result": "1622 passed, 1 skipped",
+      "full_duration_s": 81.07
+    }
+  },
+  "lint": {
+    "tool": "ruff",
+    "files": [
+      "plugins/memory/holographic/export.py",
+      "plugins/memory/holographic/__init__.py",
+      "tests/plugins/memory/test_holographic_export.py",
+      "tests/plugins/memory/test_holographic_baseline_compat.py"
+    ],
+    "result": "All checks passed"
+  },
+  "git": {
+    "diff_check": "clean"
+  },
+  "config_gate": {
+    "key": "memory_export_enabled",
+    "default": "false",
+    "location": "plugins/memory/holographic/__init__.py get_config_schema()"
+  },
+  "fact_store_actions": [
+    { "action": "export_plan", "read_only": true, "gated": true },
+    { "action": "export_status", "read_only": true, "gated": true },
+    { "action": "export_apply", "read_only": false, "gated": true, "requires": "confirm=true" }
+  ],
+  "database_impact": "read-only with respect to SQLite; no schema changes; no migrations",
+  "llm_calls": 0,
+  "new_dependencies": 0,
+  "production_data_touched": false
+}
