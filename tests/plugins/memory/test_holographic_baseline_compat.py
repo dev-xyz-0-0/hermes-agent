@@ -42,6 +42,17 @@ class TestToolSchemaSnapshot:
             "review",
             "lint",
             "plan_pruning",
+            "topic_create",
+            "topic_get",
+            "topic_list",
+            "topic_assign",
+            "topic_unassign",
+            "topic_mark_dirty",
+            "topic_compile",
+            "topic_compile_dirty",
+            "topic_browse",
+            "topic_search",
+            "topic_facts_for_fact",
         }
 
     def test_fact_store_requires_action_only(self):
@@ -125,6 +136,8 @@ class TestProviderConfigDefaults:
             # P1.5 — deterministic memory linting and controlled pruning.
             "memory_lint_enabled",
             "maintenance_scheduling_enabled",
+            # P2.2 — topic indexing / Maps of Content (off by default).
+            "memory_topic_indexing_enabled",
         }
         assert keys == expected
 

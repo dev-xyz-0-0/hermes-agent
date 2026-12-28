@@ -10,14 +10,45 @@ import re
 import sqlite3
 import threading
 from pathlib import Path
+from typing import Sequence
 
 try:
     from . import holographic as hrr
     from .scope import MaintenanceScope, RetrievalScope
     from .storage_policy import validate_atomic_fact
+    from .topic_index import (
+        InvalidTopicIdError,
+        InvalidTopicTypeError,
+        MapOfContent,
+        Topic,
+        TopicAssignment,
+        TopicCompileResult,
+        TopicNotFoundError,
+        _keywords,
+        compute_assignments,
+        validate_namespace,
+        validate_path_for_type,
+        validate_topic_id,
+        validate_topic_type,
+    )
 except ImportError:
     import holographic as hrr  # type: ignore[no-redef]
     from storage_policy import validate_atomic_fact  # type: ignore[no-redef]
+    from topic_index import (
+        InvalidTopicIdError,
+        InvalidTopicTypeError,  # noqa: F401
+        MapOfContent,
+        Topic,
+        TopicAssignment,
+        TopicCompileResult,
+        TopicNotFoundError,
+        _keywords,
+        compute_assignments,
+        validate_namespace,
+        validate_path_for_type,
+        validate_topic_id,
+        validate_topic_type,
+    )  # type: ignore[no-redef]
 
 
 def _resolve_store_namespace(namespace, scope, operation):
@@ -270,6 +301,54 @@ CREATE TABLE IF NOT EXISTS retrieval_events (
 
 CREATE INDEX IF NOT EXISTS idx_retrieval_events_fact_ns ON retrieval_events(fact_id, namespace_digest);
 CREATE INDEX IF NOT EXISTS idx_retrieval_events_created_at ON retrieval_events(created_at);
+
+-- P2.2 — Topic indexing / Maps of Content (additive, namespace-scoped,
+-- gated behind memory_topic_indexing_enabled). Topic tables reference
+-- fact_id but never write to `facts`; every row carries `namespace` for
+-- isolation. Cross-namespace parent references are rejected by FK + app logic.
+CREATE TABLE IF NOT EXISTS topics (
+    topic_id        TEXT NOT NULL,
+    topic_type      TEXT NOT NULL CHECK (topic_type IN ('project', 'concept', 'tool', 'preference')),
+    name            TEXT NOT NULL,
+    path            TEXT NOT NULL,
+    namespace       TEXT NOT NULL DEFAULT '',
+    parent_topic_id TEXT,
+    keywords        TEXT DEFAULT '',        -- comma-separated
+    entity_keywords TEXT DEFAULT '',        -- comma-separated
+    dirty           INTEGER NOT NULL DEFAULT 1,
+    compiled_at     TIMESTAMP,
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (topic_id, namespace),
+    FOREIGN KEY (parent_topic_id, namespace) REFERENCES topics(topic_id, namespace)
+);
+
+CREATE INDEX IF NOT EXISTS idx_topics_namespace ON topics(namespace);
+CREATE INDEX IF NOT EXISTS idx_topics_type ON topics(topic_type);
+CREATE INDEX IF NOT EXISTS idx_topics_parent ON topics(parent_topic_id);
+CREATE INDEX IF NOT EXISTS idx_topics_dirty ON topics(namespace, dirty);
+
+CREATE TABLE IF NOT EXISTS topic_facts (
+    topic_id         TEXT NOT NULL,
+    namespace        TEXT NOT NULL DEFAULT '',
+    fact_id          INTEGER NOT NULL REFERENCES facts(fact_id),
+    assignment_method TEXT NOT NULL DEFAULT 'explicit',
+    assigned_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (topic_id, namespace, fact_id),
+    FOREIGN KEY (topic_id, namespace) REFERENCES topics(topic_id, namespace)
+);
+
+CREATE INDEX IF NOT EXISTS idx_topic_facts_fact ON topic_facts(fact_id, namespace);
+CREATE INDEX IF NOT EXISTS idx_topic_facts_topic ON topic_facts(topic_id, namespace);
+
+CREATE TABLE IF NOT EXISTS dirty_topics (
+    topic_id   TEXT NOT NULL,
+    namespace  TEXT NOT NULL DEFAULT '',
+    marked_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    reason     TEXT DEFAULT '',
+    PRIMARY KEY (topic_id, namespace)
+);
+
+CREATE INDEX IF NOT EXISTS idx_dirty_topics_ns ON dirty_topics(namespace);
 """
 
 
@@ -1274,6 +1353,14 @@ class MemoryStore:
             self._compute_hrr_vector(fact_id, content)
             self.rebuild_bank(category, namespace)
 
+            # P2.2: a new fact may match topic keywords — mark namespace topics dirty
+            self._conn.execute("UPDATE topics SET dirty = 1 WHERE namespace = ?", (namespace,))
+            self._conn.execute(
+                "INSERT OR IGNORE INTO dirty_topics (topic_id, namespace, marked_at, reason) "
+                "SELECT topic_id, namespace, CURRENT_TIMESTAMP, 'fact_added' FROM topics WHERE namespace = ?",
+                (namespace,),
+            )
+
             return fact_id
 
     def search_facts(
@@ -1673,6 +1760,15 @@ class MemoryStore:
             # history). Only the old fact's namespace is scoped here.
             self.mark_relationships_stale_for_fact(old_fact_id, old_row["namespace"] or "")
 
+            # P2.2: a fact was superseded — mark topics dirty in both namespaces
+            for _ns in {old_row["namespace"] or "", resolved_namespace}:
+                self._conn.execute("UPDATE topics SET dirty = 1 WHERE namespace = ?", (_ns,))
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO dirty_topics (topic_id, namespace, marked_at, reason) "
+                    "SELECT topic_id, namespace, CURRENT_TIMESTAMP, 'fact_superseded' FROM topics WHERE namespace = ?",
+                    (_ns,),
+                )
+
             return new_fact_id
 
     def get_history(
@@ -1820,6 +1916,16 @@ class MemoryStore:
                 )
             self._maybe_commit()
             self.rebuild_bank(row["category"], row["namespace"] or "")
+
+            # P2.2: a fact was removed — mark namespace topics dirty
+            _removed_ns = row["namespace"] or ""
+            self._conn.execute("UPDATE topics SET dirty = 1 WHERE namespace = ?", (_removed_ns,))
+            self._conn.execute(
+                "INSERT OR IGNORE INTO dirty_topics (topic_id, namespace, marked_at, reason) "
+                "SELECT topic_id, namespace, CURRENT_TIMESTAMP, 'fact_removed' FROM topics WHERE namespace = ?",
+                (_removed_ns,),
+            )
+
             return True
 
     def get_tombstones(self, namespace: str | None = None) -> set[str]:
@@ -2794,9 +2900,608 @@ class MemoryStore:
             return {"total": int(rows["total"] or 0), "active": int(rows["active"] or 0), "stale": int(rows["stale"] or 0)}
 
     # ------------------------------------------------------------------
-    # Retrieval telemetry (Phase 8 — raw storage primitives; see
-    # telemetry.py for the content-free event schema and orchestration).
+    # Topic indexing (P2.2 — Maps of Content)
     # ------------------------------------------------------------------
+
+    def topic_create(
+        self,
+        *,
+        topic_id: str,
+        topic_type: str,
+        name: str,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+        parent_topic_id: str | None = None,
+        keywords: Sequence[str] = (),
+        entity_keywords: Sequence[str] = (),
+    ) -> Topic:
+        """Create a new topic. Fail-closed: invalid topic_id, type, or
+        namespace → error. Cross-namespace parent references rejected.
+        Duplicate topic_id in the same namespace → error."""
+        namespace = _resolve_store_namespace(namespace, scope, "topic_create")
+        validate_topic_id(topic_id)
+        validate_topic_type(topic_type)
+        if parent_topic_id is not None:
+            validate_topic_id(parent_topic_id)
+        validate_namespace(namespace)
+        slug = re.sub(r"[^a-z0-9]+", "-", (name or "").strip().lower()).strip("-") or "topic"
+        path = f"{topic_type}/{slug}"
+        if parent_topic_id is not None:
+            parent = self._conn.execute(
+                "SELECT path FROM topics WHERE topic_id = ? AND namespace = ?",
+                (parent_topic_id, namespace),
+            ).fetchone()
+            if parent is None:
+                raise TopicNotFoundError(f"parent topic {parent_topic_id!r} not found in namespace {namespace!r}")
+            path = f"{parent['path'].rstrip('/')}/{slug}"
+        validate_path_for_type(path, topic_type)
+        with self._lock:
+            existing = self._conn.execute(
+                "SELECT 1 FROM topics WHERE topic_id = ? AND namespace = ?",
+                (topic_id, namespace),
+            ).fetchone()
+            if existing is not None:
+                raise InvalidTopicIdError(f"topic {topic_id!r} already exists in namespace {namespace!r}")
+            self._conn.execute(
+                """
+                INSERT INTO topics
+                    (topic_id, topic_type, name, path, namespace, parent_topic_id,
+                     keywords, entity_keywords, dirty, compiled_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL)
+                """,
+                (
+                    topic_id,
+                    topic_type,
+                    name,
+                    path,
+                    namespace,
+                    parent_topic_id,
+                    ",".join(keywords),
+                    ",".join(entity_keywords),
+                ),
+            )
+            self._conn.execute(
+                "INSERT OR IGNORE INTO dirty_topics (topic_id, namespace, marked_at, reason) VALUES (?, ?, CURRENT_TIMESTAMP, 'explicit')",
+                (topic_id, namespace),
+            )
+            self._maybe_commit()
+        return self.topic_get(topic_id=topic_id, namespace=namespace, include_facts=False)
+
+    def topic_get(
+        self,
+        *,
+        topic_id: str,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+        include_facts: bool = True,
+    ) -> Topic | None:
+        """Get a topic by ID within a namespace. Returns None if not found.
+        Cross-namespace topic_id lookup → None (fail-closed browsing)."""
+        namespace = _resolve_store_namespace(namespace, scope, "topic_get")
+        validate_topic_id(topic_id)
+        validate_namespace(namespace)
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT topic_id, topic_type, name, path, namespace, parent_topic_id,
+                       keywords, entity_keywords, dirty, compiled_at, created_at
+                FROM topics
+                WHERE topic_id = ? AND namespace = ?
+                """,
+                (topic_id, namespace),
+            ).fetchone()
+            if row is None:
+                return None
+            fact_ids: tuple[int, ...] = ()
+            if include_facts:
+                fact_rows = self._conn.execute(
+                    "SELECT fact_id FROM topic_facts WHERE topic_id = ? AND namespace = ? ORDER BY fact_id",
+                    (topic_id, namespace),
+                ).fetchall()
+                fact_ids = tuple(int(r["fact_id"]) for r in fact_rows)
+            return Topic(
+                topic_id=row["topic_id"],
+                topic_type=row["topic_type"],
+                name=row["name"],
+                path=row["path"],
+                namespace=row["namespace"],
+                parent_topic_id=row["parent_topic_id"],
+                keywords=tuple(k for k in (row["keywords"] or "").split(",") if k),
+                entity_keywords=tuple(k for k in (row["entity_keywords"] or "").split(",") if k),
+                fact_ids=fact_ids,
+                dirty=bool(row["dirty"]),
+                compiled_at=row["compiled_at"],
+                created_at=row["created_at"],
+            )
+
+    def topic_list(
+        self,
+        *,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+        topic_type: str | None = None,
+        include_dirty: bool = True,
+    ) -> tuple[Topic, ...]:
+        """List all topics in a namespace, optionally filtered by type."""
+        namespace = _resolve_store_namespace(namespace, scope, "topic_list")
+        validate_namespace(namespace)
+        if topic_type is not None:
+            validate_topic_type(topic_type)
+        with self._lock:
+            params: list = [namespace]
+            clauses = ["namespace = ?"]
+            if topic_type is not None:
+                clauses.append("topic_type = ?")
+                params.append(topic_type)
+            if not include_dirty:
+                clauses.append("dirty = 0")
+            sql = f"""
+                SELECT topic_id, topic_type, name, path, namespace, parent_topic_id,
+                       keywords, entity_keywords, dirty, compiled_at, created_at
+                FROM topics
+                WHERE {" AND ".join(clauses)}
+                ORDER BY topic_type, path
+            """
+            rows = self._conn.execute(sql, params).fetchall()
+            return tuple(
+                Topic(
+                    topic_id=r["topic_id"],
+                    topic_type=r["topic_type"],
+                    name=r["name"],
+                    path=r["path"],
+                    namespace=r["namespace"],
+                    parent_topic_id=r["parent_topic_id"],
+                    keywords=tuple(k for k in (r["keywords"] or "").split(",") if k),
+                    entity_keywords=tuple(k for k in (r["entity_keywords"] or "").split(",") if k),
+                    fact_ids=(),
+                    dirty=bool(r["dirty"]),
+                    compiled_at=r["compiled_at"],
+                    created_at=r["created_at"],
+                )
+                for r in rows
+            )
+
+    # ------------------------------------------------------------------
+    # Topic indexing (P2.2 — Maps of Content): assign, unassign, mark_dirty,
+    # compile, browse, search, facts_for_fact
+    # ------------------------------------------------------------------
+
+    def topic_mark_dirty(
+        self,
+        *,
+        topic_id: str,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+        reason: str = "fact_changed",
+    ) -> None:
+        """Mark a topic as dirty (needs recompilation). Fail-closed."""
+        namespace = _resolve_store_namespace(namespace, scope, "topic_mark_dirty")
+        validate_topic_id(topic_id)
+        validate_namespace(namespace)
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT 1 FROM topics WHERE topic_id = ? AND namespace = ?",
+                (topic_id, namespace),
+            ).fetchone()
+            if row is None:
+                raise TopicNotFoundError(f"topic {topic_id!r} not found in namespace {namespace!r}")
+            self._conn.execute(
+                "UPDATE topics SET dirty = 1 WHERE topic_id = ? AND namespace = ?",
+                (topic_id, namespace),
+            )
+            self._conn.execute(
+                "INSERT OR IGNORE INTO dirty_topics (topic_id, namespace, marked_at, reason) VALUES (?, ?, CURRENT_TIMESTAMP, ?)",
+                (topic_id, namespace, reason),
+            )
+            self._maybe_commit()
+
+    def topic_assign(
+        self,
+        *,
+        topic_id: str,
+        fact_id: int,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+    ) -> None:
+        """Explicitly assign an active fact to a topic. Fail-closed."""
+        namespace = _resolve_store_namespace(namespace, scope, "topic_assign")
+        validate_topic_id(topic_id)
+        validate_namespace(namespace)
+        with self._lock:
+            topic_row = self._conn.execute(
+                "SELECT 1 FROM topics WHERE topic_id = ? AND namespace = ?",
+                (topic_id, namespace),
+            ).fetchone()
+            if topic_row is None:
+                raise TopicNotFoundError(f"topic {topic_id!r} not found in namespace {namespace!r}")
+            fact_row = self._conn.execute(
+                "SELECT 1 FROM facts WHERE fact_id = ? AND namespace = ? AND status = 'active'",
+                (int(fact_id), namespace),
+            ).fetchone()
+            if fact_row is None:
+                raise FactUnavailableError(f"fact {fact_id} not active in namespace {namespace!r}")
+            self._conn.execute(
+                "INSERT OR IGNORE INTO topic_facts (topic_id, namespace, fact_id, assignment_method) VALUES (?, ?, ?, 'explicit')",
+                (topic_id, namespace, int(fact_id)),
+            )
+            self._conn.execute(
+                "UPDATE topics SET dirty = 0, compiled_at = CURRENT_TIMESTAMP WHERE topic_id = ? AND namespace = ?",
+                (topic_id, namespace),
+            )
+            self._conn.execute(
+                "INSERT OR IGNORE INTO dirty_topics (topic_id, namespace, marked_at, reason) VALUES (?, ?, CURRENT_TIMESTAMP, 'explicit')",
+                (topic_id, namespace),
+            )
+            self._maybe_commit()
+
+    def topic_unassign(
+        self,
+        *,
+        topic_id: str,
+        fact_id: int,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+    ) -> None:
+        """Remove an explicit fact→topic assignment. Fail-closed."""
+        namespace = _resolve_store_namespace(namespace, scope, "topic_unassign")
+        validate_topic_id(topic_id)
+        validate_namespace(namespace)
+        with self._lock:
+            self._conn.execute(
+                "DELETE FROM topic_facts WHERE topic_id = ? AND namespace = ? AND fact_id = ? AND assignment_method = 'explicit'",
+                (topic_id, namespace, int(fact_id)),
+            )
+            self._conn.execute(
+                "UPDATE topics SET dirty = 1 WHERE topic_id = ? AND namespace = ?",
+                (topic_id, namespace),
+            )
+            self._conn.execute(
+                "INSERT OR IGNORE INTO dirty_topics (topic_id, namespace, marked_at, reason) VALUES (?, ?, CURRENT_TIMESTAMP, 'explicit')",
+                (topic_id, namespace),
+            )
+            self._maybe_commit()
+
+    def _compile_topic_locked(self, topic: Topic, namespace: str) -> TopicCompileResult:
+        """Compile one topic's assignments (caller holds self._lock)."""
+        before_rows = self._conn.execute(
+            "SELECT fact_id FROM topic_facts WHERE topic_id = ? AND namespace = ?",
+            (topic.topic_id, namespace),
+        ).fetchall()
+        before_ids = {int(r["fact_id"]) for r in before_rows}
+        explicit_rows = self._conn.execute(
+            "SELECT fact_id FROM topic_facts WHERE topic_id = ? AND namespace = ? AND assignment_method = 'explicit'",
+            (topic.topic_id, namespace),
+        ).fetchall()
+        explicit_ids = {int(r["fact_id"]) for r in explicit_rows}
+
+        fact_rows = self._conn.execute(
+            "SELECT fact_id, content, category, tags FROM facts WHERE namespace = ? AND status = 'active' ORDER BY fact_id",
+            (namespace,),
+        ).fetchall()
+
+        all_assignments: list[TopicAssignment] = []
+        for row in fact_rows:
+            entity_rows = self._conn.execute(
+                "SELECT e.name FROM fact_entities fe JOIN entities e ON e.entity_id = fe.entity_id WHERE fe.fact_id = ?",
+                (row["fact_id"],),
+            ).fetchall()
+            entity_names = [r["name"] for r in entity_rows]
+
+            all_assignments.extend(
+                compute_assignments(
+                    fact_id=int(row["fact_id"]),
+                    fact_category=row["category"] or "general",
+                    fact_tags=row["tags"] or "",
+                    fact_content=row["content"] or "",
+                    fact_entities=entity_names,
+                    topics=[topic],
+                )
+            )
+
+        self._conn.execute(
+            "DELETE FROM topic_facts WHERE topic_id = ? AND namespace = ?",
+            (topic.topic_id, namespace),
+        )
+        added_ids: list[int] = []
+        for a in all_assignments:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO topic_facts (topic_id, namespace, fact_id, assignment_method) VALUES (?, ?, ?, ?)",
+                (topic.topic_id, namespace, a.fact_id, a.assignment_method),
+            )
+            added_ids.append(a.fact_id)
+        for fid in sorted(explicit_ids):
+            self._conn.execute(
+                "INSERT OR IGNORE INTO topic_facts (topic_id, namespace, fact_id, assignment_method) VALUES (?, ?, ?, 'explicit')",
+                (topic.topic_id, namespace, fid),
+            )
+            added_ids.append(fid)
+
+        after_rows = self._conn.execute(
+            "SELECT fact_id FROM topic_facts WHERE topic_id = ? AND namespace = ?",
+            (topic.topic_id, namespace),
+        ).fetchall()
+        after_ids = {int(r["fact_id"]) for r in after_rows}
+
+        removed_ids = sorted(before_ids - after_ids)
+        added_sorted = sorted(fid for fid in added_ids if fid not in before_ids)
+
+        self._conn.execute(
+            "UPDATE topics SET dirty = 0, compiled_at = CURRENT_TIMESTAMP WHERE topic_id = ? AND namespace = ?",
+            (topic.topic_id, namespace),
+        )
+        self._conn.execute(
+            "DELETE FROM dirty_topics WHERE topic_id = ? AND namespace = ?",
+            (topic.topic_id, namespace),
+        )
+        compiled_row = self._conn.execute(
+            "SELECT compiled_at FROM topics WHERE topic_id = ? AND namespace = ?",
+            (topic.topic_id, namespace),
+        ).fetchone()
+
+        return TopicCompileResult(
+            topic_id=topic.topic_id,
+            namespace=namespace,
+            facts_before=len(before_ids),
+            facts_after=len(after_ids),
+            added=tuple(added_sorted),
+            removed=tuple(removed_ids),
+            dirty=False,
+            compiled_at=compiled_row["compiled_at"] if compiled_row else None,
+        )
+
+    def topic_compile(
+        self,
+        *,
+        topic_id: str,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+    ) -> TopicCompileResult:
+        """Compile deterministic fact→topic assignments for one topic.
+
+        Reads all active facts in the namespace, runs compute_assignments()
+        against this topic's keywords/entity_keywords, replaces topic_facts rows,
+        marks the topic clean (dirty=0), and records compiled_at. Fail-closed on
+        invalid topic_id/namespace; TopicNotFoundError if the topic doesn't exist.
+        """
+        namespace = _resolve_store_namespace(namespace, scope, "topic_compile")
+        validate_topic_id(topic_id)
+        validate_namespace(namespace)
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT topic_id, topic_type, name, path, namespace, parent_topic_id, keywords, entity_keywords, dirty, compiled_at, created_at FROM topics WHERE topic_id = ? AND namespace = ?",
+                (topic_id, namespace),
+            ).fetchone()
+            if row is None:
+                raise TopicNotFoundError(f"topic {topic_id!r} not found in namespace {namespace!r}")
+            topic = Topic(
+                topic_id=row["topic_id"],
+                topic_type=row["topic_type"],
+                name=row["name"],
+                path=row["path"],
+                namespace=row["namespace"],
+                parent_topic_id=row["parent_topic_id"],
+                keywords=tuple(k for k in (row["keywords"] or "").split(",") if k),
+                entity_keywords=tuple(k for k in (row["entity_keywords"] or "").split(",") if k),
+                fact_ids=(),
+                dirty=bool(row["dirty"]),
+                compiled_at=row["compiled_at"],
+                created_at=row["created_at"],
+            )
+            result = self._compile_topic_locked(topic, namespace)
+            self._maybe_commit()
+            return result
+
+    def topic_compile_dirty(
+        self,
+        *,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+        limit: int = 50,
+    ) -> tuple[TopicCompileResult, ...]:
+        """Compile all dirty topics in a namespace, up to ``limit``.
+
+        Returns the per-topic compile results. Topics already clean are skipped.
+        """
+        namespace = _resolve_store_namespace(namespace, scope, "topic_compile_dirty")
+        validate_namespace(namespace)
+        results: list[TopicCompileResult] = []
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT topic_id, topic_type, name, path, namespace, parent_topic_id, keywords, entity_keywords, dirty, compiled_at, created_at FROM topics WHERE namespace = ? AND dirty = 1 ORDER BY topic_id LIMIT ?",
+                (namespace, int(limit)),
+            ).fetchall()
+            for row in rows:
+                topic = Topic(
+                    topic_id=row["topic_id"],
+                    topic_type=row["topic_type"],
+                    name=row["name"],
+                    path=row["path"],
+                    namespace=row["namespace"],
+                    parent_topic_id=row["parent_topic_id"],
+                    keywords=tuple(k for k in (row["keywords"] or "").split(",") if k),
+                    entity_keywords=tuple(k for k in (row["entity_keywords"] or "").split(",") if k),
+                    fact_ids=(),
+                    dirty=bool(row["dirty"]),
+                    compiled_at=row["compiled_at"],
+                    created_at=row["created_at"],
+                )
+                results.append(self._compile_topic_locked(topic, namespace))
+            self._maybe_commit()
+            return tuple(results)
+
+    def topic_browse(
+        self,
+        *,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+        include_dirty: bool = True,
+    ) -> MapOfContent:
+        """Build a Map of Content for a namespace: all topics, hierarchy, stats.
+
+        Read-only. Never mutates the database. Fail-closed on missing namespace.
+        """
+        namespace = _resolve_store_namespace(namespace, scope, "topic_browse")
+        validate_namespace(namespace)
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT topic_id, topic_type, name, path, namespace, parent_topic_id, keywords, entity_keywords, dirty, compiled_at, created_at FROM topics WHERE namespace = ? ORDER BY path",
+                (namespace,),
+            ).fetchall()
+            topics = tuple(
+                Topic(
+                    topic_id=r["topic_id"],
+                    topic_type=r["topic_type"],
+                    name=r["name"],
+                    path=r["path"],
+                    namespace=r["namespace"],
+                    parent_topic_id=r["parent_topic_id"],
+                    keywords=tuple(k for k in (r["keywords"] or "").split(",") if k),
+                    entity_keywords=tuple(k for k in (r["entity_keywords"] or "").split(",") if k),
+                    fact_ids=(),
+                    dirty=bool(r["dirty"]),
+                    compiled_at=r["compiled_at"],
+                    created_at=r["created_at"],
+                )
+                for r in rows
+            )
+
+        child_ids: set[str] = set()
+        for t in topics:
+            if t.parent_topic_id is not None:
+                child_ids.add(t.parent_topic_id)
+        root_ids = tuple(t.topic_id for t in topics if t.parent_topic_id is None)
+        leaf_ids = tuple(t.topic_id for t in topics if t.topic_id not in child_ids)
+
+        fact_count_row = self._conn.execute(
+            "SELECT COUNT(DISTINCT fact_id) AS n FROM topic_facts WHERE namespace = ?",
+            (namespace,),
+        ).fetchone()
+        total_facts = int(fact_count_row["n"]) if fact_count_row else 0
+
+        dirty_ids = tuple(t.topic_id for t in topics if t.dirty)
+
+        return MapOfContent(
+            namespace=namespace,
+            topics=topics,
+            root_topics=root_ids,
+            leaf_topics=leaf_ids,
+            total_facts=total_facts,
+            dirty_topics=dirty_ids,
+        )
+
+    def topic_search(
+        self,
+        *,
+        query: str,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+        topic_type: str | None = None,
+        limit: int = 20,
+    ) -> tuple[Topic, ...]:
+        """Search topics by keyword match against name/path/keywords/entity_keywords.
+
+        Read-only, fail-closed, deterministic ordering by path.
+        """
+        namespace = _resolve_store_namespace(namespace, scope, "topic_search")
+        validate_namespace(namespace)
+        if topic_type is not None:
+            validate_topic_type(topic_type)
+        q = (query or "").strip()
+        if not q:
+            return ()
+        tokens = _keywords(q)
+        if not tokens:
+            return ()
+        with self._lock:
+            params: list = [namespace]
+            clauses = ["namespace = ?"]
+            if topic_type is not None:
+                clauses.append("topic_type = ?")
+                params.append(topic_type)
+            token_clauses = []
+            for _token in tokens:
+                token_clauses.append(
+                    "(lower(name) LIKE ? OR lower(path) LIKE ? OR lower(keywords) LIKE ? OR lower(entity_keywords) LIKE ?)"
+                )
+                like = f"%{_token}%"
+                params.extend([like, like, like, like])
+            sql = f"""
+                SELECT topic_id, topic_type, name, path, namespace, parent_topic_id,
+                       keywords, entity_keywords, dirty, compiled_at, created_at
+                FROM topics
+                WHERE {" AND ".join(clauses)} AND ({" OR ".join(token_clauses)})
+                ORDER BY path
+                LIMIT ?
+            """
+            params.append(int(limit))
+            rows = self._conn.execute(sql, params).fetchall()
+            return tuple(
+                Topic(
+                    topic_id=r["topic_id"],
+                    topic_type=r["topic_type"],
+                    name=r["name"],
+                    path=r["path"],
+                    namespace=r["namespace"],
+                    parent_topic_id=r["parent_topic_id"],
+                    keywords=tuple(k for k in (r["keywords"] or "").split(",") if k),
+                    entity_keywords=tuple(k for k in (r["entity_keywords"] or "").split(",") if k),
+                    fact_ids=(),
+                    dirty=bool(r["dirty"]),
+                    compiled_at=r["compiled_at"],
+                    created_at=r["created_at"],
+                )
+                for r in rows
+            )
+
+    def topic_facts_for_fact(
+        self,
+        *,
+        fact_id: int,
+        namespace: str | None = None,
+        scope: RetrievalScope | None = None,
+    ) -> tuple[Topic, ...]:
+        """Return the topics an active fact is assigned to, in a namespace.
+
+        Read-only, fail-closed. Empty tuple if the fact has no assignments.
+        """
+        namespace = _resolve_store_namespace(namespace, scope, "topic_facts_for_fact")
+        validate_namespace(namespace)
+        with self._lock:
+            fact = self._conn.execute(
+                "SELECT 1 FROM facts WHERE fact_id = ? AND namespace = ? AND status = 'active'",
+                (int(fact_id), namespace),
+            ).fetchone()
+            if fact is None:
+                return ()
+            rows = self._conn.execute(
+                """
+                SELECT t.topic_id, t.topic_type, t.name, t.path, t.namespace,
+                       t.parent_topic_id, t.keywords, t.entity_keywords, t.dirty,
+                       t.compiled_at, t.created_at
+                FROM topic_facts tf
+                JOIN topics t ON t.topic_id = tf.topic_id AND t.namespace = tf.namespace
+                WHERE tf.fact_id = ? AND tf.namespace = ?
+                ORDER BY t.path
+                """,
+                (int(fact_id), namespace),
+            ).fetchall()
+            return tuple(
+                Topic(
+                    topic_id=r["topic_id"],
+                    topic_type=r["topic_type"],
+                    name=r["name"],
+                    path=r["path"],
+                    namespace=r["namespace"],
+                    parent_topic_id=r["parent_topic_id"],
+                    keywords=tuple(k for k in (r["keywords"] or "").split(",") if k),
+                    entity_keywords=tuple(k for k in (r["entity_keywords"] or "").split(",") if k),
+                    fact_ids=(),
+                    dirty=bool(r["dirty"]),
+                    compiled_at=r["compiled_at"],
+                    created_at=r["created_at"],
+                )
+                for r in rows
+            )
 
     def insert_retrieval_event(
         self,

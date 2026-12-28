@@ -1982,6 +1982,105 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(200, _api_timeline(conn, namespace, digest, params))
             return
 
+        if path == "/api/topics":
+            namespace, digest, ok = self._resolve_required_namespace(conn, params)
+            if not ok:
+                return
+            topic_type = _parse_str(params, "topic_type")
+            clauses = ["namespace = ?"]
+            sql_params: list = [namespace]
+            if topic_type:
+                clauses.append("topic_type = ?")
+                sql_params.append(topic_type)
+            sql_params.append(MAX_PAGE_SIZE)
+            rows = conn.execute(
+                "SELECT topic_id, topic_type, name, path, namespace, parent_topic_id, keywords, entity_keywords, dirty, compiled_at, created_at FROM topics WHERE " + " AND ".join(clauses) + " ORDER BY path LIMIT ?",
+                sql_params,
+            ).fetchall()
+            self._send_json(200, {
+                "topics": [
+                    {
+                        "topic_id": r["topic_id"],
+                        "topic_type": r["topic_type"],
+                        "name": r["name"],
+                        "path": r["path"],
+                        "parent_topic_id": r["parent_topic_id"],
+                        "keywords": [k for k in (r["keywords"] or "").split(",") if k],
+                        "dirty": bool(r["dirty"]),
+                        "compiled_at": r["compiled_at"],
+                    }
+                    for r in rows
+                ],
+                "count": len(rows),
+            })
+            return
+
+        if path.startswith("/api/topics/") and not path.startswith("/api/topics/search"):
+            topic_id = path[len("/api/topics/"):]
+            namespace, digest, ok = self._resolve_required_namespace(conn, params)
+            if not ok:
+                return
+            topic_row = conn.execute(
+                "SELECT * FROM topics WHERE topic_id = ? AND namespace = ?",
+                (topic_id, namespace),
+            ).fetchone()
+            if topic_row is None:
+                self._send_json(404, _api_error("NOT_FOUND", "Topic not found in this namespace"))
+                return
+            fact_rows = conn.execute(
+                "SELECT fact_id FROM topic_facts WHERE topic_id = ? AND namespace = ? ORDER BY fact_id LIMIT ?",
+                (topic_id, namespace, MAX_PAGE_SIZE),
+            ).fetchall()
+            self._send_json(200, {
+                "topic_id": topic_row["topic_id"],
+                "topic_type": topic_row["topic_type"],
+                "name": topic_row["name"],
+                "path": topic_row["path"],
+                "parent_topic_id": topic_row["parent_topic_id"],
+                "keywords": [k for k in (topic_row["keywords"] or "").split(",") if k],
+                "entity_keywords": [k for k in (topic_row["entity_keywords"] or "").split(",") if k],
+                "dirty": bool(topic_row["dirty"]),
+                "compiled_at": topic_row["compiled_at"],
+                "fact_ids": [int(r["fact_id"]) for r in fact_rows],
+                "fact_count": len(fact_rows),
+            })
+            return
+
+        if path == "/api/moc":
+            namespace, digest, ok = self._resolve_required_namespace(conn, params)
+            if not ok:
+                return
+            topic_rows = conn.execute(
+                "SELECT topic_id, topic_type, name, path, namespace, parent_topic_id, keywords, entity_keywords, dirty, compiled_at, created_at FROM topics WHERE namespace = ? ORDER BY path",
+                (namespace,),
+            ).fetchall()
+            topics = []
+            child_ids = set()
+            for r in topic_rows:
+                topics.append({
+                    "topic_id": r["topic_id"],
+                    "topic_type": r["topic_type"],
+                    "name": r["name"],
+                    "path": r["path"],
+                    "parent_topic_id": r["parent_topic_id"],
+                    "dirty": bool(r["dirty"]),
+                })
+                if r["parent_topic_id"] is not None:
+                    child_ids.add(r["parent_topic_id"])
+            fact_count_row = conn.execute(
+                "SELECT COUNT(DISTINCT fact_id) AS n FROM topic_facts WHERE namespace = ?",
+                (namespace,),
+            ).fetchone()
+            self._send_json(200, {
+                "namespace": digest,
+                "topics": topics,
+                "root_topics": [t["topic_id"] for t in topics if t["parent_topic_id"] is None],
+                "leaf_topics": [t["topic_id"] for t in topics if t["topic_id"] not in child_ids],
+                "total_facts": int(fact_count_row["n"]) if fact_count_row else 0,
+                "dirty_topics": [t["topic_id"] for t in topics if t["dirty"]],
+            })
+            return
+
         self._send_json(404, _api_error("NOT_FOUND", "Unknown API route"))
 
     def _dispatch(self) -> None:
@@ -2111,6 +2210,117 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send_html(404, _PAGE_HEAD + "<h1>Entity not found in this namespace</h1>" + _PAGE_TAIL)
                     return
                 self._send_html(200, _render_entity(conn, entity_id, digest, namespace))
+                return
+
+            if path == "/topics":
+                digest = _parse_str(params, "ns")
+                if digest is None:
+                    self._send_html(400, _PAGE_HEAD + "<h1>Missing required ns parameter</h1>" + _PAGE_TAIL)
+                    return
+                namespace = _resolve_namespace(conn, digest)
+                if namespace is None:
+                    self._send_html(404, _PAGE_HEAD + "<h1>Namespace not found</h1>" + _PAGE_TAIL)
+                    return
+                topic_type = _parse_str(params, "topic_type")
+                clauses = ["namespace = ?"]
+                sql_params: list = [namespace]
+                if topic_type:
+                    clauses.append("topic_type = ?")
+                    sql_params.append(topic_type)
+                rows = conn.execute(
+                    "SELECT topic_id, topic_type, name, path, namespace, parent_topic_id, keywords, entity_keywords, dirty, compiled_at, created_at FROM topics WHERE " + " AND ".join(clauses) + " ORDER BY path",
+                    sql_params,
+                ).fetchall()
+                topic_list_html = "".join(
+                    f"<tr><td>{html.escape(r['topic_id'] or '')}</td><td>{html.escape(r['topic_type'] or '')}</td><td>{html.escape(r['name'] or '')}</td><td>{html.escape(r['path'] or '')}</td><td>{'dirty' if r['dirty'] else 'clean'}</td></tr>"
+                    for r in rows
+                )
+                self._send_html(200, _PAGE_HEAD + f"<h1>Topics (ns={html.escape(digest)})</h1><table><tr><th>ID</th><th>Type</th><th>Name</th><th>Path</th><th>Status</th></tr>{topic_list_html}</table>" + _PAGE_TAIL)
+                return
+
+            if path == "/topic":
+                digest = _parse_str(params, "ns")
+                topic_id = _parse_str(params, "id")
+                if digest is None or not topic_id:
+                    self._send_html(400, _PAGE_HEAD + "<h1>Missing required ns/id parameters</h1>" + _PAGE_TAIL)
+                    return
+                namespace = _resolve_namespace(conn, digest)
+                if namespace is None:
+                    self._send_html(404, _PAGE_HEAD + "<h1>Namespace not found</h1>" + _PAGE_TAIL)
+                    return
+                topic_row = conn.execute(
+                    "SELECT * FROM topics WHERE topic_id = ? AND namespace = ?",
+                    (topic_id, namespace),
+                ).fetchone()
+                if topic_row is None:
+                    self._send_html(404, _PAGE_HEAD + "<h1>Topic not found in this namespace</h1>" + _PAGE_TAIL)
+                    return
+                fact_rows = conn.execute(
+                    "SELECT fact_id FROM topic_facts WHERE topic_id = ? AND namespace = ? ORDER BY fact_id LIMIT ?",
+                    (topic_id, namespace, MAX_PAGE_SIZE),
+                ).fetchall()
+                facts_html = "".join(f"<li>{html.escape(str(r['fact_id']))}</li>" for r in fact_rows)
+                self._send_html(200, _PAGE_HEAD + f"<h1>Topic: {html.escape(topic_row['name'] or '')}</h1><p>ID: {html.escape(topic_row['topic_id'] or '')}</p><p>Type: {html.escape(topic_row['topic_type'] or '')}</p><p>Path: {html.escape(topic_row['path'] or '')}</p><p>Dirty: {topic_row['dirty']}</p><h2>Facts ({len(fact_rows)})</h2><ul>{facts_html}</ul>" + _PAGE_TAIL)
+                return
+
+            if path == "/moc":
+                digest = _parse_str(params, "ns")
+                if digest is None:
+                    self._send_html(400, _PAGE_HEAD + "<h1>Missing required ns parameter</h1>" + _PAGE_TAIL)
+                    return
+                namespace = _resolve_namespace(conn, digest)
+                if namespace is None:
+                    self._send_html(404, _PAGE_HEAD + "<h1>Namespace not found</h1>" + _PAGE_TAIL)
+                    return
+                topic_rows = conn.execute(
+                    "SELECT topic_id, topic_type, name, path, namespace, parent_topic_id, dirty, compiled_at FROM topics WHERE namespace = ? ORDER BY path",
+                    (namespace,),
+                ).fetchall()
+                moc_html = "".join(
+                    f"<li>{html.escape(r['name'] or '')} ({html.escape(r['topic_type'] or '')}) - {html.escape(r['path'] or '')} [{'dirty' if r['dirty'] else 'clean'}]</li>"
+                    for r in topic_rows
+                )
+                fact_count_row = conn.execute(
+                    "SELECT COUNT(DISTINCT fact_id) AS n FROM topic_facts WHERE namespace = ?",
+                    (namespace,),
+                ).fetchone()
+                self._send_html(200, _PAGE_HEAD + f"<h1>Map of Content (ns={html.escape(digest)})</h1><p>Total facts: {int(fact_count_row['n']) if fact_count_row else 0}</p><ul>{moc_html}</ul>" + _PAGE_TAIL)
+                return
+
+            if path == "/topic-search":
+                digest = _parse_str(params, "ns")
+                query = _parse_str(params, "q") or ""
+                if digest is None:
+                    self._send_html(400, _PAGE_HEAD + "<h1>Missing required ns parameter</h1>" + _PAGE_TAIL)
+                    return
+                if not query:
+                    self._send_html(200, _PAGE_HEAD + "<h1>Topic Search</h1><p>Provide a ?q= parameter to search topics.</p>" + _PAGE_TAIL)
+                    return
+                namespace = _resolve_namespace(conn, digest)
+                if namespace is None:
+                    self._send_html(404, _PAGE_HEAD + "<h1>Namespace not found</h1>" + _PAGE_TAIL)
+                    return
+                tokens = [t for t in __import__('re').split(r'[^a-z0-9]+', query.lower()) if t]
+                if not tokens:
+                    self._send_html(200, _PAGE_HEAD + "<h1>Topic Search</h1><p>No valid search tokens.</p>" + _PAGE_TAIL)
+                    return
+                clauses = ["namespace = ?"]
+                sql_params: list = [namespace]
+                token_clauses = []
+                for token in tokens:
+                    token_clauses.append("(lower(name) LIKE ? OR lower(path) LIKE ? OR lower(keywords) LIKE ? OR lower(entity_keywords) LIKE ?)")
+                    like = f"%{token}%"
+                    sql_params.extend([like, like, like, like])
+                sql_params.append(20)
+                rows = conn.execute(
+                    "SELECT topic_id, topic_type, name, path, dirty FROM topics WHERE " + " AND ".join(clauses) + " AND (" + " OR ".join(token_clauses) + ") ORDER BY path LIMIT ?",
+                    sql_params,
+                ).fetchall()
+                results_html = "".join(
+                    f"<li>{html.escape(r['name'] or '')} ({html.escape(r['topic_type'] or '')}) - {html.escape(r['path'] or '')}</li>"
+                    for r in rows
+                )
+                self._send_html(200, _PAGE_HEAD + f"<h1>Topic Search: {html.escape(query)}</h1><p>{len(rows)} results</p><ul>{results_html}</ul>" + _PAGE_TAIL)
                 return
 
             self._send_html(404, _PAGE_HEAD + "<h1>Not found</h1>" + _PAGE_TAIL)

@@ -65,6 +65,11 @@ from .store import (
 from .store import (
     content_hash as content_hash,
 )
+from .topic_index import (
+    InvalidTopicIdError,
+    InvalidTopicTypeError,
+    TopicNotFoundError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -174,7 +179,9 @@ FACT_STORE_SCHEMA = {
         "'share' copies one of your own facts into shared memory, if enabled and allowlisted "
         "(restore is an operator-only action, not available here, by design).\n\n"
         "Actions: add, get, search, probe, related, reason, contradict, update, remove, list, stats, "
-        "history, diagnostics, backup, share, ingest, plan_compaction, review, lint, plan_pruning."
+        "history, diagnostics, backup, share, ingest, plan_compaction, review, lint, plan_pruning, "
+        "topic_create, topic_get, topic_list, topic_assign, topic_unassign, topic_mark_dirty, "
+        "topic_compile, topic_compile_dirty, topic_browse, topic_search, topic_facts_for_fact."
         "'ingest' stores one atomic fact through the unified ingestion pipeline (dedup/supersede via "
         "consolidation, provenance recorded). 'plan_compaction' returns a read-only migration plan for "
         "injected MEMORY.md/USER.md entries (zero writes). Applying a migration requires the operator to "
@@ -188,7 +195,9 @@ FACT_STORE_SCHEMA = {
         "Read-only — nothing is mutated. Requires memory_lint_enabled=true. "
         "'plan_pruning' generates a read-only pruning plan from lint findings (merge, archive, "
         "demote, supersede, compact, forget). Read-only — nothing is mutated. Applying requires "
-        "operator confirmation via apply_pruning_plan(). Requires memory_lint_enabled=true."
+        "operator confirmation via apply_pruning_plan(). Requires memory_lint_enabled=true. "
+        "Topic actions (topic_create/get/list/assign/unassign/mark_dirty/compile/compile_dirty/browse/search/facts_for_fact) "
+        "manage namespace-scoped Maps of Content. Disabled unless memory_topic_indexing_enabled=true."
     ),
     "parameters": {
         "type": "object",
@@ -216,6 +225,17 @@ FACT_STORE_SCHEMA = {
                     "review",
                     "lint",
                     "plan_pruning",
+                    "topic_create",
+                    "topic_get",
+                    "topic_list",
+                    "topic_assign",
+                    "topic_unassign",
+                    "topic_mark_dirty",
+                    "topic_compile",
+                    "topic_compile_dirty",
+                    "topic_browse",
+                    "topic_search",
+                    "topic_facts_for_fact",
                 ],
             },
             "content": {
@@ -241,6 +261,26 @@ FACT_STORE_SCHEMA = {
             "importance_score": {"type": "number", "description": "Explicit importance score for 'update' (category-derived salience)."},
             "min_trust": {"type": "number", "description": "Minimum trust filter (default: 0.3)."},
             "limit": {"type": "integer", "description": "Max results (default: 10, at most 100)."},
+            "topic_id": {"type": "string", "description": "Topic ID for topic_* actions."},
+            "topic_type": {
+                "type": "string",
+                "enum": ["project", "concept", "tool", "preference"],
+                "description": "Topic type for topic_create/topic_list/topic_search.",
+            },
+            "name": {"type": "string", "description": "Human-readable topic name for topic_create."},
+            "parent_topic_id": {"type": "string", "description": "Optional parent topic ID for topic_create."},
+            "keywords": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Keyword tokens for topic_create.",
+            },
+            "entity_keywords": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Entity-name tokens for topic_create.",
+            },
+            "include_facts": {"type": "boolean", "description": "Include fact IDs in topic_get (default true)."},
+            "reason": {"type": "string", "description": "Dirty-mark reason for topic_mark_dirty."},
         },
         "required": ["action"],
     },
@@ -739,6 +779,9 @@ class HolographicMemoryProvider(MemoryProvider):
         # opt-in and off by default.
         self._memory_lint_enabled = is_truthy_value(self._config.get("memory_lint_enabled"), default=False)
         self._maintenance_scheduling_enabled = is_truthy_value(self._config.get("maintenance_scheduling_enabled"), default=False)
+        # P2.2 — topic indexing / Maps of Content. Additive schema only; reads
+        # and writes are gated behind this flag at the fact_store action layer.
+        self._topic_indexing_enabled = is_truthy_value(self._config.get("memory_topic_indexing_enabled"), default=False)
 
         self._warned_numpy_degraded = False
         self._hrr_available = hrr._HAS_NUMPY
@@ -992,6 +1035,12 @@ class HolographicMemoryProvider(MemoryProvider):
                 "key": "maintenance_scheduling_enabled",
                 "description": "Enable scheduled maintenance hooks (manual invocation only; no automatic scheduling by default). Off by default.",
                 "default": str(self._config.get("maintenance_scheduling_enabled", "false")).lower(),
+                "choices": ["true", "false"],
+            },
+            {
+                "key": "memory_topic_indexing_enabled",
+                "description": "Enable topic indexing / Maps of Content (additive schema, namespace-isolated). Off by default.",
+                "default": str(self._config.get("memory_topic_indexing_enabled", "false")).lower(),
                 "choices": ["true", "false"],
             },
         ]
@@ -2453,6 +2502,190 @@ class HolographicMemoryProvider(MemoryProvider):
                     logger.warning("Holographic plan_pruning failed", exc_info=True)
                     return tool_error(f"plan_pruning failed: {exc}")
 
+            # P2.2 — topic indexing / Maps of Content actions.
+            # Gated behind memory_topic_indexing_enabled; fail-closed.
+            if not self._topic_indexing_enabled and action.startswith("topic_"):
+                return tool_error("topic indexing is disabled")
+
+            if action == "topic_create":
+                try:
+                    topic = store.topic_create(
+                        topic_id=args["topic_id"],
+                        topic_type=args["topic_type"],
+                        name=args["name"],
+                        namespace=ns,
+                        parent_topic_id=args.get("parent_topic_id"),
+                        keywords=args.get("keywords", []),
+                        entity_keywords=args.get("entity_keywords", []),
+                    )
+                    return json.dumps(
+                        {
+                            "topic_id": topic.topic_id,
+                            "topic_type": topic.topic_type,
+                            "name": topic.name,
+                            "path": topic.path,
+                            "namespace": topic.namespace,
+                            "parent_topic_id": topic.parent_topic_id,
+                            "dirty": topic.dirty,
+                        }
+                    )
+                except (TopicNotFoundError, InvalidTopicIdError, InvalidTopicTypeError) as exc:
+                    return tool_error(str(exc))
+
+            if action == "topic_get":
+                include_facts = is_truthy_value(args.get("include_facts"), default=True)
+                topic = store.topic_get(topic_id=args["topic_id"], namespace=ns, include_facts=include_facts)
+                if topic is None:
+                    return tool_error(f"topic {args['topic_id']!r} not found")
+                return json.dumps(
+                    {
+                        "topic_id": topic.topic_id,
+                        "topic_type": topic.topic_type,
+                        "name": topic.name,
+                        "path": topic.path,
+                        "namespace": topic.namespace,
+                        "parent_topic_id": topic.parent_topic_id,
+                        "keywords": list(topic.keywords),
+                        "entity_keywords": list(topic.entity_keywords),
+                        "fact_ids": list(topic.fact_ids),
+                        "dirty": topic.dirty,
+                        "compiled_at": topic.compiled_at,
+                        "created_at": topic.created_at,
+                    }
+                )
+
+            if action == "topic_list":
+                topic_type = args.get("topic_type")
+                topics = store.topic_list(namespace=ns, topic_type=topic_type)
+                return json.dumps(
+                    {
+                        "topics": [
+                            {
+                                "topic_id": t.topic_id,
+                                "topic_type": t.topic_type,
+                                "name": t.name,
+                                "path": t.path,
+                                "parent_topic_id": t.parent_topic_id,
+                                "dirty": t.dirty,
+                                "compiled_at": t.compiled_at,
+                            }
+                            for t in topics
+                        ],
+                        "count": len(topics),
+                    }
+                )
+
+            if action == "topic_assign":
+                store.topic_assign(topic_id=args["topic_id"], fact_id=int(args["fact_id"]), namespace=ns)
+                return json.dumps({"status": "assigned"})
+
+            if action == "topic_unassign":
+                store.topic_unassign(topic_id=args["topic_id"], fact_id=int(args["fact_id"]), namespace=ns)
+                return json.dumps({"status": "unassigned"})
+
+            if action == "topic_mark_dirty":
+                store.topic_mark_dirty(topic_id=args["topic_id"], namespace=ns, reason=args.get("reason", "manual"))
+                return json.dumps({"status": "marked_dirty"})
+
+            if action == "topic_compile":
+                result = store.topic_compile(topic_id=args["topic_id"], namespace=ns)
+                return json.dumps(
+                    {
+                        "topic_id": result.topic_id,
+                        "facts_before": result.facts_before,
+                        "facts_after": result.facts_after,
+                        "added": list(result.added),
+                        "removed": list(result.removed),
+                        "dirty": result.dirty,
+                        "compiled_at": result.compiled_at,
+                    }
+                )
+
+            if action == "topic_compile_dirty":
+                limit = int(args.get("limit", 50))
+                results = store.topic_compile_dirty(namespace=ns, limit=limit)
+                return json.dumps(
+                    {
+                        "compiled": [
+                            {
+                                "topic_id": r.topic_id,
+                                "facts_before": r.facts_before,
+                                "facts_after": r.facts_after,
+                                "added": list(r.added),
+                                "removed": list(r.removed),
+                                "dirty": r.dirty,
+                            }
+                            for r in results
+                        ],
+                        "count": len(results),
+                    }
+                )
+
+            if action == "topic_browse":
+                moc = store.topic_browse(namespace=ns)
+                return json.dumps(
+                    {
+                        "namespace": moc.namespace,
+                        "topics": [
+                            {
+                                "topic_id": t.topic_id,
+                                "topic_type": t.topic_type,
+                                "name": t.name,
+                                "path": t.path,
+                                "parent_topic_id": t.parent_topic_id,
+                                "dirty": t.dirty,
+                                "compiled_at": t.compiled_at,
+                            }
+                            for t in moc.topics
+                        ],
+                        "root_topics": list(moc.root_topics),
+                        "leaf_topics": list(moc.leaf_topics),
+                        "total_facts": moc.total_facts,
+                        "dirty_topics": list(moc.dirty_topics),
+                    }
+                )
+
+            if action == "topic_search":
+                topic_type = args.get("topic_type")
+                limit = int(args.get("limit", 20))
+                found = store.topic_search(query=args["query"], namespace=ns, topic_type=topic_type, limit=limit)
+                return json.dumps(
+                    {
+                        "topics": [
+                            {
+                                "topic_id": t.topic_id,
+                                "topic_type": t.topic_type,
+                                "name": t.name,
+                                "path": t.path,
+                                "parent_topic_id": t.parent_topic_id,
+                                "dirty": t.dirty,
+                            }
+                            for t in found
+                        ],
+                        "count": len(found),
+                    }
+                )
+
+            if action == "topic_facts_for_fact":
+                found = store.topic_facts_for_fact(fact_id=int(args["fact_id"]), namespace=ns)
+                return json.dumps(
+                    {
+                        "fact_id": int(args["fact_id"]),
+                        "topics": [
+                            {
+                                "topic_id": t.topic_id,
+                                "topic_type": t.topic_type,
+                                "name": t.name,
+                                "path": t.path,
+                                "parent_topic_id": t.parent_topic_id,
+                                "dirty": t.dirty,
+                            }
+                            for t in found
+                        ],
+                        "count": len(found),
+                    }
+                )
+
             return tool_error(f"Unknown action: {action}")
         except FactUnavailableError:
             return json.dumps({"error": FACT_UNAVAILABLE_MESSAGE})
@@ -2761,7 +2994,9 @@ class HolographicMemoryProvider(MemoryProvider):
                 elif operation == lint_module.ACTION_DEMOTE:
                     with store.transaction(), store.defer_bank_rebuilds():
                         updated = store.update_fact(
-                            fact_id, trust_delta=trust_delta, namespace=ns,
+                            fact_id,
+                            trust_delta=trust_delta,
+                            namespace=ns,
                         )
                     if updated:
                         applied.append({"operation": operation, "fact_id": fact_id, "status": "applied", "delta": trust_delta})

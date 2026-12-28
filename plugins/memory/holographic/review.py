@@ -455,7 +455,7 @@ def generate_review_proposals(
     ([], calls, tokens) — the caller still gets deterministic validation of
     whatever proposals were parsed.
     """
-    from agent.auxiliary_client import call_llm
+    from agent.auxiliary_client import call_llm, extract_content_or_reasoning
 
     # No candidates -> nothing to review; avoid an LLM call entirely.
     # Mirrors the guard in review_memory (use_llm and candidate_facts).
@@ -488,11 +488,10 @@ def generate_review_proposals(
         logger.info("LLM review call failed (%s); proceeding with no LLM proposals", exc)
         return [], 0, estimated_tokens
 
-    content = ""
-    try:
-        content = response.choices[0].message.content or ""
-    except (AttributeError, IndexError, TypeError):
-        content = str(response) if response else ""
+    # Reasoning models (e.g. Nemotron 3.5 Super) place output in
+    # ``reasoning_content`` rather than ``message.content``. Fall back to the
+    # structured reasoning fields so proposals are not silently dropped.
+    content = extract_content_or_reasoning(response) or ""
 
     raw = _parse_review_proposals(content, namespace)
     return raw, 1, estimated_tokens + len(content) // 4
