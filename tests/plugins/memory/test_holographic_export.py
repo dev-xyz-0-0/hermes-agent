@@ -22,7 +22,7 @@ import re
 
 import pytest
 
-from plugins.memory.holographic.export import ExportEngine, NamespaceRequiredError
+from plugins.memory.holographic.markdown_export import ExportEngine, NamespaceRequiredError
 from plugins.memory.holographic.store import MemoryStore
 
 _WIKILINK = re.compile(r"\[\[([^|\]]+)\|([^\]]+)\]\]")

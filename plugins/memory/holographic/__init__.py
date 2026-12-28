@@ -30,7 +30,7 @@ from . import backup as backup_module
 from . import capture, consolidation
 from . import holographic as hrr
 from . import lint as lint_module
-from . import export as export_module
+from . import markdown_export as export_module
 from . import telemetry as telemetry_module
 from .batch import STATUS_INSERTED, STATUS_SUPERSEDED, SourceContext, ingest_candidates
 from .hierarchical import HierarchicalRetriever
