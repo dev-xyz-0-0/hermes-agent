@@ -32,6 +32,7 @@ from . import holographic as hrr
 from . import lint as lint_module
 from . import telemetry as telemetry_module
 from .batch import STATUS_INSERTED, STATUS_SUPERSEDED, SourceContext, ingest_candidates
+from .hierarchical import HierarchicalRetriever
 from .migration import (
     InjectedEntry,
     MigrationOperation,
@@ -181,7 +182,7 @@ FACT_STORE_SCHEMA = {
         "Actions: add, get, search, probe, related, reason, contradict, update, remove, list, stats, "
         "history, diagnostics, backup, share, ingest, plan_compaction, review, lint, plan_pruning, "
         "topic_create, topic_get, topic_list, topic_assign, topic_unassign, topic_mark_dirty, "
-        "topic_compile, topic_compile_dirty, topic_browse, topic_search, topic_facts_for_fact."
+        "topic_compile, topic_compile_dirty, topic_browse, topic_search, topic_facts_for_fact, topic_retrieve."
         "'ingest' stores one atomic fact through the unified ingestion pipeline (dedup/supersede via "
         "consolidation, provenance recorded). 'plan_compaction' returns a read-only migration plan for "
         "injected MEMORY.md/USER.md entries (zero writes). Applying a migration requires the operator to "
@@ -236,6 +237,7 @@ FACT_STORE_SCHEMA = {
                     "topic_browse",
                     "topic_search",
                     "topic_facts_for_fact",
+                    "topic_retrieve",
                 ],
             },
             "content": {
@@ -783,6 +785,15 @@ class HolographicMemoryProvider(MemoryProvider):
         # and writes are gated behind this flag at the fact_store action layer.
         self._topic_indexing_enabled = is_truthy_value(self._config.get("memory_topic_indexing_enabled"), default=False)
 
+        # P2.3 — L0/L1/L2 hierarchical retrieval over topic indexes. Disabled
+        # by default; when on, `fact_store topic_retrieve` serves progressive
+        # topic-abstract → topic-overview → full-fact context.
+        self._hierarchical_retrieval_enabled = is_truthy_value(self._config.get("memory_hierarchical_retrieval_enabled"), default=False)
+        self._hierarchical_max_topics = max(1, min(50, int(self._config.get("hierarchical_max_topics", 8))))
+        self._hierarchical_max_facts_per_topic = max(1, min(20, int(self._config.get("hierarchical_max_facts_per_topic", 6))))
+        self._hierarchical_max_tokens = max(50, min(4000, int(self._config.get("hierarchical_max_tokens", 700))))
+        self._hierarchical: HierarchicalRetriever | None = None
+
         self._warned_numpy_degraded = False
         self._hrr_available = hrr._HAS_NUMPY
         # P0.5D — served fact IDs from the last prefetch (bounded, content-free).
@@ -1043,6 +1054,27 @@ class HolographicMemoryProvider(MemoryProvider):
                 "default": str(self._config.get("memory_topic_indexing_enabled", "false")).lower(),
                 "choices": ["true", "false"],
             },
+            {
+                "key": "memory_hierarchical_retrieval_enabled",
+                "description": "Enable L0/L1/L2 hierarchical retrieval over topic indexes (progressive topic-abstract → topic-overview → full-fact context). Off by default.",
+                "default": str(self._config.get("memory_hierarchical_retrieval_enabled", "false")).lower(),
+                "choices": ["true", "false"],
+            },
+            {
+                "key": "hierarchical_max_topics",
+                "description": "Max topics considered per hierarchical retrieval query (1-50).",
+                "default": str(self._config.get("hierarchical_max_topics", "8")),
+            },
+            {
+                "key": "hierarchical_max_facts_per_topic",
+                "description": "Max facts fetched per topic for L2 full-fact context (1-20).",
+                "default": str(self._config.get("hierarchical_max_facts_per_topic", "6")),
+            },
+            {
+                "key": "hierarchical_max_tokens",
+                "description": "Approximate token budget for the rendered hierarchical memory block.",
+                "default": str(self._config.get("hierarchical_max_tokens", "700")),
+            },
         ]
 
     def initialize(self, session_id: str, **kwargs) -> None:
@@ -1084,6 +1116,9 @@ class HolographicMemoryProvider(MemoryProvider):
             use_trigram=self._use_trigram,
             separated_ranking_enabled=self._separated_ranking_enabled,
         )
+        # P2.3 — hierarchical L0/L1/L2 retrieval over topic indexes (read-only,
+        # gated behind memory_hierarchical_retrieval_enabled).
+        self._hierarchical = HierarchicalRetriever(store=self._store, retriever=self._retriever)
         self._session_id = session_id
         self._platform = str(kwargs.get("platform") or "")
         self._identity = {
@@ -2502,9 +2537,11 @@ class HolographicMemoryProvider(MemoryProvider):
                     logger.warning("Holographic plan_pruning failed", exc_info=True)
                     return tool_error(f"plan_pruning failed: {exc}")
 
-            # P2.2 — topic indexing / Maps of Content actions.
+            # P2.2 — topic indexing / Maps of Content write actions.
             # Gated behind memory_topic_indexing_enabled; fail-closed.
-            if not self._topic_indexing_enabled and action.startswith("topic_"):
+            # topic_retrieve is a read-only retrieval action gated separately
+            # behind memory_hierarchical_retrieval_enabled, so exclude it here.
+            if not self._topic_indexing_enabled and action.startswith("topic_") and action != "topic_retrieve":
                 return tool_error("topic indexing is disabled")
 
             if action == "topic_create":
@@ -2685,6 +2722,84 @@ class HolographicMemoryProvider(MemoryProvider):
                         "count": len(found),
                     }
                 )
+
+            if action == "topic_retrieve":
+                if not self._hierarchical_retrieval_enabled:
+                    return tool_error("hierarchical retrieval is disabled")
+                query = args.get("query", "")
+                if not query:
+                    return tool_error("topic_retrieve requires a 'query' string")
+                try:
+                    result = self._hierarchical.retrieve(
+                        query,
+                        namespace=ns,
+                        scope=self._retrieval_scope,
+                        token_budget=int(args.get("token_budget", self._hierarchical_max_tokens)),
+                        max_topics=int(args.get("max_topics", self._hierarchical_max_topics)),
+                        max_facts_per_topic=int(args.get("max_facts_per_topic", self._hierarchical_max_facts_per_topic)),
+                        min_topic_relevance=float(args.get("min_topic_relevance", 0.0)),
+                    )
+                    return json.dumps(
+                        {
+                            "status": "ok",
+                            "namespace": result.namespace,
+                            "query": result.query,
+                            "l0_topics": [
+                                {
+                                    "topic_id": t.topic_id,
+                                    "topic_type": t.topic_type,
+                                    "name": t.name,
+                                    "path": t.path,
+                                    "parent_topic_id": t.parent_topic_id,
+                                    "fact_count": t.fact_count,
+                                    "dirty": t.dirty,
+                                    "compiled_at": t.compiled_at,
+                                    "relevance": t.relevance,
+                                }
+                                for t in result.l0_topics
+                            ],
+                            "l1_overviews": [
+                                {
+                                    "topic_id": o.topic_id,
+                                    "topic_type": o.topic_type,
+                                    "name": o.name,
+                                    "path": o.path,
+                                    "parent_topic_id": o.parent_topic_id,
+                                    "fact_ids": list(o.fact_ids),
+                                    "fact_count": o.fact_count,
+                                    "dirty": o.dirty,
+                                    "compiled_at": o.compiled_at,
+                                    "relevance": o.relevance,
+                                }
+                                for o in result.l1_overviews
+                            ],
+                            "l2_facts": [
+                                {
+                                    "fact_id": f.fact_id,
+                                    "content": f.content,
+                                    "category": f.category,
+                                    "tags": f.tags,
+                                    "trust_score": f.trust_score,
+                                    "usefulness_score": f.usefulness_score,
+                                    "importance_score": f.importance_score,
+                                    "entities": [{"name": e.get("name", ""), "type": e.get("type", "")} for e in f.entities],
+                                    "topic_ids": list(f.topic_ids),
+                                    "relevance": f.relevance,
+                                }
+                                for f in result.l2_facts
+                            ],
+                            "total_facts": result.total_facts,
+                            "estimated_tokens": result.estimated_tokens,
+                            "token_budget": result.token_budget,
+                            "budget_exceeded": result.budget_exceeded,
+                            "topics_searched": result.topics_searched,
+                            "elapsed_ms": round(result.elapsed_ms, 3),
+                            "fallback_used": result.fallback_used,
+                        }
+                    )
+                except Exception as exc:
+                    logger.warning("Holographic topic_retrieve failed", exc_info=True)
+                    return tool_error(f"topic_retrieve failed: {exc}")
 
             return tool_error(f"Unknown action: {action}")
         except FactUnavailableError:
@@ -3085,6 +3200,7 @@ class HolographicMemoryProvider(MemoryProvider):
             "backup_retention": self._backup_retention,
             "backup_interval_hours": self._backup_interval_hours,
             "use_trigram": self._use_trigram,
+            "hierarchical_retrieval_enabled": self._hierarchical_retrieval_enabled,
             "database": stats.get("database", ""),
             "facts": stats.get("facts", 0),
             "active": stats.get("active", 0),

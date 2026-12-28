@@ -53,6 +53,7 @@ class TestToolSchemaSnapshot:
             "topic_browse",
             "topic_search",
             "topic_facts_for_fact",
+            "topic_retrieve",
         }
 
     def test_fact_store_requires_action_only(self):
@@ -138,6 +139,11 @@ class TestProviderConfigDefaults:
             "maintenance_scheduling_enabled",
             # P2.2 — topic indexing / Maps of Content (off by default).
             "memory_topic_indexing_enabled",
+            # P2.3 — L0/L1/L2 hierarchical retrieval over topic indexes (off by default).
+            "memory_hierarchical_retrieval_enabled",
+            "hierarchical_max_topics",
+            "hierarchical_max_facts_per_topic",
+            "hierarchical_max_tokens",
         }
         assert keys == expected
 
