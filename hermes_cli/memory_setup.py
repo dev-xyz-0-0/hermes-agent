@@ -14,7 +14,6 @@ from pathlib import Path
 
 from hermes_constants import get_hermes_home
 
-
 # ---------------------------------------------------------------------------
 # Curses-based interactive picker (same pattern as hermes tools)
 # ---------------------------------------------------------------------------
@@ -547,6 +546,10 @@ def memory_command(args) -> None:
         cmd_restore(args)
     elif sub == "viewer":
         cmd_viewer(args)
+    elif sub == "export-plan":
+        cmd_export_plan(args)
+    elif sub == "export-status":
+        cmd_export_status(args)
     else:
         cmd_status(args)
 
@@ -1133,6 +1136,66 @@ def cmd_viewer(args) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def cmd_export_plan(args) -> None:
+    import json as _json
+
+    from plugins.memory.holographic.markdown_export import ExportEngine
+    from plugins.memory.holographic.store import MemoryStore
+
+    vault_dir = args.vault_dir
+    as_json = bool(getattr(args, "json", False))
+
+    db_path = _holographic_db_path()
+    if not db_path.exists():
+        print("\n  Holographic memory database not found: %s\n" % db_path)
+        _sys.exit(3)
+
+    store = MemoryStore(db_path=db_path, readonly=True)
+    engine = ExportEngine(store=store, namespace="", vault_dir=vault_dir, dry_run=True)
+    result = engine.export_plan()
+
+    if as_json:
+        print(_json.dumps(result, indent=2))
+    else:
+        print()
+        print("  Export plan for vault: %s" % vault_dir)
+        print("  Facts to export: %s" % result.get("facts_exported", "N/A"))
+        print("  Topics to export: %s" % result.get("topics_exported", "N/A"))
+        print("  Entities to export: %s" % result.get("entities_exported", "N/A"))
+        print("  Files to write: %d" % len(result.get("files_to_write", [])))
+        print("  Estimated tokens: %s" % result.get("estimated_tokens", "N/A"))
+        print("  Dry run: %s (no files written)" % result.get("dry_run", True))
+        print()
+
+
+def cmd_export_status(args) -> None:
+    import json as _json
+
+    from plugins.memory.holographic.markdown_export import ExportEngine
+    from plugins.memory.holographic.store import MemoryStore
+
+    vault_dir = args.vault_dir
+    as_json = bool(getattr(args, "json", False))
+
+    db_path = _holographic_db_path()
+    if not db_path.exists():
+        print("\n  Holographic memory database not found: %s\n" % db_path)
+        _sys.exit(3)
+
+    store = MemoryStore(db_path=db_path, readonly=True)
+    engine = ExportEngine(store=store, namespace="", vault_dir=vault_dir, dry_run=True)
+    result = engine.export_status()
+
+    if as_json:
+        print(_json.dumps(result, indent=2))
+    else:
+        manifest_exists = result.get("manifest_exists", False)
+        print()
+        print("  Export status for vault: %s" % vault_dir)
+        print("  Manifest exists: %s" % manifest_exists)
+        print()
 
 
 def cmd_import(args) -> None:

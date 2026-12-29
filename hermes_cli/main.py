@@ -160,7 +160,7 @@ import logging
 import time as _time
 from datetime import datetime
 
-from hermes_cli import __version__, __release_date__
+from hermes_cli import __release_date__, __version__
 from hermes_constants import OPENROUTER_BASE_URL
 
 logger = logging.getLogger(__name__)
@@ -186,14 +186,13 @@ def _relative_time(ts) -> str:
 
 def _has_any_provider_configured() -> bool:
     """Check if at least one inference provider is usable."""
-    from hermes_cli.config import get_env_path, get_hermes_home, load_config
     from hermes_cli.auth import get_auth_status
 
     # Determine whether Hermes itself has been explicitly configured (model
     # in config that isn't the hardcoded default). Used below to gate external
     # tool credentials (Claude Code, Codex CLI) that shouldn't silently skip
     # the setup wizard on a fresh install.
-    from hermes_cli.config import DEFAULT_CONFIG
+    from hermes_cli.config import DEFAULT_CONFIG, get_env_path, get_hermes_home, load_config
 
     _DEFAULT_MODEL = DEFAULT_CONFIG.get("model", "")
     cfg = load_config()
@@ -276,7 +275,7 @@ def _has_any_provider_configured() -> bool:
     # being installed doesn't mean the user wants Hermes to use their tokens.
     if _has_hermes_config:
         try:
-            from agent.anthropic_adapter import read_claude_code_credentials, is_claude_code_token_valid
+            from agent.anthropic_adapter import is_claude_code_token_valid, read_claude_code_credentials
 
             creds = read_claude_code_credentials()
             if creds and (is_claude_code_token_valid(creds) or creds.get("refreshToken")):
@@ -680,6 +679,7 @@ def cmd_whatsapp(args):
     _require_tty("whatsapp")
     import subprocess
     from pathlib import Path
+
     from hermes_cli.config import get_env_value, save_env_value
 
     print()
@@ -915,11 +915,11 @@ def select_provider_and_model(args=None):
     persistence.
     """
     from hermes_cli.auth import (
-        resolve_provider,
         AuthError,
         format_auth_error,
+        resolve_provider,
     )
-    from hermes_cli.config import load_config, get_env_value
+    from hermes_cli.config import get_env_value, load_config
 
     config = load_config()
     current_model = config.get("model")
@@ -1165,7 +1165,7 @@ def _model_flow_openrouter(config, current_model=""):
         print("API key saved.")
         print()
 
-    from hermes_cli.models import model_ids, get_pricing_for_provider
+    from hermes_cli.models import get_pricing_for_provider, model_ids
 
     openrouter_models = model_ids()
 
@@ -1196,23 +1196,24 @@ def _model_flow_openrouter(config, current_model=""):
 
 def _model_flow_nous(config, current_model="", args=None):
     """Nous Portal provider: ensure logged in, then pick model."""
+    import argparse
+
     from hermes_cli.auth import (
-        get_provider_auth_state,
+        PROVIDER_REGISTRY,
+        AuthError,
+        _login_nous,
         _prompt_model_selection,
         _save_model_choice,
         _update_config_for_provider,
-        resolve_nous_runtime_credentials,
-        AuthError,
         format_auth_error,
-        _login_nous,
-        PROVIDER_REGISTRY,
+        get_provider_auth_state,
+        resolve_nous_runtime_credentials,
     )
     from hermes_cli.config import get_env_value, save_config, save_env_value
     from hermes_cli.nous_subscription import (
         apply_nous_provider_defaults,
         get_nous_subscription_explainer_lines,
     )
-    import argparse
 
     state = get_provider_auth_state("nous")
     if not state or not state.get("access_token"):
@@ -1247,9 +1248,9 @@ def _model_flow_nous(config, current_model="", args=None):
     # shows only agentic models users recognize from OpenRouter.
     from hermes_cli.models import (
         _PROVIDER_MODELS,
-        get_pricing_for_provider,
-        filter_nous_free_models,
         check_nous_free_tier,
+        filter_nous_free_models,
+        get_pricing_for_provider,
         partition_nous_models_by_tier,
     )
 
@@ -1371,17 +1372,18 @@ def _model_flow_nous(config, current_model="", args=None):
 
 def _model_flow_openai_codex(config, current_model=""):
     """OpenAI Codex provider: ensure logged in, then pick model."""
+    import argparse
+
     from hermes_cli.auth import (
-        get_codex_auth_status,
+        DEFAULT_CODEX_BASE_URL,
+        PROVIDER_REGISTRY,
+        _login_openai_codex,
         _prompt_model_selection,
         _save_model_choice,
         _update_config_for_provider,
-        _login_openai_codex,
-        PROVIDER_REGISTRY,
-        DEFAULT_CODEX_BASE_URL,
+        get_codex_auth_status,
     )
     from hermes_cli.codex_models import get_codex_model_ids
-    import argparse
 
     status = get_codex_auth_status()
     if not status.get("logged_in"):
@@ -1429,26 +1431,24 @@ def _model_flow_openai_codex(config, current_model=""):
 def _model_flow_xai_oauth(config, current_model=""):
     """xAI Grok OAuth provider: ensure logged in, then pick model."""
 
+    import argparse
+
     from hermes_cli.auth import (
-        get_xai_oauth_auth_status,
-        resolve_xai_oauth_runtime_credentials,
+        PROVIDER_REGISTRY,
+        AuthError,
+        _login_xai_oauth,
         _prompt_model_selection,
         _save_model_choice,
         _update_config_for_provider,
-        _login_xai_oauth,
-        PROVIDER_REGISTRY,
-        AuthError,
         format_auth_error,
+        get_xai_oauth_auth_status,
+        resolve_xai_oauth_runtime_credentials,
     )
-
     from hermes_cli.auth_xai import DEFAULT_XAI_OAUTH_BASE_URL
-
     from hermes_cli.xai_models import (
-        get_xai_model_ids,
         format_xai_retirement_warning,
+        get_xai_model_ids,
     )
-
-    import argparse
 
     # ---------------------------------------------------------------
     # 1. Check existing configured model
@@ -2052,12 +2052,12 @@ def _model_flow_copilot(config, current_model=""):
         deactivate_provider,
         resolve_api_key_provider_credentials,
     )
-    from hermes_cli.config import save_env_value, load_config, save_config
+    from hermes_cli.config import load_config, save_config, save_env_value
     from hermes_cli.models import (
+        copilot_model_api_mode,
         fetch_api_models,
         fetch_github_model_catalog,
         github_model_reasoning_efforts,
-        copilot_model_api_mode,
         normalize_copilot_model_id,
     )
 
@@ -2233,11 +2233,11 @@ def _model_flow_copilot_acp(config, current_model=""):
         resolve_api_key_provider_credentials,
         resolve_external_process_provider_credentials,
     )
+    from hermes_cli.config import load_config, save_config
     from hermes_cli.models import (
         fetch_github_model_catalog,
         normalize_copilot_model_id,
     )
-    from hermes_cli.config import load_config, save_config
 
     del config
 
@@ -2338,13 +2338,13 @@ def _model_flow_kimi(config, current_model=""):
     No manual base URL prompt — endpoint is determined by key prefix.
     """
     from hermes_cli.auth import (
-        PROVIDER_REGISTRY,
         KIMI_CODE_BASE_URL,
+        PROVIDER_REGISTRY,
         _prompt_model_selection,
         _save_model_choice,
         deactivate_provider,
     )
-    from hermes_cli.config import get_env_value, save_env_value, load_config, save_config
+    from hermes_cli.config import get_env_value, load_config, save_config, save_env_value
 
     provider_id = "kimi-coding"
     pconfig = PROVIDER_REGISTRY[provider_id]
@@ -2442,8 +2442,8 @@ def _model_flow_api_key_provider(config, provider_id, current_model=""):
         _save_model_choice,
         deactivate_provider,
     )
-    from hermes_cli.config import get_env_value, save_env_value, load_config, save_config
-    from hermes_cli.models import fetch_api_models, opencode_model_api_mode, normalize_opencode_model_id
+    from hermes_cli.config import get_env_value, load_config, save_config, save_env_value
+    from hermes_cli.models import fetch_api_models, normalize_opencode_model_id, opencode_model_api_mode
 
     pconfig = PROVIDER_REGISTRY[provider_id]
     key_env = pconfig.api_key_env_vars[0] if pconfig.api_key_env_vars else ""
@@ -2569,9 +2569,9 @@ def _model_flow_api_key_provider(config, provider_id, current_model=""):
 def _run_anthropic_oauth_flow(save_env_value):
     """Run the Claude OAuth setup-token flow. Returns True if credentials were saved."""
     from agent.anthropic_adapter import (
-        run_oauth_setup_token,
-        read_claude_code_credentials,
         is_claude_code_token_valid,
+        read_claude_code_credentials,
+        run_oauth_setup_token,
     )
     from hermes_cli.config import (
         save_anthropic_oauth_token,
@@ -2656,6 +2656,7 @@ def _run_anthropic_oauth_flow(save_env_value):
 def _model_flow_anthropic(config, current_model=""):
     """Flow for Anthropic provider — OAuth subscription, API key, or Claude Code creds."""
     import os
+
     from hermes_cli.auth import (
         _prompt_model_selection,
         _save_model_choice,
@@ -2663,10 +2664,10 @@ def _model_flow_anthropic(config, current_model=""):
     )
     from hermes_cli.config import (
         get_env_value,
-        save_env_value,
         load_config,
-        save_config,
         save_anthropic_api_key,
+        save_config,
+        save_env_value,
     )
     from hermes_cli.models import _PROVIDER_MODELS
 
@@ -2680,7 +2681,7 @@ def _model_flow_anthropic(config, current_model=""):
     )
     cc_available = False
     try:
-        from agent.anthropic_adapter import read_claude_code_credentials, is_claude_code_token_valid
+        from agent.anthropic_adapter import is_claude_code_token_valid, read_claude_code_credentials
 
         cc_creds = read_claude_code_credentials()
         if cc_creds and is_claude_code_token_valid(cc_creds):
@@ -2919,6 +2920,7 @@ def _gateway_prompt(prompt_text: str, default: str = "", timeout: float = 300.0)
     """
     import json as _json
     import uuid as _uuid
+
     from hermes_constants import get_hermes_home
 
     home = get_hermes_home()
@@ -3591,6 +3593,7 @@ def _install_python_dependencies_with_optional_fallback(
 def cmd_update(args):
     """Update Hermes Agent to the latest version."""
     import shutil
+
     from hermes_cli.config import is_managed, managed_error
 
     if is_managed():
@@ -3830,6 +3833,7 @@ def cmd_update(args):
         # attributes like display_hermes_home() added since the last release.
         try:
             import importlib
+
             import hermes_constants as _hc
 
             importlib.reload(_hc)
@@ -3858,7 +3862,7 @@ def cmd_update(args):
 
         # Sync bundled skills to all other profiles
         try:
-            from hermes_cli.profiles import list_profiles, get_active_profile_name, seed_profile_skills
+            from hermes_cli.profiles import get_active_profile_name, list_profiles, seed_profile_skills
 
             active = get_active_profile_name()
             other_profiles = [p for p in list_profiles() if p.name != active]
@@ -3902,7 +3906,7 @@ def cmd_update(args):
         print()
         print("→ Checking configuration for new options...")
 
-        from hermes_cli.config import get_missing_env_vars, get_missing_config_fields, check_config_version, migrate_config
+        from hermes_cli.config import check_config_version, get_missing_config_fields, get_missing_env_vars, migrate_config
 
         missing_env = get_missing_env_vars(required_only=True)
         missing_config = get_missing_config_fields()
@@ -3954,14 +3958,15 @@ def cmd_update(args):
         # The code update (git pull) is shared across all profiles, so every
         # running gateway needs restarting to pick up the new code.
         try:
-            from hermes_cli.gateway import (
-                is_macos,
-                is_linux,
-                _ensure_user_systemd_env,
-                find_gateway_pids,
-                _get_service_pids,
-            )
             import signal as _signal
+
+            from hermes_cli.gateway import (
+                _ensure_user_systemd_env,
+                _get_service_pids,
+                find_gateway_pids,
+                is_linux,
+                is_macos,
+            )
 
             restarted_services = []
             killed_pids = set()
@@ -4014,7 +4019,7 @@ def cmd_update(args):
             # --- Launchd services (macOS) ---
             if is_macos():
                 try:
-                    from hermes_cli.gateway import launchd_restart, get_launchd_label, get_launchd_plist_path
+                    from hermes_cli.gateway import get_launchd_label, get_launchd_plist_path, launchd_restart
 
                     plist_path = get_launchd_plist_path()
                     if plist_path.exists():
@@ -4140,17 +4145,17 @@ def _coalesce_session_name_args(argv: list) -> list:
 def cmd_profile(args):
     """Profile management — create, delete, list, switch, alias."""
     from hermes_cli.profiles import (
-        list_profiles,
+        _get_wrapper_dir,
+        _is_wrapper_dir_in_path,
+        check_alias_collision,
         create_profile,
+        create_wrapper_script,
         delete_profile,
+        get_active_profile_name,
+        list_profiles,
+        remove_wrapper_script,
         seed_profile_skills,
         set_active_profile,
-        get_active_profile_name,
-        check_alias_collision,
-        create_wrapper_script,
-        remove_wrapper_script,
-        _is_wrapper_dir_in_path,
-        _get_wrapper_dir,
     )
     from hermes_constants import display_hermes_home
 
@@ -4297,7 +4302,7 @@ def cmd_profile(args):
 
     elif action == "show":
         name = args.profile_name
-        from hermes_cli.profiles import get_profile_dir, profile_exists, _read_config_model, _check_gateway_running, _count_skills
+        from hermes_cli.profiles import _check_gateway_running, _count_skills, _read_config_model, get_profile_dir, profile_exists
 
         if not profile_exists(name):
             print(f"Error: Profile '{name}' does not exist.")
@@ -4408,7 +4413,7 @@ def cmd_completion(args):
 
 def cmd_logs(args):
     """View and filter Hermes log files."""
-    from hermes_cli.logs import tail_log, list_logs
+    from hermes_cli.logs import list_logs, tail_log
 
     log_name = getattr(args, "log_name", "agent") or "agent"
 
@@ -5301,6 +5306,47 @@ For more help on a command:
         "(requires X-Hermes-Mutation: 1 header; disabled by default).",
     )
 
+    memory_export_plan = memory_sub.add_parser(
+        "export-plan",
+        help="Preview Holographic memory markdown export (read-only)",
+        description=(
+            "Previews a Markdown/Obsidian vault export of Holographic memory facts\n"
+            "and topics. Read-only: no filesystem writes. Use `export-status` to check\n"
+            "an existing manifest."
+        ),
+    )
+    memory_export_plan.add_argument(
+        "--vault-dir",
+        dest="vault_dir",
+        required=True,
+        help="Target vault directory for the export preview",
+    )
+    memory_export_plan.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-parsable JSON only",
+    )
+
+    memory_export_status = memory_sub.add_parser(
+        "export-status",
+        help="Check status of an existing Holographic memory export manifest",
+        description=(
+            "Reports whether an export manifest exists for the given vault directory\n"
+            "and summarizes its contents. Read-only: no filesystem writes."
+        ),
+    )
+    memory_export_status.add_argument(
+        "--vault-dir",
+        dest="vault_dir",
+        required=True,
+        help="Vault directory to check for an existing manifest",
+    )
+    memory_export_status.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-parsable JSON only",
+    )
+
     def cmd_memory(args):
         sub = getattr(args, "memory_command", None)
         if sub == "off":
@@ -5667,8 +5713,8 @@ For more help on a command:
 
     def cmd_insights(args):
         try:
-            from hermes_state import SessionDB
             from agent.insights import InsightsEngine
+            from hermes_state import SessionDB
 
             db = SessionDB()
             engine = InsightsEngine(db)

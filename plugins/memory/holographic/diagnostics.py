@@ -28,7 +28,7 @@ from typing import Any
 from . import backup as backup_module
 
 ALGORITHM_VERSION = "1"
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
 
 # ---------------------------------------------------------------------------
 # Stable diagnostic codes. Do not rename existing codes — automation and
