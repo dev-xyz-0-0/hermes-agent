@@ -496,6 +496,9 @@ Leaks as literal `?[K` text under `prompt_toolkit`'s `patch_stdout`. Use space-p
 ### DO NOT hardcode cross-tool references in schema descriptions
 Tool schema descriptions must not mention tools from other toolsets by name (e.g., `browser_navigate` saying "prefer web_search"). Those tools may be unavailable (missing API keys, disabled toolset), causing the model to hallucinate calls to non-existent tools. If a cross-reference is needed, add it dynamically in `get_tool_definitions()` in `model_tools.py` — see the `browser_navigate` / `execute_code` post-processing blocks for the pattern.
 
+### DO NOT name new Python modules `export*`
+The root `.gitignore` contains an `export*` pattern, so any new module named `export.py` (or `export_*.py`) is silently ignored by git and will not appear in `git status`. P2.5 ran into this: `plugins/memory/holographic/export.py` existed on disk and imported fine, but was untracked/invisible to git until renamed to `plugins/memory/holographic/markdown_export.py`. Before creating a new module, check `.gitignore` for matching patterns and prefer descriptive names (e.g. `markdown_export.py`, `lint_module.py`, `topic_index.py`).
+
 ### Tests must not write to `~/.hermes/`
 The `_isolate_hermes_home` autouse fixture in `tests/conftest.py` redirects `HERMES_HOME` to a temp dir. Never hardcode `~/.hermes/` paths in tests.
 
