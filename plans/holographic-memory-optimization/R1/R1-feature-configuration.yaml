@@ -1,0 +1,85 @@
+# R1 Feature Configuration — Holographic Memory
+# All values are defaults. Features are disabled by default unless noted.
+# Copy to ~/.hermes/config.yaml under plugins.hermes-memory-store to override.
+
+plugins:
+  hermes-memory-store:
+    # --- Core storage ---
+    db_path: "$HERMES_HOME/holographic_memory.db"
+    default_trust: 0.5
+    hrr_dim: 1024
+    mirror_memory_writes: false
+
+    # --- Automatic recall (P0.5) — ON by default ---
+    auto_recall: true
+    prefetch_min_coverage: 0.3
+    prefetch_repeat_turns: 6
+    recall_top_k: 10
+    recall_max_tokens: 700
+    recall_timeout_ms: 5000
+    recall_debug: false
+
+    # --- Automatic capture/consolidation (P0.2/P0.3) ---
+    auto_capture: false
+    extraction_mode: rules
+    hybrid_capture_timeout_ms: 5000
+    max_facts_per_turn: 5
+    consolidation_enabled: true
+    fuzzy_dedup_enabled: true
+    fuzzy_dedup_threshold: ""
+    capture_timeout_ms: 500
+    capture_debug: false
+
+    # --- Profile / namespace isolation (P0.4) — ON by default ---
+    profile_isolation: true
+
+    # --- Diagnostics (P0.4) — ON by default ---
+    diagnostics_enabled: true
+    diagnostics_include_content: false
+
+    # --- Shared memory (P0.4) ---
+    shared_memory_enabled: false
+    shared_memory_categories: ""
+
+    # --- Backup (P0.4/P1.2) ---
+    backup_enabled: false
+    backup_retention: 14
+    backup_interval_hours: 24
+
+    # --- Retrieval telemetry (P0.5D) ---
+    retrieval_telemetry: false
+    retrieval_telemetry_retention: 10000
+
+    # --- Trigram FTS5 (P0.5) ---
+    use_trigram: false
+
+    # --- Scoring (P1.3/P1.4) ---
+    scoring.separated_ranking_enabled: false
+    temporal_decay_half_life: 0
+
+    # --- Memory review (P1.4D–F) — NO-GO, stays OFF ---
+    memory_review_enabled: false
+
+    # --- Memory linting/pruning (P1.5) ---
+    memory_lint_enabled: false
+    maintenance_scheduling_enabled: false
+
+    # --- Injected-memory compaction/migration (P1.2) ---
+    migration_enabled: false
+    migration_write_injected_files: false
+    migration_compact_threshold_chars: 0
+
+    # --- Topic indexing / Maps of Content (P2.1) ---
+    memory_topic_indexing_enabled: false
+
+    # --- Hierarchical retrieval L0/L1/L2 (P2.3) ---
+    memory_hierarchical_retrieval_enabled: false
+    hierarchical_max_topics: 8
+    hierarchical_max_facts_per_topic: 6
+    hierarchical_max_tokens: 700
+
+    # --- Persistent compiled snapshots (P2.4) ---
+    memory_compiled_snapshots_enabled: false
+
+    # --- Markdown/Obsidian export (P2.5) ---
+    memory_export_enabled: false
